@@ -251,6 +251,11 @@ describe('server-state architecture', () => {
       'POST /v1/user-storage/cleanup',
       'POST /v1/user-storage/usage',
       'PUT /v1/tts-playback/sessions/:sessionId/cursor',
+      'DELETE /v1/reader-presence/:userKey',
+      'GET /v1/reader-presence/:userKey',
+      'GET /v1/reader-presence/:userKey/readers/:readerId/commands',
+      'POST /v1/reader-presence/:userKey/commands',
+      'PUT /v1/reader-presence/:userKey',
     ].sort());
     expect(workerRoutes).not.toContain('/v1/tts-playback/cache/reset');
     expect(workerRoutes).toContain('await playbackStorage.artifacts.incrementScopeEpoch(scope, now)');
@@ -317,6 +322,8 @@ describe('server-state architecture', () => {
       '/api/mcp',
       '/api/oauth/client-logo',
       '/api/oauth/request',
+      '/api/reader/presence',
+      '/api/reader/presence/commands',
       '/api/tts/cloned-voices',
       '/api/tts/models',
       '/api/tts/playback/plans/[planId]/seek-layout',
@@ -357,6 +364,7 @@ describe('server-state architecture', () => {
       '/api/v1/me',
       '/api/v1/openapi.json',
       '/api/v1/providers',
+      '/api/v1/reader',
       '/api/v1/speech',
       '/api/v1/uploads',
       '/api/v1/uploads/[uploadId]',

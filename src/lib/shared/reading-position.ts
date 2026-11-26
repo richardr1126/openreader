@@ -76,17 +76,36 @@ export function parseReadingPositionInput(
   return { segmentKey: key, segmentOrdinal: ordinal };
 }
 
+/** A reader link's target: one sentence (`?at=<segmentKey>`) or the first sentence on a PDF page (`?page=<n>`). */
+export type ReaderLink = { segmentKey: string | null; page: number | null };
+
+type LinkSegment = { segmentKey: string | null; ordinal: number; locator?: { readerType?: string; page?: number } | null };
+
+/** The plan segment a link names; a sentence key wins over a page. Null when this plan has neither. */
+export function linkedSegment(plan: readonly LinkSegment[], link: ReaderLink): ReadingPosition | null {
+  const byKey = link.segmentKey ? plan.find((segment) => segment.segmentKey === link.segmentKey) : undefined;
+  const segment = byKey ?? (link.page === null ? undefined
+    : plan.find((candidate) => candidate.locator?.readerType === 'pdf' && candidate.locator.page === link.page));
+  return segment ? { segmentKey: segment.segmentKey, segmentOrdinal: segment.ordinal } : null;
+}
+
+/** Reads a link from a reader URL; an invalid page is ignored. */
+export function readerLinkFromParams(params: { get(name: string): string | null }): ReaderLink | null {
+  const segmentKey = params.get('at') || null;
+  const rawPage = params.get('page');
+  const page = rawPage && /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : null;
+  return segmentKey || page !== null ? { segmentKey, page } : null;
+}
+
 /**
- * Where a reader link (`?at=<segmentKey>`) opens: that sentence when this plan
+ * Where a reader link opens: the sentence or page it names when this plan
  * still has it, else the saved position. A stale link never sends the reader
  * to the start of the document.
  */
 export function linkedReadingPosition(
-  plan: readonly { segmentKey: string | null; ordinal: number }[],
-  segmentKey: string | null,
+  plan: readonly LinkSegment[],
+  link: ReaderLink | null,
   saved: ReadingPosition | null,
 ): ReadingPosition | null {
-  if (!segmentKey) return saved;
-  const segment = plan.find((candidate) => candidate.segmentKey === segmentKey);
-  return segment ? { segmentKey, segmentOrdinal: segment.ordinal } : saved;
+  return (link && linkedSegment(plan, link)) ?? saved;
 }

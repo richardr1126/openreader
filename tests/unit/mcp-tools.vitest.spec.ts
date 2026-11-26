@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(), create: vi.fn(), voices: vi.fn(), providers: vi.fn(), start: vi.fn(), get: vi.fn(), stop: vi.fn(), caller: vi.fn(), intent: vi.fn(),
   worker: vi.fn(() => true), cached: vi.fn(), owner: vi.fn(), audiobooks: vi.fn(), deleteBook: vi.fn(), list: vi.fn(),
   update: vi.fn(), remove: vi.fn(), require: vi.fn(), prepare: vi.fn(), submit: vi.fn(), search: vi.fn(),
-  folders: vi.fn(), requireFolder: vi.fn(), createFolder: vi.fn(), updateFolder: vi.fn(), deleteFolder: vi.fn(),
+  reader: vi.fn(), folders: vi.fn(), requireFolder: vi.fn(), createFolder: vi.fn(), updateFolder: vi.fn(), deleteFolder: vi.fn(),
 }));
 vi.mock('@/lib/server/auth/auth', () => ({ getTrustedOrigins: () => ['http://localhost:3003'] }));
 vi.mock('@/lib/server/auth/config', () => ({ getRequiredAuthEnv: () => ({ baseUrl: 'http://localhost:3003' }) }));
@@ -34,6 +34,7 @@ vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ ChapterNotFoundError: cla
   whenAudiobookFree: (run: () => Promise<unknown>) => run() }));
 vi.mock('@/lib/server/audiobooks/request', async () => ({ audiobookCaller: mocks.caller, resolveAudiobookIntent: mocks.intent,
   parseAudiobookBody: (record: Record<string, unknown>) => ({ record, format: record.format ?? 'mp3', speed: record.speed ?? 1, chapterIndex: record.chapter ?? null }) }));
+vi.mock('@/lib/server/reader/presence', () => ({ readReaderContext: mocks.reader }));
 vi.mock('@/lib/server/compute-worker/client', () => ({ isComputeWorkerAvailable: mocks.worker, isComputeWorkerUnavailableError: () => false }));
 
 const audiobook = { id: 'book', documentId: 'doc', status: 'generating', progress: 0.5, provider: 'kokoro', model: 'kokoro', voice: 'af_sky', modelSpeed: 1.2,
@@ -64,10 +65,12 @@ beforeEach(() => {
   mocks.owner.mockResolvedValue('doc');
 });
 
-test('four tools split the commands by scope, and only the delete tool is destructive', async () => {
+test('the tools split the commands by scope, and only the delete tool is destructive', async () => {
   const { tools } = await rpc('tools/list');
-  expect(tools.map(({ name }: { name: string }) => name)).toEqual(['openreader', 'openreader_docs', 'openreader_delete', 'openreader_audio']);
-  const [read, docs, remove, audio] = tools;
+  expect(tools.map(({ name }: { name: string }) => name)).toEqual(['openreader', 'openreader_docs', 'openreader_delete', 'openreader_audio', 'openreader_reader']);
+  const [read, docs, remove, audio, reader] = tools;
+  expect(reader.annotations).toMatchObject({ readOnlyHint: true });
+  expect(reader.description).toContain('reader view');
   expect(read.annotations).toMatchObject({ readOnlyHint: true });
   expect(docs.annotations).toMatchObject({ destructiveHint: false });
   expect(audio.annotations).toMatchObject({ destructiveHint: false });
@@ -291,4 +294,14 @@ test('docs search reads the rest of the line as the query and checks the limit b
   expect(result.structuredContent).toEqual({ matches: [match], truncated: false });
   expect((await run('openreader', 'docs search doc spice --limit 500')).isError).toBe(true);
   expect(mocks.search).toHaveBeenCalledTimes(1);
+});
+
+test('reader view returns what the user is reading, and says so when nothing was opened', async () => {
+  const live = { source: 'live', documentId: 'doc', name: 'Dune', readerType: 'pdf', page: 3, sentence: 'Fear is the mind-killer.', selection: 'mind-killer', playback: 'paused', webUrl: 'http://localhost:3003/pdf/doc?page=3' };
+  mocks.access.mockResolvedValue({ userId: 'user', isAnonymous: false, clientId: 'client', scopes: ['reader:read'] });
+  mocks.reader.mockResolvedValueOnce(live);
+  expect((await run('openreader_reader', 'reader view')).structuredContent).toEqual(live);
+  expect(mocks.reader).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user' }));
+  mocks.reader.mockResolvedValueOnce(null);
+  expect((await run('openreader_reader', 'reader view')).structuredContent.error.code).toBe('READER_EMPTY');
 });

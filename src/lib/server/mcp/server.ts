@@ -24,6 +24,7 @@ import { signUploadLink } from '@/lib/server/documents/upload-links';
 import { prepareDocumentUpload, submitDocumentUpload, uploadId } from '@/lib/server/documents/uploads';
 import { createFolder, deleteFolder, folderId, listFolders, requireFolder, updateFolder } from '@/lib/server/folders';
 import { serverLogger } from '@/lib/server/logger';
+import { readReaderContext } from '@/lib/server/reader/presence';
 import { listCachedVoices } from '@/lib/server/tts/cached-voices';
 import { listSpeechProviders, listVoices } from '@/lib/server/tts/voices';
 import { API_SCOPES } from '@/lib/shared/api-scopes';
@@ -467,6 +468,18 @@ const audioCommands: CliCommand<Context>[] = [
   }),
 ];
 
+const readerCommands: CliCommand<Context>[] = [
+  command({
+    name: ['reader', 'view'],
+    summary: 'Show what the user is reading. With a reader open and shared (source "live"): the document, the sentence being read, the PDF page, any text the user has selected, and whether it is playing. Otherwise (source "saved"): the last document opened and where the user left off. webUrl opens the reader there.',
+    run: async (_input, { principal }) => {
+      const reader = await readReaderContext(principal);
+      if (!reader) throw new ApiRequestError(404, 'READER_EMPTY', 'The user has not opened a document yet.');
+      return reader;
+    },
+  }),
+];
+
 async function failure(error: unknown): Promise<CallToolResult> {
   if (error instanceof CliUsageError) return { isError: true, content: [{ type: 'text', text: error.message }] };
   const response = error instanceof Response ? error
@@ -499,11 +512,12 @@ function describe(summary: string, tool: string, commands: CliCommand<Context>[]
 export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServer {
   const server = new McpServer({ name: 'openreader', version: '1' }, {
     instructions: [
-      'OpenReader turns documents in the user\'s library into audiobooks. Its tools take gh-style command lines: openreader reads, openreader_docs adds and organizes documents and folders, openreader_audio generates and cancels audiobooks, and openreader_delete deletes documents, folders or audiobooks. Output is JSON.',
+      'OpenReader turns documents in the user\'s library into audiobooks. Its tools take gh-style command lines: openreader reads, openreader_docs adds and organizes documents and folders, openreader_audio generates and cancels audiobooks, openreader_reader shows what the user is reading, and openreader_delete deletes documents, folders or audiobooks. Output is JSON.',
       'To add a file from the user\'s device, run "docs upload". Give the user its uploadPageUrl, or, with a shell, send the file to the one-time upload URL it prepares and then run "docs add <uploadId>".',
       'Before creating an audiobook, run "voices cached <doc>": a voice listed there, with its modelSpeed, reuses audio already generated for the book. Otherwise "audiobook create" uses the saved speech settings, or a voice ID from "voices list".',
       'Audiobooks generate in the background: "audiobook create" returns at once and "audiobook view <id>" reports progress. Each audiobook has a next field that says what to do with it, such as the command that resumes a cancelled or interrupted one. webUrl opens the document for the user, and webDownloadUrl, once the audiobook is ready, starts its download. Give the user these links as they are.',
       'To find text inside a document, run "docs search <doc> <query>". Each match\'s webUrl opens the reader at that sentence.',
+      'To see what the user is reading, run "reader view". Text the user selected there is often what they are asking about.',
       'To remove only an audiobook, use "audiobook delete <id>": "docs delete" removes the whole document with all of its audio.',
     ].join('\n'),
   });
@@ -546,6 +560,14 @@ export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServe
     annotations: { idempotentHint: true, destructiveHint: false },
     scopeChallenge: scope('audio:generate'),
   }, ({ command: line }) => runCommand('openreader_audio', audioCommands, line, context()));
+
+  server.registerTool('openreader_reader', {
+    title: 'OpenReader reader',
+    description: describe('See what the user is reading in OpenReader, including text they select.', 'openreader_reader', readerCommands),
+    inputSchema: z.object({ command: commandLine }),
+    annotations: { readOnlyHint: true },
+    scopeChallenge: scope('reader:read'),
+  }, ({ command: line }) => runCommand('openreader_reader', readerCommands, line, context()));
 
   return server;
 }

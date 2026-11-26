@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { apiCatchResponse, apiErrorResponse } from '@/lib/server/api/responses';
+import { requireAuthContext } from '@/lib/server/auth/auth';
+import { getComputeWorkerClient, isComputeWorkerInvalidRequestError } from '@/lib/server/compute-worker/client';
+import type { ReaderPresenceInput } from '@/lib/server/compute-worker/protocol';
+import { createRequestLogger } from '@/lib/server/logger';
+import { readerSharingApps, readerUserKey } from '@/lib/server/reader/presence';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const MAX_BODY_BYTES = 16 * 1024;
+const noStore = { 'Cache-Control': 'private, no-store' };
+
+/**
+ * The reader view's own channel to its live state. Only a signed-in session
+ * reaches it; connected apps read the state through `/api/v1/reader`.
+ */
+async function withUser(request: NextRequest, event: string, run: (userId: string) => Promise<Response>): Promise<Response> {
+  const { logger } = createRequestLogger({ route: '/api/reader/presence', request });
+  try {
+    const auth = await requireAuthContext(request);
+    if (auth instanceof Response) return auth;
+    return await run(auth.userId!);
+  } catch (error) {
+    if (isComputeWorkerInvalidRequestError(error)) return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid reader state.');
+    return apiCatchResponse(error, { logger, event, msg: 'Reader presence request failed', normalize: { code: 'READER_PRESENCE_FAILED', errorClass: 'unknown' } });
+  }
+}
+
+/** Which connected apps can see this reader. With none, the reader publishes nothing. */
+export async function GET(request: NextRequest) {
+  return withUser(request, 'reader.presence.apps_failed', async userId =>
+    NextResponse.json({ apps: await readerSharingApps(userId) }, { headers: noStore }));
+}
+
+export async function PUT(request: NextRequest) {
+  return withUser(request, 'reader.presence.publish_failed', async (userId) => {
+    const text = await request.text();
+    if (text.length > MAX_BODY_BYTES) return apiErrorResponse(413, 'REQUEST_TOO_LARGE', 'Reader state is too large.');
+    let body: ReaderPresenceInput;
+    try {
+      body = JSON.parse(text) as ReaderPresenceInput;
+    } catch {
+      return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid reader state.');
+    }
+    // Disconnecting the last reader app stops sharing, whatever a reader view still has open.
+    if ((await readerSharingApps(userId)).length === 0) {
+      return apiErrorResponse(409, 'READER_SHARING_OFF', 'No connected app can see your reader.');
+    }
+    await getComputeWorkerClient().publishReaderPresence(readerUserKey(userId), body);
+    return new NextResponse(null, { status: 204, headers: noStore });
+  });
+}
+
+/** With `readerId`, removes only that view's state; without, sharing stops for every view. */
+export async function DELETE(request: NextRequest) {
+  return withUser(request, 'reader.presence.remove_failed', async (userId) => {
+    const readerId = request.nextUrl.searchParams.get('readerId');
+    await getComputeWorkerClient().removeReaderPresence(readerUserKey(userId), readerId);
+    return new NextResponse(null, { status: 204, headers: noStore });
+  });
+}

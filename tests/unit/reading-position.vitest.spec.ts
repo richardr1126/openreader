@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   linkedReadingPosition,
   parseReadingPositionInput,
+  readerLinkFromParams,
   readingPositionAt,
   resolveReadingPositionOrdinal,
 } from '@/lib/shared/reading-position';
@@ -72,16 +73,32 @@ describe('reading progress round trip', () => {
 });
 
 describe('linkedReadingPosition', () => {
-  const segments = plan.map(({ key, ordinal }) => ({ segmentKey: key, ordinal }));
+  const segments = plan.map(({ key, ordinal }) => ({ segmentKey: key, ordinal,
+    locator: { readerType: 'pdf', page: ordinal < 2 ? 1 : 2 } }));
   const saved = { segmentKey: 'k1', segmentOrdinal: 1 };
+  const at = (segmentKey: string | null, page: number | null = null) => ({ segmentKey, page });
 
   test('a link to a sentence in the plan opens there instead of the saved position', () => {
-    expect(linkedReadingPosition(segments, 'k3', saved)).toEqual({ segmentKey: 'k3', segmentOrdinal: 3 });
+    expect(linkedReadingPosition(segments, at('k3'), saved)).toEqual({ segmentKey: 'k3', segmentOrdinal: 3 });
+  });
+
+  test('a page link opens at the first sentence on that page, and a sentence key wins over it', () => {
+    expect(linkedReadingPosition(segments, at(null, 2), saved)).toEqual({ segmentKey: 'k2', segmentOrdinal: 2 });
+    expect(linkedReadingPosition(segments, at('k3', 1), saved)).toEqual({ segmentKey: 'k3', segmentOrdinal: 3 });
+    expect(linkedReadingPosition(segments, at('gone', 1), saved)).toEqual({ segmentKey: 'k0', segmentOrdinal: 0 });
   });
 
   test('a missing or stale link falls back to the saved position', () => {
     expect(linkedReadingPosition(segments, null, saved)).toBe(saved);
-    expect(linkedReadingPosition(segments, 'gone', saved)).toBe(saved);
-    expect(linkedReadingPosition(segments, 'gone', null)).toBeNull();
+    expect(linkedReadingPosition(segments, at('gone'), saved)).toBe(saved);
+    expect(linkedReadingPosition(segments, at(null, 99), saved)).toBe(saved);
+    expect(linkedReadingPosition(segments, at('gone'), null)).toBeNull();
+  });
+
+  test('reads at and page from a reader URL and ignores an invalid page', () => {
+    expect(readerLinkFromParams(new URLSearchParams('at=k3&page=2'))).toEqual(at('k3', 2));
+    expect(readerLinkFromParams(new URLSearchParams('page=0'))).toBeNull();
+    expect(readerLinkFromParams(new URLSearchParams('page=1.5'))).toBeNull();
+    expect(readerLinkFromParams(new URLSearchParams(''))).toBeNull();
   });
 });

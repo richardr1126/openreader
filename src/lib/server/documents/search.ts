@@ -49,9 +49,11 @@ export function parseDocumentSearchLimit(value: number | string | null | undefin
 }
 
 /** A reader link that opens at one sentence; without a key it opens where the user left off. */
-export function readerPositionUrl(document: Pick<BaseDocument, 'id' | 'type'>, segmentKey: string | null): string {
+export function readerPositionUrl(document: Pick<BaseDocument, 'id' | 'type'>, segmentKey: string | null, page: number | null = null): string {
   const url = new URL(documentWebUrl(document));
   if (segmentKey) url.searchParams.set('at', segmentKey);
+  // The reader opens a PDF page when the sentence is unknown or no longer in the plan.
+  if (page !== null && document.type === 'pdf') url.searchParams.set('page', String(page));
   return url.toString();
 }
 
