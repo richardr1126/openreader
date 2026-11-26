@@ -104,6 +104,25 @@ describe('reader presence store', () => {
     await expect(store.read(USER)).resolves.toBeNull();
   });
 
+  test('a closing reader view still goes when its own heartbeat lands mid-removal', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await store.publish(USER, presence());
+    const { kv } = await fake.bucket() as unknown as { kv: { purge: (key: string, options?: { previousSeq?: number }) => Promise<void> } };
+    const purge = kv.purge;
+    let raced = false;
+    kv.purge = async (key, options) => {
+      if (!raced) {
+        raced = true;
+        await fake.put(USER, JSON.stringify({ ...presence(), updatedAt: 1 }));
+      }
+      return purge(key, options);
+    };
+    await store.remove(USER, 'reader-one');
+    expect(raced).toBe(true);
+    await expect(store.read(USER)).resolves.toBeNull();
+  });
+
   test('a command with no reader view listening fails as not open', async () => {
     const fake = fakeBucket();
     const store = createReaderPresenceStore({ bucket: fake.bucket });

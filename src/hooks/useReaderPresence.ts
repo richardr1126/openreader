@@ -71,13 +71,18 @@ function useSelectedText(enabled: boolean): string | null {
   useEffect(() => {
     if (!enabled) return;
     const update = () => setSelection(currentSelection());
-    const watched = new Set<Document>();
+    // One signal removes every listener, including ones a late frame load would add.
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    const watched = new WeakSet<Document | HTMLIFrameElement>();
     const watch = (target: Document) => {
-      if (watched.has(target)) return;
+      if (signal.aborted || watched.has(target)) return;
       watched.add(target);
-      target.addEventListener('selectionchange', update);
+      target.addEventListener('selectionchange', update, { signal });
     };
     const watchFrame = (frame: HTMLIFrameElement) => {
+      if (watched.has(frame)) return;
+      watched.add(frame);
       const attach = () => {
         try {
           if (frame.contentDocument) watch(frame.contentDocument);
@@ -86,7 +91,7 @@ function useSelectedText(enabled: boolean): string | null {
         }
       };
       attach();
-      frame.addEventListener('load', attach);
+      frame.addEventListener('load', attach, { signal });
     };
     watch(document);
     document.querySelectorAll('iframe').forEach(watchFrame);
@@ -104,7 +109,7 @@ function useSelectedText(enabled: boolean): string | null {
     return () => {
       window.cancelAnimationFrame(initial);
       observer.disconnect();
-      watched.forEach(target => target.removeEventListener('selectionchange', update));
+      listeners.abort();
     };
   }, [enabled]);
   return enabled ? selection : null;
@@ -132,14 +137,27 @@ export function useReaderPresence({ documentId, readerType, active }: {
   const [apps, setApps] = useState<ReaderSharingApp[]>([]);
   const [sharingOff, setSharingOff] = useState(readSharingOff);
 
+  // Apps approved or disconnected in another tab show up when this one is next shown.
   useEffect(() => {
     if (!active) return;
-    const controller = new AbortController();
-    void fetch('/api/reader/presence', { signal: controller.signal, cache: 'no-store' })
-      .then(response => (response.ok ? response.json() as Promise<{ apps: ReaderSharingApp[] }> : { apps: [] }))
-      .then(body => setApps(body.apps))
-      .catch(() => undefined);
-    return () => controller.abort();
+    let controller = new AbortController();
+    const discover = () => {
+      controller.abort();
+      controller = new AbortController();
+      void fetch('/api/reader/presence', { signal: controller.signal, cache: 'no-store' })
+        .then(response => (response.ok ? response.json() as Promise<{ apps: ReaderSharingApp[] }> : { apps: [] }))
+        .then(body => setApps(body.apps))
+        .catch(() => undefined);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') discover();
+    };
+    discover();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      controller.abort();
+    };
   }, [active]);
 
   const sharing = active && !sharingOff && apps.length > 0 && Boolean(documentId);

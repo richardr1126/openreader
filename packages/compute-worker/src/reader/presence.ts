@@ -16,6 +16,7 @@ const READER_PRESENCE_MAX_BYTES = 16 * 1024 * 1024;
 const COMMAND_DELIVERY_TIMEOUT_MS = 2_000;
 /** How long a command waits for the reader to report what happened. */
 const COMMAND_OUTCOME_TIMEOUT_MS = 5_000;
+const REMOVE_ATTEMPTS = 3;
 export const READER_SELECTION_MAX_LENGTH = 2_000;
 export const READER_SENTENCE_MAX_LENGTH = 1_000;
 
@@ -137,10 +138,18 @@ export function createReaderPresenceStore(input: {
     /** Without a reader ID (sharing withdrawn), every view's entry goes. */
     async remove(userKey: string, readerId: string | null): Promise<void> {
       const { kv } = await bucket();
-      const entry = await kv.get(userKey);
-      if (!entry || entry.operation !== 'PUT') return;
-      if (readerId && decode(entry.value)?.readerId !== readerId) return;
-      await kv.purge(userKey, { previousSeq: entry.revision }).catch(() => undefined);
+      // A heartbeat landing between the read and the purge moves the revision; read again.
+      for (let attempt = 1; ; attempt += 1) {
+        const entry = await kv.get(userKey);
+        if (!entry || entry.operation !== 'PUT') return;
+        if (readerId !== null && decode(entry.value)?.readerId !== readerId) return;
+        try {
+          await kv.purge(userKey, { previousSeq: entry.revision });
+          return;
+        } catch (error) {
+          if (attempt >= REMOVE_ATTEMPTS) throw error;
+        }
+      }
     },
 
     /**
@@ -152,11 +161,17 @@ export function createReaderPresenceStore(input: {
       const subscription = nc.subscribe(commandSubject(userKey, readerId), { queue: 'reader' });
       void (async () => {
         for await (const message of subscription) {
-          const parsed = readerCommandSchema.safeParse(message.json());
-          const delivered = parsed.success && await onCommand(parsed.data);
+          // One bad message is rejected; the feed keeps serving the next.
+          let delivered = false;
+          try {
+            const parsed = readerCommandSchema.safeParse(message.json());
+            delivered = parsed.success && await onCommand(parsed.data);
+          } catch {
+            delivered = false;
+          }
           message.respond(delivered ? 'ok' : 'rejected');
         }
-      })();
+      })().catch(() => subscription.unsubscribe());
       return subscription;
     },
 

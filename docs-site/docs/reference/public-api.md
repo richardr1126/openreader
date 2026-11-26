@@ -288,7 +288,7 @@ reader view:
 
 | Body | Effect |
 | --- | --- |
-| `{ "type": "goto", "documentId": "…", "at": "<segmentKey>" }` | Open a document at a sentence from search or the reader. `page` picks a PDF page instead, or when the sentence is gone. |
+| `{ "type": "goto", "documentId": "…", "at": "<segmentKey>" }` | Open a document at a sentence from search or the reader. `page` picks a PDF page instead, or when the sentence is gone. Playback the user started carries on from there; `goto` never starts it. |
 | `{ "type": "play" }` | Start reading aloud. Also needs `audio:generate`. |
 | `{ "type": "pause" }` | Pause. |
 

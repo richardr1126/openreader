@@ -487,7 +487,7 @@ export class ComputeWorkerClient {
 
   /** Without a reader ID, the user's entry goes whichever view wrote it. */
   async removeReaderPresence(userKey: string, readerId: string | null): Promise<void> {
-    const suffix = readerId ? `?readerId=${encodeURIComponent(readerId)}` : '';
+    const suffix = readerId !== null ? `?readerId=${encodeURIComponent(readerId)}` : '';
     await this.requestJson('DELETE', `/v1/reader-presence/${userKey}${suffix}`);
   }
 

@@ -99,10 +99,11 @@ and `redirect_uris` to 20 entries; larger values return `invalid_client_metadata
 
 Scopes do not imply one another. Request `documents:read` along with
 `audio:generate` to read the resulting audiobook; that combination also lets
-status reads advance it. With `documents:read` alone, reads never start work. No
-scope grants admin, provider
-configuration, account management or worker access, and audio never streams to a
-client. All
+status reads advance it. With `documents:read` alone, reads never start
+audiobook work; the one exception is searching a document never opened before,
+which prepares its reading plan first and counts toward compute limits. No scope
+grants admin, provider configuration, account management or worker access, and
+audio never streams through v1 or MCP. All
 library operations remain limited to the approving user's resources.
 
 ## Authorization code with PKCE
