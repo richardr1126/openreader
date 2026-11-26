@@ -1,8 +1,9 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ saved: vi.fn(), resolve: vi.fn(), plan: vi.fn(), operation: vi.fn(), artifact: vi.fn() }));
+const mocks = vi.hoisted(() => ({ caller: vi.fn(), saved: vi.fn(), resolve: vi.fn(), plan: vi.fn(), operation: vi.fn(), artifact: vi.fn() }));
 
-vi.mock('@/lib/server/audiobooks/request', () => ({ loadSavedPlayback: mocks.saved }));
+vi.mock('@/lib/server/audiobooks/request', () => ({ loadSavedPlayback: mocks.saved, resolveAudiobookCaller: mocks.caller }));
+vi.mock('@/lib/server/compute-worker/client', () => ({ isComputeWorkerAvailable: () => true, isComputeWorkerUnavailableError: () => false }));
 vi.mock('@/lib/server/reader/playback', () => ({ resolveDefaultPlaybackRequest: mocks.resolve, createAdmittedPlaybackPlanOperation: mocks.operation }));
 vi.mock('@/lib/server/tts/playback-request', () => ({ buildTtsPlaybackPlanningInput: mocks.plan }));
 vi.mock('@/lib/server/tts/playback-plans', () => ({ readTtsPlaybackPlanArtifact: mocks.artifact }));
@@ -10,6 +11,8 @@ vi.mock('@/lib/server/runtime-config', () => ({ getResolvedRuntimeConfig: async 
 
 import { parseDocumentSearchLimit, parseDocumentSearchQuery, searchDocument } from '@/lib/server/documents/search';
 import { ApiRequestError } from '@/lib/server/api/responses';
+import { GET } from '@/app/api/v1/documents/[id]/search/route';
+import { NextRequest } from 'next/server';
 
 const doc = 'a'.repeat(64);
 const caller = { scope: { userId: 'u1', storageUserId: 'u1', documentVersion: 3, readerType: 'pdf' } } as never;
@@ -72,4 +75,12 @@ test('queries and limits are validated', () => {
   expect(parseDocumentSearchLimit('5')).toBe(5);
   expect(() => parseDocumentSearchLimit('0')).toThrow(ApiRequestError);
   expect(() => parseDocumentSearchLimit(201)).toThrow(ApiRequestError);
+});
+
+test('the route answers a PDF still being parsed with that answer, not a server error', async () => {
+  mocks.caller.mockResolvedValue(caller);
+  mocks.saved.mockResolvedValue(Response.json({ error: { code: 'DOCUMENT_PREPARING' } }, { status: 409, headers: { 'Retry-After': '5' } }));
+  const response = await GET(new NextRequest(`http://localhost:3003/api/v1/documents/${doc}/search?q=spice`), { params: Promise.resolve({ id: doc }) });
+  expect(response.status).toBe(409);
+  expect(response.headers.get('retry-after')).toBe('5');
 });

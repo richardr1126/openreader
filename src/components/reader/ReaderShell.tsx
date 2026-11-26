@@ -66,10 +66,11 @@ export function ReaderShell<T extends ReaderType>({
   } = useTTS();
   const router = useRouter();
   // A link such as a search match opens at one sentence (`?at=<segmentKey>`).
-  // It is read once for this reader and then dropped from the address, so a
-  // reload resumes from the saved position the cursor has written since.
+  // It holds through retries until a renderer is ready, then belongs to that
+  // attempt alone and leaves the address, so a reparse or reload resumes from
+  // the saved position the cursor has written since.
   const searchParams = useSearchParams();
-  const [linkedSegmentKey] = useState(() => searchParams.get('at'));
+  const [link, setLink] = useState(() => ({ segmentKey: searchParams.get('at'), attemptKey: null as string | null }));
   const canExportAudiobook = useFeatureFlag('enableAudiobookExport');
   const {
     disableProgressPersistence,
@@ -99,6 +100,7 @@ export function ReaderShell<T extends ReaderType>({
   }, [advanceRendererAttempt, disableProgressPersistence, restartBootstrapQuery]);
   const attemptKey = `${surfaceKey}:${rendererAttempt}`;
   const rendererReady = readyAttemptKey === attemptKey;
+  const linkedSegmentKey = link.attemptKey === null || link.attemptKey === attemptKey ? link.segmentKey : null;
   const readyPayload = result.status === 'ready' && result.payload.readerType === readerType
     ? result.payload as Extract<ReaderPayload, { readerType: T }>
     : null;
@@ -130,12 +132,13 @@ export function ReaderShell<T extends ReaderType>({
   const adoptedReadyVersionRef = useRef<{ attemptKey: string; version: number } | null>(null);
   const adoptedSurface = Boolean(payload) && adoption.adoptedAttemptKey === attemptKey;
   useEffect(() => {
-    if (!adoptedSurface || !linkedSegmentKey) return;
+    if (!rendererReady || !link.segmentKey || link.attemptKey !== null) return;
+    setLink({ segmentKey: link.segmentKey, attemptKey });
     const url = new URL(window.location.href);
     if (!url.searchParams.has('at')) return;
     url.searchParams.delete('at');
     window.history.replaceState(window.history.state, '', url);
-  }, [adoptedSurface, linkedSegmentKey]);
+  }, [attemptKey, link, rendererReady]);
   const readyVersion = bootstrap.readyVersion;
   const replanning = bootstrap.replanning;
   const replannedPlan = payload?.plan;

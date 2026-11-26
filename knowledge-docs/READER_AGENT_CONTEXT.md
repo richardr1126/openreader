@@ -84,9 +84,14 @@ The live state and commands go through the worker's NATS, not SQL:
 Shape:
 
 - A reader view with sharing on publishes `{ readerId, documentId,
-  segmentKey, segmentOrdinal, page?, selection? }` to a private Next.js route
-  when it changes (debounced, never on a timer). The worker stores it in a KV
-  bucket keyed by user and reader, with a short TTL, and keeps no history.
+  segmentKey, segmentOrdinal, page, sentence, selection, playback,
+  lastCommand }` to a private Next.js route when it changes (debounced) and
+  once a minute while it stays open and visible, so an idle reader stays
+  reachable. The worker stores it in a KV bucket (`OPENREADER_READER_PRESENCE`)
+  with one entry per user, a 150-second TTL and no history: the most recently
+  active reader view is the one apps see. A hidden or closed view stops
+  renewing and drops out within the TTL; closing the page also deletes its
+  entry at once when the browser allows.
 - The reader listens for commands on a private SSE route that Next.js proxies
   from a worker stream for that user and reader. It reconnects within
   Vercel's 300-second function limit, as other proxied streams do.

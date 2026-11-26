@@ -174,8 +174,13 @@ export function parseCommand<Context>(tool: string, commands: CliCommand<Context
     const inline = equals === -1 ? undefined : token.slice(equals + 1);
     const flag = Object.hasOwn(command.flags, name) ? command.flags[name] : undefined;
     if (!flag) throw new CliUsageError(`Unknown flag --${name}.`, usage(erased));
+    const next = rest[index + 1];
+    // Another of this command's flags next means this one was left empty; --name=--x passes it on purpose.
+    const nextName = next?.startsWith('--') ? next.slice(2).split('=')[0] : null;
+    if (inline === undefined && (next === undefined || (nextName !== null && Object.hasOwn(command.flags, nextName)))) {
+      throw new CliUsageError(`--${name} needs a value.`, usage(erased));
+    }
     const raw = inline ?? rest[++index];
-    if (raw === undefined) throw new CliUsageError(`--${name} needs a value.`, usage(erased));
     flags[name] = flagValue(name, flag, raw, erased);
   }
   const specs = command.args;

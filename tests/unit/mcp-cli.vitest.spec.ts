@@ -28,6 +28,12 @@ test('a flag parser runs during parsing, before the command, and its error is a 
   expect(run).not.toHaveBeenCalled();
 });
 
+test('a flag left empty never takes the next flag as its value, and a negative number is still a value', () => {
+  expect(() => parse('docs search doc dune --limit --limit 2')).toThrow('--limit needs a value.');
+  expect(() => parse('docs search doc dune --limit -2')).not.toThrow('needs a value');
+  expect(parse('audiobook create doc --voice=--a/b/c')).toMatchObject({ flags: { voice: ['--a', 'b', 'c'] } });
+});
+
 test('only declared flags are read, including names that exist on every object', () => {
   expect(() => parse('docs search doc x --constructor 1')).toThrow('Unknown flag --constructor.');
   expect(() => parse('docs search doc x --limit 1.5')).toThrow('--limit must be a whole number.');

@@ -23,6 +23,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const result = await searchDocument(caller, documentId, query, limit);
     return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
+    // A PDF still parsing answers with its own response, such as DOCUMENT_PREPARING.
+    if (error instanceof Response) return error;
     return apiCatchResponse(error, {
       logger,
       event: 'documents.search.failed',
