@@ -33,6 +33,8 @@ An app can ask to:
 - move your open reader and play or pause it,
 - keep access when you are away, until you disconnect it.
 
+Untick anything you don't want the app to do before you choose **Allow access**. An app that needs it later has to ask again. When you approve a code from another device, you approve everything that device asked for.
+
 Apps can't see provider keys or administer the instance. Audio an app generates counts toward your limits and storage.
 
 ## Sharing your reader

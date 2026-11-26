@@ -16,7 +16,7 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   const registered = await request.post(metadata.registration_endpoint, { data: {
     client_name: name, application_type: 'native', redirect_uris: [redirect], token_endpoint_auth_method: 'none',
     grant_types: ['authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:device_code'],
-    response_types: ['code'], scope: 'documents:read offline_access', resources: [resource],
+    response_types: ['code'], scope: 'documents:read audio:generate offline_access', resources: [resource],
   } });
   expect(registered.status()).toBe(201);
   const { client_id: clientId } = await registered.json();
@@ -24,7 +24,7 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   const state = randomBytes(16).toString('hex');
   const authorize = new URL(metadata.authorization_endpoint);
   authorize.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'code',
-    scope: 'documents:read offline_access', resource, state, code_challenge_method: 'S256',
+    scope: 'documents:read audio:generate offline_access', resource, state, code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(verifier).digest('base64url'), prompt: 'consent' }).toString();
   await page.route(`${redirect}**`, route => route.fulfill({ contentType: 'text/html', body: '<h1>Returned to reader tool</h1>' }));
   await page.goto(authorize.toString());
@@ -45,6 +45,8 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   await page.getByPlaceholder('Password', { exact: true }).fill('TestAccount#2026');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByText('First Administrator', { exact: true })).toBeVisible();
+  // The person can decline part of what the app asks for.
+  await page.getByRole('checkbox', { name: /Generate speech and audiobooks/ }).uncheck();
   await page.getByRole('button', { name: 'Allow access', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Returned to reader tool' })).toBeVisible();
   const callback = new URL(page.url());
@@ -54,6 +56,7 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
     client_id: clientId, redirect_uri: redirect, code: callback.searchParams.get('code')!, code_verifier: verifier, resource } });
   expect(exchanged.status()).toBe(200);
   const tokens = await exchanged.json();
+  expect(tokens.scope.split(' ').sort()).toEqual(['documents:read', 'offline_access']);
   const bearer = { Authorization: `Bearer ${tokens.access_token}` };
   expect((await page.request.get('/api/v1/me', { headers: bearer })).status()).toBe(200);
   // Even an attached administrator cookie cannot widen the token's read scope.
