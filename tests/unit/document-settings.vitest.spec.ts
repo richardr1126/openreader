@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { mergeDocumentSettings, resolveBookVoice } from '../../src/lib/shared/document-settings';
+import { mergeDocumentSettings, preserveDocumentAppearance, resolveBookVoice } from '../../src/lib/shared/document-settings';
 import { DEFAULT_DOCUMENT_SETTINGS } from '../../src/types/document-settings';
 
 describe('document settings language', () => {
@@ -55,5 +55,19 @@ describe('book voice override', () => {
       ...defaults,
       override: { providerRef: 'kokoro', ttsModel: 'kokoro', voiceSpeed: 1.5 },
     })).toEqual({ voice: 'af_sky', voiceSpeed: 1.5, ownVoice: false, ownVoiceSpeed: true });
+  });
+});
+
+describe('sharing with connected apps', () => {
+  test('keeps an explicit choice and drops anything else', () => {
+    expect(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { shareWithApps: false }).shareWithApps).toBe(false);
+    expect(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { shareWithApps: true }).shareWithApps).toBe(true);
+    expect(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { shareWithApps: 'no' }).shareWithApps).toBeUndefined();
+  });
+
+  test('a speech save that leaves it out keeps the book private', () => {
+    const previous = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { shareWithApps: false });
+    expect(preserveDocumentAppearance(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { language: 'fr' }), previous).shareWithApps).toBe(false);
+    expect(preserveDocumentAppearance(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { shareWithApps: true }), previous).shareWithApps).toBe(true);
   });
 });

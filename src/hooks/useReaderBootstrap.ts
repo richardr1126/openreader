@@ -41,7 +41,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
     if (snapshot.status !== 'ready' || !commit || commit.owner !== surfaceOwner || commit === atStart) return snapshot;
     return { ...snapshot, payload: { ...snapshot.payload, settings: { ...snapshot.payload.settings,
       typography: commit.settings.typography, highlightAppearance: commit.settings.highlightAppearance,
-      presentation: commit.settings.presentation } } };
+      presentation: commit.settings.presentation, shareWithApps: commit.settings.shareWithApps } } };
   }, [surfaceOwner]);
   const loadBootstrap = useCallback(async (retryPdf = false) => {
     const atStart = lastSettingsCommit.current;
@@ -149,9 +149,9 @@ export function useReaderBootstrap(documentId: string | undefined) {
   const acknowledgeSettings = useCallback((settings: DocumentSettings) => {
     lastSettingsCommit.current = { owner: surfaceOwner, settings };
   }, [surfaceOwner]);
-  // Presentation edits update the existing ready snapshot. Bootstrapping again
-  // would needlessly resolve audio work for a color or font change.
-  const updatePresentation = async (patch: Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation'>) => {
+  // Presentation and sharing edits update the existing ready snapshot.
+  // Bootstrapping again would needlessly resolve audio work for them.
+  const updateReaderSettings = async (patch: Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps'>) => {
     const current = queryClient.getQueryData<ReaderBootstrapResult>(key);
     // A replan may still be returning a snapshot from before the last speech
     // save. Base this write on the acknowledged settings, not that older view;
@@ -245,7 +245,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
     retryError: retryOwner?.owner === surfaceOwner ? retryError : null,
     retryDocumentSource,
     updateSettings,
-    updatePresentation,
+    updateReaderSettings,
     acknowledgeSettings,
     scheduleProgress,
     enableProgressPersistence,

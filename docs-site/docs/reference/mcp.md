@@ -96,7 +96,8 @@ error says when to search again.
 `reader view` shows what the user is reading: with a reader open and sharing, the
 document, the sentence being read, the PDF page, any text the user has selected and
 whether it is playing; otherwise the last document opened and where the user left
-off. Selected text is often what the user is asking about.
+off. Documents the user keeps from connected apps never appear. Selected text is
+often what the user is asking about.
 
 `reader goto <doc> --at <segmentKey>` moves the open reader to a sentence from
 `docs search` or `reader view`, and `--page` to a PDF page. `reader play` also

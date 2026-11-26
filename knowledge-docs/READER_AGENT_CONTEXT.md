@@ -20,8 +20,8 @@ context and send a few commands; the browser keeps playing audio itself.
 2. **Control:** live navigation and play/pause of an open reader. Play also
    needs `audio:generate`, since playback generates speech.
 3. **Consent:** new OAuth scopes on the consent screen. Once the user has
-   approved an app with a reader scope, sharing is on by default in every
-   reader view, and the user can turn it off in a given reader view.
+   approved an app with a reader scope, sharing is on by default for every
+   document, and the user can turn it off for a given document.
 4. **Search:** full text inside one document, reusing the reader's in-book
    search. A search may create the document's reading plan, which is worker
    compute and counts toward the user's compute limits. Library search stays
@@ -71,7 +71,8 @@ Until then, "a reader view" means one open reader page.
    answer is 200 with an `outcome` (`done`, `sent`, `needs_user_gesture`,
    `not_found`, `failed` or `not_open`) and, for goto, a `webUrl` the user
    can open whether or not a view was open to move. A missing document is 404
-   and play without `audio:generate` is 403.
+   play without `audio:generate` is 403, and so is goto to a document the user
+   keeps from connected apps.
 
 ## Live channel
 
@@ -133,8 +134,13 @@ Known risks:
   channel. Publishing answers 409 `READER_SHARING_OFF` once the last such app
   is disconnected, and the view stops.
 - With one, the reader header shows which apps can see it, and a switch that
-  turns sharing off for that reader view (kept per browser tab). Turning
-  sharing off deletes the view's live state at once.
+  keeps the document from them. It is the document setting `shareWithApps`
+  (left out means shared), saved with the book's other settings in
+  `document_settings.data_json`, so it follows the user across devices without
+  a migration, and saving it never re-plans. Turning it off deletes the view's
+  live state at once. `readReaderContext` skips such a document, live or saved
+  (the saved fallback looks through the 50 most recently opened), and goto to
+  it is `403 DOCUMENT_NOT_SHARED`.
 - Disconnecting an app in Connected apps revokes it as today. Once no app holds
   a reader scope, readers stop publishing.
 - The privacy policy describes connected apps and live reader state: what is

@@ -11,7 +11,7 @@ import type { ReaderType } from '@/types/user-state';
  * Shares one reader view's live state with the connected apps the user
  * approved for it: the document, the sentence being read, the PDF page, any
  * selected text, and whether it is playing. Nothing is published unless an app
- * holds a reader scope, and the user can turn sharing off for this view.
+ * holds a reader scope and the document's `shareWithApps` setting allows it.
  */
 export type ReaderSharingApp = { id: string; name: string; scopes: string[] };
 
@@ -21,25 +21,6 @@ const HEARTBEAT_MS = 60_000;
 const PUBLISH_DEBOUNCE_MS = 400;
 const SELECTION_MAX_LENGTH = 2_000;
 const SENTENCE_MAX_LENGTH = 1_000;
-/** Per browser tab, which is one reader view until the reader has tabs of its own. */
-const SHARING_OFF_KEY = 'openreader:reader-sharing-off';
-
-function readSharingOff(): boolean {
-  try {
-    return window.sessionStorage.getItem(SHARING_OFF_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeSharingOff(off: boolean) {
-  try {
-    if (off) window.sessionStorage.setItem(SHARING_OFF_KEY, '1');
-    else window.sessionStorage.removeItem(SHARING_OFF_KEY);
-  } catch {
-    // Without storage, the choice lasts until the page closes.
-  }
-}
 
 function newReaderId(): string {
   return crypto.randomUUID().replace(/-/g, '');
@@ -125,17 +106,18 @@ type CommandOutcome = 'done' | 'needs_user_gesture' | 'not_found' | 'failed';
 /** How long a closed command stream waits before reconnecting, after the browser gives up on it. */
 const COMMANDS_RECONNECT_MS = 10_000;
 
-export function useReaderPresence({ documentId, readerType, active }: {
+export function useReaderPresence({ documentId, readerType, active, shared }: {
   documentId: string | undefined;
   readerType: ReaderType;
   /** True once the reader shows the document. */
   active: boolean;
+  /** The document's sharing setting. */
+  shared: boolean;
 }) {
   const { currentSentenceOrdinal, playbackSegments, playbackPhase, isPlaying, currDocPageNumber, skipToOrdinal, togglePlay, pause } = useTTS();
   const router = useRouter();
   const [readerId] = useState(newReaderId);
   const [apps, setApps] = useState<ReaderSharingApp[]>([]);
-  const [sharingOff, setSharingOff] = useState(readSharingOff);
 
   // Apps approved or disconnected in another tab show up when this one is next shown.
   useEffect(() => {
@@ -160,7 +142,7 @@ export function useReaderPresence({ documentId, readerType, active }: {
     };
   }, [active]);
 
-  const sharing = active && !sharingOff && apps.length > 0 && Boolean(documentId);
+  const sharing = active && shared && apps.length > 0 && Boolean(documentId);
   const controllable = sharing && apps.some(app => app.scopes.includes('reader:control'));
   const selection = useSelectedText(sharing);
   const segment = currentSentenceOrdinal === null ? null
@@ -293,10 +275,5 @@ export function useReaderPresence({ documentId, readerType, active }: {
     };
   }, [apply, controllable, publish, readerId]);
 
-  const setSharing = useCallback((on: boolean) => {
-    writeSharingOff(!on);
-    setSharingOff(!on);
-  }, []);
-
-  return { apps, sharing, sharingAvailable: active && apps.length > 0, setSharing };
+  return { apps, sharing, sharingAvailable: active && apps.length > 0 };
 }

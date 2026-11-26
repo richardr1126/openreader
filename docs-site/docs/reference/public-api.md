@@ -299,8 +299,9 @@ browser will not start audio until the user clicks the page; `failed`; or
 `not_open` when no reader view is sharing. For `goto`, `webUrl` opens the reader
 at the target, so the user can follow it when no view was open.
 
-A reader view shares only while an app holding a reader scope is connected, and
-the user can turn sharing off in that view. Live reader state is kept for a few
+A reader view shares only while an app holding a reader scope is connected. The
+user can turn sharing off per document: such a document never appears here, live
+or saved, and `goto` to it answers `403 DOCUMENT_NOT_SHARED`. Live reader state is kept for a few
 minutes in memory and never stored in the database.
 
 ## Errors and downloads

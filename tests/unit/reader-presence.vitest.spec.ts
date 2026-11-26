@@ -45,6 +45,7 @@ beforeEach(() => {
   state.sqlite.exec(`
     create table documents (id text, user_id text, name text, type text, recently_opened_at integer, primary key(id,user_id));
     create table user_document_progress (user_id text, document_id text, segment_key text, segment_ordinal integer, progress real, updated_at integer);
+    create table document_settings (document_id text, user_id text, data_json text, primary key(document_id,user_id));
   `);
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run('pdf1', 'owner', 'Dune.pdf', 'pdf', 5);
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run('epub1', 'owner', 'Emma.epub', 'epub', 9);
@@ -56,6 +57,8 @@ afterEach(() => state.sqlite.close());
 
 const put = (body: unknown) => PUT(new NextRequest('http://localhost/api/reader/presence', { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) }));
 const v1 = () => getReader(new NextRequest('http://localhost/api/v1/reader'));
+const command = (body: unknown) => commandReader(new NextRequest('http://localhost/api/v1/reader/commands', {
+  method: 'POST', headers: { origin: 'http://localhost' }, body: JSON.stringify(body) }));
 
 test('the reader lists only apps with a reader scope, and none without a worker', async () => {
   expect(await (await GET(new NextRequest('http://localhost/api/reader/presence'))).json())
@@ -106,9 +109,29 @@ test('v1 reader returns the live view, else where the user last left off', async
   expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_EMPTY' } });
 });
 
+test('a document kept from connected apps never shows, live or saved, and goto refuses it', async () => {
+  const keepPrivate = (documentId: string) => state.sqlite.prepare('insert into document_settings values (?,?,?)')
+    .run(documentId, 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps: false }));
+  keepPrivate('pdf1');
+  // A view still publishing a document just made private falls back to saved state.
+  state.read.mockResolvedValue(live);
+  expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'epub1' } });
+
+  // The last-opened document is private, so the one opened before it is shown.
+  keepPrivate('epub1');
+  state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run('txt1', 'owner', 'Notes.txt', 'txt', 1);
+  expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'txt1' } });
+
+  const journal = 'c'.repeat(64);
+  state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run(journal, 'owner', 'Journal.txt', 'txt', null);
+  keepPrivate(journal);
+  const refused = await command({ type: 'goto', documentId: journal });
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(state.send).not.toHaveBeenCalled();
+});
+
 const bookId = 'a'.repeat(64);
-const command = (body: unknown) => commandReader(new NextRequest('http://localhost/api/v1/reader/commands', {
-  method: 'POST', headers: { origin: 'http://localhost' }, body: JSON.stringify(body) }));
 
 test('goto checks the document, sends it to the open reader, and always returns where it leads', async () => {
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run(bookId, 'owner', 'Notes.docx', 'docx', 1);

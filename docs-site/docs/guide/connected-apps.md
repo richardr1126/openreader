@@ -39,7 +39,7 @@ Apps can't see provider keys or administer the instance. Audio an app generates 
 
 ## Sharing your reader
 
-When an app can see your reader, an eye button appears in the reader's header. It lists the apps that can see or move the reader, and **Share this reader** turns sharing off for that tab. With sharing off, the app sees only the last document you opened and your saved position.
+When an app can see your reader, an eye button appears in the reader's header. It lists the apps that can see or move the reader. Turn off **Share this document** to keep a document from them on every device: apps can't see it while it's open, it's skipped when they ask what you last read, and they can't open it in your reader. It stays off until you turn it back on.
 
 ## Disconnect an app
 

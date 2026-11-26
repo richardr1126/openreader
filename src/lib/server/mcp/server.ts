@@ -484,7 +484,7 @@ const controlCommands: CliCommand<Context>[] = [
   command({
     name: ['reader', 'goto'],
     args: ['doc'],
-    summary: 'Move the open reader to a document, or to a sentence or PDF page in it. --at takes a segmentKey from "docs search" or "reader view". outcome not_open means no reader view is sharing: give the user webUrl instead.',
+    summary: 'Move the open reader to a document, or to a sentence or PDF page in it. --at takes a segmentKey from "docs search" or "reader view". outcome not_open means no reader view is sharing: give the user webUrl instead. DOCUMENT_NOT_SHARED means the user keeps that document from connected apps.',
     flags: {
       at: { type: 'string', description: 'A sentence key (segmentKey).' },
       page: { type: 'integer', description: 'A PDF page, used when --at is absent or not found.' },

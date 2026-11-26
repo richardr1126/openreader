@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { db } from '@openreader/database';
-import { documents, userDocumentProgress } from '@openreader/database/schema';
+import { documentSettings, documents, userDocumentProgress } from '@openreader/database/schema';
 import type { ApiPrincipal } from '@/lib/server/api/principal';
 import { ApiRequestError } from '@/lib/server/api/responses';
 import { listConnectedApps } from '@/lib/server/auth/connected-apps';
@@ -9,13 +9,15 @@ import { getComputeWorkerClient, isComputeWorkerAvailable } from '@/lib/server/c
 import type { ReaderCommand, ReaderPresence } from '@/lib/server/compute-worker/protocol';
 import { documentId as parseDocumentId } from '@/lib/server/documents/resources';
 import { readerPositionUrl } from '@/lib/server/documents/search';
+import { storedRecord } from '@/lib/server/reader/bootstrap';
 import { READING_POSITION_SEGMENT_KEY_MAX_LENGTH } from '@/lib/shared/reading-position';
 import type { DocumentType } from '@/types/documents';
 
 /**
  * Reader context for connected apps. A reader view publishes its live state
  * only while an app the user approved holds a reader scope; the worker keeps
- * it briefly in NATS under a hash of the user ID, never in SQL.
+ * it briefly in NATS under a hash of the user ID, never in SQL. A document
+ * whose `shareWithApps` setting is off never appears here and can't be steered.
  */
 const READER_SCOPES = ['reader:read', 'reader:control'];
 
@@ -49,11 +51,23 @@ export type ReaderContext = {
   webUrl: string;
 };
 
-async function ownedDocument(userId: string, documentId: string) {
-  const [row] = await db.select({ id: documents.id, name: documents.name, type: documents.type }).from(documents)
-    .where(and(eq(documents.userId, userId), eq(documents.id, documentId))).limit(1);
-  return row ? { id: row.id, name: row.name, type: row.type as DocumentType } : null;
+const settingsJoin = and(eq(documentSettings.userId, documents.userId), eq(documentSettings.documentId, documents.id));
+
+function sharedWithApps(dataJson: unknown): boolean {
+  return storedRecord(dataJson).shareWithApps !== false;
 }
+
+/** A document the user owns, and whether it is shared with connected apps. */
+async function sharedDocument(userId: string, documentId: string) {
+  const [row] = await db.select({ id: documents.id, name: documents.name, type: documents.type, settings: documentSettings.dataJson })
+    .from(documents).leftJoin(documentSettings, settingsJoin)
+    .where(and(eq(documents.userId, userId), eq(documents.id, documentId))).limit(1);
+  if (!row) return null;
+  return { id: row.id, name: row.name, type: row.type as DocumentType, shared: sharedWithApps(row.settings) };
+}
+
+/** How many recently opened documents the saved fallback looks through for one that is shared. */
+const SAVED_FALLBACK_LOOKBACK = 50;
 
 export async function readLiveReader(userId: string): Promise<ReaderPresence | null> {
   if (!isComputeWorkerAvailable()) return null;
@@ -64,20 +78,23 @@ export async function readLiveReader(userId: string): Promise<ReaderPresence | n
 export async function readReaderContext(principal: ApiPrincipal): Promise<ReaderContext | null> {
   const live = await readLiveReader(principal.userId);
   if (live) {
-    const document = await ownedDocument(principal.userId, live.documentId);
-    if (document) {
+    const found = await sharedDocument(principal.userId, live.documentId);
+    if (found?.shared) {
+      const document = { id: found.id, name: found.name, type: found.type };
       return { source: 'live', document, segmentKey: live.segmentKey, segmentOrdinal: live.segmentOrdinal, page: live.page,
         sentence: live.sentence, selection: live.selection, playback: live.playback, progress: null, updatedAt: live.updatedAt,
         webUrl: readerPositionUrl(document, live.segmentKey, live.page) };
     }
   }
-  const [row] = await db.select({ id: documents.id, name: documents.name, type: documents.type,
+  const recent = await db.select({ id: documents.id, name: documents.name, type: documents.type, settings: documentSettings.dataJson,
     segmentKey: userDocumentProgress.segmentKey, segmentOrdinal: userDocumentProgress.segmentOrdinal,
     progress: userDocumentProgress.progress, updatedAt: userDocumentProgress.updatedAt })
     .from(documents)
     .leftJoin(userDocumentProgress, and(eq(userDocumentProgress.userId, documents.userId), eq(userDocumentProgress.documentId, documents.id)))
+    .leftJoin(documentSettings, settingsJoin)
     .where(and(eq(documents.userId, principal.userId), isNotNull(documents.recentlyOpenedAt)))
-    .orderBy(desc(documents.recentlyOpenedAt)).limit(1);
+    .orderBy(desc(documents.recentlyOpenedAt)).limit(SAVED_FALLBACK_LOOKBACK);
+  const row = recent.find((entry: { settings: unknown }) => sharedWithApps(entry.settings));
   if (!row) return null;
   const document = { id: row.id, name: row.name, type: row.type as DocumentType };
   return { source: 'saved', document, segmentKey: row.segmentKey ?? null, segmentOrdinal: row.segmentOrdinal ?? null, page: null,
@@ -125,8 +142,9 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
   let command: ReaderCommand;
   const id = randomBytes(12).toString('base64url');
   if (input.type === 'goto') {
-    const document = await ownedDocument(principal.userId, input.documentId);
+    const document = await sharedDocument(principal.userId, input.documentId);
     if (!document) throw new ApiRequestError(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
+    if (!document.shared) throw new ApiRequestError(403, 'DOCUMENT_NOT_SHARED', 'The user keeps this document from connected apps.');
     webUrl = readerPositionUrl(document, input.segmentKey, input.page);
     const readerType = document.type === 'pdf' || document.type === 'epub' ? document.type : 'html';
     command = { id, type: 'goto', documentId: document.id, readerType, segmentKey: input.segmentKey, page: document.type === 'pdf' ? input.page : null };

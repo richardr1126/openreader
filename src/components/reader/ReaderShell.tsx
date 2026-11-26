@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import toast from 'react-hot-toast';
 import { DocumentHeaderMenu } from '@/components/documents/DocumentHeaderMenu';
 import { useFeatureFlag } from '@/contexts/RuntimeConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
@@ -185,7 +186,12 @@ export function ReaderShell<T extends ReaderType>({
     if (position) scheduleProgress({ documentId, ...position });
   }, [currentSentenceOrdinal, documentId, playbackSegments, rendererReady, scheduleProgress]);
 
-  const presence = useReaderPresence({ documentId, readerType, active: rendererReady });
+  const shareWithApps = payload?.settings.shareWithApps !== false;
+  const presence = useReaderPresence({ documentId, readerType, active: rendererReady, shared: shareWithApps });
+  const setShareWithApps = (share: boolean) => {
+    void bootstrap.updateReaderSettings({ shareWithApps: share })
+      .catch(() => toast.error(share ? 'Could not share this document' : 'Could not stop sharing this document'));
+  };
 
   const handleReady = useCallback(() => {
     setReadyAttemptKey(attemptKey);
@@ -278,7 +284,7 @@ export function ReaderShell<T extends ReaderType>({
         right={result.status === 'error' && result.notFound ? null : (
           <div ref={setHeaderActions} className="contents">
             {presence.sharingAvailable ? (
-              <ReaderSharingControl apps={presence.apps} sharing={presence.sharing} onSharingChange={presence.setSharing} />
+              <ReaderSharingControl apps={presence.apps} sharing={shareWithApps} onSharingChange={setShareWithApps} />
             ) : null}
             {!canMountRenderer || !rendererReady ? <DocumentHeaderMenu showAudiobookExport={canExportAudiobook} /> : null}
           </div>
@@ -298,7 +304,7 @@ export function ReaderShell<T extends ReaderType>({
             aria-hidden={!rendererReady}
           >
             <Fragment key={attemptKey}>
-              <ReaderAppearanceProvider readerType={readerType} settings={payload.settings} update={bootstrap.updatePresentation}>
+              <ReaderAppearanceProvider readerType={readerType} settings={payload.settings} update={bootstrap.updateReaderSettings}>
                 <Renderer
                   payload={payload}
                   document={sourceDocument}

@@ -6,7 +6,7 @@ import { EyeIcon } from '@/components/icons/Icons';
 import { PopoverRoot, PopoverSurface, PopoverTrigger, Switch, Tooltip, toolbarButtonStyles } from '@/components/ui';
 import type { ReaderSharingApp } from '@/hooks/useReaderPresence';
 
-/** Which connected apps can see this reader, and a switch that stops sharing it. */
+/** Which connected apps can see this reader, and a switch that keeps this document from them. */
 export function ReaderSharingControl({ apps, sharing, onSharingChange }: {
   apps: ReaderSharingApp[];
   sharing: boolean;
@@ -25,7 +25,7 @@ export function ReaderSharingControl({ apps, sharing, onSharingChange }: {
           </Tooltip>
           <PopoverSurface anchor={{ to: 'bottom end', gap: 6 }} className="w-64 space-y-3 text-sm">
             <div className="flex items-center justify-between gap-3">
-              <span id={labelId} className="font-medium text-foreground">Share this reader</span>
+              <span id={labelId} className="font-medium text-foreground">Share this document</span>
               <Switch checked={sharing} onChange={onSharingChange} ariaLabelledBy={labelId} size="sm" />
             </div>
             <ul className="space-y-1 text-muted">

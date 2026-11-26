@@ -133,7 +133,8 @@ export async function getWebPolicy(): Promise<PolicyDocument> {
               sentence and PDF page shown, text you select there, and whether it is playing. That state exists so the
               app can answer about what you are reading and, with reader control, move or play the reader for you. It
               is kept only in memory by the compute service&apos;s message queue, for a few minutes, under a hashed
-              account key, and is never written to disk or the database. You can turn sharing off in any reader view.
+              account key, and is never written to disk or the database. You can turn sharing off for any document, which also keeps it out
+              of what the app sees when no reader is open.
             </li>
             <li>
               <strong>Security and operations data:</strong> request metadata, error and service logs, durable job and

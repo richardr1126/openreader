@@ -87,10 +87,11 @@ export function mergeDocumentSettings(
     ...(playback ? { playback: { ...(typeof playback.maxSegmentLength === 'number' && Number.isFinite(playback.maxSegmentLength)
       ? { maxSegmentLength: clampTtsSegmentMaxBlockLength(playback.maxSegmentLength) } : {}) } } : {}),
     ...(pdfLayout ? { pdfLayout } : {}),
+    ...(typeof rec.shareWithApps === 'boolean' ? { shareWithApps: rec.shareWithApps } : {}),
   };
 }
 
-/** Omitted presentation fields are preserved for speech-only and older clients.
+/** Omitted presentation and sharing fields are preserved for speech-only and older clients.
  * An explicit empty object resets a book to global inheritance. */
 export function preserveDocumentAppearance(incoming: DocumentSettings, previous: DocumentSettings): DocumentSettings {
   return {
@@ -102,6 +103,7 @@ export function preserveDocumentAppearance(incoming: DocumentSettings, previous:
     ...(incoming.presentation === undefined && previous.presentation !== undefined ? { presentation: previous.presentation } : {}),
     ...(incoming.playback === undefined && previous.playback !== undefined ? { playback: previous.playback } : {}),
     ...(incoming.pdf === undefined && previous.pdf !== undefined ? { pdf: previous.pdf } : {}),
+    ...(incoming.shareWithApps === undefined && previous.shareWithApps !== undefined ? { shareWithApps: previous.shareWithApps } : {}),
   };
 }
 

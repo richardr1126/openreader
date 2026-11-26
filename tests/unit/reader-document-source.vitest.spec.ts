@@ -197,11 +197,11 @@ test('an appearance save after an acknowledged book voice save keeps the new voi
   mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
   await act(async () => renderProbe('pdf', 0));
   await waitFor(() => latest?.documentSource.status === 'ready');
-  await act(async () => { await latest!.updatePresentation({ presentation: {} }); });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: {} }); });
   const voiceOverride = { providerRef: 'fish', ttsModel: 's2.1-pro-free', voice: 'clone:new' };
   // The voice save goes through the playback controller, not this hook.
   act(() => latest!.acknowledgeSettings({ ...initial.settings, presentation: {}, voiceOverride }));
-  await act(async () => { await latest!.updatePresentation({ presentation: { showsLayout: true } }); });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
   expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ voiceOverride, presentation: { showsLayout: true } });
 });
 
@@ -236,7 +236,7 @@ test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance s
   let saving: Promise<void> | undefined;
   await act(async () => { saving = latest!.updateSettings({ ...initial.settings, pdf: { skipBlockKinds: [] } }); });
   await waitFor(() => mocks.getReaderBootstrap.mock.calls.length === 2);
-  await act(async () => { await latest!.updatePresentation({ presentation: {} }); });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: {} }); });
   expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ pdf: { skipBlockKinds: [] }, presentation: {} });
   if (delivery === 'http') {
     await act(async () => { pending.resolve({ status: 'ready', payload: initial }); await saving; });
@@ -260,7 +260,7 @@ test('an appearance save while the open reader replans succeeds without waiting 
   mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'pending', operationId: 'replan' });
   await act(async () => { await latest!.updateSettings({ ...initial.settings, pdf: { skipBlockKinds: [] } }); });
   await waitFor(() => latest?.replanning === true);
-  await act(async () => { await latest!.updatePresentation({ presentation: { showsLayout: true } }); });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
   expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ pdf: { skipBlockKinds: [] }, presentation: { showsLayout: true } });
 });
 

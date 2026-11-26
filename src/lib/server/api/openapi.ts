@@ -66,8 +66,9 @@ export const publicApiSpec = {
     '/me': { get: operation('getMe', 'Read the current identity, scopes and speech usage', 'documents:read', { '200': response('Current caller.', ref('Me')) }) },
     '/reader': { get: operation('getReader', 'Read what the user is reading', 'reader:read', { '200': response('The open reader view that is sharing (source live), else the last document opened and its saved position (source saved).', ref('ReaderContext')),
       '404': { ...errorResponse, description: 'READER_EMPTY: the user has not opened a document yet.' } },
-      { description: 'A reader view shares its live state only while an app the user approved holds a reader scope, and the user can turn sharing off in that view. Live state is kept briefly while the reader stays open and is never stored in the database.' }) },
+      { description: 'A reader view shares its live state only while an app the user approved holds a reader scope. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while the reader stays open and is never stored in the database.' }) },
     '/reader/commands': { post: operation('commandReader', 'Move, play or pause the open reader', 'reader:control', { '200': response('What the open reader view did with the command.', ref('ReaderCommandResult')),
+      '403': { ...errorResponse, description: 'DOCUMENT_NOT_SHARED: the user keeps the goto document from connected apps. INSUFFICIENT_SCOPE: play without audio:generate.' },
       '404': { ...errorResponse, description: 'DOCUMENT_NOT_FOUND: goto named a document the user does not have.' } },
       { requestBody: body(ref('ReaderCommand')), description: 'Sends the command to the reader view that is sharing. play also needs audio:generate, since playing can generate speech. A browser starts audio only after the user has interacted with the page, so play can report needs_user_gesture. With no view open, the outcome is not_open; for goto, webUrl still opens the reader there.' }) },
     '/documents': {
