@@ -24,7 +24,7 @@ import { signUploadLink } from '@/lib/server/documents/upload-links';
 import { prepareDocumentUpload, submitDocumentUpload, uploadId } from '@/lib/server/documents/uploads';
 import { createFolder, deleteFolder, folderId, listFolders, requireFolder, updateFolder } from '@/lib/server/folders';
 import { serverLogger } from '@/lib/server/logger';
-import { readReaderContext } from '@/lib/server/reader/presence';
+import { commandReader, parseReaderCommand, readReaderContext } from '@/lib/server/reader/presence';
 import { listCachedVoices } from '@/lib/server/tts/cached-voices';
 import { listSpeechProviders, listVoices } from '@/lib/server/tts/voices';
 import { API_SCOPES } from '@/lib/shared/api-scopes';
@@ -480,6 +480,30 @@ const readerCommands: CliCommand<Context>[] = [
   }),
 ];
 
+const controlCommands: CliCommand<Context>[] = [
+  command({
+    name: ['reader', 'goto'],
+    args: ['doc'],
+    summary: 'Move the open reader to a document, or to a sentence or PDF page in it. --at takes a segmentKey from "docs search" or "reader view". outcome not_open means no reader view is sharing: give the user webUrl instead.',
+    flags: {
+      at: { type: 'string', description: 'A sentence key (segmentKey).' },
+      page: { type: 'integer', description: 'A PDF page, used when --at is absent or not found.' },
+    },
+    run: async ({ args, flags }, { principal }) =>
+      commandReader(principal, parseReaderCommand({ type: 'goto', documentId: args.doc, at: flags.at, page: flags.page })),
+  }),
+  command({
+    name: ['reader', 'play'],
+    summary: 'Start reading aloud in the open reader. Needs the audio:generate scope. outcome needs_user_gesture means the browser blocks audio until the user clicks the page: ask them to press play.',
+    run: async (_input, { principal }) => commandReader(principal, { type: 'play' }),
+  }),
+  command({
+    name: ['reader', 'pause'],
+    summary: 'Pause reading aloud in the open reader.',
+    run: async (_input, { principal }) => commandReader(principal, { type: 'pause' }),
+  }),
+];
+
 async function failure(error: unknown): Promise<CallToolResult> {
   if (error instanceof CliUsageError) return { isError: true, content: [{ type: 'text', text: error.message }] };
   const response = error instanceof Response ? error
@@ -512,12 +536,12 @@ function describe(summary: string, tool: string, commands: CliCommand<Context>[]
 export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServer {
   const server = new McpServer({ name: 'openreader', version: '1' }, {
     instructions: [
-      'OpenReader turns documents in the user\'s library into audiobooks. Its tools take gh-style command lines: openreader reads, openreader_docs adds and organizes documents and folders, openreader_audio generates and cancels audiobooks, openreader_reader shows what the user is reading, and openreader_delete deletes documents, folders or audiobooks. Output is JSON.',
+      'OpenReader turns documents in the user\'s library into audiobooks. Its tools take gh-style command lines: openreader reads, openreader_docs adds and organizes documents and folders, openreader_audio generates and cancels audiobooks, openreader_reader shows what the user is reading, openreader_control moves, plays and pauses the user\'s open reader, and openreader_delete deletes documents, folders or audiobooks. Output is JSON.',
       'To add a file from the user\'s device, run "docs upload". Give the user its uploadPageUrl, or, with a shell, send the file to the one-time upload URL it prepares and then run "docs add <uploadId>".',
       'Before creating an audiobook, run "voices cached <doc>": a voice listed there, with its modelSpeed, reuses audio already generated for the book. Otherwise "audiobook create" uses the saved speech settings, or a voice ID from "voices list".',
       'Audiobooks generate in the background: "audiobook create" returns at once and "audiobook view <id>" reports progress. Each audiobook has a next field that says what to do with it, such as the command that resumes a cancelled or interrupted one. webUrl opens the document for the user, and webDownloadUrl, once the audiobook is ready, starts its download. Give the user these links as they are.',
       'To find text inside a document, run "docs search <doc> <query>". Each match\'s webUrl opens the reader at that sentence.',
-      'To see what the user is reading, run "reader view". Text the user selected there is often what they are asking about.',
+      'To see what the user is reading, run "reader view". Text the user selected there is often what they are asking about. To take the user to a match from "docs search", run "reader goto <doc> --at <segmentKey>".',
       'To remove only an audiobook, use "audiobook delete <id>": "docs delete" removes the whole document with all of its audio.',
     ].join('\n'),
   });
@@ -568,6 +592,15 @@ export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServe
     annotations: { readOnlyHint: true },
     scopeChallenge: scope('reader:read'),
   }, ({ command: line }) => runCommand('openreader_reader', readerCommands, line, context()));
+
+  server.registerTool('openreader_control', {
+    title: 'OpenReader control',
+    description: describe('Move, play or pause the reader the user has open in OpenReader.', 'openreader_control', controlCommands),
+    inputSchema: z.object({ command: commandLine }),
+    // Moving and playing change only what the user's open reader shows.
+    annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    scopeChallenge: scope('reader:control'),
+  }, ({ command: line }) => runCommand('openreader_control', controlCommands, line, context()));
 
   return server;
 }

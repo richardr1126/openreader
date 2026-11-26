@@ -365,6 +365,7 @@ describe('server-state architecture', () => {
       '/api/v1/openapi.json',
       '/api/v1/providers',
       '/api/v1/reader',
+      '/api/v1/reader/commands',
       '/api/v1/speech',
       '/api/v1/uploads',
       '/api/v1/uploads/[uploadId]',

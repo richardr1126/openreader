@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTTS } from '@/contexts/TTSContext';
+import { useLatestRef } from '@/hooks/useLatestRef';
+import { linkedSegment } from '@/lib/shared/reading-position';
 import type { ReaderType } from '@/types/user-state';
 
 /**
@@ -107,13 +110,24 @@ function useSelectedText(enabled: boolean): string | null {
   return enabled ? selection : null;
 }
 
+type ReaderCommand =
+  | { id: string; type: 'goto'; documentId: string; readerType: ReaderType; segmentKey: string | null; page: number | null }
+  | { id: string; type: 'play' }
+  | { id: string; type: 'pause' };
+
+type CommandOutcome = 'done' | 'needs_user_gesture' | 'not_found' | 'failed';
+
+/** How long a closed command stream waits before reconnecting, after the browser gives up on it. */
+const COMMANDS_RECONNECT_MS = 10_000;
+
 export function useReaderPresence({ documentId, readerType, active }: {
   documentId: string | undefined;
   readerType: ReaderType;
   /** True once the reader shows the document. */
   active: boolean;
 }) {
-  const { currentSentenceOrdinal, playbackSegments, playbackPhase, isPlaying, currDocPageNumber } = useTTS();
+  const { currentSentenceOrdinal, playbackSegments, playbackPhase, isPlaying, currDocPageNumber, skipToOrdinal, togglePlay, pause } = useTTS();
+  const router = useRouter();
   const [readerId] = useState(newReaderId);
   const [apps, setApps] = useState<ReaderSharingApp[]>([]);
   const [sharingOff, setSharingOff] = useState(readSharingOff);
@@ -129,6 +143,7 @@ export function useReaderPresence({ documentId, readerType, active }: {
   }, [active]);
 
   const sharing = active && !sharingOff && apps.length > 0 && Boolean(documentId);
+  const controllable = sharing && apps.some(app => app.scopes.includes('reader:control'));
   const selection = useSelectedText(sharing);
   const segment = currentSentenceOrdinal === null ? null
     : playbackSegments.find(entry => entry.ordinal === currentSentenceOrdinal) ?? null;
@@ -147,32 +162,31 @@ export function useReaderPresence({ documentId, readerType, active }: {
     playback,
   } : null), [currDocPageNumber, documentId, playback, readerId, readerType, segment, selection]);
 
-  const stateRef = useRef(state);
-  const sharingRef = useRef(sharing);
-  useEffect(() => {
-    stateRef.current = state;
-    sharingRef.current = sharing;
-  }, [sharing, state]);
-  const lastCommandRef = useRef<{ id: string; outcome: string } | null>(null);
+  const stateRef = useLatestRef(state);
+  const sharingRef = useLatestRef(sharing);
+  const lastCommandRef = useRef<{ id: string; outcome: CommandOutcome } | null>(null);
 
   const remove = useCallback((keepalive: boolean) => {
     void fetch(`/api/reader/presence?readerId=${readerId}`, { method: 'DELETE', keepalive }).catch(() => undefined);
   }, [readerId]);
 
-  const publish = useCallback(async () => {
+  /** `force` reports a command's outcome even from a hidden view. */
+  const publish = useCallback(async (force = false) => {
     const current = stateRef.current;
     // A hidden tab still counts while it plays; otherwise its state lapses.
-    if (!current || (document.visibilityState !== 'visible' && current.playback !== 'playing')) return;
+    if (!current || (!force && document.visibilityState !== 'visible' && current.playback !== 'playing')) return;
     const response = await fetch('/api/reader/presence', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...current, lastCommand: lastCommandRef.current }),
+      // An outcome still arrives when the command navigates away from this view.
+      keepalive: force,
     }).catch(() => null);
     // The last app with a reader scope was disconnected.
     if (response?.status === 409) setApps([]);
     // Sharing was turned off while this publish was on its way.
     else if (!sharingRef.current) remove(false);
-  }, [remove]);
+  }, [remove, sharingRef, stateRef]);
 
   // Changes publish shortly after they settle.
   useEffect(() => {
@@ -199,10 +213,72 @@ export function useReaderPresence({ documentId, readerType, active }: {
     };
   }, [publish, remove, sharing]);
 
+  const apply = useLatestRef((command: ReaderCommand): CommandOutcome => {
+    if (command.type === 'pause') {
+      pause();
+      return 'done';
+    }
+    if (command.type === 'play') {
+      // Browsers start audio only after the user has interacted with the page.
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return 'needs_user_gesture';
+      if (!isPlaying) togglePlay();
+      return 'done';
+    }
+    const link = { segmentKey: command.segmentKey, page: command.page };
+    if (command.documentId !== documentId || command.readerType !== readerType) {
+      const params = new URLSearchParams();
+      if (link.segmentKey) params.set('at', link.segmentKey);
+      if (link.page !== null) params.set('page', String(link.page));
+      const query = params.toString();
+      router.push(`/${command.readerType}/${encodeURIComponent(command.documentId)}${query ? `?${query}` : ''}`);
+      return 'done';
+    }
+    if (!link.segmentKey && link.page === null) return 'done';
+    const target = linkedSegment(playbackSegments.map(entry => ({ segmentKey: entry.key, ordinal: entry.ordinal, locator: entry.ownerLocator })), link);
+    if (!target) return 'not_found';
+    return skipToOrdinal(target.segmentOrdinal) ? 'done' : 'failed';
+  });
+
+  // Commands from apps with reader:control. The outcome rides on the next publish.
+  useEffect(() => {
+    if (!controllable) return;
+    let source: EventSource | null = null;
+    let retry: number | undefined;
+    const connect = () => {
+      source = new EventSource(`/api/reader/presence/commands?readerId=${readerId}`);
+      source.addEventListener('command', (event) => {
+        let command: ReaderCommand;
+        try {
+          command = JSON.parse((event as MessageEvent<string>).data) as ReaderCommand;
+        } catch {
+          return;
+        }
+        let outcome: CommandOutcome;
+        try {
+          outcome = apply.current(command);
+        } catch {
+          outcome = 'failed';
+        }
+        lastCommandRef.current = { id: command.id, outcome };
+        void publish(true);
+      });
+      // The browser retries a dropped stream itself; an error response closes it for good.
+      source.onerror = () => {
+        if (source?.readyState !== EventSource.CLOSED) return;
+        retry = window.setTimeout(connect, COMMANDS_RECONNECT_MS);
+      };
+    };
+    connect();
+    return () => {
+      window.clearTimeout(retry);
+      source?.close();
+    };
+  }, [apply, controllable, publish, readerId]);
+
   const setSharing = useCallback((on: boolean) => {
     writeSharingOff(!on);
     setSharingOff(!on);
   }, []);
 
-  return { apps, sharing, sharingAvailable: active && apps.length > 0, setSharing, readerId, publish, lastCommandRef };
+  return { apps, sharing, sharingAvailable: active && apps.length > 0, setSharing };
 }

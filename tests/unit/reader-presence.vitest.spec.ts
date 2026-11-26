@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   db: null as unknown, sqlite: null as unknown as import('better-sqlite3').Database, userId: 'owner' as string | null,
-  apps: vi.fn(), publish: vi.fn(), read: vi.fn(), remove: vi.fn(), workerAvailable: true,
+  apps: vi.fn(), send: vi.fn(), publish: vi.fn(), read: vi.fn(), remove: vi.fn(), workerAvailable: true,
 }));
 vi.mock('@openreader/database', () => ({ get db() { return state.db; } }));
 vi.mock('@/lib/server/auth/auth', () => {
@@ -22,12 +22,13 @@ vi.mock('@/lib/server/compute-worker/client', () => ({
   isComputeWorkerAvailable: () => state.workerAvailable,
   isComputeWorkerInvalidRequestError: (error: { status?: number }) => error.status === 400,
   isComputeWorkerUnavailableError: () => false,
-  getComputeWorkerClient: () => ({ publishReaderPresence: state.publish, getReaderPresence: state.read, removeReaderPresence: state.remove }),
+  getComputeWorkerClient: () => ({ sendReaderCommand: state.send, publishReaderPresence: state.publish, getReaderPresence: state.read, removeReaderPresence: state.remove }),
 }));
 
 import { DELETE, GET, PUT } from '@/app/api/reader/presence/route';
 import { GET as getReader } from '@/app/api/v1/reader/route';
-import { readerUserKey } from '@/lib/server/reader/presence';
+import { POST as commandReader } from '@/app/api/v1/reader/commands/route';
+import { commandReader as sendCommand, readerUserKey } from '@/lib/server/reader/presence';
 
 const reader = { id: 'r', name: 'Reading agent', scopes: ['documents:read', 'reader:read'] };
 const live = { readerId: 'view12345', documentId: 'pdf1', readerType: 'pdf', segmentKey: null, segmentOrdinal: null, page: 4,
@@ -36,6 +37,7 @@ const live = { readerId: 'view12345', documentId: 'pdf1', readerType: 'pdf', seg
 beforeEach(() => {
   state.userId = 'owner'; state.workerAvailable = true;
   state.apps.mockReset().mockResolvedValue({ data: [reader, { id: 'o', name: 'Library app', scopes: ['documents:read'] }] });
+  state.send.mockReset().mockResolvedValue({ readerId: 'view12345', outcome: 'done' });
   state.publish.mockReset().mockResolvedValue(undefined);
   state.read.mockReset().mockResolvedValue(null);
   state.remove.mockReset().mockResolvedValue(undefined);
@@ -102,4 +104,40 @@ test('v1 reader returns the live view, else where the user last left off', async
 
   state.sqlite.exec('delete from documents where user_id = \'owner\'');
   expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_EMPTY' } });
+});
+
+const bookId = 'a'.repeat(64);
+const command = (body: unknown) => commandReader(new NextRequest('http://localhost/api/v1/reader/commands', {
+  method: 'POST', headers: { origin: 'http://localhost' }, body: JSON.stringify(body) }));
+
+test('goto checks the document, sends it to the open reader, and always returns where it leads', async () => {
+  state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run(bookId, 'owner', 'Notes.docx', 'docx', 1);
+  expect(await (await command({ type: 'goto', documentId: bookId, at: 'k2', page: 4 })).json())
+    .toEqual({ outcome: 'done', webUrl: `http://localhost/docx/${bookId}?at=k2` });
+  const [userKey, sent] = state.send.mock.calls[0];
+  expect(userKey).toBe(readerUserKey('owner'));
+  // A non-PDF reader ignores a page; a DOCX opens in the HTML reader.
+  expect(sent).toEqual({ id: expect.stringMatching(/^[A-Za-z0-9_-]{16}$/), type: 'goto', documentId: bookId, readerType: 'html', segmentKey: 'k2', page: null });
+
+  state.send.mockResolvedValueOnce(null);
+  expect(await (await command({ type: 'goto', documentId: bookId })).json()).toEqual({ outcome: 'not_open', webUrl: `http://localhost/docx/${bookId}` });
+  expect(await (await command({ type: 'goto', documentId: 'b'.repeat(64) })).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_FOUND' } });
+  expect((await command({ type: 'goto', documentId: bookId, page: 0 })).status).toBe(400);
+  expect((await command({ type: 'seek' })).status).toBe(400);
+  expect(state.send).toHaveBeenCalledTimes(2);
+});
+
+test('play and pause carry no target, and the outcome reports a blocked autoplay', async () => {
+  state.send.mockResolvedValueOnce({ readerId: 'view12345', outcome: 'needs_user_gesture' });
+  expect(await (await command({ type: 'play' })).json()).toEqual({ outcome: 'needs_user_gesture', webUrl: null });
+  expect(state.send.mock.calls[0][1]).toEqual({ id: expect.any(String), type: 'play' });
+  state.workerAvailable = false;
+  expect(await (await command({ type: 'pause' })).json()).toEqual({ outcome: 'not_open', webUrl: null });
+});
+
+test('an app may play the reader only with audio:generate, since playing can generate speech', async () => {
+  const principal = { userId: 'owner', isAnonymous: false, scopes: ['reader:control'] as const };
+  await expect(sendCommand(principal, { type: 'play' })).rejects.toMatchObject({ status: 403, code: 'INSUFFICIENT_SCOPE' });
+  expect(await sendCommand(principal, { type: 'pause' })).toEqual({ outcome: 'done', webUrl: null });
+  expect(state.send).toHaveBeenCalledTimes(1);
 });

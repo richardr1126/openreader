@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(), create: vi.fn(), voices: vi.fn(), providers: vi.fn(), start: vi.fn(), get: vi.fn(), stop: vi.fn(), caller: vi.fn(), intent: vi.fn(),
   worker: vi.fn(() => true), cached: vi.fn(), owner: vi.fn(), audiobooks: vi.fn(), deleteBook: vi.fn(), list: vi.fn(),
   update: vi.fn(), remove: vi.fn(), require: vi.fn(), prepare: vi.fn(), submit: vi.fn(), search: vi.fn(),
-  reader: vi.fn(), folders: vi.fn(), requireFolder: vi.fn(), createFolder: vi.fn(), updateFolder: vi.fn(), deleteFolder: vi.fn(),
+  reader: vi.fn(), command: vi.fn(), folders: vi.fn(), requireFolder: vi.fn(), createFolder: vi.fn(), updateFolder: vi.fn(), deleteFolder: vi.fn(),
 }));
 vi.mock('@/lib/server/auth/auth', () => ({ getTrustedOrigins: () => ['http://localhost:3003'] }));
 vi.mock('@/lib/server/auth/config', () => ({ getRequiredAuthEnv: () => ({ baseUrl: 'http://localhost:3003' }) }));
@@ -34,7 +34,7 @@ vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ ChapterNotFoundError: cla
   whenAudiobookFree: (run: () => Promise<unknown>) => run() }));
 vi.mock('@/lib/server/audiobooks/request', async () => ({ audiobookCaller: mocks.caller, resolveAudiobookIntent: mocks.intent,
   parseAudiobookBody: (record: Record<string, unknown>) => ({ record, format: record.format ?? 'mp3', speed: record.speed ?? 1, chapterIndex: record.chapter ?? null }) }));
-vi.mock('@/lib/server/reader/presence', () => ({ readReaderContext: mocks.reader }));
+vi.mock('@/lib/server/reader/presence', async (importOriginal) => ({ ...await importOriginal<object>(), readReaderContext: mocks.reader, commandReader: mocks.command }));
 vi.mock('@/lib/server/compute-worker/client', () => ({ isComputeWorkerAvailable: mocks.worker, isComputeWorkerUnavailableError: () => false }));
 
 const audiobook = { id: 'book', documentId: 'doc', status: 'generating', progress: 0.5, provider: 'kokoro', model: 'kokoro', voice: 'af_sky', modelSpeed: 1.2,
@@ -67,8 +67,10 @@ beforeEach(() => {
 
 test('the tools split the commands by scope, and only the delete tool is destructive', async () => {
   const { tools } = await rpc('tools/list');
-  expect(tools.map(({ name }: { name: string }) => name)).toEqual(['openreader', 'openreader_docs', 'openreader_delete', 'openreader_audio', 'openreader_reader']);
-  const [read, docs, remove, audio, reader] = tools;
+  expect(tools.map(({ name }: { name: string }) => name)).toEqual(['openreader', 'openreader_docs', 'openreader_delete', 'openreader_audio', 'openreader_reader', 'openreader_control']);
+  const [read, docs, remove, audio, reader, control] = tools;
+  expect(control.annotations).toMatchObject({ destructiveHint: false });
+  expect(control.description).toContain('reader goto <doc>');
   expect(reader.annotations).toMatchObject({ readOnlyHint: true });
   expect(reader.description).toContain('reader view');
   expect(read.annotations).toMatchObject({ readOnlyHint: true });
@@ -304,4 +306,15 @@ test('reader view returns what the user is reading, and says so when nothing was
   expect(mocks.reader).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user' }));
   mocks.reader.mockResolvedValueOnce(null);
   expect((await run('openreader_reader', 'reader view')).structuredContent.error.code).toBe('READER_EMPTY');
+});
+
+test('reader control parses goto before sending it', async () => {
+  mocks.command.mockResolvedValue({ outcome: 'done', webUrl: 'http://localhost:3003/pdf/doc?at=k4' });
+  mocks.access.mockResolvedValue({ userId: 'user', isAnonymous: false, clientId: 'client', scopes: ['reader:control'] });
+  expect((await run('openreader_control', 'reader goto doc --at k4 --page 3')).structuredContent).toEqual({ outcome: 'done', webUrl: 'http://localhost:3003/pdf/doc?at=k4' });
+  expect(mocks.command.mock.calls[0][1]).toEqual({ type: 'goto', documentId: 'doc', segmentKey: 'k4', page: 3 });
+  await run('openreader_control', 'reader pause');
+  expect(mocks.command.mock.calls[1][1]).toEqual({ type: 'pause' });
+  expect((await run('openreader_control', 'reader goto doc --page 0')).isError).toBe(true);
+  expect(mocks.command).toHaveBeenCalledTimes(2);
 });

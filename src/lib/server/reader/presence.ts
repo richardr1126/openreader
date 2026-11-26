@@ -1,12 +1,15 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { db } from '@openreader/database';
 import { documents, userDocumentProgress } from '@openreader/database/schema';
 import type { ApiPrincipal } from '@/lib/server/api/principal';
+import { ApiRequestError } from '@/lib/server/api/responses';
 import { listConnectedApps } from '@/lib/server/auth/connected-apps';
 import { getComputeWorkerClient, isComputeWorkerAvailable } from '@/lib/server/compute-worker/client';
-import type { ReaderPresence } from '@/lib/server/compute-worker/protocol';
+import type { ReaderCommand, ReaderPresence } from '@/lib/server/compute-worker/protocol';
+import { documentId as parseDocumentId } from '@/lib/server/documents/resources';
 import { readerPositionUrl } from '@/lib/server/documents/search';
+import { READING_POSITION_SEGMENT_KEY_MAX_LENGTH } from '@/lib/shared/reading-position';
 import type { DocumentType } from '@/types/documents';
 
 /**
@@ -80,4 +83,57 @@ export async function readReaderContext(principal: ApiPrincipal): Promise<Reader
   return { source: 'saved', document, segmentKey: row.segmentKey ?? null, segmentOrdinal: row.segmentOrdinal ?? null, page: null,
     sentence: null, selection: null, playback: null, progress: row.progress ?? null, updatedAt: row.updatedAt ?? null,
     webUrl: readerPositionUrl(document, row.segmentKey ?? null) };
+}
+
+export type ReaderCommandInput =
+  | { type: 'goto'; documentId: string; segmentKey: string | null; page: number | null }
+  | { type: 'play' }
+  | { type: 'pause' };
+
+export type ReaderCommandOutcome = {
+  /**
+   * What the open reader did. `sent` means it took the command but did not
+   * report back in time; `not_open` means no reader view is sharing.
+   */
+  outcome: 'done' | 'sent' | 'needs_user_gesture' | 'not_found' | 'failed' | 'not_open';
+  /** For goto, opens the reader there, whether or not a view was open to move. */
+  webUrl: string | null;
+};
+
+const PAGE_MAX = 999_999;
+
+export function parseReaderCommand(record: Record<string, unknown>): ReaderCommandInput {
+  const invalid = (message: string) => new ApiRequestError(400, 'REQUEST_INVALID', message);
+  if (record.type === 'play' || record.type === 'pause') return { type: record.type };
+  if (record.type !== 'goto') throw invalid('type must be goto, play or pause.');
+  if (typeof record.documentId !== 'string') throw invalid('goto needs a documentId.');
+  const segmentKey = record.at ?? null;
+  if (segmentKey !== null && (typeof segmentKey !== 'string' || !segmentKey || segmentKey.length > READING_POSITION_SEGMENT_KEY_MAX_LENGTH)) {
+    throw invalid('at must be a sentence key from search or the reader.');
+  }
+  const page = record.page ?? null;
+  if (page !== null && (!Number.isInteger(page) || (page as number) < 1 || (page as number) > PAGE_MAX)) throw invalid('page must be a page number.');
+  return { type: 'goto', documentId: parseDocumentId(record.documentId), segmentKey: segmentKey as string | null, page: page as number | null };
+}
+
+/** Moves, plays or pauses the reader view that is sharing. Playing can generate speech, so it needs audio:generate too. */
+export async function commandReader(principal: ApiPrincipal, input: ReaderCommandInput): Promise<ReaderCommandOutcome> {
+  if (input.type === 'play' && !principal.scopes.includes('audio:generate')) {
+    throw new ApiRequestError(403, 'INSUFFICIENT_SCOPE', 'Playing needs the audio:generate scope.');
+  }
+  let webUrl: string | null = null;
+  let command: ReaderCommand;
+  const id = randomBytes(12).toString('base64url');
+  if (input.type === 'goto') {
+    const document = await ownedDocument(principal.userId, input.documentId);
+    if (!document) throw new ApiRequestError(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
+    webUrl = readerPositionUrl(document, input.segmentKey, input.page);
+    const readerType = document.type === 'pdf' || document.type === 'epub' ? document.type : 'html';
+    command = { id, type: 'goto', documentId: document.id, readerType, segmentKey: input.segmentKey, page: document.type === 'pdf' ? input.page : null };
+  } else {
+    command = { id, type: input.type };
+  }
+  if (!isComputeWorkerAvailable()) return { outcome: 'not_open', webUrl };
+  const result = await getComputeWorkerClient().sendReaderCommand(readerUserKey(principal.userId), command);
+  return { outcome: result?.outcome ?? 'not_open', webUrl };
 }
