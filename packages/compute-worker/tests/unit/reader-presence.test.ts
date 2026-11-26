@@ -1,0 +1,183 @@
+import Fastify from 'fastify';
+import { NoRespondersError } from '@nats-io/transport-node';
+import { afterEach, describe, expect, test } from 'vitest';
+import { registerReaderPresenceRoutes } from '../../src/api/routes/reader-presence';
+import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
+import { createReaderPresenceStore, type ReaderCommand, type ReaderPresenceBucket, type ReaderPresenceInput } from '../../src/reader/presence';
+
+const USER = 'a'.repeat(64);
+const encoder = new TextEncoder();
+
+type Entry = { key: string; value: Uint8Array; revision: number; operation: 'PUT' | 'PURGE' };
+
+/** An in-memory stand-in for the KV bucket and the NATS request path. */
+function fakeBucket() {
+  const entries = new Map<string, Entry>();
+  const watchers = new Set<{ key: string; push: (entry: Entry) => void }>();
+  let revision = 0;
+  let responder: ((subject: string, command: ReaderCommand) => string | Error) | null = null;
+  const requests: Array<{ subject: string; command: ReaderCommand }> = [];
+
+  const put = async (key: string, data: string) => {
+    const entry: Entry = { key, value: encoder.encode(data), revision: ++revision, operation: 'PUT' };
+    entries.set(key, entry);
+    for (const watcher of watchers) if (watcher.key === key) watcher.push(entry);
+    return entry.revision;
+  };
+
+  const kv = {
+    get: async (key: string) => entries.get(key) ?? null,
+    put,
+    purge: async (key: string, options?: { previousSeq?: number }) => {
+      const current = entries.get(key);
+      if (options?.previousSeq !== undefined && current?.revision !== options.previousSeq) throw new Error('wrong last sequence');
+      entries.delete(key);
+    },
+    watch: async ({ key }: { key: string }) => {
+      const queue: Entry[] = [];
+      let wake: (() => void) | null = null;
+      let stopped = false;
+      const watcher = { key, push: (entry: Entry) => { queue.push(entry); wake?.(); } };
+      watchers.add(watcher);
+      return {
+        stop: () => { stopped = true; watchers.delete(watcher); wake?.(); },
+        async *[Symbol.asyncIterator]() {
+          while (!stopped) {
+            const next = queue.shift();
+            if (next) yield next;
+            else await new Promise<void>((resolve) => { wake = resolve; });
+          }
+        },
+      };
+    },
+  };
+
+  const nc = {
+    request: async (subject: string, data: string) => {
+      const command = JSON.parse(data) as ReaderCommand;
+      requests.push({ subject, command });
+      const reply = responder?.(subject, command) ?? new NoRespondersError(subject);
+      if (reply instanceof Error) throw reply;
+      return { string: () => reply };
+    },
+  };
+
+  return {
+    bucket: async () => ({ kv, nc }) as unknown as ReaderPresenceBucket,
+    put,
+    entries,
+    requests,
+    respond: (fn: typeof responder) => { responder = fn; },
+  };
+}
+
+const presence = (overrides: Partial<ReaderPresenceInput> = {}): ReaderPresenceInput => ({
+  readerId: 'reader-one',
+  documentId: 'doc-1',
+  readerType: 'epub',
+  segmentKey: 'seg-1',
+  segmentOrdinal: 3,
+  page: null,
+  sentence: 'It was a dark and stormy night.',
+  selection: null,
+  playback: 'paused',
+  lastCommand: null,
+  ...overrides,
+});
+
+describe('reader presence store', () => {
+  test('keeps one entry per user, and the most recent reader view replaces the last', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket, now: () => 42 });
+    await store.publish(USER, presence());
+    await store.publish(USER, presence({ readerId: 'reader-two', documentId: 'doc-2' }));
+    await expect(store.read(USER)).resolves.toMatchObject({ readerId: 'reader-two', documentId: 'doc-2', updatedAt: 42 });
+  });
+
+  test('a closing reader view removes only its own entry', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await store.publish(USER, presence({ readerId: 'reader-two' }));
+    await store.remove(USER, 'reader-one');
+    await expect(store.read(USER)).resolves.toMatchObject({ readerId: 'reader-two' });
+    await store.remove(USER, null);
+    await expect(store.read(USER)).resolves.toBeNull();
+  });
+
+  test('a command with no reader view listening fails as not open', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await expect(store.command(USER, { id: 'command-1', type: 'pause' })).rejects.toThrow('No reader is open');
+    await store.publish(USER, presence());
+    await expect(store.command(USER, { id: 'command-1', type: 'pause' })).rejects.toThrow('No reader is open');
+    expect(fake.requests).toEqual([{ subject: `openreader.reader.${USER}.reader-one.commands`, command: { id: 'command-1', type: 'pause' } }]);
+  });
+
+  test('a command returns the outcome the reader view publishes for it', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await store.publish(USER, presence());
+    fake.respond((_subject, command) => {
+      setTimeout(() => {
+        void fake.put(USER, JSON.stringify({ ...presence({ lastCommand: { id: 'other-command', outcome: 'done' } }), updatedAt: 1 }));
+        void fake.put(USER, JSON.stringify({ ...presence({ lastCommand: { id: command.id, outcome: 'needs_user_gesture' } }), updatedAt: 2 }));
+      }, 0);
+      return 'ok';
+    });
+    await expect(store.command(USER, { id: 'command-2', type: 'play' })).resolves.toEqual({ readerId: 'reader-one', outcome: 'needs_user_gesture' });
+  });
+
+  test('a reader view that rejects a command is treated as not open', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await store.publish(USER, presence());
+    fake.respond(() => 'rejected');
+    await expect(store.command(USER, { id: 'command-3', type: 'pause' })).rejects.toThrow('No reader is open');
+  });
+});
+
+describe('reader presence routes', () => {
+  const apps: ReturnType<typeof Fastify>[] = [];
+  afterEach(async () => {
+    await Promise.all(apps.splice(0).map((app) => app.close()));
+  });
+
+  const build = () => {
+    const app = Fastify();
+    apps.push(app);
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket, now: () => 7 });
+    registerReaderPresenceRoutes({
+      app,
+      releaseHttp: () => undefined,
+      onActiveSseChanged: () => undefined,
+      markActivity: () => undefined,
+    } as unknown as ComputeWorkerRouteContext, store);
+    return { app, fake };
+  };
+
+  test('publishes, reads and removes presence, rejecting fields it does not know', async () => {
+    const { app } = build();
+    const url = `/v1/reader-presence/${USER}`;
+    await expect(app.inject({ method: 'GET', url })).resolves.toMatchObject({ statusCode: 404 });
+    await expect(app.inject({ method: 'PUT', url, payload: presence({ selection: 'x'.repeat(2_001) }) })).resolves.toMatchObject({ statusCode: 400 });
+    await expect(app.inject({ method: 'PUT', url, payload: { ...presence(), userId: 'u1' } })).resolves.toMatchObject({ statusCode: 400 });
+    await expect(app.inject({ method: 'PUT', url, payload: presence() })).resolves.toMatchObject({ statusCode: 204 });
+    const read = await app.inject({ method: 'GET', url });
+    expect(read.json()).toEqual({ ...presence(), updatedAt: 7 });
+    await expect(app.inject({ method: 'DELETE', url: `${url}?readerId=reader-one` })).resolves.toMatchObject({ statusCode: 204 });
+    await expect(app.inject({ method: 'GET', url })).resolves.toMatchObject({ statusCode: 404 });
+  });
+
+  test('rejects a user key that is not a hash', async () => {
+    const { app } = build();
+    await expect(app.inject({ method: 'GET', url: '/v1/reader-presence/user-1' })).resolves.toMatchObject({ statusCode: 400 });
+  });
+
+  test('a command to a user with no open reader answers READER_NOT_OPEN', async () => {
+    const { app } = build();
+    const response = await app.inject({ method: 'POST', url: `/v1/reader-presence/${USER}/commands`, payload: { id: 'command-1', type: 'play' } });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ code: 'READER_NOT_OPEN' });
+  });
+});

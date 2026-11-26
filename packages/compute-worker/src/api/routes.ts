@@ -25,6 +25,7 @@ import {
   registerPlaybackSessionRoutes,
 } from './routes/playback/sessions';
 import { registerVoicePreviewRoutes } from './routes/playback/voice-preview';
+import { registerReaderPresenceRoutes } from './routes/reader-presence';
 
 export type { ComputeWorkerRouteDeps } from './route-context';
 
@@ -53,5 +54,6 @@ export function registerComputeWorkerRoutes(context: ComputeWorkerRouteContext) 
   registerPlaybackExportJobRoutes(context);
   registerDocumentResolutionRoutes(context);
   registerOperationRoutes(context);
+  if (context.readerPresence) registerReaderPresenceRoutes(context, context.readerPresence);
   return cleanup;
 }

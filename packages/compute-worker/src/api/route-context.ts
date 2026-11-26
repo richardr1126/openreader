@@ -21,6 +21,7 @@ import type { ArtifactStorage } from '../infrastructure/storage';
 import { toErrorMessage } from '../infrastructure/errors';
 import type { TtsPlaybackStorage } from '../playback/storage';
 import type { TtsVoicePreviewDeps } from '../jobs/playback/voice-preview';
+import type { ReaderPresenceStore } from '../reader/presence';
 
 export { toErrorMessage } from '../infrastructure/errors';
 
@@ -80,6 +81,8 @@ export interface ComputeWorkerRouteContext {
   onActiveSseChanged: (delta: number) => void;
   /** Credential broker, provider limiter, and synthesis bound for in-request voice previews. */
   ttsVoicePreview: TtsVoicePreviewDeps;
+  /** Live reader presence and commands; absent in route tests that do not use NATS. */
+  readerPresence?: ReaderPresenceStore;
 }
 
 export function errorCode(error: unknown): string | null {
