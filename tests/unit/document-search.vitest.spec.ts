@@ -1,0 +1,75 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ saved: vi.fn(), resolve: vi.fn(), plan: vi.fn(), operation: vi.fn(), artifact: vi.fn() }));
+
+vi.mock('@/lib/server/audiobooks/request', () => ({ loadSavedPlayback: mocks.saved }));
+vi.mock('@/lib/server/reader/playback', () => ({ resolveDefaultPlaybackRequest: mocks.resolve, createAdmittedPlaybackPlanOperation: mocks.operation }));
+vi.mock('@/lib/server/tts/playback-request', () => ({ buildTtsPlaybackPlanningInput: mocks.plan }));
+vi.mock('@/lib/server/tts/playback-plans', () => ({ readTtsPlaybackPlanArtifact: mocks.artifact }));
+vi.mock('@/lib/server/runtime-config', () => ({ getResolvedRuntimeConfig: async () => ({ computeLimitPolicies: { policy: true } }) }));
+
+import { parseDocumentSearchLimit, parseDocumentSearchQuery, searchDocument } from '@/lib/server/documents/search';
+import { ApiRequestError } from '@/lib/server/api/responses';
+
+const doc = 'a'.repeat(64);
+const caller = { scope: { userId: 'u1', storageUserId: 'u1', documentVersion: 3, readerType: 'pdf' } } as never;
+const segments = [
+  { ordinal: 0, segmentKey: 'k0', text: 'The spice must flow.', locator: { readerType: 'pdf', page: 1 } },
+  { ordinal: 1, segmentKey: 'k1', text: 'He who controls the Spice', locator: { readerType: 'pdf', page: 2 } },
+  { ordinal: 2, segmentKey: null, text: 'controls the universe.', locator: null },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv('BASE_URL', 'http://localhost:3003');
+  mocks.saved.mockResolvedValue({ settings: {}, preferences: {}, language: 'en' });
+  mocks.resolve.mockResolvedValue({ documentId: doc });
+  mocks.plan.mockResolvedValue({ settingsHash: 'h' });
+  mocks.operation.mockResolvedValue({ status: 'succeeded', result: { planObjectKey: 'plans/p.json' } });
+  mocks.artifact.mockResolvedValue({ artifact: { segments } });
+});
+
+test('searches the reader\'s own plan, made from the saved settings, and links each match to its sentence', async () => {
+  const result = await searchDocument(caller, doc, 'SPICE', 20);
+  expect(mocks.operation).toHaveBeenCalledWith(expect.objectContaining({ policy: { policy: true } }));
+  expect(result.truncated).toBe(false);
+  expect(result.data.map(({ ordinal, segmentKey, page }) => ({ ordinal, segmentKey, page }))).toEqual([
+    { ordinal: 0, segmentKey: 'k0', page: 1 }, { ordinal: 1, segmentKey: 'k1', page: 2 },
+  ]);
+  const [first] = result.data;
+  expect(first.snippet.slice(first.matchStart, first.matchEnd)).toBe('spice');
+  expect(first.webUrl).toBe(`http://localhost:3003/pdf/${doc}?at=k0`);
+});
+
+test('a phrase may cross sentences, a key-less sentence links without at=, and the list says when it was cut short', async () => {
+  const across = await searchDocument(caller, doc, 'spice controls', 20);
+  expect(across.data).toEqual([expect.objectContaining({ ordinal: 1 })]);
+  const keyless = await searchDocument(caller, doc, 'universe', 20);
+  expect(keyless.data[0].webUrl).toBe(`http://localhost:3003/pdf/${doc}`);
+  expect((await searchDocument(caller, doc, 'spice', 1))).toMatchObject({ truncated: true, data: [expect.objectContaining({ ordinal: 0 })] });
+});
+
+test('a plan still being built answers DOCUMENT_PREPARING at once instead of waiting', async () => {
+  mocks.operation.mockResolvedValue({ status: 'running', opId: 'op' });
+  await expect(searchDocument(caller, doc, 'spice', 20)).rejects.toMatchObject({ status: 409, code: 'DOCUMENT_PREPARING', retryAfterMs: 3_000 });
+  expect(mocks.artifact).not.toHaveBeenCalled();
+  mocks.operation.mockResolvedValue({ status: 'failed', opId: 'op' });
+  await expect(searchDocument(caller, doc, 'spice', 20)).rejects.toMatchObject({ status: 422, code: 'DOCUMENT_UNAVAILABLE' });
+});
+
+test('a PDF still being parsed passes its own answer through', async () => {
+  const preparing = new Response(null, { status: 409 });
+  mocks.saved.mockResolvedValue(preparing);
+  await expect(searchDocument(caller, doc, 'spice', 20)).rejects.toBe(preparing);
+  expect(mocks.operation).not.toHaveBeenCalled();
+});
+
+test('queries and limits are validated', () => {
+  expect(parseDocumentSearchQuery('  dune ')).toBe('dune');
+  expect(() => parseDocumentSearchQuery('   ')).toThrow(ApiRequestError);
+  expect(() => parseDocumentSearchQuery('x'.repeat(201))).toThrow(ApiRequestError);
+  expect(parseDocumentSearchLimit(null)).toBe(20);
+  expect(parseDocumentSearchLimit('5')).toBe(5);
+  expect(() => parseDocumentSearchLimit('0')).toThrow(ApiRequestError);
+  expect(() => parseDocumentSearchLimit(201)).toThrow(ApiRequestError);
+});

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  linkedReadingPosition,
   parseReadingPositionInput,
   readingPositionAt,
   resolveReadingPositionOrdinal,
@@ -67,5 +68,20 @@ describe('reading progress round trip', () => {
     expect(parseReadingPositionInput({ segmentKey: 'x'.repeat(513), segmentOrdinal: 1 })).toBeNull();
     expect(parseReadingPositionInput({ segmentKey: ' k ', segmentOrdinal: 1 }))
       .toEqual({ segmentKey: 'k', segmentOrdinal: 1 });
+  });
+});
+
+describe('linkedReadingPosition', () => {
+  const segments = plan.map(({ key, ordinal }) => ({ segmentKey: key, ordinal }));
+  const saved = { segmentKey: 'k1', segmentOrdinal: 1 };
+
+  test('a link to a sentence in the plan opens there instead of the saved position', () => {
+    expect(linkedReadingPosition(segments, 'k3', saved)).toEqual({ segmentKey: 'k3', segmentOrdinal: 3 });
+  });
+
+  test('a missing or stale link falls back to the saved position', () => {
+    expect(linkedReadingPosition(segments, null, saved)).toBe(saved);
+    expect(linkedReadingPosition(segments, 'gone', saved)).toBe(saved);
+    expect(linkedReadingPosition(segments, 'gone', null)).toBeNull();
   });
 });

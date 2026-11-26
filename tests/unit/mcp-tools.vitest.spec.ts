@@ -5,7 +5,7 @@ import { verifyUploadLink } from '@/lib/server/documents/upload-links';
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), create: vi.fn(), voices: vi.fn(), providers: vi.fn(), start: vi.fn(), get: vi.fn(), stop: vi.fn(), caller: vi.fn(), intent: vi.fn(),
   worker: vi.fn(() => true), cached: vi.fn(), owner: vi.fn(), audiobooks: vi.fn(), deleteBook: vi.fn(), list: vi.fn(),
-  update: vi.fn(), remove: vi.fn(), require: vi.fn(), prepare: vi.fn(), submit: vi.fn(),
+  update: vi.fn(), remove: vi.fn(), require: vi.fn(), prepare: vi.fn(), submit: vi.fn(), search: vi.fn(),
   folders: vi.fn(), requireFolder: vi.fn(), createFolder: vi.fn(), updateFolder: vi.fn(), deleteFolder: vi.fn(),
 }));
 vi.mock('@/lib/server/auth/auth', () => ({ getTrustedOrigins: () => ['http://localhost:3003'] }));
@@ -25,6 +25,7 @@ vi.mock('@/lib/server/documents/resources', () => ({
 vi.mock('@/lib/server/documents/uploads', () => ({ prepareDocumentUpload: mocks.prepare, submitDocumentUpload: mocks.submit, uploadId: (value: string) => value.toLowerCase() }));
 vi.mock('@/lib/server/folders', () => ({ listFolders: mocks.folders, requireFolder: mocks.requireFolder, createFolder: mocks.createFolder, updateFolder: mocks.updateFolder, deleteFolder: mocks.deleteFolder,
   folderId: (value: string) => { if (!/^[a-zA-Z0-9-]{1,100}$/.test(value)) throw new Error('Invalid folder ID.'); return value; } }));
+vi.mock('@/lib/server/documents/search', async (importOriginal) => ({ ...await importOriginal<object>(), searchDocument: mocks.search }));
 vi.mock('@/lib/server/tts/voices', () => ({ listVoices: mocks.voices, listSpeechProviders: mocks.providers }));
 vi.mock('@/lib/server/tts/cached-voices', () => ({ listCachedVoices: mocks.cached }));
 vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ ChapterNotFoundError: class extends Error {}, ChapterCommandError: class extends Error {},
@@ -279,4 +280,15 @@ test('deleting an audiobook keeps its document, and a file being built cannot be
   const { AudiobookBuildingError } = await import('@/lib/server/audiobooks/audiobooks');
   mocks.deleteBook.mockRejectedValueOnce(new AudiobookBuildingError());
   expect((await run('openreader_delete', 'audiobook delete book')).structuredContent.error.code).toBe('AUDIOBOOK_BUILDING');
+});
+
+test('docs search reads the rest of the line as the query and checks the limit before searching', async () => {
+  const match = { ordinal: 4, segmentKey: 'k4', snippet: 'the spice must flow', matchStart: 4, matchEnd: 9, page: 2, webUrl: 'http://localhost:3003/pdf/doc?at=k4' };
+  mocks.search.mockResolvedValue({ data: [match], truncated: false });
+  const result = await run('openreader', 'docs search doc spice must --limit 5');
+  expect(mocks.caller).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user' }), 'doc');
+  expect(mocks.search.mock.calls[0].slice(1)).toEqual(['doc', 'spice must', 5]);
+  expect(result.structuredContent).toEqual({ matches: [match], truncated: false });
+  expect((await run('openreader', 'docs search doc spice --limit 500')).isError).toBe(true);
+  expect(mocks.search).toHaveBeenCalledTimes(1);
 });

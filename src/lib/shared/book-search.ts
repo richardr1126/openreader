@@ -33,6 +33,9 @@ export type BookSearchResult = {
   matchEnd: number;
 };
 
+/** `truncated` says the book has more matches than the limit allowed. */
+export type BookSearchResults = { results: BookSearchResult[]; truncated: boolean };
+
 export type BookSearchIndex = {
   text: string;
   folded: string;
@@ -87,9 +90,9 @@ export function searchBookIndex(
   index: BookSearchIndex,
   query: string,
   limit = BOOK_SEARCH_RESULT_LIMIT,
-): BookSearchResult[] {
+): BookSearchResults {
   const needle = foldQuery(query);
-  if (!needle || limit <= 0 || index.ordinals.length === 0) return [];
+  if (!needle || limit <= 0 || index.ordinals.length === 0) return { results: [], truncated: false };
 
   const results: BookSearchResult[] = [];
   let segmentIndex = 0;
@@ -121,13 +124,14 @@ export function searchBookIndex(
     });
     cursor = foldedEnd;
   }
-  return results;
+  const truncated = results.length === limit && index.folded.indexOf(needle, cursor) >= 0;
+  return { results, truncated };
 }
 
 export function searchBook(
   segments: readonly BookSearchSegment[],
   query: string,
   limit = BOOK_SEARCH_RESULT_LIMIT,
-): BookSearchResult[] {
+): BookSearchResults {
   return searchBookIndex(buildBookSearchIndex(segments), query, limit);
 }

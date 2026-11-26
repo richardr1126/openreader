@@ -4,13 +4,14 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentType,
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { DocumentHeaderMenu } from '@/components/documents/DocumentHeaderMenu';
 import { useFeatureFlag } from '@/contexts/RuntimeConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
@@ -18,7 +19,7 @@ import { useReaderBootstrap } from '@/hooks/useReaderBootstrap';
 import { useReaderSurfaceAdoption } from '@/hooks/useReaderSurfaceAdoption';
 import { readerSurfaceKey } from '@/lib/client/reader-readiness/surface-key';
 import { playbackPlanIdentity } from '@/lib/shared/playback-plan';
-import { readingPositionAt } from '@/lib/shared/reading-position';
+import { linkedReadingPosition, readingPositionAt } from '@/lib/shared/reading-position';
 import type {
   ReaderBootstrapRestart,
   ReaderPayload,
@@ -64,6 +65,11 @@ export function ReaderShell<T extends ReaderType>({
     stop,
   } = useTTS();
   const router = useRouter();
+  // A link such as a search match opens at one sentence (`?at=<segmentKey>`).
+  // It is read once for this reader and then dropped from the address, so a
+  // reload resumes from the saved position the cursor has written since.
+  const searchParams = useSearchParams();
+  const [linkedSegmentKey] = useState(() => searchParams.get('at'));
   const canExportAudiobook = useFeatureFlag('enableAudiobookExport');
   const {
     disableProgressPersistence,
@@ -93,9 +99,12 @@ export function ReaderShell<T extends ReaderType>({
   }, [advanceRendererAttempt, disableProgressPersistence, restartBootstrapQuery]);
   const attemptKey = `${surfaceKey}:${rendererAttempt}`;
   const rendererReady = readyAttemptKey === attemptKey;
-  const payload = result.status === 'ready' && result.payload.readerType === readerType
+  const readyPayload = result.status === 'ready' && result.payload.readerType === readerType
     ? result.payload as Extract<ReaderPayload, { readerType: T }>
     : null;
+  const payload = useMemo(() => (readyPayload && linkedSegmentKey
+    ? { ...readyPayload, initialPosition: linkedReadingPosition(readyPayload.plan.segments, linkedSegmentKey, readyPayload.initialPosition) }
+    : readyPayload), [linkedSegmentKey, readyPayload]);
   const sourceDocument = bootstrap.documentSource.status === 'ready'
     && bootstrap.documentSource.document.type === readerType
     ? bootstrap.documentSource.document as Extract<ReaderDocument, { type: T }>
@@ -120,6 +129,13 @@ export function ReaderShell<T extends ReaderType>({
   // the mounted reader. The initial adoption above owns the first result.
   const adoptedReadyVersionRef = useRef<{ attemptKey: string; version: number } | null>(null);
   const adoptedSurface = Boolean(payload) && adoption.adoptedAttemptKey === attemptKey;
+  useEffect(() => {
+    if (!adoptedSurface || !linkedSegmentKey) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('at')) return;
+    url.searchParams.delete('at');
+    window.history.replaceState(window.history.state, '', url);
+  }, [adoptedSurface, linkedSegmentKey]);
   const readyVersion = bootstrap.readyVersion;
   const replanning = bootstrap.replanning;
   const replannedPlan = payload?.plan;

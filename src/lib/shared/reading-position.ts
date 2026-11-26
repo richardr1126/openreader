@@ -75,3 +75,18 @@ export function parseReadingPositionInput(
   if (typeof ordinal !== 'number' || !Number.isSafeInteger(ordinal) || ordinal < 0) return null;
   return { segmentKey: key, segmentOrdinal: ordinal };
 }
+
+/**
+ * Where a reader link (`?at=<segmentKey>`) opens: that sentence when this plan
+ * still has it, else the saved position. A stale link never sends the reader
+ * to the start of the document.
+ */
+export function linkedReadingPosition(
+  plan: readonly { segmentKey: string | null; ordinal: number }[],
+  segmentKey: string | null,
+  saved: ReadingPosition | null,
+): ReadingPosition | null {
+  if (!segmentKey) return saved;
+  const segment = plan.find((candidate) => candidate.segmentKey === segmentKey);
+  return segment ? { segmentKey, segmentOrdinal: segment.ordinal } : saved;
+}
