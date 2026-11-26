@@ -1,6 +1,6 @@
 import { Kvm, type KV } from '@nats-io/kv';
 import { NoRespondersError, RequestError, TimeoutError, type NatsConnection, type Subscription } from '@nats-io/transport-node';
-import type { JetStreamClient } from '@nats-io/jetstream';
+import { StorageType, type JetStreamClient } from '@nats-io/jetstream';
 import { z } from 'zod';
 
 /**
@@ -100,6 +100,8 @@ export function readerPresenceBucket(getSession: () => Promise<PresenceSession>,
       kv = new Kvm(session.js).create(READER_PRESENCE_BUCKET, {
         replicas,
         history: 1,
+        // Live reader state is never written to disk.
+        storage: StorageType.Memory,
         ttl: READER_PRESENCE_TTL_MS,
         max_bytes: READER_PRESENCE_MAX_BYTES,
       });

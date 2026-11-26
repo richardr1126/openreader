@@ -1,6 +1,6 @@
 # Reader context and control for connected apps
 
-Status: in progress. Steps 1 to 3 have landed; steps 4 and 5 are planned.
+Status: built. Steps 1 to 5 are on this branch.
 
 A connected app the user chose, such as a self-hosted agent or a hosted MCP
 client, can search a document, see what the user is reading, and move or play
@@ -52,19 +52,26 @@ Until then, "a reader view" means one open reader page.
 3. **Position links.** Done. Reader URLs take an optional `at=<segmentKey>`.
    `ReaderShell` reads it once at mount and, when the key is in the plan, uses
    it as the bootstrap's `initialPosition`, the single owner of where a reader
-   opens, instead of the saved progress. It then removes `at` from the URL, so a
-   reload resumes from saved progress. Links without it, or with a key from an
-   older plan, behave as today.
-4. **Reader context** (`reader:read`). `GET /api/v1/reader` and
-   `openreader reader view` return the most recently active reader's live
-   state when one is sharing, else the saved state of the last-opened
-   document.
-5. **Reader control** (`reader:control`). `POST /api/v1/reader/commands`
-   and a new `openreader_reader` tool: `reader goto <doc> [--at <segmentKey>]
-   [--page <n>]`, `reader play`, `reader pause`. They go to the most recently
-   active reader view that is sharing. With none, the call fails with
-   `READER_NOT_OPEN` and the document's `webUrl` (with `at=`) for the user to
-   open.
+   opens, instead of the saved progress. A PDF link may give `page=<n>`
+   instead, or as well; the key wins and the page is the fallback. Once the
+   renderer is ready, the shell removes both from the URL, so a reload resumes
+   from saved progress. Links without them, or with a key from an older plan,
+   behave as today.
+4. **Reader context** (`reader:read`). Done. `GET /api/v1/reader` and
+   `openreader_reader reader view` return the most recently active reader's
+   live state (`source: live`) when one is sharing a document the user still
+   has, else the saved position of the last-opened document (`source:
+   saved`, without sentence or page, which would need the plan). Both come
+   from `readReaderContext` in `src/lib/server/reader/presence.ts`.
+5. **Reader control** (`reader:control`). Done. `POST /api/v1/reader/commands`
+   takes `{ type: goto, documentId, at?, page? }`, `{ type: play }` or
+   `{ type: pause }`, and the `openreader_control` tool runs `reader goto
+   <doc> [--at <segmentKey>] [--page <n>]`, `reader play` and `reader pause`.
+   Control is its own tool because each MCP tool needs exactly one scope. The
+   answer is 200 with an `outcome` (`done`, `sent`, `needs_user_gesture`,
+   `not_found`, `failed` or `not_open`) and, for goto, a `webUrl` the user
+   can open whether or not a view was open to move. A missing document is 404
+   and play without `audio:generate` is 403.
 
 ## Live channel
 
@@ -87,25 +94,32 @@ Shape:
   segmentKey, segmentOrdinal, page, sentence, selection, playback,
   lastCommand }` to a private Next.js route when it changes (debounced) and
   once a minute while it stays open and visible, so an idle reader stays
-  reachable. The worker stores it in a KV bucket (`OPENREADER_READER_PRESENCE`)
-  with one entry per user, a 150-second TTL and no history: the most recently
+  reachable. The worker stores it in a memory-only KV bucket
+  (`OPENREADER_READER_PRESENCE`), keyed by a hash of the user ID, with one
+  entry per user, a 150-second TTL and no history: the most recently
   active reader view is the one apps see. A hidden or closed view stops
   renewing and drops out within the TTL; closing the page also deletes its
   entry at once when the browser allows.
-- The reader listens for commands on a private SSE route that Next.js proxies
-  from a worker stream for that user and reader. It reconnects within
-  Vercel's 300-second function limit, as other proxied streams do.
+- A view opens the command stream (`/api/reader/presence/commands`, proxied
+  from the worker) only while an app holds `reader:control`. It reconnects
+  within Vercel's 300-second function limit, as other proxied streams do. A
+  command is a NATS request to that view; the worker then waits up to five
+  seconds for the view to publish `lastCommand` with the command's ID, and
+  answers `sent` if it does not.
+- A goto to another document navigates to its reader URL with `at=` or
+  `page=`, so the position link owns where it opens.
 - A command is applied through the reader's existing owners: navigation
   through the seek policy, play/pause through the playback controller. The
   channel never adds a second cursor writer or another playback session.
 - Selection text is limited to 2,000 characters. It is not written to SQL,
   logs or artifacts.
 
-Known risks to check when building steps 4 and 5:
+Known risks:
 
-- Browsers may block `play()` without a recent user gesture (WebKit
-  especially). The reader reports that back, and the command returns
-  `NEEDS_USER_GESTURE` instead of showing "playing".
+- Browsers may block `play()` without a user gesture (WebKit especially).
+  A view the user has never interacted with reports `needs_user_gesture`
+  (`navigator.userActivation`) instead of starting, so it never shows
+  "playing" during a blocked start.
 - One more SSE per reader view. Plain-HTTP self-hosted deployments are on
   HTTP/1.1, which limits each origin to six connections.
 
@@ -113,14 +127,16 @@ Known risks to check when building steps 4 and 5:
 
 - `reader:read`: "See which document you have open, where you are, and text
   you select." `reader:control`: "Move your open reader and play or pause it."
-- The reader asks the server whether any connected app holds a reader scope,
-  as part of the bootstrap it already loads. With none, it publishes nothing
-  and opens no channel.
-- With one, the reader shows which apps can see it, and a switch that turns
-  sharing off for that reader view. Turning sharing off deletes the view's live
-  state at once.
+- Once the reader shows the document, it asks `GET /api/reader/presence`,
+  the one owner of which apps can see it, rather than the bootstrap, which
+  stays about the document. With none, it publishes nothing and opens no
+  channel. Publishing answers 409 `READER_SHARING_OFF` once the last such app
+  is disconnected, and the view stops.
+- With one, the reader header shows which apps can see it, and a switch that
+  turns sharing off for that reader view (kept per browser tab). Turning
+  sharing off deletes the view's live state at once.
 - Disconnecting an app in Connected apps revokes it as today. Once no app holds
   a reader scope, readers stop publishing.
-- The privacy policy gets a section on reader context: the reading position is
-  saved for resuming (already true); live context is kept only while a reader
-  is open and shared, and only apps the user approved can read it.
+- The privacy policy describes connected apps and live reader state: what is
+  shared, why, that it stays in memory for minutes and never reaches the
+  database, and how to stop it.

@@ -28,8 +28,8 @@ credentials. The API does not accept a provider key in place of a session.
 
 Cookie-authenticated writes must come from the same origin or a configured trusted
 origin. There is no general cross-origin browser API. The documented scopes are
-`documents:read`, `documents:write` and `audio:generate`; an existing web session
-has all three. OAuth clients request the smallest set they need. `offline_access`
+`documents:read`, `documents:write`, `audio:generate`, `reader:read` and
+`reader:control`; an existing web session has all five. OAuth clients request the smallest set they need. `offline_access`
 additionally requests a rotating refresh token. Guests cannot approve OAuth access.
 
 OAuth tokens work only on `/api/v1`, for this instance's exact resource URL. They
@@ -90,6 +90,7 @@ recent activity, create playback plans or start parsing.
 | --- | --- |
 | List/search | `GET /api/v1/documents` |
 | Read metadata and status | `GET /api/v1/documents/{id}` |
+| Search inside a document | `GET /api/v1/documents/{id}/search?q=&limit=` |
 | Rename or move | `PATCH /api/v1/documents/{id}` with `name` and/or `folderId` |
 | Delete | `DELETE /api/v1/documents/{id}` |
 | Read canonical file | `GET /api/v1/documents/{id}/file` |
@@ -271,6 +272,36 @@ The spec also covers the app's settings lookup, authorized operation SSE and
 file routes. SSE connections are bounded to 300 seconds; reconnect as needed.
 External clients may poll status. The reader continues using its existing
 event-driven private playback protocol.
+
+## Reader
+
+With `reader:read`, `GET /api/v1/reader` returns what the user is reading. When a
+reader view is open and sharing, `source` is `live` and the response has the
+document, the sentence's `segmentKey` and text, the PDF `page`, any text the user
+has selected, and `playback` (`playing`, `paused` or `preparing`). Otherwise
+`source` is `saved`: the last document opened and its saved position. `webUrl`
+opens the reader there. With no document ever opened, the answer is
+`404 READER_EMPTY`.
+
+With `reader:control`, `POST /api/v1/reader/commands` moves or pauses the open
+reader view:
+
+| Body | Effect |
+| --- | --- |
+| `{ "type": "goto", "documentId": "…", "at": "<segmentKey>" }` | Open a document at a sentence from search or the reader. `page` picks a PDF page instead, or when the sentence is gone. |
+| `{ "type": "play" }` | Start reading aloud. Also needs `audio:generate`. |
+| `{ "type": "pause" }` | Pause. |
+
+The response is `{ outcome, webUrl }`. `outcome` is `done`; `sent` when the
+reader took the command but did not report back within five seconds; `not_found`
+when the sentence or page is not in the document; `needs_user_gesture` when the
+browser will not start audio until the user clicks the page; `failed`; or
+`not_open` when no reader view is sharing. For `goto`, `webUrl` opens the reader
+at the target, so the user can follow it when no view was open.
+
+A reader view shares only while an app holding a reader scope is connected, and
+the user can turn sharing off in that view. Live reader state is kept for a few
+minutes in memory and never stored in the database.
 
 ## Errors and downloads
 

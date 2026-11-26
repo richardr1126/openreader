@@ -71,6 +71,7 @@ Normative architecture and history:
 - `knowledge-docs/DESKTOP_SHELL.md`
 - `knowledge-docs/PUBLIC_API.md`
 - `knowledge-docs/CLEANUP_FINDINGS.md`
+- `knowledge-docs/READER_AGENT_CONTEXT.md`
 
 ## Playback Invariants
 
@@ -252,9 +253,14 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - Public API phases 1 to 5.5 are on `main` (#210, #212, #216; contract in
   `knowledge-docs/PUBLIC_API.md`), and production has every migration through 0029
   (`end_segment_*` bookmark columns for highlights). Phase 6, the Chrome extension, is still only planned.
-- The MCP at `/api/mcp` is four `gh`-style command tools: one per scope, plus
-  `openreader_delete`, the only destructive one. It never shipped in a release
+- The MCP at `/api/mcp` is six `gh`-style command tools: one per scope
+  (`openreader`, `openreader_docs`, `openreader_audio`, `openreader_reader`,
+  `openreader_control`), plus `openreader_delete`, the only destructive one. It never shipped in a release
   before this shape, so no older tool names need keeping.
+- Connected apps with `reader:read` or `reader:control` see and steer the open
+  reader (`/api/v1/reader`, `/api/v1/reader/commands`). Live reader state lives
+  only in the worker's memory-only NATS KV, never in SQL; `src/lib/server/reader/presence.ts`
+  owns it. See `knowledge-docs/READER_AGENT_CONTEXT.md`.
 - Audiobooks are listed with `GET /documents/{id}/audiobooks`, stopped with
   `POST .../{audiobookId}/cancel`, and deleted (request and file, never the cached
   segment audio) with `DELETE .../{audiobookId}`.

@@ -29,10 +29,16 @@ An app can ask to:
 - read your documents, folders, voices and audiobooks,
 - add, rename, move and delete your documents and folders,
 - generate audiobooks using your speech providers and compute limits,
+- see which document you have open, where you are, and text you select,
+- move your open reader and play or pause it,
 - keep access when you are away, until you disconnect it.
 
 Apps can't see provider keys or administer the instance. Audio an app generates counts toward your limits and storage.
 
+## Sharing your reader
+
+When an app can see your reader, an eye button appears in the reader's header. It lists the apps that can see or move the reader, and **Share this reader** turns sharing off for that tab. With sharing off, the app sees only the last document you opened and your saved position.
+
 ## Disconnect an app
 
-Go to **Settings → Account → Connected apps** and choose **Disconnect**. It takes effect immediately.
+Go to **Settings → Account → Connected apps** and choose **Disconnect**. It takes effect immediately, and your reader stops sharing with that app.

@@ -4,8 +4,8 @@ description: Connect AI assistants to an OpenReader instance with the Model Cont
 ---
 
 OpenReader is a remote MCP server at **`BASE_URL/api/mcp`**. It lets an assistant
-search and organize a user's library, add and delete documents and make audiobooks,
-as that user. Clients
+search and organize a user's library, add and delete documents, make audiobooks,
+and, if allowed, see and steer the reader the user has open, as that user. Clients
 sign in with [OAuth](./oauth), so there is no package to install and no API key to
 copy.
 
@@ -54,10 +54,12 @@ and `--help` after a command describes its flags.
 
 | Tool | Scope | Commands |
 | --- | --- | --- |
-| `openreader` | `documents:read` | `docs list`, `docs view <doc>`, `folders list`, `voices list`, `voices cached <doc>`, `audiobook list <doc>`, `audiobook view <id>` |
+| `openreader` | `documents:read` | `docs list`, `docs view <doc>`, `docs search <doc> <query>`, `folders list`, `voices list`, `voices cached <doc>`, `audiobook list <doc>`, `audiobook view <id>` |
 | `openreader_docs` | `documents:write` | `docs add <source>`, `docs upload`, `docs rename <doc> <name>`, `docs move <doc> <folder>`, `folders create <name>`, `folders rename <folder> <name>` |
 | `openreader_delete` | `documents:write` | `docs delete <doc>`, `folders delete <folder>`, `audiobook delete <id>` |
 | `openreader_audio` | `audio:generate` | `audiobook create <doc>`, `audiobook cancel <id>` |
+| `openreader_reader` | `reader:read` | `reader view` |
+| `openreader_control` | `reader:control` | `reader goto <doc>`, `reader play`, `reader pause` |
 
 ### Documents and folders
 
@@ -82,6 +84,26 @@ document, and `-` in place of a folder takes it out of its folder; `docs list --
 filters the same way. `docs delete` removes a document with its generated audio and
 audiobooks, and cannot be undone. `folders delete` removes only the folder: its
 documents move to the top of the library.
+
+### Search and the reader
+
+`docs search <doc> <query>` finds text inside a document, ignoring case and
+accents. Each match has a snippet, its `segmentKey`, the PDF page and a `webUrl`
+that opens the reader at that sentence. A document never opened before is prepared
+first, which counts toward the user's compute limits; if it is still preparing, the
+error says when to search again.
+
+`reader view` shows what the user is reading: with a reader open and sharing, the
+document, the sentence being read, the PDF page, any text the user has selected and
+whether it is playing; otherwise the last document opened and where the user left
+off. Selected text is often what the user is asking about.
+
+`reader goto <doc> --at <segmentKey>` moves the open reader to a sentence from
+`docs search` or `reader view`, and `--page` to a PDF page. `reader play` also
+needs `audio:generate`. Each returns an `outcome`: `not_open` means no reader is
+sharing, so give the user `webUrl`; `needs_user_gesture` means the browser is
+waiting for the user to press play. See [Reader](./public-api#reader) for every
+outcome.
 
 ### Voices and audiobooks
 
