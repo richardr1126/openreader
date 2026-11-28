@@ -21615,7 +21615,8 @@
                   },
                   "documentId": {
                     "type": "string",
-                    "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                    "nullable": true
                   },
                   "readerType": {
                     "type": "string",
@@ -21623,7 +21624,8 @@
                       "pdf",
                       "epub",
                       "html"
-                    ]
+                    ],
+                    "nullable": true
                   },
                   "segmentKey": {
                     "type": "string",
@@ -21765,7 +21767,8 @@
                     },
                     "documentId": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                      "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                      "nullable": true
                     },
                     "readerType": {
                       "type": "string",
@@ -21773,7 +21776,8 @@
                         "pdf",
                         "epub",
                         "html"
-                      ]
+                      ],
+                      "nullable": true
                     },
                     "segmentKey": {
                       "type": "string",

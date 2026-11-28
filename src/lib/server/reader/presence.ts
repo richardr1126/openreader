@@ -40,6 +40,8 @@ export async function readerSharingApps(userId: string): Promise<ReaderSharingAp
 export type ReaderContext = {
   /** `live` comes from an open reader view; `saved` is where the user last left off. */
   source: 'live' | 'saved';
+  /** What an open OpenReader tab shows: a shared book, the library or another page, or nothing an app may see. */
+  open: 'reader' | 'library' | null;
   document: { id: string; name: string; type: DocumentType };
   segmentKey: string | null;
   segmentOrdinal: number | null;
@@ -129,11 +131,13 @@ export async function readLiveReader(userId: string): Promise<ReaderPresence | n
 export async function readReaderContext(principal: ApiPrincipal): Promise<ReaderContext | null> {
   const fallback = await readerSharingFor(principal);
   const live = await readLiveReader(principal.userId);
-  if (live) {
+  // A tab away from any book publishes only when the user shares by default.
+  const open = live?.documentId === null && fallback === 'share' ? 'library' : null;
+  if (live?.documentId) {
     const found = await sharedDocument(principal.userId, live.documentId, fallback);
     if (found?.shared) {
       const document = { id: found.id, name: found.name, type: found.type };
-      return { source: 'live', document, segmentKey: live.segmentKey, segmentOrdinal: live.segmentOrdinal, page: live.page,
+      return { source: 'live', open: 'reader', document, segmentKey: live.segmentKey, segmentOrdinal: live.segmentOrdinal, page: live.page,
         sentence: live.sentence, selection: live.selection, playback: live.playback, progress: null, updatedAt: live.updatedAt,
         webUrl: readerPositionUrl(document, live.segmentKey, live.page) };
     }
@@ -144,7 +148,7 @@ export async function readReaderContext(principal: ApiPrincipal): Promise<Reader
     return null;
   }
   const document = { id: row.id, name: row.name, type: row.type as DocumentType };
-  return { source: 'saved', document, segmentKey: row.segmentKey ?? null, segmentOrdinal: row.segmentOrdinal ?? null, page: null,
+  return { source: 'saved', open, document, segmentKey: row.segmentKey ?? null, segmentOrdinal: row.segmentOrdinal ?? null, page: null,
     sentence: null, selection: null, playback: null, progress: row.progress ?? null, updatedAt: row.updatedAt ?? null,
     webUrl: readerPositionUrl(document, row.segmentKey ?? null) };
 }
@@ -201,7 +205,7 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
     // Only the reader showing a shared document plays or pauses; the worker
     // refuses the command if that view has moved to another document since.
     const live = await readLiveReader(principal.userId);
-    if (!live || !(await sharedDocument(principal.userId, live.documentId, fallback))?.shared) return { outcome: 'not_open', webUrl };
+    if (!live?.documentId || !(await sharedDocument(principal.userId, live.documentId, fallback))?.shared) return { outcome: 'not_open', webUrl };
     command = { id, type: input.type, documentId: live.documentId };
   }
   if (!isComputeWorkerAvailable()) return { outcome: 'not_open', webUrl };

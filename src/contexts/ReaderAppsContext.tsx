@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, ModalFrame, ModalTitle } from '@/components/ui';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -23,7 +24,23 @@ export type ReaderCommand =
   | { id: string; type: 'play'; documentId: string }
   | { id: string; type: 'pause'; documentId: string };
 
+export type ReaderCommandOutcome = 'done' | 'needs_user_gesture' | 'not_found' | 'failed';
+
 type CommandHandler = (command: ReaderCommand) => void;
+
+/** Where a goto command opens its book. */
+export function readerCommandUrl(command: Extract<ReaderCommand, { type: 'goto' }>): string {
+  const params = new URLSearchParams();
+  if (command.segmentKey) params.set('at', command.segmentKey);
+  if (command.page !== null) params.set('page', String(command.page));
+  const query = params.toString();
+  return `/${command.readerType}/${encodeURIComponent(command.documentId)}${query ? `?${query}` : ''}`;
+}
+
+const HEARTBEAT_MS = 60_000;
+const PUBLISH_DEBOUNCE_MS = 400;
+/** Reader pages publish their own state; every other app page stands for the library. */
+const READER_PATH = /^\/(pdf|epub|html)\//;
 
 type ReaderAppsContextValue = {
   readerId: string;
@@ -103,6 +120,57 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   }, [signedIn]);
 
   const linked = signedIn && apps.length > 0;
+  const pathname = usePathname();
+  const router = useRouter();
+  const inReader = READER_PATH.test(pathname ?? '');
+  // Away from a book, apps see only that OpenReader is open, and only when the user shares by default.
+  const libraryShared = linked && !inReader && preferencesReady && readerSharing === 'share';
+  const lastCommandRef = useRef<{ id: string; outcome: ReaderCommandOutcome } | null>(null);
+
+  const publishLibrary = useCallback(async (force = false) => {
+    if (!force && document.visibilityState !== 'visible') return;
+    const response = await fetch('/api/reader/presence', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ readerId, documentId: null, readerType: null, segmentKey: null, segmentOrdinal: null, page: null,
+        sentence: null, selection: null, playback: 'paused', lastCommand: lastCommandRef.current }),
+      keepalive: force,
+    }).catch(() => null);
+    if (response?.status === 409) {
+      const code = await response.json().then((body: { error?: { code?: string } }) => body.error?.code, () => undefined);
+      if (code === 'READER_SHARING_OFF') setApps([]);
+    }
+  }, [readerId]);
+
+  useEffect(() => {
+    if (!libraryShared) return;
+    const first = window.setTimeout(() => void publishLibrary(), PUBLISH_DEBOUNCE_MS);
+    const heartbeat = window.setInterval(() => void publishLibrary(), HEARTBEAT_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void publishLibrary();
+    };
+    const onPageHide = () => {
+      void fetch(`/api/reader/presence?readerId=${readerId}`, { method: 'DELETE', keepalive: true }).catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    // Commands reach the library only for books: goto opens one here.
+    handlerRef.current = (command) => {
+      const outcome: ReaderCommandOutcome = command.type === 'goto' ? 'done' : 'not_found';
+      if (command.type === 'goto') router.push(readerCommandUrl(command));
+      lastCommandRef.current = { id: command.id, outcome };
+      void publishLibrary(true);
+    };
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      handlerRef.current = null;
+      // A reader view taking over publishes its own state shortly after; a private book publishes none.
+      onPageHide();
+    };
+  }, [libraryShared, publishLibrary, readerId, router]);
 
   useEffect(() => {
     if (!linked) return;

@@ -4,7 +4,7 @@ import { StorageType, type JetStreamClient } from '@nats-io/jetstream';
 import { z } from 'zod';
 
 /**
- * Live reader presence: what one open reader view shows, for apps the user
+ * Live reader presence: what one open OpenReader tab shows, for apps the user
  * approved. Next.js authorizes every call and hands the worker only a hashed
  * user key, so this module never sees a user ID, an OAuth token or the
  * database. Nothing here is written to object storage or logs.
@@ -32,8 +32,9 @@ export const readerCommandOutcomeSchema = z.enum(['done', 'needs_user_gesture', 
 
 export const readerPresenceInputSchema = z.object({
   readerId: readerIdSchema,
-  documentId: documentIdSchema,
-  readerType: z.enum(['pdf', 'epub', 'html']),
+  /** Null while the tab shows the library or another app page rather than a book. */
+  documentId: documentIdSchema.nullable(),
+  readerType: z.enum(['pdf', 'epub', 'html']).nullable(),
   segmentKey: segmentKeySchema.nullable(),
   segmentOrdinal: z.number().int().min(0).nullable(),
   page: z.number().int().min(1).nullable(),

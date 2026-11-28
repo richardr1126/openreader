@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useReaderApps, type ReaderCommand } from '@/contexts/ReaderAppsContext';
+import { readerCommandUrl, useReaderApps, type ReaderCommand, type ReaderCommandOutcome as CommandOutcome } from '@/contexts/ReaderAppsContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { useLatestRef } from '@/hooks/useLatestRef';
 import { linkedSegment } from '@/lib/shared/reading-position';
@@ -91,8 +91,6 @@ function useSelectedText(enabled: boolean): string | null {
   }, [enabled]);
   return enabled ? selection : null;
 }
-
-type CommandOutcome = 'done' | 'needs_user_gesture' | 'not_found' | 'failed';
 
 export function useReaderPresence({ documentId, readerType, active, shared }: {
   documentId: string | undefined;
@@ -199,11 +197,7 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
     }
     const link = { segmentKey: command.segmentKey, page: command.page };
     if (command.documentId !== documentId || command.readerType !== readerType) {
-      const params = new URLSearchParams();
-      if (link.segmentKey) params.set('at', link.segmentKey);
-      if (link.page !== null) params.set('page', String(link.page));
-      const query = params.toString();
-      router.push(`/${command.readerType}/${encodeURIComponent(command.documentId)}${query ? `?${query}` : ''}`);
+      router.push(readerCommandUrl(command));
       return 'done';
     }
     if (!link.segmentKey && link.page === null) return 'done';

@@ -4,7 +4,7 @@ import { requireAuthContext } from '@/lib/server/auth/auth';
 import { getComputeWorkerClient, isComputeWorkerInvalidRequestError } from '@/lib/server/compute-worker/client';
 import type { ReaderPresenceInput } from '@/lib/server/compute-worker/protocol';
 import { createRequestLogger } from '@/lib/server/logger';
-import { readerSharingApps, readerUserKey, sharedDocument } from '@/lib/server/reader/presence';
+import { readerSharingApps, readerSharingDefault, readerUserKey, sharedDocument } from '@/lib/server/reader/presence';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -46,7 +46,7 @@ export async function PUT(request: NextRequest) {
     }
     // The worker validates every field; the sharing check below needs these two first.
     const record = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
-    if (!record || typeof record.documentId !== 'string' || typeof record.readerId !== 'string') {
+    if (!record || (typeof record.documentId !== 'string' && record.documentId !== null) || typeof record.readerId !== 'string') {
       return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid reader state.');
     }
     const body = record as ReaderPresenceInput;
@@ -55,7 +55,9 @@ export async function PUT(request: NextRequest) {
       return apiErrorResponse(409, 'READER_SHARING_OFF', 'No connected app can see your reader.');
     }
     // Settings saved on another device apply here too: a document kept from apps never reaches the worker.
-    const document = await sharedDocument(userId, body.documentId);
+    // A tab away from any book is shown to apps only when the user shares by default.
+    const document = body.documentId === null ? { shared: (await readerSharingDefault(userId)) === 'share' }
+      : await sharedDocument(userId, body.documentId);
     if (!document) return apiErrorResponse(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
     if (!document.shared) {
       await getComputeWorkerClient().removeReaderPresence(readerUserKey(userId), body.readerId);

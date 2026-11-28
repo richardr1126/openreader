@@ -5556,9 +5556,9 @@ export interface paths {
                     content: {
                         "application/json": {
                             readerId: string;
-                            documentId: string;
-                            /** @enum {string} */
-                            readerType: "pdf" | "epub" | "html";
+                            documentId: string | null;
+                            /** @enum {string|null} */
+                            readerType: "pdf" | "epub" | "html" | null;
                             segmentKey: string | null;
                             segmentOrdinal: number | null;
                             page: number | null;
@@ -5616,9 +5616,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         readerId: string;
-                        documentId: string;
-                        /** @enum {string} */
-                        readerType: "pdf" | "epub" | "html";
+                        documentId: string | null;
+                        /** @enum {string|null} */
+                        readerType: "pdf" | "epub" | "html" | null;
                         segmentKey: string | null;
                         segmentOrdinal: number | null;
                         page: number | null;

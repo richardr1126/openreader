@@ -143,6 +143,22 @@ test('an unanswered question leaves nothing shared, and says whether a page was 
   expect(state.send).not.toHaveBeenCalled();
 });
 
+test('a tab on the library is shown to apps only when the user shares by default', async () => {
+  const library = { ...live, documentId: null, readerType: null, page: null, selection: null };
+  expect((await put(library)).status).toBe(204);
+  state.read.mockResolvedValue(library);
+  expect(await (await v1()).json()).toMatchObject({ source: 'saved', open: 'library', document: { id: 'epub1' } });
+  // play and pause need a book on screen; the library takes only goto.
+  expect(await (await command({ type: 'pause' })).json()).toMatchObject({ outcome: 'not_open' });
+  expect(state.send).not.toHaveBeenCalled();
+
+  setSharingDefault('private');
+  setBookSharing('epub1', true);
+  expect(await (await put(library)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(state.remove).toHaveBeenCalledWith(readerUserKey('owner'), 'view12345');
+  expect(await (await v1()).json()).toMatchObject({ source: 'saved', open: null });
+});
+
 test('deleting removes one view, or every view without a reader ID', async () => {
   await DELETE(new NextRequest('http://localhost/api/reader/presence?readerId=view12345', { method: 'DELETE' }));
   await DELETE(new NextRequest('http://localhost/api/reader/presence', { method: 'DELETE' }));
@@ -152,7 +168,7 @@ test('deleting removes one view, or every view without a reader ID', async () =>
 test('v1 reader returns the live view, else where the user last left off', async () => {
   state.read.mockResolvedValue(live);
   expect(await (await v1()).json()).toEqual({
-    source: 'live', document: { id: 'pdf1', name: 'Dune.pdf', type: 'pdf' }, segmentKey: null, segmentOrdinal: null, page: 4,
+    source: 'live', open: 'reader', document: { id: 'pdf1', name: 'Dune.pdf', type: 'pdf' }, segmentKey: null, segmentOrdinal: null, page: 4,
     sentence: null, selection: 'the spice', playback: 'paused', progress: null, updatedAt: 1000, webUrl: 'http://localhost/pdf/pdf1?page=4',
   });
 

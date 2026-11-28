@@ -123,6 +123,16 @@ describe('reader presence store', () => {
     await expect(store.read(USER)).resolves.toMatchObject({ readerId: 'reader-two', documentId: 'doc-2', updatedAt: 42 });
   });
 
+  test('a tab away from any book publishes without a document', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await store.publish(USER, presence({ documentId: null, readerType: null, segmentKey: null, segmentOrdinal: null, sentence: null }));
+    await expect(store.read(USER)).resolves.toMatchObject({ documentId: null, readerType: null });
+    // play and pause name a book, so they never reach the library.
+    await expect(store.command(USER, { id: 'command-1', type: 'pause', documentId: 'doc-1' })).rejects.toThrow('No reader is open');
+    expect(fake.requests).toEqual([]);
+  });
+
   test('a closing reader view removes only its own entry', async () => {
     const fake = fakeBucket();
     const store = createReaderPresenceStore({ bucket: fake.bucket });
