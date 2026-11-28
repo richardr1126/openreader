@@ -401,7 +401,7 @@ fallback.
   device authorization issue scoped JWT access tokens for exactly
   `BASE_URL/api/v1`. Refresh tokens rotate. No OAuth token becomes a browser
   session or reaches private/admin, broker or worker routes. MCP is a separate
-  resource, `BASE_URL/api/mcp`, added in phase 5 of `plan-docs/API_REFACTOR.md`.
+  resource, `BASE_URL/api/mcp` (`PUBLIC_API.md`).
 - JWT signature, type, issuer, audience and expiry are verified locally. Current
   consent ID, approved scopes, account eligibility and client state are checked
   on every API request. Disconnect deletes consent, refresh/access rows and

@@ -66,7 +66,7 @@ Normative architecture and history:
 - `plan-docs/USER_MANAGEMENT_AND_BOOTSTRAP.md`
 - `plan-docs/DESKTOP_SINGLE_OWNER.md`
 - `plan-docs/DESKTOP_SHELL.md`
-- `plan-docs/API_REFACTOR.md`
+- `plan-docs/PUBLIC_API.md`
 
 ## Playback Invariants
 
@@ -245,10 +245,10 @@ caused conflicts, high CPU, misleading failures, and overheating.
 
 ## Current State
 
-- Public API phases 1 to 5.5 are on `main` (#210, #212, #216; history in
-  `plan-docs/API_REFACTOR.md`), and production has every migration through 0028
+- Public API phases 1 to 5.5 are on `main` (#210, #212, #216; contract in
+  `plan-docs/PUBLIC_API.md`), and production has every migration through 0028
   (`cancelled_at`). Phase 6, the Chrome extension, is still only planned.
-- The MCP at `/api/mcp` is four `gh`-style command tools, one per scope, plus
+- The MCP at `/api/mcp` is four `gh`-style command tools: one per scope, plus
   `openreader_delete`, the only destructive one. It never shipped in a release
   before this shape, so no older tool names need keeping.
 - Audiobooks are listed with `GET /documents/{id}/audiobooks`, stopped with
