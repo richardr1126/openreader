@@ -471,7 +471,7 @@ const audioCommands: CliCommand<Context>[] = [
 const readerCommands: CliCommand<Context>[] = [
   command({
     name: ['reader', 'view'],
-    summary: 'Show what the user is reading. With a reader open and shared (source "live"): the document, the sentence being read, the PDF page, any text the user has selected, and whether it is playing. Otherwise (source "saved"): the last document opened and where the user left off. webUrl opens the reader there.',
+    summary: 'Show what the user is reading. With a reader open and shared (source "live"): the document, the sentence being read, the PDF page, any text the user has selected, and whether it is playing. Otherwise (source "saved"): the last document opened and where the user left off. webUrl opens the reader there. Until the user has chosen whether to share their reader with apps, the call asks them in OpenReader and waits up to a minute; READER_NEEDS_APPROVAL means they have not answered: ask them to, then try again.',
     run: async (_input, { principal }) => {
       const reader = await readReaderContext(principal);
       if (!reader) throw new ApiRequestError(404, 'READER_EMPTY', 'The user has not opened a document yet.');

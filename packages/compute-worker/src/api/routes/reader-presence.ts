@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { encodeSseFrame } from '../../operations/sse';
 import {
   ReaderNotOpenError,
+  READER_APPROVAL_TIMEOUT_MS,
+  readerApprovalRequestSchema,
+  readerApprovalResultSchema,
   readerCommandResultSchema,
   readerCommandSchema,
   readerIdSchema,
@@ -96,6 +99,30 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
     }
   });
 
+  app.post('/v1/reader-presence/:userKey/approval', {
+    validatorCompiler: zodValidates,
+    schema: {
+      params: jsonSchema(userParams),
+      body: jsonSchema(readerApprovalRequestSchema),
+      response: { 200: jsonSchema(readerApprovalResultSchema), 400: errorResponseSchema },
+    },
+  }, async (request, reply) => {
+    const params = userParams.safeParse(request.params);
+    const body = readerApprovalRequestSchema.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'Invalid approval request' });
+    return store.askApproval(params.data.userKey, body.data, READER_APPROVAL_TIMEOUT_MS);
+  });
+
+  app.post('/v1/reader-presence/:userKey/answered', {
+    validatorCompiler: zodValidates,
+    schema: { params: jsonSchema(userParams), response: { 204: { type: 'null' }, 400: errorResponseSchema } },
+  }, async (request, reply) => {
+    const params = userParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'Invalid user key' });
+    await store.answered(params.data.userKey);
+    return reply.code(204).send();
+  });
+
   app.get('/v1/reader-presence/:userKey/readers/:readerId/commands', {
     // A HEAD request would open a subscription in the queue group and swallow a command.
     exposeHeadRoute: false,
@@ -135,10 +162,17 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
     request.raw.on('close', close);
 
     try {
-      const subscription = await store.subscribe(params.data.userKey, params.data.readerId, async (command) => {
+      const send = (event: string, data: unknown) => {
         if (closed || reply.raw.writableEnded) return false;
-        markActivity('reader_command');
-        return reply.raw.write(encodeSseFrame({ event: 'command', data: command })) || !reply.raw.destroyed;
+        return reply.raw.write(encodeSseFrame({ event, data })) || !reply.raw.destroyed;
+      };
+      const subscription = await store.subscribe(params.data.userKey, params.data.readerId, {
+        onCommand: async (command) => {
+          markActivity('reader_command');
+          return send('command', command);
+        },
+        onApproval: async (approval) => send('approval', approval),
+        onAnswered: () => { send('answered', {}); },
       });
       if (closed) {
         subscription.unsubscribe();

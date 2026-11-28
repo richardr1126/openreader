@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   db: null as unknown, sqlite: null as unknown as import('better-sqlite3').Database, userId: 'owner' as string | null,
-  apps: vi.fn(), send: vi.fn(), publish: vi.fn(), read: vi.fn(), remove: vi.fn(), workerAvailable: true,
+  apps: vi.fn(), send: vi.fn(), approve: vi.fn(), publish: vi.fn(), read: vi.fn(), remove: vi.fn(), workerAvailable: true,
 }));
 vi.mock('@openreader/database', () => ({ get db() { return state.db; } }));
 vi.mock('@/lib/server/auth/auth', () => {
@@ -22,7 +22,7 @@ vi.mock('@/lib/server/compute-worker/client', () => ({
   isComputeWorkerAvailable: () => state.workerAvailable,
   isComputeWorkerInvalidRequestError: (error: { status?: number }) => error.status === 400,
   isComputeWorkerUnavailableError: () => false,
-  getComputeWorkerClient: () => ({ sendReaderCommand: state.send, publishReaderPresence: state.publish, getReaderPresence: state.read, removeReaderPresence: state.remove }),
+  getComputeWorkerClient: () => ({ askReaderApproval: state.approve, sendReaderCommand: state.send, publishReaderPresence: state.publish, getReaderPresence: state.read, removeReaderPresence: state.remove }),
 }));
 
 import { DELETE, GET, PUT } from '@/app/api/reader/presence/route';
@@ -39,6 +39,7 @@ beforeEach(() => {
   state.apps.mockReset().mockResolvedValue({ data: [reader, { id: 'o', name: 'Library app', scopes: ['documents:read'] }] });
   state.send.mockReset().mockResolvedValue({ readerId: 'view12345', outcome: 'done' });
   state.publish.mockReset().mockResolvedValue(undefined);
+  state.approve.mockReset().mockResolvedValue({ delivered: false, answered: false });
   state.read.mockReset().mockResolvedValue(null);
   state.remove.mockReset().mockResolvedValue(undefined);
   state.sqlite = new Database(':memory:');
@@ -108,7 +109,7 @@ test('a book left alone follows the sharing default, and its own switch wins', a
   for (const fallback of [null, 'ask', 'private']) {
     setSharingDefault(fallback);
     expect(await (await put(live)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
-    expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_EMPTY' } });
+    expect(await (await v1()).json()).toMatchObject({ error: { code: fallback === 'private' ? 'READER_NOT_SHARED' : 'READER_NEEDS_APPROVAL' } });
   }
   setBookSharing('pdf1', true);
   expect((await put(live)).status).toBe(204);
@@ -116,6 +117,30 @@ test('a book left alone follows the sharing default, and its own switch wins', a
   setBookSharing('pdf1', false);
   expect(await (await put(live)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
   expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'epub1' } });
+});
+
+test('until the user chooses, an app call asks every open page and goes on with their answer', async () => {
+  setSharingDefault('ask');
+  state.approve.mockImplementationOnce(async () => {
+    setSharingDefault('share');
+    return { delivered: true, answered: true };
+  });
+  expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'epub1' } });
+  expect(state.approve).toHaveBeenCalledWith(readerUserKey('owner'), { id: expect.any(String), appName: 'A connected app' });
+
+  // Once chosen, nobody is asked again.
+  expect((await v1()).status).toBe(200);
+  expect(state.approve).toHaveBeenCalledTimes(1);
+});
+
+test('an unanswered question leaves nothing shared, and says whether a page was open to ask', async () => {
+  setSharingDefault('ask');
+  state.approve.mockResolvedValueOnce({ delivered: true, answered: false });
+  const waited = await (await command({ type: 'pause' })).json();
+  expect(waited).toMatchObject({ error: { code: 'READER_NEEDS_APPROVAL', message: expect.stringContaining('not answered yet') } });
+  const closed = await (await v1()).json();
+  expect(closed).toMatchObject({ error: { code: 'READER_NEEDS_APPROVAL', message: expect.stringContaining('open OpenReader') } });
+  expect(state.send).not.toHaveBeenCalled();
 });
 
 test('deleting removes one view, or every view without a reader ID', async () => {

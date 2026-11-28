@@ -6,6 +6,7 @@ import { AboveModals } from '@/components/ui/top-layer';
 
 import { Providers } from '@/app/providers';
 import { ConfigProvider } from '@/contexts/ConfigContext';
+import { ReaderAppsProvider } from '@/contexts/ReaderAppsContext';
 import { AppMain, AppShell } from '@/components/layout';
 import { getAuthContext } from '@/lib/server/auth/auth';
 import { getAuthBaseUrl, getOidcPublicAuthConfig, isGithubAuthEnabled } from '@/lib/server/auth/config';
@@ -49,9 +50,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     >
       {/* Keep the preferences query/context mounted across library and reader navigation. */}
       <ConfigProvider>
-        <AppShell>
-          <AppMain>{children}</AppMain>
-        </AppShell>
+        <ReaderAppsProvider>
+          <AppShell>
+            <AppMain>{children}</AppMain>
+          </AppShell>
+        </ReaderAppsProvider>
       </ConfigProvider>
       <AboveModals>
         <Toaster

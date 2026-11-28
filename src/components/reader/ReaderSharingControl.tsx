@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useId } from 'react';
 import { EyeIcon } from '@/components/icons/Icons';
 import { PopoverRoot, PopoverSurface, PopoverTrigger, Switch, Tooltip, toolbarButtonStyles } from '@/components/ui';
-import type { ReaderSharingApp } from '@/hooks/useReaderPresence';
+import type { ReaderSharingApp } from '@/contexts/ReaderAppsContext';
 
 /** Which connected apps can see this reader, and a switch that keeps this document from them. */
 export function ReaderSharingControl({ apps, sharing, onSharingChange }: {

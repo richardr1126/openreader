@@ -5,6 +5,8 @@ import { readReaderContext } from '@/lib/server/reader/presence';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// An app's first reader call waits up to a minute for the user to answer whether to share.
+export const maxDuration = 120;
 
 export function GET(request: NextRequest) {
   return apiRequest(request, 'reader:read', async (principal) => {

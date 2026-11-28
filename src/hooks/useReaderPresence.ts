@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useReaderApps, type ReaderCommand } from '@/contexts/ReaderAppsContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { useLatestRef } from '@/hooks/useLatestRef';
 import { linkedSegment } from '@/lib/shared/reading-position';
@@ -13,7 +14,6 @@ import type { ReaderType } from '@/types/user-state';
  * selected text, and whether it is playing. Nothing is published unless an app
  * holds a reader scope and the document's `shareWithApps` setting allows it.
  */
-export type ReaderSharingApp = { id: string; name: string; scopes: string[] };
 
 type Playback = 'playing' | 'paused' | 'preparing';
 
@@ -21,11 +21,6 @@ const HEARTBEAT_MS = 60_000;
 const PUBLISH_DEBOUNCE_MS = 400;
 const SELECTION_MAX_LENGTH = 2_000;
 const SENTENCE_MAX_LENGTH = 1_000;
-
-/** `crypto.randomUUID` exists only in secure contexts, and a plain-HTTP LAN address is not one. */
-export function newReaderId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-}
 
 function clip(text: string | null | undefined, max: number): string | null {
   const trimmed = text?.replace(/\s+/g, ' ').trim() ?? '';
@@ -97,15 +92,7 @@ function useSelectedText(enabled: boolean): string | null {
   return enabled ? selection : null;
 }
 
-type ReaderCommand =
-  | { id: string; type: 'goto'; documentId: string; readerType: ReaderType; segmentKey: string | null; page: number | null }
-  | { id: string; type: 'play'; documentId: string }
-  | { id: string; type: 'pause'; documentId: string };
-
 type CommandOutcome = 'done' | 'needs_user_gesture' | 'not_found' | 'failed';
-
-/** How long a closed command stream waits before reconnecting, after the browser gives up on it. */
-const COMMANDS_RECONNECT_MS = 10_000;
 
 export function useReaderPresence({ documentId, readerType, active, shared }: {
   documentId: string | undefined;
@@ -117,34 +104,10 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
 }) {
   const { currentSentenceOrdinal, playbackSegments, playbackPhase, isPlaying, currDocPageNumber, skipToOrdinal, togglePlay, pause } = useTTS();
   const router = useRouter();
-  const [readerId] = useState(newReaderId);
-  const [apps, setApps] = useState<ReaderSharingApp[]>([]);
+  const { readerId, apps, appsGone, setCommandHandler } = useReaderApps();
   // The server refused this document because it was made private on another device.
   const [withheldId, setWithheldId] = useState<string | null>(null);
   const withheld = Boolean(documentId) && withheldId === documentId;
-
-  // Apps approved or disconnected in another tab show up when this one is next shown.
-  useEffect(() => {
-    if (!active) return;
-    let controller = new AbortController();
-    const discover = () => {
-      controller.abort();
-      controller = new AbortController();
-      void fetch('/api/reader/presence', { signal: controller.signal, cache: 'no-store' })
-        .then(response => (response.ok ? response.json() as Promise<{ apps: ReaderSharingApp[] }> : { apps: [] }))
-        .then(body => setApps(body.apps))
-        .catch(() => undefined);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') discover();
-    };
-    discover();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      controller.abort();
-    };
-  }, [active]);
 
   const sharing = active && shared && !withheld && apps.length > 0 && Boolean(documentId);
   const controllable = sharing && apps.some(app => app.scopes.includes('reader:control'));
@@ -190,11 +153,11 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
       const code = await response.json().then((body: { error?: { code?: string } }) => body.error?.code, () => undefined);
       if (code === 'DOCUMENT_NOT_SHARED') setWithheldId(current.documentId);
       // The last app with a reader scope was disconnected.
-      else setApps([]);
+      else appsGone();
     }
     // Sharing was turned off while this publish was on its way.
     else if (!sharingRef.current) remove(false);
-  }, [remove, sharingRef, stateRef]);
+  }, [appsGone, remove, sharingRef, stateRef]);
 
   // Changes publish shortly after they settle.
   useEffect(() => {
@@ -252,38 +215,18 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
   // Commands from apps with reader:control. The outcome rides on the next publish.
   useEffect(() => {
     if (!controllable) return;
-    let source: EventSource | null = null;
-    let retry: number | undefined;
-    const connect = () => {
-      source = new EventSource(`/api/reader/presence/commands?readerId=${readerId}`);
-      source.addEventListener('command', (event) => {
-        let command: ReaderCommand;
-        try {
-          command = JSON.parse((event as MessageEvent<string>).data) as ReaderCommand;
-        } catch {
-          return;
-        }
-        let outcome: CommandOutcome;
-        try {
-          outcome = apply.current(command);
-        } catch {
-          outcome = 'failed';
-        }
-        lastCommandRef.current = { id: command.id, outcome };
-        void publish(true);
-      });
-      // The browser retries a dropped stream itself; an error response closes it for good.
-      source.onerror = () => {
-        if (source?.readyState !== EventSource.CLOSED) return;
-        retry = window.setTimeout(connect, COMMANDS_RECONNECT_MS);
-      };
-    };
-    connect();
-    return () => {
-      window.clearTimeout(retry);
-      source?.close();
-    };
-  }, [apply, controllable, publish, readerId]);
+    setCommandHandler((command) => {
+      let outcome: CommandOutcome;
+      try {
+        outcome = apply.current(command);
+      } catch {
+        outcome = 'failed';
+      }
+      lastCommandRef.current = { id: command.id, outcome };
+      void publish(true);
+    });
+    return () => setCommandHandler(null);
+  }, [apply, controllable, publish, setCommandHandler]);
 
   /** Turning sharing back on here clears a refusal from another device's setting. */
   const clearWithheld = useCallback(() => setWithheldId(null), []);

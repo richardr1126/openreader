@@ -37,6 +37,8 @@ import type {
   TtsVoicePreviewRequest,
   ComputeOperation,
   TtsPlaybackCachedVariants,
+  ReaderApprovalRequest,
+  ReaderApprovalResult,
   ReaderCommand,
   ReaderCommandResult,
   ReaderPresence,
@@ -499,6 +501,16 @@ export class ComputeWorkerClient {
       if (error instanceof WorkerHttpError && error.status === 404) return null;
       throw error;
     }
+  }
+
+  /** Asks the user's open pages whether to share their reader, waiting up to a minute for an answer. */
+  async askReaderApproval(userKey: string, request: ReaderApprovalRequest): Promise<ReaderApprovalResult> {
+    return this.requestJson('POST', `/v1/reader-presence/${userKey}/approval`, request, { signal: AbortSignal.timeout(75_000) });
+  }
+
+  /** The user answered: waiting calls go on, and the question closes on every page. */
+  async readerSharingAnswered(userKey: string): Promise<void> {
+    await this.requestJson('POST', `/v1/reader-presence/${userKey}/answered`);
   }
 
   openReaderCommands(userKey: string, readerId: string, signal?: AbortSignal): Promise<Response> {

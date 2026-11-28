@@ -9,6 +9,8 @@ import { listAdminProviders } from '@/lib/server/admin/providers';
 import { getResolvedRuntimeConfig } from '@/lib/server/runtime-config';
 import { errorToLog, serverLogger } from '@/lib/server/logger';
 import { errorResponse } from '@/lib/server/errors/next-response';
+import { getComputeWorkerClient, isComputeWorkerAvailable } from '@/lib/server/compute-worker/client';
+import { readerUserKey } from '@/lib/server/reader/presence';
 import {
   sanitizePreferencesPatch,
   type PreferenceNormalizationContext,
@@ -188,6 +190,13 @@ export async function PUT(req: NextRequest) {
           updatedAt,
         },
       });
+
+    // Choosing a sharing default answers any app waiting on it, and closes the question on every page.
+    if (patch.readerSharing && patch.readerSharing !== 'ask' && isComputeWorkerAvailable()) {
+      await getComputeWorkerClient().readerSharingAnswered(readerUserKey(scope.ownerUserId)).catch((error: unknown) => {
+        serverLogger.warn({ event: 'reader.sharing.answer_notify_failed', error: errorToLog(error) }, 'Could not tell waiting apps about the sharing answer');
+      });
+    }
 
     return NextResponse.json({
       preferences: mergedPatch,

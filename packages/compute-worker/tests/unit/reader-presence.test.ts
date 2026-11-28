@@ -52,7 +52,35 @@ function fakeBucket() {
     },
   };
 
+  const subscribers = new Set<{ subject: string; push: () => void }>();
   const nc = {
+    subscribe: (subject: string, options?: { max?: number }) => {
+      let pending = 0;
+      let wake: (() => void) | null = null;
+      let done = false;
+      let received = 0;
+      let resolveClosed!: () => void;
+      const closed = new Promise<void>((resolve) => { resolveClosed = resolve; });
+      const subscriber = { subject, push: () => { pending += 1; wake?.(); } };
+      subscribers.add(subscriber);
+      const unsubscribe = () => { done = true; subscribers.delete(subscriber); resolveClosed(); wake?.(); };
+      return {
+        unsubscribe,
+        closed,
+        async *[Symbol.asyncIterator]() {
+          while (!done) {
+            if (pending > 0) {
+              pending -= 1;
+              received += 1;
+              yield {};
+              if (options?.max && received >= options.max) unsubscribe();
+            } else await new Promise<void>((resolve) => { wake = resolve; });
+          }
+        },
+      };
+    },
+    publish: (subject: string) => { for (const subscriber of subscribers) if (subscriber.subject === subject) subscriber.push(); },
+    flush: async () => undefined,
     request: async (subject: string, data: string) => {
       const command = JSON.parse(data) as ReaderCommand;
       requests.push({ subject, command });
@@ -64,6 +92,7 @@ function fakeBucket() {
 
   return {
     bucket: async () => ({ kv, nc }) as unknown as ReaderPresenceBucket,
+    publish: nc.publish,
     put,
     entries,
     requests,
@@ -161,6 +190,34 @@ describe('reader presence store', () => {
     await store.publish(USER, presence());
     fake.respond(() => 'rejected');
     await expect(store.command(USER, { id: 'command-3', type: 'pause', documentId: 'doc-1' })).rejects.toThrow('No reader is open');
+  });
+});
+
+describe('reader sharing approval', () => {
+  const approval = { id: 'approval-1', appName: 'Reading agent' };
+
+  test('with no page open, nobody is asked and nothing waits', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await expect(store.askApproval(USER, approval)).resolves.toEqual({ delivered: false, answered: false });
+    expect(fake.requests[0]?.subject).toBe(`openreader.reader.${USER}.approvals`);
+  });
+
+  test('asks every open page, and goes on as soon as the user answers anywhere', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    fake.respond(() => {
+      setTimeout(() => void store.answered(USER), 0);
+      return 'ok';
+    });
+    await expect(store.askApproval(USER, approval)).resolves.toEqual({ delivered: true, answered: true });
+  });
+
+  test('stops waiting when the user does not answer in time', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    fake.respond(() => 'ok');
+    await expect(store.askApproval(USER, approval, 10)).resolves.toEqual({ delivered: true, answered: false });
   });
 });
 

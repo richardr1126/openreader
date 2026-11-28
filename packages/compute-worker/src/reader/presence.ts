@@ -16,6 +16,8 @@ const READER_PRESENCE_MAX_BYTES = 16 * 1024 * 1024;
 const COMMAND_DELIVERY_TIMEOUT_MS = 2_000;
 /** How long a command waits for the reader to report what happened. */
 const COMMAND_OUTCOME_TIMEOUT_MS = 5_000;
+/** How long an app's first reader call waits for the user to answer the sharing question. */
+export const READER_APPROVAL_TIMEOUT_MS = 60_000;
 const REMOVE_ATTEMPTS = 3;
 export const READER_SELECTION_MAX_LENGTH = 2_000;
 export const READER_SENTENCE_MAX_LENGTH = 1_000;
@@ -57,6 +59,16 @@ export const readerCommandSchema = z.discriminatedUnion('type', [
   z.object({ id: commandIdSchema, type: z.literal('pause'), documentId: documentIdSchema }).strict(),
 ]);
 
+/** Asks every open page of the user whether to share their reader with an app. */
+export const readerApprovalRequestSchema = z.object({ id: commandIdSchema, appName: z.string().min(1).max(200) }).strict();
+
+export const readerApprovalResultSchema = z.object({
+  /** False when no page was open to ask. */
+  delivered: z.boolean(),
+  /** True once the user chose, on any page or in settings. */
+  answered: z.boolean(),
+});
+
 export const readerCommandResultSchema = z.object({
   readerId: readerIdSchema,
   /** `sent` when the reader took the command but did not report back in time. */
@@ -67,6 +79,14 @@ export type ReaderPresenceInput = z.infer<typeof readerPresenceInputSchema>;
 export type ReaderPresence = z.infer<typeof readerPresenceSchema>;
 export type ReaderCommand = z.infer<typeof readerCommandSchema>;
 export type ReaderCommandResult = z.infer<typeof readerCommandResultSchema>;
+export type ReaderApprovalRequest = z.infer<typeof readerApprovalRequestSchema>;
+export type ReaderApprovalResult = z.infer<typeof readerApprovalResultSchema>;
+
+export type ReaderStreamHandlers = {
+  onCommand: (command: ReaderCommand) => Promise<boolean>;
+  onApproval: (request: ReaderApprovalRequest) => Promise<boolean>;
+  onAnswered: () => void;
+};
 
 export class ReaderNotOpenError extends Error {
   constructor() {
@@ -78,6 +98,35 @@ type PresenceSession = { nc: NatsConnection; js: JetStreamClient };
 
 function commandSubject(userKey: string, readerId: string): string {
   return `openreader.reader.${userKey}.${readerId}.commands`;
+}
+
+/** Every page of the user, not one view: each shows the question, and any may answer. */
+function approvalSubject(userKey: string): string {
+  return `openreader.reader.${userKey}.approvals`;
+}
+
+function answeredSubject(userKey: string): string {
+  return `openreader.reader.${userKey}.answered`;
+}
+
+function isUndelivered(error: unknown): boolean {
+  return error instanceof NoRespondersError || error instanceof TimeoutError || error instanceof RequestError;
+}
+
+/** Serves one subject's requests, replying `ok` only for what the page received. */
+function serve(subscription: Subscription, handle: (data: unknown) => Promise<boolean>) {
+  void (async () => {
+    for await (const message of subscription) {
+      // One bad message is rejected; the feed keeps serving the next.
+      let delivered = false;
+      try {
+        delivered = await handle(message.json());
+      } catch {
+        delivered = false;
+      }
+      message.respond(delivered ? 'ok' : 'rejected');
+    }
+  })().catch(() => subscription.unsubscribe());
 }
 
 function decode(value: Uint8Array | undefined | null): ReaderPresence | null {
@@ -154,26 +203,64 @@ export function createReaderPresenceStore(input: {
     },
 
     /**
-     * One reader view's command feed. A queue group lets a reconnecting view
-     * overlap its old stream without applying a command twice.
+     * One page's feed: commands for this view, plus the user's sharing
+     * question and its answer. Commands use a queue group, so a reconnecting
+     * view overlaps its old stream without applying one twice.
      */
-    async subscribe(userKey: string, readerId: string, onCommand: (command: ReaderCommand) => Promise<boolean>): Promise<Subscription> {
+    async subscribe(userKey: string, readerId: string, handlers: ReaderStreamHandlers): Promise<{ unsubscribe: () => void; closed: Promise<unknown> }> {
       const { nc } = await bucket();
-      const subscription = nc.subscribe(commandSubject(userKey, readerId), { queue: 'reader' });
+      const commands = nc.subscribe(commandSubject(userKey, readerId), { queue: 'reader' });
+      const approvals = nc.subscribe(approvalSubject(userKey));
+      const answered = nc.subscribe(answeredSubject(userKey));
+      serve(commands, async (data) => {
+        const parsed = readerCommandSchema.safeParse(data);
+        return parsed.success && handlers.onCommand(parsed.data);
+      });
+      serve(approvals, async (data) => {
+        const parsed = readerApprovalRequestSchema.safeParse(data);
+        return parsed.success && handlers.onApproval(parsed.data);
+      });
       void (async () => {
-        for await (const message of subscription) {
-          // One bad message is rejected; the feed keeps serving the next.
-          let delivered = false;
-          try {
-            const parsed = readerCommandSchema.safeParse(message.json());
-            delivered = parsed.success && await onCommand(parsed.data);
-          } catch {
-            delivered = false;
-          }
-          message.respond(delivered ? 'ok' : 'rejected');
+        for await (const _ of answered) handlers.onAnswered();
+      })().catch(() => undefined);
+      const all = [commands, approvals, answered];
+      return {
+        unsubscribe: () => all.forEach(subscription => subscription.unsubscribe()),
+        closed: Promise.race(all.map(subscription => subscription.closed)),
+      };
+    },
+
+    /** Asks the user's open pages, then waits for an answer from any of them, or from settings. */
+    async askApproval(userKey: string, request: ReaderApprovalRequest, timeoutMs = READER_APPROVAL_TIMEOUT_MS): Promise<ReaderApprovalResult> {
+      const { nc } = await bucket();
+      // Listening starts before the question goes out, so a quick answer is not missed.
+      const answered = nc.subscribe(answeredSubject(userKey), { max: 1 });
+      try {
+        await nc.flush();
+        try {
+          const reply = await nc.request(approvalSubject(userKey), JSON.stringify(request), { timeout: COMMAND_DELIVERY_TIMEOUT_MS });
+          if (reply.string() !== 'ok') return { delivered: false, answered: false };
+        } catch (error) {
+          if (isUndelivered(error)) return { delivered: false, answered: false };
+          throw error;
         }
-      })().catch(() => subscription.unsubscribe());
-      return subscription;
+        const timer = setTimeout(() => answered.unsubscribe(), timeoutMs);
+        try {
+          for await (const _ of answered) return { delivered: true, answered: true };
+        } finally {
+          clearTimeout(timer);
+        }
+        return { delivered: true, answered: false };
+      } finally {
+        answered.unsubscribe();
+      }
+    },
+
+    /** The user chose: waiting calls go on, and the question closes on every page. */
+    async answered(userKey: string): Promise<void> {
+      const { nc } = await bucket();
+      nc.publish(answeredSubject(userKey), '');
+      await nc.flush();
     },
 
     /** Sends a command to the current reader view and waits briefly for its outcome. */
@@ -188,7 +275,7 @@ export function createReaderPresenceStore(input: {
           const reply = await nc.request(commandSubject(userKey, current.readerId), JSON.stringify(command), { timeout: COMMAND_DELIVERY_TIMEOUT_MS });
           if (reply.string() !== 'ok') throw new ReaderNotOpenError();
         } catch (error) {
-          if (error instanceof NoRespondersError || error instanceof TimeoutError || error instanceof RequestError) throw new ReaderNotOpenError();
+          if (isUndelivered(error)) throw new ReaderNotOpenError();
           throw error;
         }
         const timer = setTimeout(() => watcher.stop(), COMMAND_OUTCOME_TIMEOUT_MS);

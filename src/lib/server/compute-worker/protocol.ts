@@ -175,3 +175,7 @@ export type ReaderCommand =
   paths['/v1/reader-presence/{userKey}/commands']['post']['requestBody']['content']['application/json'];
 export type ReaderCommandResult =
   paths['/v1/reader-presence/{userKey}/commands']['post']['responses'][200]['content']['application/json'];
+export type ReaderApprovalRequest =
+  paths['/v1/reader-presence/{userKey}/approval']['post']['requestBody']['content']['application/json'];
+export type ReaderApprovalResult =
+  paths['/v1/reader-presence/{userKey}/approval']['post']['responses'][200]['content']['application/json'];

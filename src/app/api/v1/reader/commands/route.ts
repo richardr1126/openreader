@@ -5,6 +5,8 @@ import { commandReader, parseReaderCommand } from '@/lib/server/reader/presence'
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// An app's first reader call waits up to a minute for the user to answer whether to share.
+export const maxDuration = 120;
 
 const MAX_BODY_BYTES = 4 * 1024;
 

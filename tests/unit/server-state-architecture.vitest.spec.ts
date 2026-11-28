@@ -254,6 +254,8 @@ describe('server-state architecture', () => {
       'DELETE /v1/reader-presence/:userKey',
       'GET /v1/reader-presence/:userKey',
       'GET /v1/reader-presence/:userKey/readers/:readerId/commands',
+      'POST /v1/reader-presence/:userKey/answered',
+      'POST /v1/reader-presence/:userKey/approval',
       'POST /v1/reader-presence/:userKey/commands',
       'PUT /v1/reader-presence/:userKey',
     ].sort());
