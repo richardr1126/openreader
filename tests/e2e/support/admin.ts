@@ -43,3 +43,48 @@ export async function signInAdmin(playwright: PlaywrightWorkerArgs['playwright']
     }),
   };
 }
+
+/**
+ * A new account of its own, active whatever the access policy is. Per-user
+ * settings, such as the reader sharing default, then cannot leak between
+ * parallel journeys that would otherwise share the seeded administrator.
+ */
+export async function createAccount(playwright: PlaywrightWorkerArgs['playwright'], label: string) {
+  const email = `${label}-${crypto.randomUUID().slice(0, 8)}@example.test`;
+  const password = 'TestAccount#2026';
+  const anonymous = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Connection: 'close' } });
+  try {
+    // Pending under the Approve policy, which another journey may have chosen; approved below.
+    await anonymous.post('/api/auth/sign-up/email', { headers: { Origin: baseURL }, data: { name: label, email, password } });
+  } finally {
+    await anonymous.dispose();
+  }
+  const admin = await signInAdmin(playwright);
+  const context = await playwright.request.newContext({ baseURL, storageState: { cookies: admin.cookies, origins: [] },
+    extraHTTPHeaders: { Connection: 'close' } });
+  try {
+    const listed = await context.get(`/api/admin/users?search=${encodeURIComponent(email)}`);
+    expect(listed.ok()).toBe(true);
+    const [user] = (await listed.json()).users as { id: string; accessStatus: string }[];
+    expect(user).toBeDefined();
+    if (user.accessStatus !== 'active') {
+      expect((await context.patch(`/api/admin/users/${user.id}`, { data: { accessStatus: 'active' } })).ok()).toBe(true);
+    }
+    return {
+      email,
+      password,
+      remove: async () => {
+        const removal = await playwright.request.newContext({ baseURL, storageState: { cookies: admin.cookies, origins: [] },
+          extraHTTPHeaders: { Connection: 'close' } });
+        try {
+          const deleted = await removal.post('/api/admin/users/delete', { data: { userIds: [user.id] } });
+          expect(deleted.ok(), `${deleted.status()} ${await deleted.text()}`).toBe(true);
+        } finally {
+          await removal.dispose();
+        }
+      },
+    };
+  } finally {
+    await context.dispose();
+  }
+}
