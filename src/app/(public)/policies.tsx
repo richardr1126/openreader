@@ -129,8 +129,11 @@ export async function getWebPolicy(): Promise<PolicyDocument> {
             <li>
               <strong>Connected apps:</strong> when you approve an app or AI assistant to use your account through
               OAuth, OpenReader stores the approval, the access you granted, and its tokens. If you grant reader
-              access, an open reader also shares its live state while that app stays connected: the document open, the
-              sentence and PDF page shown, text you select there, and whether it is playing. That state exists so the
+              access, nothing is shared until the app first asks and you choose to share; your answer becomes your
+              default, which you can change in Connected apps and override for each document. An open reader then
+              shares its live state while that app stays connected: the document open, the sentence and PDF page shown,
+              text you select there, and whether it is playing. Another OpenReader page shares only that OpenReader is
+              open. That state exists so the
               app can answer about what you are reading and, with reader control, move or play the reader for you. It
               is kept only in memory by the compute service&apos;s message queue, for a few minutes, under a hashed
               account key, and is never written to disk or the database. You can turn sharing off for any document, which also keeps it out

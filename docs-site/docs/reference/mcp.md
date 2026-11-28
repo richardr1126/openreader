@@ -97,10 +97,13 @@ error says when to search again.
 document, the sentence being read, the PDF page, any text the user has selected and
 whether it is playing; otherwise the last document opened and where the user left
 off. Documents the user keeps from connected apps never appear. Selected text is
-often what the user is asking about.
+often what the user is asking about. The first reader call waits up to a minute
+while OpenReader asks the user whether to share; `READER_NEEDS_APPROVAL` means they
+have not answered yet.
 
 `reader goto <doc> --at <segmentKey>` moves the open reader to a sentence from
-`docs search` or `reader view`, and `--page` to a PDF page. `reader play` also
+`docs search` or `reader view`, and `--page` to a PDF page, whether or not it is
+playing; from the library it opens the document. `reader play` also
 needs `audio:generate`. Each returns an `outcome`: `not_open` means no reader is
 sharing, so give the user `webUrl`; `needs_user_gesture` means the browser is
 waiting for the user to press play. See [Reader](./public-api#reader) for every

@@ -97,6 +97,10 @@ and `redirect_uris` to 20 entries; larger values return `invalid_client_metadata
 | `reader:control` | Move the open reader to a document, sentence or PDF page, and pause it; playing it also needs `audio:generate` (`POST /api/v1/reader/commands`) |
 | `offline_access` | Obtain a refresh token so access can continue without a browser login |
 
+Granting a reader scope shares nothing by itself: the first reader call asks the
+user in OpenReader, and their answer becomes the default (see
+[Sharing](./public-api#sharing)).
+
 Scopes do not imply one another. Request `documents:read` along with
 `audio:generate` to read the resulting audiobook; that combination also lets
 status reads advance it. With `documents:read` alone, reads never start

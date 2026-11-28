@@ -280,8 +280,9 @@ reader view is open and sharing, `source` is `live` and the response has the
 document, the sentence's `segmentKey` and text, the PDF `page`, any text the user
 has selected, and `playback` (`playing`, `paused` or `preparing`). Otherwise
 `source` is `saved`: the last document opened and its saved position. `webUrl`
-opens the reader there. With no document ever opened, the answer is
-`404 READER_EMPTY`.
+opens the reader there. `open` is `reader` when a reader view is sharing,
+`library` when OpenReader is open on another page, and `null` otherwise. With no
+document ever opened, the answer is `404 READER_EMPTY`.
 
 With `reader:control`, `POST /api/v1/reader/commands` moves or pauses the open
 reader view:
@@ -297,10 +298,22 @@ command reached the reader but it did not report back within five seconds; `not_
 when the sentence or page is not in the document; `needs_user_gesture` when the
 browser will not start audio until the user clicks the page; `failed`; or
 `not_open` when no reader view is sharing. For `goto`, `webUrl` opens the reader
-at the target, so the user can follow it when no view was open.
+at the target, so the user can follow it when no view was open. Commands do not
+need audio to be playing: `goto` moves a paused reader too, and from the library
+it opens the document in that page.
+
+### Sharing
+
+Approving an app shares nothing yet. The first time an app calls either endpoint,
+each open OpenReader page asks the user whether to share their reader with it, and
+the call waits up to 60 seconds for the answer. Share or Keep private becomes the
+user's default for every app; they can change it in Connected apps. An unanswered
+question is `409 READER_NEEDS_APPROVAL`: ask the user to open OpenReader and answer
+it, then call again. With the default Keep private and no document shared, reads
+answer `403 READER_NOT_SHARED`.
 
 A reader view shares only while an app holding a reader scope is connected. The
-user can turn sharing off per document: such a document never appears here, live
+user can override the default per document: such a document never appears here, live
 or saved, `goto` to it answers `403 DOCUMENT_NOT_SHARED`, and `play` or `pause`
 while it is open answers `not_open`. Live reader state is kept for a few
 minutes in memory and never stored in the database.
