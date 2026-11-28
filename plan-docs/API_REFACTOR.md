@@ -201,7 +201,7 @@ The grants cover each client type:
   a session cookie or a bearer token. A cookie gets the web app's full access and
   requires same-origin protection.
 - OAuth is a sixth authentication boundary. Add it to `AGENTS.md` and
-  `plan-docs/AUTHENTICATION_PLAN.md`, kept distinct from the existing five.
+  `plan-docs/AUTHENTICATION.md`, kept distinct from the existing five.
 - `installProfile` must take no part in any of this.
 
 ### Scopes

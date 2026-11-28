@@ -42,7 +42,7 @@ service.
 
 ## Authentication boundaries
 
-The four boundaries in `plan-docs/AUTHENTICATION_PLAN.md` are unchanged:
+The first four boundaries in `plan-docs/AUTHENTICATION.md` are unchanged:
 
 1. browser to Next.js: Better Auth session cookie;
 2. Next.js to worker: `COMPUTE_WORKER_TOKEN`;
@@ -54,9 +54,6 @@ Desktop adds:
 5. **desktop shell to Next.js: `DESKTOP_LAUNCH_TOKEN`.** It is used only to
    obtain a boundary-1 session cookie. After that the desktop app runs on the
    same four boundaries as every other deployment.
-
-`AGENTS.md` and `plan-docs/AUTHENTICATION_PLAN.md` must list the fifth boundary when it
-is implemented.
 
 ## Per-launch owner session
 
