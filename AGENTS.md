@@ -61,7 +61,7 @@ Normative architecture and history:
 - `plan-docs/READER_READINESS_STATE_MACHINE.md`
 - `plan-docs/AUTHENTICATION_PLAN.md`
 - `plan-docs/COMPUTE_RATE_LIMITING_PLAN.md`
-- `plan-docs/CLEANUP_PLAN.md`
+- `plan-docs/CODEBASE_CONVENTIONS.md`
 - `plan-docs/TEST_MIGRATION_PLAN.md`
 - `plan-docs/USER_MANAGEMENT_AND_BOOTSTRAP.md`
 - `plan-docs/DESKTOP_SINGLE_OWNER.md`
