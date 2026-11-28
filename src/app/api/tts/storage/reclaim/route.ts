@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuthContext } from '@/lib/server/auth/auth';
+import { deleteDocumentAudiobookRequests } from '@/lib/server/audiobooks/audiobooks';
 import { getComputeWorkerClient, isComputeWorkerAvailable } from '@/lib/server/compute-worker/client';
 import { createRequestLogger } from '@/lib/server/logger';
 import { errorResponse } from '@/lib/server/errors/next-response';
@@ -21,9 +22,11 @@ function parseTarget(value: unknown): ReclaimTarget | null {
 
 /**
  * Delete library audio in bounded batches. `orphaned` removes audio left by
- * documents the user no longer has; `all` removes every document's audio. Each
- * document goes through the worker's playback reset boundary, which leaves
- * shared reading plans and document data alone. The response reports how many
+ * documents the user no longer has; `all` removes every document's audio and
+ * the audiobook requests whose files it deleted. Each document goes through the
+ * worker's playback reset boundary, which leaves reading plans and document
+ * data alone. Orphaned documents have no requests left: they cascade with the
+ * document. The response reports how many
  * documents remain so the client can repeat until done.
  */
 export async function POST(request: NextRequest) {
@@ -49,6 +52,7 @@ export async function POST(request: NextRequest) {
     }
 
     let deletedObjects = 0;
+    let deletedAudiobooks = 0;
     for (const documentId of batch) {
       const result = await client.reclaimTtsPlaybackCache({
         storageUserId: userId,
@@ -56,12 +60,14 @@ export async function POST(request: NextRequest) {
         keep: null,
       }, { signal });
       deletedObjects += result.deletedAudioObjects + result.deletedSidecarObjects + result.deletedExportObjects;
+      if (target === 'all') deletedAudiobooks += await deleteDocumentAudiobookRequests(userId, documentId);
     }
 
     return NextResponse.json({
       reclaimedDocuments: batch.length,
       remainingDocuments: Math.max(0, candidates.length - LIBRARY_RECLAIM_DOCUMENT_BATCH),
       deletedObjects,
+      deletedAudiobooks,
     });
   } catch (error) {
     return errorResponse(error, {
