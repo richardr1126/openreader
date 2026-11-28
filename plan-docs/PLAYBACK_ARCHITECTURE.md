@@ -16,11 +16,12 @@ must remain contention-free.
 
 | State | Home | Write model |
 |---|---|---|
-| Playback plan | S3, immutable plan object | write once |
+| Playback plan | S3, immutable object under `tts_playback_plan_v1/<documentId>/` | write once |
 | Segment audio | S3, content-addressed CBR MP3 under `tts_playback_segments_audio_v1/` | idempotent put |
 | Segment duration/alignment/status | S3, one sidecar per plan ordinal | put to unique key |
 | Session record | JetStream KV, `tts_playback.session.*` | retrying CAS for patches and generation ownership |
 | Cursor/playhead | JetStream KV, `tts_playback.cursor.*` | expiry-tagged plain `put`, last-write-wins within one session generation |
+| Playback activity | JetStream KV, `tts_playback.activity.*` | expiry-tagged plain `put`, latest user intent wins |
 | Job queue | JetStream stream, `compute_jobs` subjects | small durable work messages |
 | Operation index/state | JetStream KV, `op_index.*` / `op_state.*` | CAS only for op claiming/state machine |
 | SSE events | JetStream stream, `compute_events` subjects | replayable operation snapshots |
@@ -33,7 +34,7 @@ revision. Session patches use bounded retrying CAS so a superseded generation
 run cannot overwrite its successor after an ownership check. Initial requests
 for a reused canonical session are also installed conditionally, ordered by the
 control plane's session expiry, so delayed requests cannot restore an older run.
-Cursor and activity sidecars carry that same expiry; reads ignore a late sidecar
+Cursor and activity records carry that same expiry; reads ignore a late record
 write when its session generation no longer matches the canonical record.
 
 Classify API ownership by `request duration x compute/memory/streaming cost`.
@@ -110,9 +111,13 @@ Next route ownership:
 - Live playback audio uses the signed worker URL directly (boundary 3).
   Audiobook downloads use worker-owned export artifacts with same-origin
   authorization and object-storage presigning.
-- Scheduled tasks may remain in Next while they are bounded maintenance work
-  below Vercel's limit. They must not grow into parse/TTS/render/transcode/export
-  jobs.
+- Scheduled tasks are leased by the Next scheduler (`src/lib/server/tasks`,
+  ticked by the Vercel cron at `/api/admin/tasks/tick`). SQL-only pruning
+  (`prune-compute-limits`, `prune-api-records`) runs there; every storage task
+  (`delete-users`, `expire-anonymous-users`, `reap-orphaned-blobs`,
+  `cleanup-temp-uploads`, `retry-storage-cleanups`, `repair-storage-usage`) is
+  a worker `maintenance` operation that reaches SQL only through the boundary-4
+  maintenance broker.
 
 ---
 
@@ -120,17 +125,21 @@ Next route ownership:
 
 ### Session and Cursor KV
 
-`createTtsPlaybackKvStore` writes two keys for a session:
+`createTtsPlaybackKvStore` (`packages/compute-worker/src/playback/storage.ts`)
+keeps three keys for a session:
 
 - `tts_playback.session.<hash(sessionId)>`: worker-owned session metadata such as
   status, settings, plan key, generation start, expiry, and last error.
 - `tts_playback.cursor.<hash(sessionId)>`: hot playhead state,
   `cursorOrdinal` and `cursorUpdatedAt`.
+- `tts_playback.activity.<hash(sessionId)>`: client-owned `playbackActive`
+  intent.
 
-`getSession` reads the session record and overlays the cursor key before returning
-the row. `putSession` initializes both keys. `patchSession` strips cursor fields
+`getSession` reads the session record and overlays the cursor and activity keys
+that match its incarnation before returning the row. `putSession` initializes both keys. `patchSession` strips cursor fields
 out of record patches and writes them to the cursor key; a cursor-only patch does
-not rewrite the session record. `updateCursor` is a single plain `put` to the
+not rewrite the session record. Record patches are a bounded retrying CAS
+(`kv.update` with the read revision). `updateCursor` is a single plain `put` to the
 cursor key.
 
 ### Plan
@@ -142,26 +151,18 @@ valid playback-start identity. Reader locators/CFIs can help the UI navigate and
 map visible DOM ranges, but they must not be competing playback-start inputs once
 the canonical plan exists.
 
-The browser treats that artifact as a reader-readiness dependency, not a
-best-effort playback prefetch. PDF, EPUB, and HTML readers remain behind the
-shared preparation gate until the matching worker plan has completed, been
-strictly validated, and been applied. PDF additionally waits for its parsed
-layout artifact before requesting the plan. A plan-signature change re-enters
-the same blocking gate while preserving the mounted renderer underneath it.
+Every reader waits behind the shared bootstrap gate until the matching plan
+has been produced, validated and adopted (`READER_BOOTSTRAP.md`); a PDF plan is
+built from its parsed layout on the server. A plan change swaps into the mounted
+renderer.
 
 Client text extraction may establish rendered anchors and highlighting maps,
 but it may never synthesize playback segments or substitute for a missing,
 failed, stale, or malformed plan. A valid zero-segment plan is authoritative
 and reveals the document with playback unavailable; it is not treated as an
-incomplete operation.
-
-Plan lifecycle is scoped to the serialized request for the current document and
-settings. The request identity is current during render, before any page effect
-can request preparation. A result whose owner no longer matches the current
-request is discarded and cannot apply its plan, selection, or lifecycle state.
-Queued plan operations participate in worker stale-operation reconciliation, so
-a lost queue delivery resolves to an explicit failure instead of an infinite
-active snapshot.
+incomplete operation. Queued plan operations take part in worker stale-operation
+reconciliation, so a lost queue delivery becomes an explicit failure instead of
+an endless active snapshot.
 
 A normalized plan does not imply a current segment. `currentSegment` remains
 null until a plan ordinal is explicitly selected. For a readable surface,
@@ -225,13 +226,10 @@ than assuming every language in the full Kokoro catalogue is available locally.
 Audio is already normalized to a single **CBR** MP3 profile before storage —
 `normalizeToMp3` re-encodes every segment to `STREAM_AUDIO_PROFILE` (44.1 kHz mono,
 128 kbps CBR, Xing header stripped) in `packages/tts/src/audio-format.ts`, which is
-what makes the whole-document stream byte↔time linear and seekable. The encoding is
-not changing.
+what makes the whole-document stream byte↔time linear and seekable.
 
-Playback stores generated stream audio in its own content-addressed prefix. It no
-longer writes the inherited `tts_segments_v2/` prefix used by the pre-refactor
-system, so the v5 artifact set is self-contained and `tts_segments_v2/` can be
-dropped wholesale during decommission:
+Playback stores generated stream audio in its own content-addressed prefix,
+independent of every pre-v5 prefix (only `runV4Decommission` knows those):
 
 `tts_playback_segments_audio_v1/[ns/<ns>/]users/<userId>/docs/<documentId>/<version>/<settingsHash>/<audioContentHash>.mp3`
 
@@ -277,7 +275,7 @@ or another worker is discovered.
 6. Activation queues a JetStream operation and uses the ordinal as
    `generationStartOrdinal`.
 7. The generation job patches non-cursor session fields such as status and
-   generation start with plain `put`.
+   generation start through `patchSession`.
 
 There is no alternate playback-start path through EPUB CFI, viewport locator,
 segment text, segment key, or page-start anchor. If the client cannot map the
@@ -679,18 +677,19 @@ SSE subscriptions; the export sidebar is presentation over it.
 | Segment audio | `tts_playback_segments_audio_v1/` | Until audio, document or account cleanup |
 | Sidecars | `tts_playback_segments_v1/` | Same as segment audio |
 | Audiobook files | `tts_playback_exports_v1/users/<userId>/docs/<documentId>/<artifactId>/` | Until explicit cleanup |
-| Account export ZIPs | `account_exports_v1/` | Seven days, via `POST /v1/account-exports/expire` |
+| Account export ZIPs | `account_exports_v1/` | Seven days, via the `cleanup-temp-uploads` task |
 
 Export operation keys carry the owning storage user, so cache clears match
 owner, document, version and settings from the key alone and never touch another
 user's exports. Account deletion removes `tts_playback_exports_v1/users/<userId>/`
 as a prefix. Signed download links last five minutes.
 
-Parsed PDF, preview and plan deletion is worker-owned through
-`POST /v1/pdf-layout/clear`, `POST /v1/document-previews/clear` and
-`POST /v1/tts-playback/plans/clear`. The orphaned-blob reaper calls all three
-before deleting a source blob, and a failure leaves the source for a later run.
-Next deletes only the source object and keeps reference counting and SQL rows.
+Deleting a document removes its ownership row only. The worker's
+`reap-orphaned-blobs` maintenance task then finds sources and derived artifacts
+with no owner, claims each under a lease renewed through the app's maintenance
+broker, clears its parsed PDF, preview and plan artifacts
+(`storage/document-derived-cleanup.ts`) and only then deletes the source blob.
+A lost lease or a failure stops that document and leaves it for a later run.
 Per-kind worker policy (`reusesSucceeded`, slow-job thresholds) lives in one
 exhaustive registry, `WORKER_OPERATION_KIND_POLICY`.
 

@@ -200,10 +200,12 @@ Shared by both profiles. It is the top of Admin → Providers (on desktop,
 Providers under General), shown on desktop always and on a server once a `kokoro-local`
 provider exists.
 
-Card: **Kokoro on this device** (server: **Kokoro on the compute worker**).
+Card: `LocalModelCard`, titled with the `kokoro-local` brand (**Kokoro-82M**)
+and its language summary, with **Default** and **Ready** badges and **Set as
+default** when the provider is offered. State lives in `useLocalVoices`.
 
 - State line: *Not downloaded · about 316.9 MB*, *Downloading · 128 MB of 316.9 MB*,
-  *Partly downloaded*, *Downloaded · 316.9 MB* (with a Ready badge), or the failure
+  *Partly downloaded · 40 MB of 316.9 MB*, *Downloaded · 316.9 MB*, or the failure
   reason (a cancel reads *The Kokoro download was canceled.*).
 - Components listed with progress while downloading: Model weights, Voice pack,
   Pronunciation data. Each file is checked against a pinned size and
@@ -334,7 +336,7 @@ The shell side (`desktop/`, `plan-docs/DESKTOP_SHELL.md`):
   documents the shell opens (menu, file associations) through `uploadDocuments`.
   The shell side is in `plan-docs/DESKTOP_SHELL.md`.
 
-- **Local voices.** `LocalVoicesCard` at the top of Admin → Providers (see
+- **Local voices.** `LocalModelCard` at the top of Admin → Providers (see
   "Local voices" above).
 
 - **First run.** The shell's `kokoro` provider seed and the `voices`

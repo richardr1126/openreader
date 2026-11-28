@@ -45,7 +45,7 @@ the desktop app (`plan-docs/DESKTOP_SINGLE_OWNER.md`).
 | Browser to Next.js | Better Auth session/cookie | User identity, document ownership, admin access, quota decisions |
 | Next.js to compute worker | `COMPUTE_WORKER_TOKEN` bearer token | Create, inspect, update, and clean up worker operations |
 | Browser to worker audio | Short-lived `TTS_PLAYBACK_TOKEN_SECRET` HMAC token | Read one playback session scoped to one user and document |
-| Compute worker to Next.js broker | `COMPUTE_CREDENTIAL_BROKER_TOKEN` bearer token | Resolve one enabled TTS provider for execution |
+| Compute worker to Next.js broker | `COMPUTE_CREDENTIAL_BROKER_TOKEN` bearer token | Resolve one enabled TTS provider, and run the bounded SQL steps the worker needs (below) |
 | Desktop shell to Next.js | Per-launch `DESKTOP_LAUNCH_TOKEN` bearer token | Obtain one boundary-1 session for the single desktop owner |
 | External app to Next.js v1 | Scoped OAuth access token with the instance's `/api/v1` audience | User-approved library and audiobook operations only; no private/admin or worker access |
 
@@ -168,9 +168,23 @@ operation reuse without turning NATS into a secret store.
 
 ## Credential-Broker Contract
 
-### Route
+### Routes
 
-The canonical route is:
+Every worker-to-app call is under `/api/internal/compute/` and uses the one
+broker token (`authenticateCredentialBrokerRequest`):
+
+| Route | Purpose |
+| --- | --- |
+| `POST tts-credentials` | Resolve one enabled provider for execution (this section) |
+| `POST email-execution` | Fetch one email delivery's execution data |
+| `GET limits/policy`, `POST limits/consume`, `POST limits/complete` | Compute limits (`COMPUTE_LIMITS.md`) |
+| `POST storage` | Begin and report per-document audio usage measurement |
+| `POST maintenance` | One named SQL step of a maintenance task (`executeMaintenanceStep`): user claims and finalization, storage cleanup queue, orphaned-blob leases |
+
+Each route accepts a fixed action vocabulary and never arbitrary SQL,
+identifiers or filters. The worker still never connects to the database.
+
+The provider route is:
 
 ```text
 POST /api/internal/compute/tts-credentials

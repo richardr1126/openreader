@@ -31,7 +31,9 @@ version or tag a release unless asked.
 - NATS JetStream carries durable operation/job state and events.
 - Object storage is SeaweedFS locally or an S3-compatible service externally.
 - The worker must not query the application database. It obtains provider
-  execution configuration from the authenticated app-owned credential broker.
+  execution configuration, and runs the few SQL steps it needs (limits, storage
+  usage, maintenance), through the authenticated app-owned broker routes under
+  `/api/internal/compute/`.
 - Provider credentials must never appear in NATS jobs, operation state, events,
   logs, browser responses, or artifacts.
 - Keep the six authentication boundaries distinct:

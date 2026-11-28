@@ -552,14 +552,16 @@ identities. Ordering rules:
 - Whole-document generation uses the same per-segment path; export assembly has
   its own non-character policy.
 
-A denial travels through operation and session SSE as a structured
-`ComputeLimitError` (`COMPUTE_ADMISSION_RATE_LIMITED`, `COMPUTE_ACTIVE_LIMITED`,
-`COMPUTE_USAGE_LIMITED`, `COMPUTE_QUEUE_LIMITED` or
-`COMPUTE_POLICY_UNAVAILABLE`, with action, metric, `retryAfterMs` and, where
-known, reset time, limit and used). The player stays available so cached audio
-can be played and sought. At a denied uncached segment the worker records the
-stop reason without replacing the player or discarding the timeline, and it
-must not spin new sessions or continuations while the bucket is binding. After
+Denials take two shapes. Admission (rate or active work) fails operation
+creation with `ComputeAdmissionLimitedError`: HTTP 429,
+`COMPUTE_ADMISSION_RATE_LIMITED`, `details.retryAfterMs`. A character-usage
+denial at an uncached segment stops the run with `stopReason: 'usage_limit'`
+and `lastError` `COMPUTE_USAGE_LIMIT_REACHED` (or the account or guest storage
+limit code), reported through the existing SSE snapshots and as export state
+`usage_limited`. The player stays available so cached audio can be played and
+sought: the worker records the stop without replacing the player or discarding
+the timeline, and starts no new sessions or continuations while the bucket is
+binding. After
 reset, ordinary play continues on the same timeline.
 
 ## Worker scheduler
@@ -599,8 +601,9 @@ export assembly holds no provider slot.
 Queue admission: app-side active admission is checked before an operation is
 created, bounding queued plus running work across replicas. Reused
 deterministic operations consume no admission, stream byte limits are only a
-storage backstop, and consumer `max_ack_pending` and pull counts follow
-scheduler capacity.
+storage backstop. Each kind's pull loops (`worker-loop.ts`) fetch one message
+at a time and grow to `maxExecutingPerWorker`, so the scheduler, not a
+JetStream consumer setting, decides concurrency.
 
 ### Recovery
 
