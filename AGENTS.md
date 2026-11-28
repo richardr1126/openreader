@@ -62,7 +62,7 @@ Normative architecture and history:
 - `plan-docs/AUTHENTICATION_PLAN.md`
 - `plan-docs/COMPUTE_RATE_LIMITING_PLAN.md`
 - `plan-docs/CODEBASE_CONVENTIONS.md`
-- `plan-docs/TEST_MIGRATION_PLAN.md`
+- `plan-docs/BROWSER_TESTING.md`
 - `plan-docs/USER_MANAGEMENT_AND_BOOTSTRAP.md`
 - `plan-docs/DESKTOP_SINGLE_OWNER.md`
 - `plan-docs/DESKTOP_SHELL.md`
