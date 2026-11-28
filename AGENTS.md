@@ -58,7 +58,7 @@ version or tag a release unless asked.
 Normative architecture and history:
 
 - `plan-docs/PLAYBACK_ARCHITECTURE.md`
-- `plan-docs/READER_READINESS_STATE_MACHINE.md`
+- `plan-docs/READER_BOOTSTRAP.md`
 - `plan-docs/AUTHENTICATION.md`
 - `plan-docs/COMPUTE_LIMITS.md`
 - `plan-docs/CODEBASE_CONVENTIONS.md`

@@ -185,7 +185,7 @@ surface:
 - PDF commits the current PDF.js canvas and text layer, maps the exact selected
   segment through stable worker-to-PDF.js text-item identity, and paints that
   range. Block geometry alone is not a readable-surface commit. The replacement
-  lifecycle is specified in `READER_READINESS_STATE_MACHINE.md`.
+  lifecycle is specified in `READER_BOOTSTRAP.md`.
 - HTML commits the rendered block tree and maps the selected segment into that
   tree.
 
@@ -597,7 +597,7 @@ For EPUB specifically, the client owns only reader rendering/navigation concerns
 | 21 Worker-owned document derived-artifact deletion | Done | Parsed PDF, preview, and playback-plan cleanup is worker-owned and control-plane-triggered. |
 | 22 EPUB plan-backed render handoff | Done | EPUB rendering now reconciles committed stable spine anchors against the applied worker plan; the client-text/setText branch and plan-clearing navigation paths are removed. |
 | 23 Plan-canonical EPUB resume progress | Done (superseded) | The EPUB stable-locator progress shape was replaced by the reader-independent segment cursor (see the Step 23 supersession note). The single adapter-owned startup display command remains. |
-| 24 Plan-selected surface commit | Done (superseded) | The rejected intermediate implementation remains historical context. The smaller unified bootstrap/readiness design in `READER_READINESS_STATE_MACHINE.md` superseded it and is complete across PDF, EPUB, and HTML. |
+| 24 Plan-selected surface commit | Done (superseded) | The rejected intermediate implementation remains historical context. The smaller unified bootstrap/readiness design in `READER_BOOTSTRAP.md` superseded it and is complete across PDF, EPUB, and HTML. |
 
 ### v4.4 release-line reconciliation (2026-09-02)
 
@@ -1722,7 +1722,7 @@ their reading status and progress fraction.
 Status: superseded and complete. The blocking reader gate added in `c00a7ab`
 made the worker plan mandatory, but the attempted follow-up left preparation,
 selection, renderer readiness, and highlighting in independent effects. That
-intermediate PDF repair was rejected. `READER_READINESS_STATE_MACHINE.md` is the
+intermediate PDF repair was rejected. `READER_BOOTSTRAP.md` is the
 normative replacement, and its smaller unified bootstrap/readiness hard cut is
 complete across PDF, EPUB, and HTML. The numbered record below is retained as
 historical design context, not remaining implementation work.
@@ -1742,7 +1742,7 @@ historical design context, not remaining implementation work.
    segment projection, and initial highlight paint to share one surface owner.
    The rejected geometry-only implementation did not prove that mapping. PDF is
    reset to its pre-`c00a7ab` functional baseline until the identity-based hard
-   cut in `READER_READINESS_STATE_MACHINE.md` replaces it.
+   cut in `READER_BOOTSTRAP.md` replaces it.
 5. HTML readiness is emitted by one layout commit that maps the selected worker
    segment into the rendered blocks and applies its highlight. The mount-only
    ready callback and sentence/word retry timers were removed.
@@ -1769,7 +1769,7 @@ historical design context, not remaining implementation work.
 The previous verification record applies only to the rejected implementation
 and is not acceptance evidence for Step 24. EPUB and HTML retain their focused
 coverage. PDF must pass the reset smoke test and the automated and signed-in
-acceptance matrix in `READER_READINESS_STATE_MACHINE.md` before this step can be
+acceptance matrix in `READER_BOOTSTRAP.md` before this step can be
 marked complete.
 
 ---
