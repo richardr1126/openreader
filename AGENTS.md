@@ -69,6 +69,7 @@ Normative architecture and history:
 - `knowledge-docs/DESKTOP_SINGLE_OWNER.md`
 - `knowledge-docs/DESKTOP_SHELL.md`
 - `knowledge-docs/PUBLIC_API.md`
+- `knowledge-docs/CLEANUP_FINDINGS.md`
 
 ## Playback Invariants
 
