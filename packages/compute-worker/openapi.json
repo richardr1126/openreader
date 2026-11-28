@@ -21686,6 +21686,9 @@
                     ],
                     "additionalProperties": false,
                     "nullable": true
+                  },
+                  "background": {
+                    "type": "boolean"
                   }
                 },
                 "required": [

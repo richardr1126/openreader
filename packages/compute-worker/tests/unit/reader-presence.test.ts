@@ -133,6 +133,21 @@ describe('reader presence store', () => {
     expect(fake.requests).toEqual([]);
   });
 
+  test('a hidden tab renews its own entry but does not take one from the tab in front', async () => {
+    const fake = fakeBucket();
+    let clock = 1;
+    const store = createReaderPresenceStore({ bucket: fake.bucket, now: () => clock });
+    await store.publish(USER, presence({ background: true }));
+    await expect(store.read(USER)).resolves.toEqual({ ...presence(), updatedAt: 1 });
+    clock = 2;
+    await store.publish(USER, presence({ background: true, playback: 'playing' }));
+    await expect(store.read(USER)).resolves.toMatchObject({ readerId: 'reader-one', playback: 'playing', updatedAt: 2 });
+    await store.publish(USER, presence({ readerId: 'reader-two' }));
+    clock = 3;
+    await store.publish(USER, presence({ background: true }));
+    await expect(store.read(USER)).resolves.toMatchObject({ readerId: 'reader-two', updatedAt: 2 });
+  });
+
   test('a closing reader view removes only its own entry', async () => {
     const fake = fakeBucket();
     const store = createReaderPresenceStore({ bucket: fake.bucket });

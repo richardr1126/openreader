@@ -5631,6 +5631,7 @@ export interface paths {
                             /** @enum {string} */
                             outcome: "done" | "needs_user_gesture" | "not_found" | "failed";
                         } | null;
+                        background?: boolean;
                     };
                 };
             };

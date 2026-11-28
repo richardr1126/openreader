@@ -127,13 +127,14 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const libraryShared = linked && !inReader && preferencesReady && readerSharing === 'share';
   const lastCommandRef = useRef<{ id: string; outcome: ReaderCommandOutcome } | null>(null);
 
+  /** `force` marks a command's outcome, which must arrive even as the command navigates away. */
   const publishLibrary = useCallback(async (force = false) => {
-    if (!force && document.visibilityState !== 'visible') return;
     const response = await fetch('/api/reader/presence', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ readerId, documentId: null, readerType: null, segmentKey: null, segmentOrdinal: null, page: null,
-        sentence: null, selection: null, playback: 'paused', lastCommand: lastCommandRef.current }),
+        sentence: null, selection: null, playback: 'paused', lastCommand: lastCommandRef.current,
+        background: document.visibilityState !== 'visible' }),
       keepalive: force,
     }).catch(() => null);
     if (response?.status === 409) {

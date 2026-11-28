@@ -42,9 +42,11 @@ export const readerPresenceInputSchema = z.object({
   selection: z.string().max(READER_SELECTION_MAX_LENGTH).nullable(),
   playback: z.enum(['playing', 'paused', 'preparing']),
   lastCommand: z.object({ id: commandIdSchema, outcome: readerCommandOutcomeSchema }).nullable(),
+  /** A hidden tab renews its own entry but never takes one from a tab the user is looking at. */
+  background: z.boolean().optional(),
 }).strict();
 
-export const readerPresenceSchema = readerPresenceInputSchema.extend({ updatedAt: z.number().int() });
+export const readerPresenceSchema = readerPresenceInputSchema.omit({ background: true }).extend({ updatedAt: z.number().int() });
 
 export const readerCommandSchema = z.discriminatedUnion('type', [
   z.object({
@@ -180,9 +182,13 @@ export function createReaderPresenceStore(input: {
   return {
     read,
 
-    /** The most recently active reader view wins: one entry per user. */
-    async publish(userKey: string, presence: ReaderPresenceInput): Promise<void> {
+    /** One entry per user: the tab the user last looked at, which hidden tabs keep only while it is theirs. */
+    async publish(userKey: string, { background, ...presence }: ReaderPresenceInput): Promise<void> {
       const { kv } = await bucket();
+      if (background) {
+        const current = await read(userKey);
+        if (current && current.readerId !== presence.readerId) return;
+      }
       await kv.put(userKey, JSON.stringify({ ...presence, updatedAt: now() }));
     },
 

@@ -135,15 +135,16 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
     void fetch(`/api/reader/presence?readerId=${readerId}`, { method: 'DELETE', keepalive }).catch(() => undefined);
   }, [readerId]);
 
-  /** `force` reports a command's outcome even from a hidden view. */
+  /** `force` marks a command's outcome, which must arrive even as the command navigates away. */
   const publish = useCallback(async (force = false) => {
     const current = stateRef.current;
-    // A hidden tab still counts while it plays; otherwise its state lapses.
-    if (!current || (!force && document.visibilityState !== 'visible' && current.playback !== 'playing')) return;
+    if (!current) return;
+    // A hidden idle tab stays reachable but never takes over from the tab the user is looking at.
+    const background = document.visibilityState !== 'visible' && current.playback !== 'playing';
     const response = await fetch('/api/reader/presence', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...current, lastCommand: lastCommandRef.current }),
+      body: JSON.stringify({ ...current, lastCommand: lastCommandRef.current, background }),
       // An outcome still arrives when the command navigates away from this view.
       keepalive: force,
     }).catch(() => null);
@@ -164,7 +165,7 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
     return () => window.clearTimeout(timer);
   }, [publish, sharing, state]);
 
-  // An idle view renews its state so it stays reachable; a hidden one lets it lapse.
+  // An open view renews its state, even hidden, so it stays reachable until it closes.
   useEffect(() => {
     if (!sharing) return;
     const heartbeat = window.setInterval(() => void publish(), HEARTBEAT_MS);
