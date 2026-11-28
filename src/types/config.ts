@@ -5,6 +5,7 @@ import { AUTOMATIC_VOICE_CUSTOMIZATION, type VoiceCustomization } from '@openrea
 import { DEFAULT_SPEECH_TEXT, type SpeechTextOptions } from '@openreader/tts/speech-text';
 import type { TtsProviderType } from '@openreader/tts/provider-catalog';
 import type { FavoriteVoice } from '@/lib/shared/voice-favorites';
+import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import { DEFAULT_TYPOGRAPHY, DEFAULT_HIGHLIGHT_APPEARANCE, type ReaderTypography, type HighlightAppearance } from '@/lib/shared/reader-appearance';
 
 export type ViewType = 'single' | 'dual' | 'scroll';
@@ -30,6 +31,8 @@ export interface AppConfigValues {
   playbackShortcuts: boolean;
   /** Markdown shows images hosted online, which tells their host it was opened. */
   loadRemoteImages: boolean;
+  /** Whether connected apps see books the user has not set one by one. */
+  readerSharing: ReaderSharingDefault;
   /** PDF/EPUB show their laid-out pages; off reads the plan as flowing text. */
   pdfShowsLayout: boolean;
   epubShowsLayout: boolean;
@@ -80,6 +83,7 @@ export function getAppConfigDefaults(): AppConfigValues {
     epubTheme: false,
     playbackShortcuts: true,
     loadRemoteImages: false,
+    readerSharing: 'ask',
     pdfShowsLayout: true,
     epubShowsLayout: true,
     pdfSkipBlockKinds: [...DEFAULT_PDF_SKIP_BLOCK_KINDS],

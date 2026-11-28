@@ -14,6 +14,7 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { DocumentHeaderMenu } from '@/components/documents/DocumentHeaderMenu';
+import { useConfig } from '@/contexts/ConfigContext';
 import { useFeatureFlag } from '@/contexts/RuntimeConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { useReaderBootstrap } from '@/hooks/useReaderBootstrap';
@@ -21,6 +22,7 @@ import { useReaderPresence } from '@/hooks/useReaderPresence';
 import { useReaderSurfaceAdoption } from '@/hooks/useReaderSurfaceAdoption';
 import { readerSurfaceKey } from '@/lib/client/reader-readiness/surface-key';
 import { playbackPlanIdentity } from '@/lib/shared/playback-plan';
+import { sharesWithApps } from '@/lib/shared/reader-sharing';
 import { linkedReadingPosition, readerLinkFromParams, readingPositionAt } from '@/lib/shared/reading-position';
 import type {
   ReaderBootstrapRestart,
@@ -186,7 +188,8 @@ export function ReaderShell<T extends ReaderType>({
     if (position) scheduleProgress({ documentId, ...position });
   }, [currentSentenceOrdinal, documentId, playbackSegments, rendererReady, scheduleProgress]);
 
-  const shareWithApps = payload?.settings.shareWithApps !== false;
+  const { readerSharing } = useConfig();
+  const shareWithApps = sharesWithApps(payload?.settings.shareWithApps, readerSharing);
   const presence = useReaderPresence({ documentId, readerType, active: rendererReady, shared: shareWithApps });
   const setShareWithApps = (share: boolean) => {
     void bootstrap.updateReaderSettings({ shareWithApps: share })

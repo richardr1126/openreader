@@ -46,7 +46,9 @@ beforeEach(() => {
     create table documents (id text, user_id text, name text, type text, recently_opened_at integer, primary key(id,user_id));
     create table user_document_progress (user_id text, document_id text, segment_key text, segment_ordinal integer, progress real, updated_at integer);
     create table document_settings (document_id text, user_id text, data_json text, primary key(document_id,user_id));
+    create table user_preferences (user_id text primary key, data_json text);
   `);
+  setSharingDefault('share');
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run('pdf1', 'owner', 'Dune.pdf', 'pdf', 5);
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run('epub1', 'owner', 'Emma.epub', 'epub', 9);
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run('other', 'someone', 'Theirs.txt', 'txt', 20);
@@ -54,6 +56,12 @@ beforeEach(() => {
   state.db = drizzle(state.sqlite);
 });
 afterEach(() => state.sqlite.close());
+
+function setSharingDefault(readerSharing: string | null) {
+  state.sqlite.prepare('insert or replace into user_preferences values (?,?)').run('owner', JSON.stringify(readerSharing ? { readerSharing } : {}));
+}
+const setBookSharing = (documentId: string, shareWithApps: boolean) => state.sqlite.prepare('insert or replace into document_settings values (?,?,?)')
+  .run(documentId, 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps }));
 
 const put = (body: unknown) => PUT(new NextRequest('http://localhost/api/reader/presence', { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) }));
 const v1 = () => getReader(new NextRequest('http://localhost/api/v1/reader'));
@@ -94,6 +102,20 @@ test('a reader view of a document kept from apps publishes nothing and withdraws
   expect(state.remove).toHaveBeenCalledWith(readerUserKey('owner'), 'view12345');
   expect(await (await put({ ...live, documentId: 'other' })).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_FOUND' } });
   expect(state.publish).not.toHaveBeenCalled();
+});
+
+test('a book left alone follows the sharing default, and its own switch wins', async () => {
+  for (const fallback of [null, 'ask', 'private']) {
+    setSharingDefault(fallback);
+    expect(await (await put(live)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+    expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_EMPTY' } });
+  }
+  setBookSharing('pdf1', true);
+  expect((await put(live)).status).toBe(204);
+  setSharingDefault('share');
+  setBookSharing('pdf1', false);
+  expect(await (await put(live)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'epub1' } });
 });
 
 test('deleting removes one view, or every view without a reader ID', async () => {

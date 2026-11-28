@@ -9,6 +9,7 @@ export const SYNCED_PREFERENCE_KEYS = [
   'epubTheme',
   'playbackShortcuts',
   'loadRemoteImages',
+  'readerSharing',
   'pdfShowsLayout',
   'epubShowsLayout',
   'pdfSkipBlockKinds',

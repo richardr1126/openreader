@@ -20,6 +20,7 @@ interface ConfigContextType {
   epubTheme: boolean;
   playbackShortcuts: boolean;
   loadRemoteImages: boolean;
+  readerSharing: AppConfigValues['readerSharing'];
   pdfShowsLayout: boolean;
   epubShowsLayout: boolean;
   pdfSkipBlockKinds: AppConfigValues['pdfSkipBlockKinds'];
@@ -103,6 +104,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       epubTheme: config.epubTheme,
       playbackShortcuts: config.playbackShortcuts,
       loadRemoteImages: config.loadRemoteImages,
+      readerSharing: config.readerSharing,
       pdfShowsLayout: config.pdfShowsLayout,
       epubShowsLayout: config.epubShowsLayout,
       pdfSkipBlockKinds: config.pdfSkipBlockKinds,

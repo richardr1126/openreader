@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { db } from '@openreader/database';
-import { documentSettings, documents, userDocumentProgress } from '@openreader/database/schema';
+import { documentSettings, documents, userDocumentProgress, userPreferences } from '@openreader/database/schema';
 import type { ApiPrincipal } from '@/lib/server/api/principal';
 import { ApiRequestError } from '@/lib/server/api/responses';
 import { listConnectedApps } from '@/lib/server/auth/connected-apps';
@@ -11,13 +11,15 @@ import { documentId as parseDocumentId } from '@/lib/server/documents/resources'
 import { readerPositionUrl } from '@/lib/server/documents/search';
 import { storedRecord } from '@/lib/server/reader/bootstrap';
 import { READING_POSITION_SEGMENT_KEY_MAX_LENGTH } from '@/lib/shared/reading-position';
+import { isReaderSharingDefault, sharesWithApps, type ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import type { DocumentType } from '@/types/documents';
 
 /**
  * Reader context for connected apps. A reader view publishes its live state
  * only while an app the user approved holds a reader scope; the worker keeps
  * it briefly in NATS under a hash of the user ID, never in SQL. A document
- * whose `shareWithApps` setting is off never appears here and can't be steered.
+ * that is not shared (its own `shareWithApps`, else the user's `readerSharing`
+ * default) never appears here and can't be steered.
  */
 const READER_SCOPES = ['reader:read', 'reader:control'];
 
@@ -53,17 +55,27 @@ export type ReaderContext = {
 
 const settingsJoin = and(eq(documentSettings.userId, documents.userId), eq(documentSettings.documentId, documents.id));
 
-function sharedWithApps(dataJson: unknown): boolean {
-  return storedRecord(dataJson).shareWithApps !== false;
+/** The user's sharing default; `ask` until they answer the first app that asks. */
+export async function readerSharingDefault(userId: string): Promise<ReaderSharingDefault> {
+  const [row] = await db.select({ dataJson: userPreferences.dataJson }).from(userPreferences)
+    .where(eq(userPreferences.userId, userId)).limit(1);
+  const value = storedRecord(row?.dataJson).readerSharing;
+  return isReaderSharingDefault(value) ? value : 'ask';
+}
+
+function sharedWithApps(dataJson: unknown, fallback: ReaderSharingDefault): boolean {
+  const override = storedRecord(dataJson).shareWithApps;
+  return sharesWithApps(typeof override === 'boolean' ? override : undefined, fallback);
 }
 
 /** A document the user owns, and whether it is shared with connected apps. */
-export async function sharedDocument(userId: string, documentId: string) {
+export async function sharedDocument(userId: string, documentId: string, fallback?: ReaderSharingDefault) {
   const [row] = await db.select({ id: documents.id, name: documents.name, type: documents.type, settings: documentSettings.dataJson })
     .from(documents).leftJoin(documentSettings, settingsJoin)
     .where(and(eq(documents.userId, userId), eq(documents.id, documentId))).limit(1);
   if (!row) return null;
-  return { id: row.id, name: row.name, type: row.type as DocumentType, shared: sharedWithApps(row.settings) };
+  const shared = sharedWithApps(row.settings, fallback ?? await readerSharingDefault(userId));
+  return { id: row.id, name: row.name, type: row.type as DocumentType, shared };
 }
 
 /** How many recently opened documents the saved fallback reads at a time while looking for one that is shared. */
@@ -71,6 +83,7 @@ const SAVED_FALLBACK_PAGE = 50;
 
 /** The most recently opened document that is shared, with its saved position. Sharing lives in JSON, so it is filtered here. */
 async function lastSharedOpened(userId: string) {
+  const fallback = await readerSharingDefault(userId);
   for (let offset = 0; ; offset += SAVED_FALLBACK_PAGE) {
     const page = await db.select({ id: documents.id, name: documents.name, type: documents.type, settings: documentSettings.dataJson,
       segmentKey: userDocumentProgress.segmentKey, segmentOrdinal: userDocumentProgress.segmentOrdinal,
@@ -80,7 +93,7 @@ async function lastSharedOpened(userId: string) {
       .leftJoin(documentSettings, settingsJoin)
       .where(and(eq(documents.userId, userId), isNotNull(documents.recentlyOpenedAt)))
       .orderBy(desc(documents.recentlyOpenedAt), documents.id).limit(SAVED_FALLBACK_PAGE).offset(offset);
-    const row = page.find((entry: { settings: unknown }) => sharedWithApps(entry.settings));
+    const row = page.find((entry: { settings: unknown }) => sharedWithApps(entry.settings, fallback));
     if (row || page.length < SAVED_FALLBACK_PAGE) return row ?? null;
   }
 }

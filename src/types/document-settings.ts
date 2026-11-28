@@ -41,7 +41,8 @@ export interface DocumentSettings {
   pdfLayout?: PdfLayoutPin;
   /**
    * Whether connected apps with a reader scope can see and steer this book.
-   * Left out means shared; `false` keeps it out of reader context entirely.
+   * Left out follows the user's `readerSharing` default; `false` keeps it out
+   * of reader context entirely.
    */
   shareWithApps?: boolean;
 }
