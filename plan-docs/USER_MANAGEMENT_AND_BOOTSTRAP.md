@@ -1,4 +1,4 @@
-# V5 User Management and Administrator Bootstrap
+# User Management and Administrator Bootstrap
 
 ## Ownership and directory
 

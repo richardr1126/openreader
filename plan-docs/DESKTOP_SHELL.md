@@ -1,9 +1,10 @@
-# V5 Desktop Shell
+# Desktop Shell
 
-Status: prototype, 2026-10-14. `desktop/` builds and runs on macOS arm64
-(staged runtime, `electron .`, and a signed DMG); Windows and Linux packaging is
-written but not yet built. Companion to `plan-docs/DESKTOP_SINGLE_OWNER.md`, which
-owns the auth boundary and the profile.
+Status: shipping. Each release builds macOS (signed and notarized), Windows
+x64 and arm64, and Linux x64 and arm64 installers (see CI below), offered on
+`/download` and through electron-updater. Companion to
+`plan-docs/DESKTOP_SINGLE_OWNER.md`, which owns the auth boundary and the
+profile.
 
 ## Decision
 

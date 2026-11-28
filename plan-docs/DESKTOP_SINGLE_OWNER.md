@@ -1,9 +1,8 @@
-# V5 Desktop Single-Owner Profile
+# Desktop Single-Owner Profile
 
-Status: web-app side implemented 2026-10-14 (see "Implementation status" at the
-end). The Electron shell is a prototype (`plan-docs/DESKTOP_SHELL.md`), with the preload
-bridge, menu and file associations. Local voices (the card, the desktop seed and
-the onboarding step) are implemented.
+Status: implemented and shipping with the desktop app
+(`plan-docs/DESKTOP_SHELL.md`). The one open item is the merged Voices section
+(see "Implementation status" at the end).
 
 ## Decision
 
@@ -329,7 +328,7 @@ Implemented (web app):
   signed-in visitor from `/` to `/app`, and the only in-app link to the landing
   page sits in the signed-out Account branch, which desktop never renders.
 
-Prototype: the shell (`desktop/`, `plan-docs/DESKTOP_SHELL.md`).
+The shell side (`desktop/`, `plan-docs/DESKTOP_SHELL.md`):
 
 - **Bridge actions.** `src/lib/client/desktop-bridge.ts` types the bridge;
   `useDesktopBridge()` reads it after hydration. Settings → Library and storage
