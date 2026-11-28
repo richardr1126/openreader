@@ -498,6 +498,18 @@ abort owner cancels superseded positioning; old clock/end events cannot complete
 a pending seek. Idle scrubbing only selects, without starting generation.
 Recovery also expires when no ready target appears, rather than waiting forever.
 
+Startup and active seeks share one readiness deadline
+(`createPlaybackReadinessDeadline`). It fails after 60 seconds without
+progress, and only newly playable ordinals inside the target's 64-slot cursor
+window count as progress. A target also has a hard 120-second cap
+(`PLAYBACK_PROGRESS_TIMEOUT_MS`), so repeated or unrelated snapshots cannot
+extend it. Once the runway is ready, browser positioning has its own 30-second
+deadline. A retarget starts a fresh wait. A fetch `TimeoutError` is a failure
+that settles loading and allows retry, never a user cancellation, even though
+its message says "aborted". These bounds came from production walkthroughs:
+slow providers took about 58 seconds to ready an uncached target, past an
+earlier fixed 60-second seek timer.
+
 Text-only duration estimates use a fixed per-character rate for the native
 speed. Calibrating that rate from completed audio is deliberately deferred:
 the worker sizes the frame-quantized silence it emits for skipped or
