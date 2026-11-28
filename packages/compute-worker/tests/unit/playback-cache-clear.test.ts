@@ -85,6 +85,25 @@ describe('playback cache clear', () => {
     expect(storage.objects.has(`${prefix}/tts_playback_exports_v1/users/user-1/docs/${foreignDocumentId}/export-b/metadata.json`)).toBe(true);
   });
 
+  test('clearing one owner keeps another owner\'s plan for the same content', async () => {
+    const storage = new MemoryStorage();
+    const prefix = 'openreader-test';
+    const documentId = 'a'.repeat(64);
+    const planRoot = `${prefix}/tts_playback_plan_v1/${documentId}/3/pdf`;
+    await storage.putObject(`${planRoot}/mine.json`, Buffer.from(JSON.stringify({ storageUserId: 'user-1' })));
+    await storage.putObject(`${planRoot}/theirs.json`, Buffer.from(JSON.stringify({ storageUserId: 'user-2' })));
+    await storage.putObject(`${planRoot}/ownerless.json`, Buffer.from('{}'));
+
+    const result = await clearTtsPlaybackArtifacts({
+      storage,
+      s3Prefix: prefix,
+      scope: { storageUserId: 'user-1', documentId, documentVersion: 3, readerType: 'pdf', namespace: null },
+    });
+
+    expect(result.deletedPlanObjects).toBe(2);
+    expect([...storage.objects.keys()]).toEqual([`${planRoot}/theirs.json`]);
+  });
+
   test('a settings-scoped clear deletes only that variant and keeps the shared plan', async () => {
     const storage = new MemoryStorage();
     const prefix = 'openreader-test';

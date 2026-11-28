@@ -15,6 +15,29 @@ export type TtsPlaybackCacheClearResult = {
   deletedExportObjects: number;
 };
 
+const PLAN_READ_BATCH = 8;
+
+/**
+ * Plan folders are keyed by document content, which other users can share, so
+ * only this owner's plans are deleted. A plan written before plans recorded an
+ * owner has no way to say whose it is and is deleted as before.
+ */
+async function deleteOwnedPlans(storage: ArtifactStorage, planPrefix: string, storageUserId: string): Promise<number> {
+  const keys = await storage.listPrefix(planPrefix);
+  let deleted = 0;
+  for (let index = 0; index < keys.length; index += PLAN_READ_BATCH) {
+    await Promise.all(keys.slice(index, index + PLAN_READ_BATCH).map(async (key) => {
+      const owner = await storage.readObject(key)
+        .then((bytes) => (JSON.parse(Buffer.from(bytes).toString('utf8')) as { storageUserId?: unknown }).storageUserId)
+        .catch(() => undefined);
+      if (owner !== undefined && owner !== storageUserId) return;
+      await storage.deleteObject(key);
+      deleted += 1;
+    }));
+  }
+  return deleted;
+}
+
 export async function clearTtsPlaybackArtifacts(input: {
   storage: ArtifactStorage;
   s3Prefix: string;
@@ -46,7 +69,7 @@ export async function clearTtsPlaybackArtifacts(input: {
   const [deletedAudioObjects, deletedSidecarObjects, deletedPlanObjects] = await Promise.all([
     deletePrefix(storage, audioPrefix),
     deletePrefix(storage, sidecarPrefix),
-    planPrefix === null ? 0 : deletePrefix(storage, planPrefix),
+    planPrefix === null ? 0 : deleteOwnedPlans(storage, planPrefix, scope.storageUserId),
   ]);
 
   // Export artifacts are user/document-scoped, so the whole scope prefix can
