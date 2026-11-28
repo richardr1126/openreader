@@ -97,10 +97,15 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
   });
 
   app.get('/v1/reader-presence/:userKey/readers/:readerId/commands', {
+    // A HEAD request would open a subscription in the queue group and swallow a command.
+    exposeHeadRoute: false,
     validatorCompiler: zodValidates,
     schema: {
       params: jsonSchema(readerParams),
-      response: { 200: { type: 'string', description: 'Server-sent reader command stream' }, 400: errorResponseSchema },
+      response: {
+        200: { description: 'Server-sent reader command stream', content: { 'text/event-stream': { schema: { type: 'string' } } } },
+        400: errorResponseSchema,
+      },
     },
   }, async (request, reply) => {
     const params = readerParams.safeParse(request.params);

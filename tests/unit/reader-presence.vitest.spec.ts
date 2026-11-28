@@ -87,6 +87,14 @@ test('a reader view publishes under a hashed user key only while an app can see 
   expect((await put(live)).status).toBe(401);
 });
 
+test('a reader view of a document kept from apps publishes nothing and withdraws its state', async () => {
+  state.sqlite.prepare('insert into document_settings values (?,?,?)').run('pdf1', 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps: false }));
+  expect(await (await put(live)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(state.remove).toHaveBeenCalledWith(readerUserKey('owner'), 'view12345');
+  expect(await (await put({ ...live, documentId: 'other' })).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_FOUND' } });
+  expect(state.publish).not.toHaveBeenCalled();
+});
+
 test('deleting removes one view, or every view without a reader ID', async () => {
   await DELETE(new NextRequest('http://localhost/api/reader/presence?readerId=view12345', { method: 'DELETE' }));
   await DELETE(new NextRequest('http://localhost/api/reader/presence', { method: 'DELETE' }));
@@ -122,6 +130,14 @@ test('a document kept from connected apps never shows, live or saved, and goto r
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run('txt1', 'owner', 'Notes.txt', 'txt', 1);
   expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'txt1' } });
 
+  // Past a full page of private documents, the fallback keeps looking.
+  const many = state.sqlite.prepare('insert into documents values (?,?,?,?,?)');
+  for (let index = 0; index < 60; index += 1) {
+    many.run(`private${index}`, 'owner', `Private ${index}.txt`, 'txt', 100 + index);
+    keepPrivate(`private${index}`);
+  }
+  expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'txt1' } });
+
   const journal = 'c'.repeat(64);
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run(journal, 'owner', 'Journal.txt', 'txt', null);
   keepPrivate(journal);
@@ -150,15 +166,22 @@ test('goto checks the document, sends it to the open reader, and always returns 
   expect(state.send).toHaveBeenCalledTimes(2);
 });
 
-test('play and pause carry no target, and the outcome reports a blocked autoplay', async () => {
+test('play and pause name the shared document the open reader shows, and the outcome reports a blocked autoplay', async () => {
+  state.read.mockResolvedValue(live);
   state.send.mockResolvedValueOnce({ readerId: 'view12345', outcome: 'needs_user_gesture' });
   expect(await (await command({ type: 'play' })).json()).toEqual({ outcome: 'needs_user_gesture', webUrl: null });
-  expect(state.send.mock.calls[0][1]).toEqual({ id: expect.any(String), type: 'play' });
-  state.workerAvailable = false;
+  expect(state.send.mock.calls[0][1]).toEqual({ id: expect.any(String), type: 'play', documentId: 'pdf1' });
+
+  // Sharing turned off on another device: the stale view is not steered.
+  state.sqlite.prepare('insert into document_settings values (?,?,?)').run('pdf1', 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps: false }));
   expect(await (await command({ type: 'pause' })).json()).toEqual({ outcome: 'not_open', webUrl: null });
+  state.read.mockResolvedValue(null);
+  expect(await (await command({ type: 'pause' })).json()).toEqual({ outcome: 'not_open', webUrl: null });
+  expect(state.send).toHaveBeenCalledTimes(1);
 });
 
 test('an app may play the reader only with audio:generate, since playing can generate speech', async () => {
+  state.read.mockResolvedValue(live);
   const principal = { userId: 'owner', isAnonymous: false, scopes: ['reader:control'] as const };
   await expect(sendCommand(principal, { type: 'play' })).rejects.toMatchObject({ status: 403, code: 'INSUFFICIENT_SCOPE' });
   expect(await sendCommand(principal, { type: 'pause' })).toEqual({ outcome: 'done', webUrl: null });

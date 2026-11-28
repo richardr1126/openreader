@@ -36,6 +36,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
   const surfaceOwner = `${sessionId}:${documentId ?? ''}`;
   const lastSettingsCommit = useRef<{ owner: string; settings: DocumentSettings } | null>(null);
   const bootstrapSettingsAtStart = useRef<typeof lastSettingsCommit.current>(null);
+  const readerSettingsWrites = useRef<Promise<unknown>>(Promise.resolve());
   const preserveNewerPresentation = useCallback((snapshot: ReaderBootstrapResult, atStart: typeof lastSettingsCommit.current): ReaderBootstrapResult => {
     const commit = lastSettingsCommit.current;
     if (snapshot.status !== 'ready' || !commit || commit.owner !== surfaceOwner || commit === atStart) return snapshot;
@@ -150,21 +151,33 @@ export function useReaderBootstrap(documentId: string | undefined) {
     lastSettingsCommit.current = { owner: surfaceOwner, settings };
   }, [surfaceOwner]);
   // Presentation and sharing edits update the existing ready snapshot.
-  // Bootstrapping again would needlessly resolve audio work for them.
-  const updateReaderSettings = async (patch: Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps'>) => {
-    const current = queryClient.getQueryData<ReaderBootstrapResult>(key);
-    // A replan may still be returning a snapshot from before the last speech
-    // save. Base this write on the acknowledged settings, not that older view;
-    // the reader stays open while it replans, so the write must not wait for it.
-    const baseline = lastSettingsCommit.current?.owner === surfaceOwner
-      ? lastSettingsCommit.current.settings
-      : current?.status === 'ready' ? current.payload.settings : settledForSurface?.result.payload.settings;
-    if (!baseline) throw new Error('Reader settings are not ready.');
-    const saved = await settingsMutation.mutateAsync({ ...baseline, ...patch });
-    lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
-    queryClient.setQueryData<ReaderBootstrapResult>(key, (latest) => latest?.status === 'ready'
-      ? { ...latest, payload: { ...latest.payload, settings: saved.settings } }
-      : latest);
+  // Bootstrapping again would needlessly resolve audio work for them. They run
+  // one at a time, so a slower save can't undo a newer one such as turning
+  // sharing off.
+  const updateReaderSettings = (patch: Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps'>) => {
+    const write = readerSettingsWrites.current.then(async () => {
+      const current = queryClient.getQueryData<ReaderBootstrapResult>(key);
+      // A replan may still be returning a snapshot from before the last speech
+      // save. Base this write on the acknowledged settings, not that older view;
+      // the reader stays open while it replans, so the write must not wait for it.
+      const baseline = lastSettingsCommit.current?.owner === surfaceOwner
+        ? lastSettingsCommit.current.settings
+        : current?.status === 'ready' ? current.payload.settings : settledForSurface?.result.payload.settings;
+      if (!baseline) throw new Error('Reader settings are not ready.');
+      // Fields this edit doesn't change are omitted, so the server keeps their latest values.
+      const saved = await settingsMutation.mutateAsync({ ...baseline,
+        typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined, ...patch });
+      lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
+      queryClient.setQueryData<ReaderBootstrapResult>(key, (latest) => latest?.status === 'ready'
+        ? { ...latest, payload: { ...latest.payload, settings: saved.settings } }
+        : latest);
+      // While a replan runs, the reader shows the retained result.
+      setSettled(previous => previous?.owner === surfaceOwner
+        ? { ...previous, result: { ...previous.result, payload: { ...previous.result.payload, settings: saved.settings } } }
+        : previous);
+    });
+    readerSettingsWrites.current = write.catch(() => undefined);
+    return write;
   };
   const restart = useCallback((input: ReaderBootstrapRestart) => {
     const operationId = input.operationId?.trim();

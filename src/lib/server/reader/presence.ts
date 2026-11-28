@@ -58,7 +58,7 @@ function sharedWithApps(dataJson: unknown): boolean {
 }
 
 /** A document the user owns, and whether it is shared with connected apps. */
-async function sharedDocument(userId: string, documentId: string) {
+export async function sharedDocument(userId: string, documentId: string) {
   const [row] = await db.select({ id: documents.id, name: documents.name, type: documents.type, settings: documentSettings.dataJson })
     .from(documents).leftJoin(documentSettings, settingsJoin)
     .where(and(eq(documents.userId, userId), eq(documents.id, documentId))).limit(1);
@@ -66,8 +66,24 @@ async function sharedDocument(userId: string, documentId: string) {
   return { id: row.id, name: row.name, type: row.type as DocumentType, shared: sharedWithApps(row.settings) };
 }
 
-/** How many recently opened documents the saved fallback looks through for one that is shared. */
-const SAVED_FALLBACK_LOOKBACK = 50;
+/** How many recently opened documents the saved fallback reads at a time while looking for one that is shared. */
+const SAVED_FALLBACK_PAGE = 50;
+
+/** The most recently opened document that is shared, with its saved position. Sharing lives in JSON, so it is filtered here. */
+async function lastSharedOpened(userId: string) {
+  for (let offset = 0; ; offset += SAVED_FALLBACK_PAGE) {
+    const page = await db.select({ id: documents.id, name: documents.name, type: documents.type, settings: documentSettings.dataJson,
+      segmentKey: userDocumentProgress.segmentKey, segmentOrdinal: userDocumentProgress.segmentOrdinal,
+      progress: userDocumentProgress.progress, updatedAt: userDocumentProgress.updatedAt })
+      .from(documents)
+      .leftJoin(userDocumentProgress, and(eq(userDocumentProgress.userId, documents.userId), eq(userDocumentProgress.documentId, documents.id)))
+      .leftJoin(documentSettings, settingsJoin)
+      .where(and(eq(documents.userId, userId), isNotNull(documents.recentlyOpenedAt)))
+      .orderBy(desc(documents.recentlyOpenedAt), documents.id).limit(SAVED_FALLBACK_PAGE).offset(offset);
+    const row = page.find((entry: { settings: unknown }) => sharedWithApps(entry.settings));
+    if (row || page.length < SAVED_FALLBACK_PAGE) return row ?? null;
+  }
+}
 
 export async function readLiveReader(userId: string): Promise<ReaderPresence | null> {
   if (!isComputeWorkerAvailable()) return null;
@@ -86,15 +102,7 @@ export async function readReaderContext(principal: ApiPrincipal): Promise<Reader
         webUrl: readerPositionUrl(document, live.segmentKey, live.page) };
     }
   }
-  const recent = await db.select({ id: documents.id, name: documents.name, type: documents.type, settings: documentSettings.dataJson,
-    segmentKey: userDocumentProgress.segmentKey, segmentOrdinal: userDocumentProgress.segmentOrdinal,
-    progress: userDocumentProgress.progress, updatedAt: userDocumentProgress.updatedAt })
-    .from(documents)
-    .leftJoin(userDocumentProgress, and(eq(userDocumentProgress.userId, documents.userId), eq(userDocumentProgress.documentId, documents.id)))
-    .leftJoin(documentSettings, settingsJoin)
-    .where(and(eq(documents.userId, principal.userId), isNotNull(documents.recentlyOpenedAt)))
-    .orderBy(desc(documents.recentlyOpenedAt)).limit(SAVED_FALLBACK_LOOKBACK);
-  const row = recent.find((entry: { settings: unknown }) => sharedWithApps(entry.settings));
+  const row = await lastSharedOpened(principal.userId);
   if (!row) return null;
   const document = { id: row.id, name: row.name, type: row.type as DocumentType };
   return { source: 'saved', document, segmentKey: row.segmentKey ?? null, segmentOrdinal: row.segmentOrdinal ?? null, page: null,
@@ -109,8 +117,9 @@ export type ReaderCommandInput =
 
 export type ReaderCommandOutcome = {
   /**
-   * What the open reader did. `sent` means it took the command but did not
-   * report back in time; `not_open` means no reader view is sharing.
+   * What the open reader did. `sent` means the command reached its stream but
+   * the reader did not report back in time; `not_open` means no reader view is
+   * sharing.
    */
   outcome: 'done' | 'sent' | 'needs_user_gesture' | 'not_found' | 'failed' | 'not_open';
   /** For goto, opens the reader there, whether or not a view was open to move. */
@@ -149,7 +158,11 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
     const readerType = document.type === 'pdf' || document.type === 'epub' ? document.type : 'html';
     command = { id, type: 'goto', documentId: document.id, readerType, segmentKey: input.segmentKey, page: document.type === 'pdf' ? input.page : null };
   } else {
-    command = { id, type: input.type };
+    // Only the reader showing a shared document plays or pauses; the worker
+    // refuses the command if that view has moved to another document since.
+    const live = await readLiveReader(principal.userId);
+    if (!live || !(await sharedDocument(principal.userId, live.documentId))?.shared) return { outcome: 'not_open', webUrl };
+    command = { id, type: input.type, documentId: live.documentId };
   }
   if (!isComputeWorkerAvailable()) return { outcome: 'not_open', webUrl };
   const result = await getComputeWorkerClient().sendReaderCommand(readerUserKey(principal.userId), command);

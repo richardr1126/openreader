@@ -52,8 +52,9 @@ export const readerCommandSchema = z.discriminatedUnion('type', [
     segmentKey: segmentKeySchema.nullable(),
     page: z.number().int().min(1).nullable(),
   }).strict(),
-  z.object({ id: commandIdSchema, type: z.literal('play') }).strict(),
-  z.object({ id: commandIdSchema, type: z.literal('pause') }).strict(),
+  // documentId is the shared document the reader must still be showing.
+  z.object({ id: commandIdSchema, type: z.literal('play'), documentId: documentIdSchema }).strict(),
+  z.object({ id: commandIdSchema, type: z.literal('pause'), documentId: documentIdSchema }).strict(),
 ]);
 
 export const readerCommandResultSchema = z.object({
@@ -179,7 +180,8 @@ export function createReaderPresenceStore(input: {
     async command(userKey: string, command: ReaderCommand): Promise<ReaderCommandResult> {
       const { kv, nc } = await bucket();
       const current = await read(userKey);
-      if (!current) throw new ReaderNotOpenError();
+      // Play and pause were authorized for the document the reader showed; a view showing another is not that reader.
+      if (!current || (command.type !== 'goto' && current.documentId !== command.documentId)) throw new ReaderNotOpenError();
       const watcher = await kv.watch({ key: userKey, include: 'updates' });
       try {
         try {

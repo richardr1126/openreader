@@ -262,6 +262,31 @@ test('an appearance save while the open reader replans succeeds without waiting 
   await waitFor(() => latest?.replanning === true);
   await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
   expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ pdf: { skipBlockKinds: [] }, presentation: { showsLayout: true } });
+  // The reader still shows its retained result while it replans; the change shows there too.
+  await act(async () => { await latest!.updateReaderSettings({ shareWithApps: false }); });
+  expect(latest!.replanning).toBe(true);
+  expect(latest!.result.status === 'ready' && latest!.result.payload.settings.shareWithApps).toBe(false);
+});
+
+test('reader settings saves run one at a time and send only the fields they change', async () => {
+  mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'ready', payload: payload('pdf') });
+  mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
+  await act(async () => renderProbe('pdf', 0));
+  await waitFor(() => latest?.documentSource.status === 'ready');
+  const slow = deferred<{ settings: import('@/types/document-settings').DocumentSettings }>();
+  mocks.putDocumentSettings.mockImplementationOnce(async (_id, settings) => { await slow.promise; return { settings }; });
+  let appearance: Promise<void> | undefined;
+  let sharing: Promise<void> | undefined;
+  await act(async () => {
+    appearance = latest!.updateReaderSettings({ presentation: { showsLayout: true } });
+    sharing = latest!.updateReaderSettings({ shareWithApps: false });
+  });
+  // A slower appearance save can't land after turning sharing off and undo it.
+  expect(mocks.putDocumentSettings).toHaveBeenCalledTimes(1);
+  await act(async () => { slow.resolve({ settings: payload('pdf').settings }); await appearance; await sharing; });
+  const [first, second] = mocks.putDocumentSettings.mock.calls.map(call => call[1]);
+  expect(first).toMatchObject({ presentation: { showsLayout: true }, shareWithApps: undefined });
+  expect(second).toMatchObject({ shareWithApps: false, presentation: undefined });
 });
 
 describe('reader document source acquisition', () => {

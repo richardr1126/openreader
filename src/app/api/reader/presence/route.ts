@@ -4,7 +4,7 @@ import { requireAuthContext } from '@/lib/server/auth/auth';
 import { getComputeWorkerClient, isComputeWorkerInvalidRequestError } from '@/lib/server/compute-worker/client';
 import type { ReaderPresenceInput } from '@/lib/server/compute-worker/protocol';
 import { createRequestLogger } from '@/lib/server/logger';
-import { readerSharingApps, readerUserKey } from '@/lib/server/reader/presence';
+import { readerSharingApps, readerUserKey, sharedDocument } from '@/lib/server/reader/presence';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -47,6 +47,13 @@ export async function PUT(request: NextRequest) {
     // Disconnecting the last reader app stops sharing, whatever a reader view still has open.
     if ((await readerSharingApps(userId)).length === 0) {
       return apiErrorResponse(409, 'READER_SHARING_OFF', 'No connected app can see your reader.');
+    }
+    // Settings saved on another device apply here too: a document kept from apps never reaches the worker.
+    const document = typeof body.documentId === 'string' ? await sharedDocument(userId, body.documentId) : null;
+    if (!document) return apiErrorResponse(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
+    if (!document.shared) {
+      await getComputeWorkerClient().removeReaderPresence(readerUserKey(userId), body.readerId);
+      return apiErrorResponse(409, 'DOCUMENT_NOT_SHARED', 'This document is kept from connected apps.');
     }
     await getComputeWorkerClient().publishReaderPresence(readerUserKey(userId), body);
     return new NextResponse(null, { status: 204, headers: noStore });

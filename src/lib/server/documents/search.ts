@@ -93,7 +93,7 @@ export async function searchDocument(caller: AudiobookCaller, documentId: string
       const segmentKey = segment?.segmentKey ?? null;
       const page = segment?.locator?.readerType === 'pdf' && typeof segment.locator.page === 'number' ? segment.locator.page : null;
       return { ordinal: hit.ordinal, segmentKey, snippet: hit.snippet, matchStart: hit.matchStart, matchEnd: hit.matchEnd, page,
-        webUrl: readerPositionUrl(document, segmentKey) };
+        webUrl: readerPositionUrl(document, segmentKey, page) };
     }),
   };
 }

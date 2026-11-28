@@ -189,6 +189,7 @@ export function ReaderShell<T extends ReaderType>({
   const shareWithApps = payload?.settings.shareWithApps !== false;
   const presence = useReaderPresence({ documentId, readerType, active: rendererReady, shared: shareWithApps });
   const setShareWithApps = (share: boolean) => {
+    if (share) presence.clearWithheld();
     void bootstrap.updateReaderSettings({ shareWithApps: share })
       .catch(() => toast.error(share ? 'Could not share this document' : 'Could not stop sharing this document'));
   };
@@ -284,7 +285,7 @@ export function ReaderShell<T extends ReaderType>({
         right={result.status === 'error' && result.notFound ? null : (
           <div ref={setHeaderActions} className="contents">
             {presence.sharingAvailable ? (
-              <ReaderSharingControl apps={presence.apps} sharing={shareWithApps} onSharingChange={setShareWithApps} />
+              <ReaderSharingControl apps={presence.apps} sharing={shareWithApps && !presence.withheld} onSharingChange={setShareWithApps} />
             ) : null}
             {!canMountRenderer || !rendererReady ? <DocumentHeaderMenu showAudiobookExport={canExportAudiobook} /> : null}
           </div>

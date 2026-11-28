@@ -22014,11 +22014,16 @@
                         "enum": [
                           "play"
                         ]
+                      },
+                      "documentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,128}$"
                       }
                     },
                     "required": [
                       "id",
-                      "type"
+                      "type",
+                      "documentId"
                     ],
                     "additionalProperties": false
                   },
@@ -22034,11 +22039,16 @@
                         "enum": [
                           "pause"
                         ]
+                      },
+                      "documentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,128}$"
                       }
                     },
                     "required": [
                       "id",
-                      "type"
+                      "type",
+                      "documentId"
                     ],
                     "additionalProperties": false
                   }
@@ -22166,10 +22176,9 @@
           "200": {
             "description": "Server-sent reader command stream",
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "type": "string",
-                  "description": "Server-sent reader command stream"
+                  "type": "string"
                 }
               }
             }

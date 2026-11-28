@@ -126,10 +126,10 @@ describe('reader presence store', () => {
   test('a command with no reader view listening fails as not open', async () => {
     const fake = fakeBucket();
     const store = createReaderPresenceStore({ bucket: fake.bucket });
-    await expect(store.command(USER, { id: 'command-1', type: 'pause' })).rejects.toThrow('No reader is open');
+    await expect(store.command(USER, { id: 'command-1', type: 'pause', documentId: 'doc-1' })).rejects.toThrow('No reader is open');
     await store.publish(USER, presence());
-    await expect(store.command(USER, { id: 'command-1', type: 'pause' })).rejects.toThrow('No reader is open');
-    expect(fake.requests).toEqual([{ subject: `openreader.reader.${USER}.reader-one.commands`, command: { id: 'command-1', type: 'pause' } }]);
+    await expect(store.command(USER, { id: 'command-1', type: 'pause', documentId: 'doc-1' })).rejects.toThrow('No reader is open');
+    expect(fake.requests).toEqual([{ subject: `openreader.reader.${USER}.reader-one.commands`, command: { id: 'command-1', type: 'pause', documentId: 'doc-1' } }]);
   });
 
   test('a command returns the outcome the reader view publishes for it', async () => {
@@ -143,7 +143,16 @@ describe('reader presence store', () => {
       }, 0);
       return 'ok';
     });
-    await expect(store.command(USER, { id: 'command-2', type: 'play' })).resolves.toEqual({ readerId: 'reader-one', outcome: 'needs_user_gesture' });
+    await expect(store.command(USER, { id: 'command-2', type: 'play', documentId: 'doc-1' })).resolves.toEqual({ readerId: 'reader-one', outcome: 'needs_user_gesture' });
+  });
+
+  test('play and pause reach only a reader still showing the document they were authorized for', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await store.publish(USER, presence({ documentId: 'doc-2' }));
+    fake.respond(() => 'ok');
+    await expect(store.command(USER, { id: 'command-4', type: 'pause', documentId: 'doc-1' })).rejects.toThrow('No reader is open');
+    expect(fake.requests).toEqual([]);
   });
 
   test('a reader view that rejects a command is treated as not open', async () => {
@@ -151,7 +160,7 @@ describe('reader presence store', () => {
     const store = createReaderPresenceStore({ bucket: fake.bucket });
     await store.publish(USER, presence());
     fake.respond(() => 'rejected');
-    await expect(store.command(USER, { id: 'command-3', type: 'pause' })).rejects.toThrow('No reader is open');
+    await expect(store.command(USER, { id: 'command-3', type: 'pause', documentId: 'doc-1' })).rejects.toThrow('No reader is open');
   });
 });
 
@@ -188,6 +197,11 @@ describe('reader presence routes', () => {
     await expect(app.inject({ method: 'GET', url })).resolves.toMatchObject({ statusCode: 404 });
   });
 
+  test('the command feed answers GET only', async () => {
+    const { app } = build();
+    await expect(app.inject({ method: 'HEAD', url: `/v1/reader-presence/${USER}/readers/reader-one/commands` })).resolves.toMatchObject({ statusCode: 404 });
+  });
+
   test('rejects a user key that is not a hash', async () => {
     const { app } = build();
     await expect(app.inject({ method: 'GET', url: '/v1/reader-presence/user-1' })).resolves.toMatchObject({ statusCode: 400 });
@@ -195,7 +209,7 @@ describe('reader presence routes', () => {
 
   test('a command to a user with no open reader answers READER_NOT_OPEN', async () => {
     const { app } = build();
-    const response = await app.inject({ method: 'POST', url: `/v1/reader-presence/${USER}/commands`, payload: { id: 'command-1', type: 'play' } });
+    const response = await app.inject({ method: 'POST', url: `/v1/reader-presence/${USER}/commands`, payload: { id: 'command-1', type: 'play', documentId: 'doc-1' } });
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({ code: 'READER_NOT_OPEN' });
   });

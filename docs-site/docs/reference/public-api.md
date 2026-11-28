@@ -293,7 +293,7 @@ reader view:
 | `{ "type": "pause" }` | Pause. |
 
 The response is `{ outcome, webUrl }`. `outcome` is `done`; `sent` when the
-reader took the command but did not report back within five seconds; `not_found`
+command reached the reader but it did not report back within five seconds; `not_found`
 when the sentence or page is not in the document; `needs_user_gesture` when the
 browser will not start audio until the user clicks the page; `failed`; or
 `not_open` when no reader view is sharing. For `goto`, `webUrl` opens the reader
@@ -301,7 +301,8 @@ at the target, so the user can follow it when no view was open.
 
 A reader view shares only while an app holding a reader scope is connected. The
 user can turn sharing off per document: such a document never appears here, live
-or saved, and `goto` to it answers `403 DOCUMENT_NOT_SHARED`. Live reader state is kept for a few
+or saved, `goto` to it answers `403 DOCUMENT_NOT_SHARED`, and `play` or `pause`
+while it is open answers `not_open`. Live reader state is kept for a few
 minutes in memory and never stored in the database.
 
 ## Errors and downloads

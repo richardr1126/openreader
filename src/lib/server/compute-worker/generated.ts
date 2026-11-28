@@ -5731,10 +5731,12 @@ export interface paths {
                         id: string;
                         /** @enum {string} */
                         type: "play";
+                        documentId: string;
                     } | {
                         id: string;
                         /** @enum {string} */
                         type: "pause";
+                        documentId: string;
                     };
                 };
             };
@@ -5810,7 +5812,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": string;
+                        "text/event-stream": string;
                     };
                 };
                 /** @description Default Response */

@@ -139,8 +139,12 @@ Known risks:
   `document_settings.data_json`, so it follows the user across devices without
   a migration, and saving it never re-plans. Turning it off deletes the view's
   live state at once. `readReaderContext` skips such a document, live or saved
-  (the saved fallback looks through the 50 most recently opened), and goto to
-  it is `403 DOCUMENT_NOT_SHARED`.
+  (the saved fallback pages through recently opened documents until one is
+  shared), goto to it is `403 DOCUMENT_NOT_SHARED`, and play or pause reach only
+  a reader showing a shared document: the command names that document and the
+  worker refuses it if the view has moved on. A view still open on another
+  device has its publish refused (`409 DOCUMENT_NOT_SHARED`), so the text never
+  reaches the worker; it stops publishing and its switch shows off.
 - Disconnecting an app in Connected apps revokes it as today. Once no app holds
   a reader scope, readers stop publishing.
 - The privacy policy describes connected apps and live reader state: what is

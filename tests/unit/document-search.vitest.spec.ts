@@ -41,7 +41,8 @@ test('searches the reader\'s own plan, made from the saved settings, and links e
   ]);
   const [first] = result.data;
   expect(first.snippet.slice(first.matchStart, first.matchEnd)).toBe('spice');
-  expect(first.webUrl).toBe(`http://localhost:3003/pdf/${doc}?at=k0`);
+  // The page rides along for when the sentence is no longer in the plan.
+  expect(first.webUrl).toBe(`http://localhost:3003/pdf/${doc}?at=k0&page=1`);
 });
 
 test('a phrase may cross sentences, a key-less sentence links without at=, and the list says when it was cut short', async () => {

@@ -98,8 +98,8 @@ function useSelectedText(enabled: boolean): string | null {
 
 type ReaderCommand =
   | { id: string; type: 'goto'; documentId: string; readerType: ReaderType; segmentKey: string | null; page: number | null }
-  | { id: string; type: 'play' }
-  | { id: string; type: 'pause' };
+  | { id: string; type: 'play'; documentId: string }
+  | { id: string; type: 'pause'; documentId: string };
 
 type CommandOutcome = 'done' | 'needs_user_gesture' | 'not_found' | 'failed';
 
@@ -118,6 +118,9 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
   const router = useRouter();
   const [readerId] = useState(newReaderId);
   const [apps, setApps] = useState<ReaderSharingApp[]>([]);
+  // The server refused this document because it was made private on another device.
+  const [withheldId, setWithheldId] = useState<string | null>(null);
+  const withheld = Boolean(documentId) && withheldId === documentId;
 
   // Apps approved or disconnected in another tab show up when this one is next shown.
   useEffect(() => {
@@ -142,7 +145,7 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
     };
   }, [active]);
 
-  const sharing = active && shared && apps.length > 0 && Boolean(documentId);
+  const sharing = active && shared && !withheld && apps.length > 0 && Boolean(documentId);
   const controllable = sharing && apps.some(app => app.scopes.includes('reader:control'));
   const selection = useSelectedText(sharing);
   const segment = currentSentenceOrdinal === null ? null
@@ -182,8 +185,12 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
       // An outcome still arrives when the command navigates away from this view.
       keepalive: force,
     }).catch(() => null);
-    // The last app with a reader scope was disconnected.
-    if (response?.status === 409) setApps([]);
+    if (response?.status === 409) {
+      const code = await response.json().then((body: { error?: { code?: string } }) => body.error?.code, () => undefined);
+      if (code === 'DOCUMENT_NOT_SHARED') setWithheldId(current.documentId);
+      // The last app with a reader scope was disconnected.
+      else setApps([]);
+    }
     // Sharing was turned off while this publish was on its way.
     else if (!sharingRef.current) remove(false);
   }, [remove, sharingRef, stateRef]);
@@ -214,6 +221,8 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
   }, [publish, remove, sharing]);
 
   const apply = useLatestRef((command: ReaderCommand): CommandOutcome => {
+    // The server routed this for the document it checked; a view that has moved on ignores it.
+    if (command.type !== 'goto' && command.documentId !== documentId) return 'not_found';
     if (command.type === 'pause') {
       pause();
       return 'done';
@@ -275,5 +284,7 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
     };
   }, [apply, controllable, publish, readerId]);
 
-  return { apps, sharing, sharingAvailable: active && apps.length > 0 };
+  /** Turning sharing back on here clears a refusal from another device's setting. */
+  const clearWithheld = useCallback(() => setWithheldId(null), []);
+  return { apps, sharing, withheld, clearWithheld, sharingAvailable: active && apps.length > 0 };
 }
