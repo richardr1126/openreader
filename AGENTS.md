@@ -60,7 +60,7 @@ Normative architecture and history:
 - `plan-docs/PLAYBACK_ARCHITECTURE.md`
 - `plan-docs/READER_READINESS_STATE_MACHINE.md`
 - `plan-docs/AUTHENTICATION.md`
-- `plan-docs/COMPUTE_RATE_LIMITING_PLAN.md`
+- `plan-docs/COMPUTE_LIMITS.md`
 - `plan-docs/CODEBASE_CONVENTIONS.md`
 - `plan-docs/BROWSER_TESTING.md`
 - `plan-docs/USER_MANAGEMENT_AND_BOOTSTRAP.md`
