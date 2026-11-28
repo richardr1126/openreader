@@ -1,8 +1,10 @@
 # Known E2E Flakes
 
-Open intermittent Playwright failures that are not caused by the change that
-first hit them. Each entry says whether it has been reproduced on `main`; an
-unconfirmed one should be checked there before it is root-caused. Each is a
+Open intermittent Playwright failures that are confirmed or suspected to
+predate the change that first hit them. Each entry says whether it has been
+reproduced on `main`: a confirmed one predates that change, while an unchecked
+one is only suspected to and should be checked there before it is
+root-caused. Each is a
 product bug to root-cause, not a test to retry or loosen (CI runs with
 `failOnFlakyTests`). Entries name tests and helpers rather than line numbers,
 which drift. Remove an entry once its fix lands.
