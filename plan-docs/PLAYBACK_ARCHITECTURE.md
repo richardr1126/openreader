@@ -2135,7 +2135,7 @@ generation session, or that session expired. The worker validates the immutable
 plan's document/version/reader scope and requires every requested sidecar to be
 durably settled. Cache-epoch and generation-replacement checks remain active
 through publication. Added pauses are stored in the same source audio and exact
-durations; see `VOICE_CUSTOMIZATION.md` for their settings and timing contract.
+durations; see `READER_SETTINGS.md` for their settings and timing contract.
 
 Combined local verification passed 190 Vitest files / 1,053 tests, all 43
 Chromium/WebKit cases including real playback with delayed metadata and a held
