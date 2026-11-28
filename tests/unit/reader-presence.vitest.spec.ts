@@ -76,6 +76,7 @@ test('a reader view publishes under a hashed user key only while an app can see 
   state.apps.mockResolvedValue({ data: [] });
   expect(await (await put(live)).json()).toMatchObject({ error: { code: 'READER_SHARING_OFF' } });
   expect((await put('{')).status).toBe(400);
+  expect((await put('null')).status).toBe(400);
   expect((await put('x'.repeat(17 * 1024))).status).toBe(413);
   expect(state.publish).toHaveBeenCalledTimes(1);
 

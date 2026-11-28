@@ -38,18 +38,24 @@ export async function PUT(request: NextRequest) {
   return withUser(request, 'reader.presence.publish_failed', async (userId) => {
     const text = await request.text();
     if (text.length > MAX_BODY_BYTES) return apiErrorResponse(413, 'REQUEST_TOO_LARGE', 'Reader state is too large.');
-    let body: ReaderPresenceInput;
+    let parsed: unknown;
     try {
-      body = JSON.parse(text) as ReaderPresenceInput;
+      parsed = JSON.parse(text);
     } catch {
       return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid reader state.');
     }
+    // The worker validates every field; the sharing check below needs these two first.
+    const record = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+    if (!record || typeof record.documentId !== 'string' || typeof record.readerId !== 'string') {
+      return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid reader state.');
+    }
+    const body = record as ReaderPresenceInput;
     // Disconnecting the last reader app stops sharing, whatever a reader view still has open.
     if ((await readerSharingApps(userId)).length === 0) {
       return apiErrorResponse(409, 'READER_SHARING_OFF', 'No connected app can see your reader.');
     }
     // Settings saved on another device apply here too: a document kept from apps never reaches the worker.
-    const document = typeof body.documentId === 'string' ? await sharedDocument(userId, body.documentId) : null;
+    const document = await sharedDocument(userId, body.documentId);
     if (!document) return apiErrorResponse(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
     if (!document.shared) {
       await getComputeWorkerClient().removeReaderPresence(readerUserKey(userId), body.readerId);

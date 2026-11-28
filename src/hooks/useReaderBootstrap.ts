@@ -59,8 +59,9 @@ export function useReaderBootstrap(documentId: string | undefined) {
     retry: false,
     gcTime: 0,
   });
+  // Each save names its document: one queued before a document change still saves to its own.
   const settingsMutation = useMutation({
-    mutationFn: (settings: DocumentSettings) => putDocumentSettings(documentId!, settings),
+    mutationFn: ({ target, settings }: { target: string; settings: DocumentSettings }) => putDocumentSettings(target, settings),
   });
   const progressMutation = useMutation({ mutationFn: putDocumentProgress });
   const mutateProgress = progressMutation.mutate;
@@ -142,10 +143,10 @@ export function useReaderBootstrap(documentId: string | undefined) {
     flushProgress();
   }, [flushProgress]);
   const updateSettings = useCallback(async (settings: DocumentSettings) => {
-    const saved = await settingsMutation.mutateAsync(settings);
+    const saved = await settingsMutation.mutateAsync({ target: documentId!, settings });
     lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
     await query.refetch({ throwOnError: true });
-  }, [query, settingsMutation, surfaceOwner]);
+  }, [documentId, query, settingsMutation, surfaceOwner]);
   /** Records a settings write made outside this hook, such as a book voice change. */
   const acknowledgeSettings = useCallback((settings: DocumentSettings) => {
     lastSettingsCommit.current = { owner: surfaceOwner, settings };
@@ -155,6 +156,8 @@ export function useReaderBootstrap(documentId: string | undefined) {
   // one at a time, so a slower save can't undo a newer one such as turning
   // sharing off.
   const updateReaderSettings = (patch: Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps'>) => {
+    const target = documentId;
+    if (!target) return Promise.reject(new Error('Reader settings are not ready.'));
     const write = readerSettingsWrites.current.then(async () => {
       const current = queryClient.getQueryData<ReaderBootstrapResult>(key);
       // A replan may still be returning a snapshot from before the last speech
@@ -165,8 +168,8 @@ export function useReaderBootstrap(documentId: string | undefined) {
         : current?.status === 'ready' ? current.payload.settings : settledForSurface?.result.payload.settings;
       if (!baseline) throw new Error('Reader settings are not ready.');
       // Fields this edit doesn't change are omitted, so the server keeps their latest values.
-      const saved = await settingsMutation.mutateAsync({ ...baseline,
-        typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined, ...patch });
+      const saved = await settingsMutation.mutateAsync({ target, settings: { ...baseline,
+        typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined, ...patch } });
       lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
       queryClient.setQueryData<ReaderBootstrapResult>(key, (latest) => latest?.status === 'ready'
         ? { ...latest, payload: { ...latest.payload, settings: saved.settings } }

@@ -189,8 +189,9 @@ export function ReaderShell<T extends ReaderType>({
   const shareWithApps = payload?.settings.shareWithApps !== false;
   const presence = useReaderPresence({ documentId, readerType, active: rendererReady, shared: shareWithApps });
   const setShareWithApps = (share: boolean) => {
-    if (share) presence.clearWithheld();
     void bootstrap.updateReaderSettings({ shareWithApps: share })
+      // Publishing resumes only once the server allows it.
+      .then(() => { if (share) presence.clearWithheld(); })
       .catch(() => toast.error(share ? 'Could not share this document' : 'Could not stop sharing this document'));
   };
 

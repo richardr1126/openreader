@@ -308,8 +308,9 @@ owns the tokenizer, flags and help:
 
 ## Phase 5.6: Reader context and control
 
-Document search, position links, and the open reader's context and control for
-connected apps, under the `reader:read` and `reader:control` scopes. The
+Document search and position links under `documents:read`, and the open reader's
+context and control for connected apps under the `reader:read` and
+`reader:control` scopes. The
 decisions and live channel are in `READER_AGENT_CONTEXT.md`. Audio still never
 streams through v1 or MCP, and the playback invariants are unchanged: commands go
 through the reader's existing seek and playback owners.

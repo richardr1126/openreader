@@ -44,9 +44,9 @@ async function authorize(scopes = 'documents:read offline_access', target = reso
   expect(location.pathname).toBe('/oauth/consent');
   return { verifier, query: location.searchParams.toString() };
 }
-async function grant(scopes = 'documents:read offline_access', target = resource, client = clientId) {
+async function grant(scopes = 'documents:read offline_access', target = resource, client = clientId, accepted = scopes) {
   const intent = await authorize(scopes, target, client);
-  const consent = await call('/oauth2/consent', { accept: true, scope: scopes, oauth_query: intent.query }, cookie);
+  const consent = await call('/oauth2/consent', { accept: true, scope: accepted, oauth_query: intent.query }, cookie);
   const result = consent.headers.get('location') ? { url: consent.headers.get('location')! } : await consent.json();
   expect(typeof result.url).toBe('string');
   const callback = new URL(result.url);
@@ -82,6 +82,16 @@ afterAll(async () => {
     if (original[key] === undefined) delete process.env[key]; else process.env[key] = original[key];
   }
   rmSync(directory, { recursive: true, force: true });
+});
+
+test('scopes unticked on the consent screen stay out of the token and every refresh', async () => {
+  const token = await grant('documents:read audio:generate offline_access', resource, clientId, 'documents:read offline_access');
+  expect(await principal(token.access_token)).toMatchObject({ scopes: ['documents:read'] });
+  const refreshed = await call('/oauth2/token', { grant_type: 'refresh_token', client_id: clientId, refresh_token: token.refresh_token, resource }, undefined, true);
+  expect(refreshed.status).toBe(200);
+  const next = await refreshed.json() as { access_token: string; scope: string };
+  expect(next.scope.split(' ').sort()).toEqual(['documents:read', 'offline_access']);
+  expect(await principal(next.access_token)).toMatchObject({ scopes: ['documents:read'] });
 });
 
 test('authorization code, PKCE, consent and JWT give only the granted API scopes', async () => {

@@ -289,6 +289,24 @@ test('reader settings saves run one at a time and send only the fields they chan
   expect(second).toMatchObject({ shareWithApps: false, presentation: undefined });
 });
 
+test('a reader settings save queued before opening another document still saves to its own', async () => {
+  mocks.getReaderBootstrap.mockImplementation(async (id: string) => ({ status: 'ready', payload: payload(id === 'doc-epub' ? 'epub' : 'pdf') }));
+  mocks.ensureCachedDocument.mockImplementation(async (metadata: { type: string }) => sourceDocument(metadata.type === 'epub' ? 'epub' : 'pdf'));
+  await act(async () => renderProbe('pdf', 0));
+  await waitFor(() => latest?.documentSource.status === 'ready');
+  const slow = deferred<{ settings: import('@/types/document-settings').DocumentSettings }>();
+  mocks.putDocumentSettings.mockImplementationOnce(async (_id, settings) => { await slow.promise; return { settings }; });
+  let appearance: Promise<void> | undefined;
+  let sharing: Promise<void> | undefined;
+  await act(async () => {
+    appearance = latest!.updateReaderSettings({ presentation: { showsLayout: true } });
+    sharing = latest!.updateReaderSettings({ shareWithApps: false });
+  });
+  await act(async () => renderProbe('epub', 0));
+  await act(async () => { slow.resolve({ settings: payload('pdf').settings }); await appearance; await sharing; });
+  expect(mocks.putDocumentSettings.mock.calls.map(call => call[0])).toEqual(['doc-pdf', 'doc-pdf']);
+});
+
 describe('reader document source acquisition', () => {
   test('replaces ready state with force-operation progress without a second bootstrap POST', async () => {
     const readyPayload = payload('pdf');
