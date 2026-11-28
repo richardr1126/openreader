@@ -469,7 +469,7 @@ describe('compute worker API routes', () => {
 
     expect(resolve.statusCode).toBe(200);
     expect(resolve.json()).toEqual({
-      artifact: { objectKey: artifactKey },
+      artifact: { objectKey: artifactKey, layoutRevision: null },
       operation: null,
     });
   });

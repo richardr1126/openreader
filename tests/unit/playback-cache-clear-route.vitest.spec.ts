@@ -1,9 +1,24 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const mocks = vi.hoisted(() => ({ clear: vi.fn(), reclaim: vi.fn(), warn: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  clear: vi.fn(), reclaim: vi.fn(), warn: vi.fn(), deleteAudiobooks: vi.fn(), createParse: vi.fn(), admit: vi.fn(),
+  readerType: 'epub' as 'epub' | 'pdf',
+}));
 vi.mock('@/lib/server/tts/segments-auth', () => ({
-  resolveSegmentDocumentScope: async () => ({ storageUserId: 'user-1', documentVersion: 1, readerType: 'epub' }),
+  resolveSegmentDocumentScope: async () => ({
+    storageUserId: 'user-1', userId: 'user-1', isAnonymousUser: false, documentVersion: 1, readerType: mocks.readerType,
+  }),
+}));
+vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ deleteDocumentAudiobookRequests: mocks.deleteAudiobooks }));
+vi.mock('@/lib/server/pdf-parse/operation', () => ({ createOrReuseCurrentPdfParseOperation: mocks.createParse }));
+vi.mock('@/lib/server/runtime-config', () => ({ getResolvedRuntimeConfig: async () => ({ computeLimitPolicies: {} }) }));
+vi.mock('@/lib/server/compute-limits/run-admitted', () => ({
+  ComputeAdmissionLimitedError: class ComputeAdmissionLimitedError extends Error {
+    code = 'COMPUTE_ADMISSION_RATE_LIMITED';
+    retryAfterMs = 1_000;
+  },
+  createAdmittedComputeOperation: mocks.admit,
 }));
 vi.mock('@/lib/server/compute-worker/client', () => ({
   isComputeWorkerAvailable: () => true,
@@ -18,13 +33,21 @@ vi.mock('@/lib/server/logger', () => ({
 
 import { POST } from '@/app/api/tts/segments/clear/route';
 
-const request = () => new NextRequest('http://localhost/api/tts/segments/clear', {
-  method: 'POST', body: JSON.stringify({ documentId: 'doc-1' }),
+const request = (body: Record<string, unknown> = {}) => new NextRequest('http://localhost/api/tts/segments/clear', {
+  method: 'POST', body: JSON.stringify({ documentId: 'doc-1', ...body }),
 });
+const cleared = { deletedAudioObjects: 2, deletedSidecarObjects: 2, deletedPlanObjects: 1,
+  deletedExportObjects: 0, invalidatedPlaybackSessions: 1, invalidatedJobOperations: 2 };
 
 describe('cache clear confirmation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.readerType = 'epub';
+    mocks.deleteAudiobooks.mockResolvedValue(2);
+    mocks.admit.mockImplementation(async (input: { create: () => Promise<unknown> }) => input.create());
+    mocks.createParse.mockResolvedValue({
+      opId: 'parse-op', status: 'queued', subject: { kind: 'pdf_layout', documentId: 'doc-1', namespace: null },
+    });
     mocks.reclaim.mockResolvedValue({ reclaimedVariants: 1, deletedAudioObjects: 2, deletedSidecarObjects: 1,
       deletedExportObjects: 0, invalidatedPlaybackSessions: 0, invalidatedJobOperations: 0 });
   });
@@ -55,5 +78,44 @@ describe('cache clear confirmation', () => {
     expect((await result.json()).error).toContain('cache may already be reset');
     expect(mocks.clear).toHaveBeenCalledOnce();
     expect(mocks.warn).toHaveBeenCalledOnce();
+  });
+
+  test('removes the document\'s audiobook requests with their files', async () => {
+    mocks.clear.mockResolvedValueOnce(cleared);
+    const result = await POST(request());
+    expect(await result.json()).toMatchObject({ deletedAudiobooks: 2, layout: null });
+    expect(mocks.deleteAudiobooks).toHaveBeenCalledWith('user-1', 'doc-1');
+    expect(mocks.createParse).not.toHaveBeenCalled();
+  });
+
+  test('a PDF can also redo its layout with a fresh replacement parse', async () => {
+    mocks.readerType = 'pdf';
+    mocks.clear.mockResolvedValue(cleared);
+    const first = await (await POST(request({ redoLayout: true }))).json();
+    expect(first.layout).toMatchObject({ parseStatus: 'pending', opId: 'parse-op' });
+    await POST(request({ redoLayout: true }));
+    const tokens = mocks.createParse.mock.calls.map(([input]) => input.forceToken);
+    expect(tokens[0]).toEqual(expect.any(String));
+    expect(tokens[1]).not.toBe(tokens[0]);
+    expect(mocks.admit).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'pdf_layout', requestKey: `doc-1:replace:${tokens[0]}`,
+    }));
+  });
+
+  test('only a PDF has a layout to redo', async () => {
+    const result = await POST(request({ redoLayout: true }));
+    expect(result.status).toBe(400);
+    expect(mocks.clear).not.toHaveBeenCalled();
+  });
+
+  test('a rate-limited redo says the cache was still cleared', async () => {
+    mocks.readerType = 'pdf';
+    mocks.clear.mockResolvedValueOnce(cleared);
+    const { ComputeAdmissionLimitedError } = await import('@/lib/server/compute-limits/run-admitted');
+    mocks.admit.mockRejectedValueOnce(new (ComputeAdmissionLimitedError as unknown as new () => Error)());
+    const result = await POST(request({ redoLayout: true }));
+    expect(result.status).toBe(429);
+    expect((await result.json()).error).toContain('cache was cleared');
+    expect(mocks.createParse).not.toHaveBeenCalled();
   });
 });

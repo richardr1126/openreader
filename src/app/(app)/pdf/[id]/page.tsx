@@ -2,27 +2,19 @@
 
 import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
-import toast from 'react-hot-toast';
+import { useEffect, useState } from 'react';
 import { useTTS } from '@/contexts/TTSContext';
 import { DocumentSettings } from '@/components/documents/DocumentSettings';
 import { DocumentHeaderMenu } from '@/components/documents/DocumentHeaderMenu';
 import { ReaderHeaderActions } from '@/components/reader/ReaderHeader';
 import { AudiobookExportModal } from '@/components/AudiobookExportModal';
 import { VoiceSidebar } from '@/components/player/VoiceSidebar';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
 import TTSPlayer from '@/components/player/TTSPlayer';
 import { useFeatureFlag } from '@/contexts/RuntimeConfigContext';
 import {
   ReaderShell,
   type ReaderRendererProps,
 } from '@/components/reader/ReaderShell';
-import {
-  FORCE_REPARSE_CONFIRM_MESSAGE,
-  FORCE_REPARSE_CONFIRM_TEXT,
-  FORCE_REPARSE_CONFIRM_TITLE,
-} from '@/lib/client/pdf/force-reparse';
-import { forceReparsePdfDocument } from '@/lib/client/api/documents';
 import type { DocumentSettings as DocumentSettingsValue } from '@/types/document-settings';
 import { usePdfDocument } from './usePdfDocument';
 import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
@@ -91,8 +83,6 @@ function PdfReader({
   const [maxPadPx, setMaxPadPx] = useState<number>(0);
   const [activeSidebar, setActiveSidebar] = useState<null | 'settings' | 'audiobook' | 'voice' | ReaderNavigationPanel>(null);
   const { sentenceBookmark } = useDocumentBookmarks(routeDocumentId);
-  const [showForceReparseConfirm, setShowForceReparseConfirm] = useState(false);
-  const [isForceReparseStarting, setIsForceReparseStarting] = useState(false);
   const [containerHeight, setContainerHeight] = useState<string>('auto');
 
   // Compute available height = viewport - (header height + tts bar height)
@@ -126,27 +116,6 @@ function PdfReader({
 
   const sidePaddingPx = Math.round(maxPadPx * ((100 - padPct) / 100));
 
-  const requestForceReparse = useCallback(() => {
-    setShowForceReparseConfirm(true);
-  }, []);
-
-  const confirmForceReparse = useCallback(async () => {
-    setShowForceReparseConfirm(false);
-    setIsForceReparseStarting(true);
-    const toastId = toast.loading('Starting PDF reparse…');
-    try {
-      const restart = await forceReparsePdfDocument(routeDocumentId);
-      setIsForceReparseStarting(false);
-      toast.success('PDF reparse started.', { id: toastId });
-      restartBootstrap(restart);
-    } catch (error) {
-      setIsForceReparseStarting(false);
-      toast.error(
-        error instanceof Error ? error.message : 'Failed to reparse PDF',
-        { id: toastId },
-      );
-    }
-  }, [restartBootstrap, routeDocumentId]);
 
   return (
     <ReaderHighlightsProvider documentId={routeDocumentId} enabled={rendererReady}>
@@ -248,10 +217,10 @@ function PdfReader({
           void updateDocumentSettings(nextSettings);
         }}
         pdf={{
-          parseStatus: isForceReparseStarting ? 'running' : 'ready',
+          parseStatus: 'ready',
           parsedOverlayEnabled,
           onToggleOverlay: (enabled) => setParsedOverlayEnabled(enabled),
-          onForceReparse: requestForceReparse,
+          onLayoutRedo: restartBootstrap,
         }}
       />
       <ReaderNavigationSidebars
@@ -260,15 +229,6 @@ function PdfReader({
         outline={outline}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}
-      />
-      <ConfirmDialog
-        isOpen={showForceReparseConfirm}
-        onClose={() => setShowForceReparseConfirm(false)}
-        onConfirm={() => void confirmForceReparse()}
-        title={FORCE_REPARSE_CONFIRM_TITLE}
-        message={FORCE_REPARSE_CONFIRM_MESSAGE}
-        confirmText={FORCE_REPARSE_CONFIRM_TEXT}
-        cancelText="Cancel"
       />
     </ReaderHighlightsProvider>
   );

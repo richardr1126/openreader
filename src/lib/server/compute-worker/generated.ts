@@ -250,6 +250,7 @@ export interface paths {
                                 /** @enum {string} */
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
+                                layoutRevision?: string | null;
                             };
                         };
                         sessionId: string;
@@ -2104,6 +2105,7 @@ export interface paths {
                                 /** @enum {string} */
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
+                                layoutRevision?: string | null;
                             };
                         };
                         sessionId: string;
@@ -2318,6 +2320,7 @@ export interface paths {
                                 /** @enum {string} */
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
+                                layoutRevision?: string | null;
                             };
                         };
                     };
@@ -2522,6 +2525,7 @@ export interface paths {
                                 /** @enum {string} */
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
+                                layoutRevision?: string | null;
                             };
                         };
                     };
@@ -4659,6 +4663,7 @@ export interface paths {
                         "application/json": {
                             artifact: {
                                 objectKey: string;
+                                layoutRevision: string | null;
                             } | null;
                             operation: {
                                 opId: string;
@@ -5948,6 +5953,7 @@ export interface components {
         PdfLayoutResolution: {
             artifact: {
                 objectKey: string;
+                layoutRevision: string | null;
             } | null;
             operation: {
                 opId: string;

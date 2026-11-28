@@ -295,7 +295,6 @@ describe('server-state architecture', () => {
       '/api/documents/[id]/bookmarks',
       '/api/documents/[id]/bookmarks/[bookmarkId]',
       '/api/documents/[id]/opened',
-      '/api/documents/[id]/parsed',
       '/api/documents/[id]/reader-bootstrap',
       '/api/documents/[id]/reader-bootstrap/events',
       '/api/documents/[id]/settings',

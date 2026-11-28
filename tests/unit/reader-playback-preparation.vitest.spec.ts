@@ -7,7 +7,13 @@ import { DEFAULT_DOCUMENT_SETTINGS, PDF_TABLE_TEXT_ADDED_AT_MS } from '@/types/d
 
 const mocks = vi.hoisted(() => ({
   providers: vi.fn(), voices: vi.fn(), credentials: vi.fn(), completed: vi.fn(), enqueue: vi.fn(), readPlan: vi.fn(), resolvePlan: vi.fn(),
-  createdAt: vi.fn(),
+  createdAt: vi.fn(), layoutRevision: null as string | null,
+}));
+vi.mock('@/lib/server/pdf-parse/operation', () => ({
+  resolveCurrentPdfParse: async () => ({
+    artifact: { objectKey: 'parsed.json', layoutRevision: mocks.layoutRevision },
+    operation: null,
+  }),
 }));
 vi.mock('@/lib/server/tts/document-skip-kinds', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/server/tts/document-skip-kinds')>(),
@@ -135,6 +141,27 @@ describe('bootstrap playback preparation', () => {
     expect(mocks.enqueue.mock.calls.at(-1)?.[0].settingsHash).not.toBe(inheritedHash);
     await prepare({ ...DEFAULT_DOCUMENT_SETTINGS, playback: {}, pdf: {} });
     expect(mocks.enqueue.mock.calls.at(-1)?.[0].settingsHash).toBe(inheritedHash);
+  });
+  test('a reparsed PDF layout names new audio and the plan it is recorded against', async () => {
+    mocks.readPlan.mockResolvedValue(plan([0, 1], 'pdf'));
+    const prepare = () => resolveReaderPlayback(request, documentId, { ...scope, readerType: 'pdf' },
+      DEFAULT_DOCUMENT_SETTINGS, preferences);
+    mocks.layoutRevision = null;
+    await prepare();
+    const firstLayout = mocks.enqueue.mock.calls.at(-1)?.[0];
+    expect(firstLayout.planning.documentSource.layoutRevision).toBeNull();
+    mocks.layoutRevision = 'reparse-op';
+    try {
+      await prepare();
+    } finally {
+      mocks.layoutRevision = null;
+    }
+    const reparsed = mocks.enqueue.mock.calls.at(-1)?.[0];
+    expect(reparsed.planning.documentSource.layoutRevision).toBe('reparse-op');
+    expect(reparsed.settingsHash).not.toBe(firstLayout.settingsHash);
+    // A PDF on its first layout keeps the audio it already has.
+    await prepare();
+    expect(mocks.enqueue.mock.calls.at(-1)?.[0].settingsHash).toBe(firstLayout.settingsHash);
   });
   test('a PDF added before table and chart text was kept keeps its earlier skip list', async () => {
     const pdfScope = { ...scope, readerType: 'pdf' } as ResolvedSegmentDocumentScope;

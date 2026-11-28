@@ -1,4 +1,6 @@
 import { requestJson } from '@/lib/client/api/http';
+import { pdfLayoutRedoRestart, type PdfLayoutRedoSnapshot } from '@/lib/client/api/documents';
+import type { ReaderBootstrapRestart } from '@/types/reader-bootstrap';
 import type { TtsPlaybackPlanPayload } from '@/lib/client/api/tts';
 
 export type DocumentStorageUsage = {
@@ -25,9 +27,12 @@ export type DocumentAudioReclaimResult = {
   deletedExportObjects: number;
 };
 
-export type DocumentAudioDeleteResult = {
+export type DocumentCacheClearResult = {
   deletedPlaybackObjects: number;
   invalidatedPlaybackSessions: number;
+  deletedAudiobooks: number;
+  /** Set when the PDF layout is being redone; the reader waits for it. */
+  layoutRestart: ReaderBootstrapRestart | null;
 };
 
 export type LibraryAudioReclaimTarget = 'orphaned' | 'all';
@@ -58,8 +63,14 @@ export function reclaimUnusedDocumentAudio(payload: TtsPlaybackPlanPayload): Pro
   return requestJson('/api/tts/storage/document/reclaim', jsonPost(payload), 'Failed to reclaim unused audio');
 }
 
-export function deleteDocumentAudio(documentId: string): Promise<DocumentAudioDeleteResult> {
-  return requestJson('/api/tts/segments/clear', jsonPost({ documentId }), 'Failed to delete audio');
+export async function clearDocumentCache(
+  documentId: string,
+  options: { redoLayout: boolean },
+): Promise<DocumentCacheClearResult> {
+  const { layout, ...result } = await requestJson<Omit<DocumentCacheClearResult, 'layoutRestart'> & {
+    layout: PdfLayoutRedoSnapshot | null;
+  }>('/api/tts/segments/clear', jsonPost({ documentId, redoLayout: options.redoLayout }), 'Failed to clear the document cache');
+  return { ...result, layoutRestart: layout ? pdfLayoutRedoRestart(layout) : null };
 }
 
 export function fetchLibraryStorageUsage(signal?: AbortSignal): Promise<LibraryStorageUsage> {

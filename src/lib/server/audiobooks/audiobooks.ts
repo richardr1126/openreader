@@ -228,6 +228,18 @@ async function deleteRow(id: string, userId: string): Promise<void> {
 }
 
 /**
+ * Removes every audiobook request for one document, for a cache clear that has
+ * already deleted their files and the plans they were built from.
+ */
+export async function deleteDocumentAudiobookRequests(storageUserId: string, documentId: string): Promise<number> {
+  const removed = await db.delete(audiobookRequests).where(and(
+    eq(audiobookRequests.userId, storageUserId),
+    eq(audiobookRequests.documentId, documentId),
+  )).returning({ id: audiobookRequests.id }) as Array<{ id: string }>;
+  return removed.length;
+}
+
+/**
  * Starts whichever step is due and reports where the audiobook stands. Every
  * step is idempotent and goes through compute admission, so GET, POST and the
  * worker's completion signal can all call this at any time.

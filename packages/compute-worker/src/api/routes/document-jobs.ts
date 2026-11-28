@@ -14,6 +14,7 @@ import type {
   DocumentConversionArtifactMetadata,
 } from '../../operations/contracts';
 import { inspectDocumentPreviewMetadata, readDocumentPreviewMetadata } from '../../storage/document-preview-metadata';
+import { readParsedPdfLayoutRevision } from '../../jobs/playback/plan';
 import { toComputeOperation } from '../compute-operation';
 import type { ComputeWorkerRouteContext } from '../route-context';
 import {
@@ -222,7 +223,10 @@ export function registerDocumentResolutionRoutes(context: ComputeWorkerRouteCont
     const operation = await readIndexedOperation(context, buildPdfOperationKey(parsed.data));
     const hasArtifact = await pdfLayoutExists(context, parsed.data);
     return {
-      artifact: hasArtifact ? { objectKey: parsedPdfArtifactKey({ ...parsed.data, prefix: s3Prefix }) } : null,
+      artifact: hasArtifact ? {
+        objectKey: parsedPdfArtifactKey({ ...parsed.data, prefix: s3Prefix }),
+        layoutRevision: await readParsedPdfLayoutRevision(context.storage, parsed.data, s3Prefix),
+      } : null,
       operation: operation && describesArtifact(operation, hasArtifact) ? toComputeOperation(operation) : null,
     };
   });

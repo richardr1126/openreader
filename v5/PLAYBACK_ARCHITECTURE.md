@@ -386,7 +386,14 @@ owns document/config inputs that are outside the media controller:
   speed is a browser playback rate and is never gated.
   A change writes under a new `settingsHash`/`planSignature`; the previous
   plan, audio, and sidecars are kept and hit again if the user switches back.
-  Only Clear cached audio or document deletion removes them.
+  Only Clear document cache or document deletion removes them.
+  A PDF's layout revision (the parsed artifact's `narration-revision`) is part
+  of both identities: the settings hash appends it, and the request names it so
+  the worker plans from that exact layout and refuses a held plan or layout
+  body from another revision. Redoing the layout therefore names new passage
+  records, sessions, exports, and audiobooks instead of reusing ordinals that
+  belonged to the previous passages. A request without the field (an older web
+  app during a deploy) has the worker read the revision from the layout itself.
 - Segment/word highlight state and current document anchor.
 - EPUB cursor-follow navigation guards.
 - Non-playback interaction busy state for navigation and settings changes.

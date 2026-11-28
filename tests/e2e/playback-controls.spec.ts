@@ -97,6 +97,25 @@ async function setHighlightMode(page: Page, sentence: boolean, words: boolean) {
   await expect(settings).toBeHidden();
 }
 
+/** Clearing the cache with a layout redo must leave a plan that plays. */
+async function redoPdfLayoutAndPlay(page: Page) {
+  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
+  await settings.getByRole('button', { name: 'Clear document cache', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Clear document cache?', exact: true });
+  const redo = confirm.getByRole('switch', { name: 'Also redo page layout detection', exact: true });
+  await redo.click();
+  await expect(redo).toHaveAttribute('aria-checked', 'true');
+  await confirm.getByRole('button', { name: 'Clear cache', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cache cleared. Redoing the page layout.' })).toBeVisible();
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await expect(play).toBeEnabled({ timeout: 60_000 });
+  await play.click();
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  await expect(pause).toBeVisible({ timeout: 60_000 });
+  await pause.click();
+}
+
 async function readEpubSegmentHighlightCount(page: Page) {
   return page.frameLocator('iframe').locator('body').evaluate((body) => {
     const view = body.ownerDocument.defaultView as (Window & {
@@ -559,6 +578,7 @@ test('anonymous user controls playback across every accepted document journey', 
 
   await openDocument(page, pdfLinks.and(page.locator(`[href="${sourcePdfHref}"]`)), 'sample.pdf');
   await verifyWordOnlyPlayback(page, 'pdf');
+  await redoPdfLayoutAndPlay(page);
   await startAndCancelPlayback(page);
   await returnToLibrary(page);
 

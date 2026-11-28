@@ -380,7 +380,7 @@ shell shows a non-blocking status, and each later ready result for the same
 surface is adopted in place through `adoptReplannedPlaybackPlan`, keyed by the
 query's `dataUpdatedAt` so a return to an earlier plan is adopted too. Playback
 stays disabled until the replacement plan is adopted. Only an explicit restart
-(PDF reparse) returns to the loader. Ordinary rerenders do not create a new
+(a PDF layout redo) returns to the loader. Ordinary rerenders do not create a new
 surface.
 
 ### 2. One source-acquisition query
@@ -476,9 +476,11 @@ session-adoption failure, or pre-ready renderer failure reaches the same
 retrying session/renderer initialization increments the explicit attempt key.
 Neither failure retries because a provider rerendered.
 
-PDF force reparse is an explicit aggregate restart, not an ordinary query
-refresh. The force endpoint returns one generic restart command containing the
-replacement operation ID and its initial progress. The bootstrap hook replaces
+A PDF layout redo is an explicit aggregate restart, not an ordinary query
+refresh. It is the optional part of Clear document cache
+(`POST /api/tts/segments/clear` with `redoLayout`), which returns one generic
+restart command containing the replacement operation ID and its initial
+progress. The bootstrap hook replaces
 the ready cache entry with that pending snapshot immediately, and the aggregate
 SSE validates the operation against the document and namespace before following
 it through parsing and playback-plan readiness. That exact operation remains
@@ -501,7 +503,7 @@ The corrective implementation is incomplete without behavioral checks proving:
 - a rejected source request stays failed until explicit retry;
 - changing document/content identity initializes exactly one new surface; a
   plan-only change swaps the plan into the mounted surface;
-- force reparse prefers its replacement operation over the previous artifact
+- a layout redo prefers its replacement operation over the previous artifact
   and advances readiness even when the regenerated surface identity is equal;
 - saved PDF/HTML ordinals survive the renderer's first anchor commit;
 - development Turbopack opens representative PDF, EPUB, and HTML documents
@@ -556,7 +558,8 @@ Implemented:
 - the ready PDF payload includes its immutable parsed document, eliminating the
   second parsed-artifact query, SSE subscription, cache key, and retry loop;
 - the obsolete parsed-artifact download/event routes and client adapters have
-  been deleted; `/parsed` remains only as the explicit force-reparse command;
+  been deleted, and so has `/parsed`: a layout redo is part of Clear document
+  cache;
 - playback-plan operations reuse a succeeded artifact pointer; cache clearing
   invalidates the matching operation before deleting that artifact;
 - reader cleanup releases route load guards before clearing shared playback

@@ -58,23 +58,30 @@ describe('reader bootstrap restart client', () => {
     global.MessageEvent = originalMessageEvent;
   });
 
-  test('turns force-reparse into one aggregate restart stream', async () => {
+  test('turns a layout redo into one aggregate restart stream', async () => {
     global.fetch = vi.fn(async () => new Response(JSON.stringify({
-      parseStatus: 'running',
-      parseProgress: {
-        phase: 'infer',
-        pagesParsed: 2,
-        totalPages: 5,
+      deletedPlaybackObjects: 3,
+      invalidatedPlaybackSessions: 1,
+      deletedAudiobooks: 0,
+      layout: {
+        parseStatus: 'running',
+        parseProgress: {
+          phase: 'infer',
+          pagesParsed: 2,
+          totalPages: 5,
+        },
+        opId: 'parse-op',
       },
-      opId: 'parse-op',
     }), {
-      status: 202,
+      status: 200,
       headers: { 'Content-Type': 'application/json' },
     }));
 
-    const { forceReparsePdfDocument } = await import('@/lib/client/api/documents');
+    const { clearDocumentCache } = await import('@/lib/client/api/storage');
     const { subscribeReaderBootstrap } = await import('@/lib/client/api/reader-bootstrap');
-    const restart = await forceReparsePdfDocument('doc-1');
+    const restart = (await clearDocumentCache('doc-1', { redoLayout: true })).layoutRestart!;
+    expect(JSON.parse(String((global.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body)))
+      .toEqual({ documentId: 'doc-1', redoLayout: true });
 
     expect(restart).toEqual({
       operationId: 'parse-op',

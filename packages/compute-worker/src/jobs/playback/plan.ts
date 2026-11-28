@@ -211,23 +211,44 @@ export function resolvePlaybackStartOrdinal(
 
 /**
  * The revision of a reparsed PDF layout, or null for a PDF still on its first
- * layout and for other readers. A plan is derived from the layout, so a reparse
- * must give narration a new plan rather than reuse the one built from the old
- * layout. Old plans stay in place for the sessions and exports that hold them.
+ * layout. Every reparse writes its own revision, so it names one layout body.
  */
-export async function readPlaybackPlanLayoutRevision(
+export async function readParsedPdfLayoutRevision(
+  storage: Pick<ArtifactStorage, 'headObject'>,
+  input: { documentId: string; namespace: string | null },
+  s3Prefix: string,
+): Promise<string | null> {
+  if (!storage.headObject) return null;
+  const head = await storage.headObject(parsedPdfArtifactKey({ ...input, prefix: s3Prefix }));
+  return head?.metadata[PARSED_PDF_NARRATION_REVISION_METADATA] || null;
+}
+
+async function readPlaybackPlanLayoutRevision(
   request: Pick<TtsPlaybackPlanCapableRequest, 'documentId' | 'readerType' | 'planning'>,
   storage: Pick<ArtifactStorage, 'headObject'>,
   s3Prefix: string,
 ): Promise<string | null> {
   const documentSource = request.planning.documentSource;
-  if (request.readerType !== 'pdf' || !documentSource || !storage.headObject) return null;
-  const head = await storage.headObject(parsedPdfArtifactKey({
+  if (request.readerType !== 'pdf' || !documentSource) return null;
+  return readParsedPdfLayoutRevision(storage, {
     documentId: request.documentId,
     namespace: documentSource.namespace,
-    prefix: s3Prefix,
-  }));
-  return head?.metadata[PARSED_PDF_NARRATION_REVISION_METADATA] || null;
+  }, s3Prefix);
+}
+
+/**
+ * The layout revision a request's plan belongs to. The app names it, because
+ * its audio settings hash is built from the same revision, so a plan and the
+ * audio recorded against its ordinals always come from one layout. A request
+ * without one (an app deployed before the worker) reads the current layout.
+ */
+export async function resolvePlaybackPlanLayoutRevision(
+  request: Pick<TtsPlaybackPlanCapableRequest, 'documentId' | 'readerType' | 'planning'>,
+  storage: Pick<ArtifactStorage, 'headObject'>,
+  s3Prefix: string,
+): Promise<string | null> {
+  const named = request.planning.documentSource?.layoutRevision;
+  return named !== undefined ? named : readPlaybackPlanLayoutRevision(request, storage, s3Prefix);
 }
 
 export function computePlaybackPlanSignature(
@@ -336,38 +357,34 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
   startOrdinal: number;
 }> {
   const heldPlanObjectKey = input.request.planObjectKey;
+  const namedRevision = input.request.planning.documentSource?.layoutRevision;
   const readLayoutRevision = () => readPlaybackPlanLayoutRevision(input.request, input.storage, input.s3Prefix);
-  const planKeyFor = (planSignature: string) => ttsPlaybackPlanArtifactKey({
-    documentId: input.request.documentId,
-    documentVersion: input.request.documentVersion,
-    readerType: input.request.readerType,
-    planSignature,
-    prefix: input.s3Prefix,
-  });
   for (let tries = 1; ; tries += 1) {
-    // A held plan is read as is; its layout matters only if it must be rebuilt.
-    let revision = heldPlanObjectKey ? undefined : await readLayoutRevision();
-    let planSignature = computePlaybackPlanSignature(input.request, revision ?? null);
-    const planObjectKey = heldPlanObjectKey ?? planKeyFor(planSignature);
+    const revision = namedRevision !== undefined ? namedRevision : await readLayoutRevision();
+    const planSignature = computePlaybackPlanSignature(input.request, revision);
+    const planObjectKey = ttsPlaybackPlanArtifactKey({
+      documentId: input.request.documentId,
+      documentVersion: input.request.documentVersion,
+      readerType: input.request.readerType,
+      planSignature,
+      prefix: input.s3Prefix,
+    });
+    // Audio is recorded per ordinal under the request's settings hash, which
+    // names one layout. A held plan from another layout would pair that audio
+    // with other text, so it is refused rather than played or rebuilt.
+    if (heldPlanObjectKey && heldPlanObjectKey !== planObjectKey) {
+      throw new Error('This reading plan belongs to an earlier PDF layout. Reload the document.');
+    }
     const write = await prepareArtifactWrite(input.storage, planObjectKey, input.attempt);
     let plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);
     if (!plannedSegments || plannedSegments.length === 0) {
-      if (revision === undefined) {
-        revision = await readLayoutRevision();
-        planSignature = computePlaybackPlanSignature(input.request, revision);
-        // Rebuilding a held plan from a reparsed layout would give the earlier
-        // layout's plan identity the new layout's text.
-        if (revision && heldPlanObjectKey !== planKeyFor(planSignature)) {
-          throw new Error('This reading plan belongs to an earlier PDF layout and is no longer available');
-        }
-      }
       const units = await resolvePlaybackSourceUnits(input.request, input.storage, input.s3Prefix);
-      // A reparse can replace the layout between reading its revision and its
-      // body. Each reparse has its own revision, so an unchanged revision proves
-      // the body belongs to the plan identity computed from it.
+      // A reparse can replace the layout between naming its revision and
+      // reading its body. Each reparse has its own revision, so an unchanged
+      // revision proves the body belongs to the plan identity computed from it.
       if (await readLayoutRevision() !== revision) {
-        if (tries < MAX_LAYOUT_REVISION_ATTEMPTS) continue;
-        throw new Error('The PDF layout changed while its reading plan was being prepared');
+        if (namedRevision === undefined && tries < MAX_LAYOUT_REVISION_ATTEMPTS) continue;
+        throw new Error('The PDF layout changed while its reading plan was being prepared. Reload the document.');
       }
       const computed = planTtsPlaybackSegments(input.request, units);
       const winner = await publishOrAdoptArtifact(

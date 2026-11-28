@@ -7,19 +7,17 @@ import { useConfig } from '@/contexts/ConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { ReaderSidebarShell } from '@/components/reader/ReaderSidebarShell';
 import {
-  IconButton,
   Section,
   Select,
   ToggleRow,
 } from '@/components/ui';
 import {
   EyeIcon,
-  RefreshIcon,
 } from '@/components/icons/Icons';
 import { usePlanChangeConfirm } from '@/components/PlanChangeConfirm';
 import { DocumentStorageSection } from '@/components/documents/DocumentStorageSection';
 import type { PdfParseStatus } from '@/types/parsed-pdf';
-import { isForceReparseDisabled } from '@/lib/client/pdf/force-reparse';
+import type { ReaderBootstrapRestart } from '@/types/reader-bootstrap';
 import { getLanguageDisplayName, getTtsLanguageCompatibilityWarnings } from '@openreader/tts/language';
 
 const DOCUMENT_LANGUAGE_OPTIONS = [
@@ -51,7 +49,7 @@ export function DocumentSettings({ isOpen, setIsOpen, documentId, epub, html, la
     parseStatus: PdfParseStatus | null;
     parsedOverlayEnabled: boolean;
     onToggleOverlay: (enabled: boolean) => void;
-    onForceReparse: () => void;
+    onLayoutRedo: (restart: ReaderBootstrapRestart) => void;
   }
 }) {
   const {
@@ -114,28 +112,13 @@ export function DocumentSettings({ isOpen, setIsOpen, documentId, epub, html, la
 
         {isOpen && <BookAdvancedSettings key={documentId} />}
 
-        {documentId ? <DocumentStorageSection documentId={documentId} /> : null}
+        {documentId ? <DocumentStorageSection documentId={documentId} onLayoutRedo={isPdfMode ? pdf?.onLayoutRedo : undefined} /> : null}
 
         {isPdfMode && pdf && (
           <Section
             title="PDF Layout"
             variant="group"
-            footer="Reparse this document to refresh detected PDF blocks."
-            action={
-              <span className="flex items-center gap-1">
-                <span>{pdf.parseStatus ?? 'pending'}</span>
-                <IconButton
-                  size="xs"
-                  className="shrink-0"
-                  onClick={pdf.onForceReparse}
-                  disabled={isForceReparseDisabled(pdf.parseStatus)}
-                  title="Force reparse"
-                  aria-label="Force reparse"
-                >
-                  <RefreshIcon className={`h-3 w-3 ${isForceReparseDisabled(pdf.parseStatus) ? 'animate-spin' : ''}`} />
-                </IconButton>
-              </span>
-            }
+            action={<span>{pdf.parseStatus ?? 'pending'}</span>}
           >
             <ToggleRow label="Show block overlay" icon={<EyeIcon />} checked={pdf.parsedOverlayEnabled}
               onChange={pdf.onToggleOverlay} disabled={pdf.parseStatus !== 'ready'} variant="plain" />

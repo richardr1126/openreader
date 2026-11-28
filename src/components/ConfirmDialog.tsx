@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Button, ModalFrame, ModalTitle } from '@/components/ui';
 
 interface ConfirmDialogProps {
@@ -9,6 +10,8 @@ interface ConfirmDialogProps {
   confirmText?: string;
   cancelText?: string;
   isDangerous?: boolean;
+  /** Options shown under the message, such as what else the action covers. */
+  children?: ReactNode;
 }
 
 export function ConfirmDialog({
@@ -20,6 +23,7 @@ export function ConfirmDialog({
   confirmText = 'Confirm',
   cancelText = 'Cancel',
   isDangerous = false,
+  children,
 }: ConfirmDialogProps) {
   return (
     <ModalFrame open={isOpen} onClose={onClose} panelTestId="confirm-dialog-panel">
@@ -27,6 +31,7 @@ export function ConfirmDialog({
       <div className="mt-2">
         <p className="text-sm text-soft wrap-break-word">{message}</p>
       </div>
+      {children ? <div className="mt-4">{children}</div> : null}
 
       <div className="mt-6 flex justify-end space-x-3">
         {/* An empty cancel label makes a one-button acknowledgement dialog. */}

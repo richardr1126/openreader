@@ -221,10 +221,9 @@ describe('reader server-state ownership', () => {
     expect(pdfPage).not.toContain('deriveReaderLoadState');
     expect(pdfPage).not.toContain('viewerError');
     expect(pdfPage).not.toContain('await new Promise((resolve) => setTimeout(resolve, 250))');
-    expect(pdfPage).toContain('restartBootstrap(restart)');
+    // A layout redo restarts the reader through the same aggregate command.
+    expect(pdfPage).toContain('onLayoutRedo: restartBootstrap');
     expect(pdfPage).not.toContain('await bootstrap.retry()');
-    expect(pdfPage).toContain("toast.error(");
-    expect(pdfPage).toContain("isForceReparseStarting ? 'running' : 'ready'");
     expect(pdfHighlighting).toContain('findBestHighlightTokenMatch');
     expect(pdfHighlighting).not.toContain('new Worker(');
     expect(pdfHighlighting).toContain('useBlockGeometryOnly');
