@@ -152,6 +152,8 @@ export function oauthPlugins(baseUrl: string, allowRegistration: boolean, requir
       clientRegistrationDefaultApplicationType: 'infer',
       clientRegistrationRequirePKCE: true, clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
       resources: [urls.resource, urls.mcpResource].map(identifier => ({ identifier, allowedScopes: [...OAUTH_SCOPES], accessTokenTtl: 900 })),
+      // This config is the resources' only owner, so a scope added later reaches rows seeded before it.
+      resourceSeedMode: 'merge',
       clientRegistrationDefaultResources: [urls.resource, urls.mcpResource],
       resourcePrivileges: () => false,
       accessTokenExpiresIn: 900, refreshTokenExpiresIn: 30 * 24 * 60 * 60, refreshTokenReuseInterval: 0,

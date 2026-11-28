@@ -22,8 +22,9 @@ const PUBLISH_DEBOUNCE_MS = 400;
 const SELECTION_MAX_LENGTH = 2_000;
 const SENTENCE_MAX_LENGTH = 1_000;
 
-function newReaderId(): string {
-  return crypto.randomUUID().replace(/-/g, '');
+/** `crypto.randomUUID` exists only in secure contexts, and a plain-HTTP LAN address is not one. */
+export function newReaderId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function clip(text: string | null | undefined, max: number): string | null {
