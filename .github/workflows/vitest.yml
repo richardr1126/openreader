@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows runs the code the desktop app ships there (v5/DESKTOP_SHELL.md).
+        # Windows runs the code the desktop app ships there (plan-docs/DESKTOP_SHELL.md).
         os: [ubuntu-latest, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:

@@ -1,4 +1,4 @@
-// The preload bridge (v5/DESKTOP_SINGLE_OWNER.md): the only native actions the
+// The preload bridge (plan-docs/DESKTOP_SINGLE_OWNER.md): the only native actions the
 // page can reach. Each one is fixed; the page never passes a path, so it cannot
 // make the shell open or read anything else. The page uses an action only when
 // `window.openreaderDesktop` has it. Sandboxed preloads must be CommonJS.

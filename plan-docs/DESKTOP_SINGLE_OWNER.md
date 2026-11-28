@@ -1,7 +1,7 @@
 # V5 Desktop Single-Owner Profile
 
 Status: web-app side implemented 2026-10-14 (see "Implementation status" at the
-end). The Electron shell is a prototype (`v5/DESKTOP_SHELL.md`), with the preload
+end). The Electron shell is a prototype (`plan-docs/DESKTOP_SHELL.md`), with the preload
 bridge, menu and file associations. Local voices (the card, the desktop seed and
 the onboarding step) are implemented.
 
@@ -43,7 +43,7 @@ service.
 
 ## Authentication boundaries
 
-The four boundaries in `v5/AUTHENTICATION_PLAN.md` are unchanged:
+The four boundaries in `plan-docs/AUTHENTICATION_PLAN.md` are unchanged:
 
 1. browser to Next.js: Better Auth session cookie;
 2. Next.js to worker: `COMPUTE_WORKER_TOKEN`;
@@ -56,7 +56,7 @@ Desktop adds:
    obtain a boundary-1 session cookie. After that the desktop app runs on the
    same four boundaries as every other deployment.
 
-`AGENTS.md` and `v5/AUTHENTICATION_PLAN.md` must list the fifth boundary when it
+`AGENTS.md` and `plan-docs/AUTHENTICATION_PLAN.md` must list the fifth boundary when it
 is implemented.
 
 ## Per-launch owner session
@@ -288,7 +288,7 @@ Voice choice stays in the reader's existing voice menu; the card has no picker.
   so verification, reset and admin test mail can never be queued for it.
 - Whether the server profile should also adopt the Voices layout later.
 - Electron packaging (formats, update channel, process supervision) lives in
-  `v5/DESKTOP_SHELL.md`.
+  `plan-docs/DESKTOP_SHELL.md`.
 
 ## Implementation status
 
@@ -329,14 +329,14 @@ Implemented (web app):
   signed-in visitor from `/` to `/app`, and the only in-app link to the landing
   page sits in the signed-out Account branch, which desktop never renders.
 
-Prototype: the shell (`desktop/`, `v5/DESKTOP_SHELL.md`).
+Prototype: the shell (`desktop/`, `plan-docs/DESKTOP_SHELL.md`).
 
 - **Bridge actions.** `src/lib/client/desktop-bridge.ts` types the bridge;
   `useDesktopBridge()` reads it after hydration. Settings → Library and storage
   shows "Show data folder" and Maintenance shows "Open logs folder" when the
   bridge has them. `DesktopDocumentOpener` in the `/app` layout uploads
   documents the shell opens (menu, file associations) through `uploadDocuments`.
-  The shell side is in `v5/DESKTOP_SHELL.md`.
+  The shell side is in `plan-docs/DESKTOP_SHELL.md`.
 
 - **Local voices.** `LocalVoicesCard` at the top of Admin → Providers (see
   "Local voices" above).

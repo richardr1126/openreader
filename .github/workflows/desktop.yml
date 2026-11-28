@@ -1,6 +1,6 @@
 name: Desktop
 # Stages, smoke-tests and packages the desktop app on each platform it ships for
-# (v5/DESKTOP_SHELL.md). Pull requests build unsigned. A published release (or a
+# (plan-docs/DESKTOP_SHELL.md). Pull requests build unsigned. A published release (or a
 # manual run naming its tag) signs and notarizes the macOS app with the Release
 # environment's credentials and attaches every installer to that release, with
 # the update feed the installed apps read (latest*.yml, blockmaps, the macOS zip),

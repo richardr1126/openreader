@@ -1,7 +1,7 @@
 # OpenReader Agent Guide
 
 This file gives future coding agents the durable context needed to work safely
-and effectively in this repository. Read the relevant documents in `v5/`
+and effectively in this repository. Read the relevant documents in `plan-docs/`
 before changing an architectural boundary. Never place passwords, API keys,
 database URLs, or other secrets in this file, commits, logs, or PR text.
 
@@ -48,7 +48,7 @@ version or tag a release unless asked.
      OAuth tokens cannot authenticate private/admin routes or worker services.
      MCP has its own `/api/mcp` audience and never accepts a cookie. Disconnecting an app revokes
      its consent and refresh access; JWT verification checks the current grant.
-- `installProfile` (`server` | `desktop`, see `v5/DESKTOP_SINGLE_OWNER.md`) is a
+- `installProfile` (`server` | `desktop`, see `plan-docs/DESKTOP_SINGLE_OWNER.md`) is a
   derived, presentation-only fact. It must never take part in authorization;
   `pnpm check:install-profile` keeps it out of `src/app/api/**`,
   `src/lib/server/auth/**` and `src/proxy.ts`.
@@ -57,16 +57,16 @@ version or tag a release unless asked.
 
 Normative architecture and history:
 
-- `v5/PLAYBACK_ARCHITECTURE.md`
-- `v5/READER_READINESS_STATE_MACHINE.md`
-- `v5/AUTHENTICATION_PLAN.md`
-- `v5/COMPUTE_RATE_LIMITING_PLAN.md`
-- `v5/CLEANUP_PLAN.md`
-- `v5/TEST_MIGRATION_PLAN.md`
-- `v5/USER_MANAGEMENT_AND_BOOTSTRAP.md`
-- `v5/DESKTOP_SINGLE_OWNER.md`
-- `v5/DESKTOP_SHELL.md`
-- `v5/API_REFACTOR.md`
+- `plan-docs/PLAYBACK_ARCHITECTURE.md`
+- `plan-docs/READER_READINESS_STATE_MACHINE.md`
+- `plan-docs/AUTHENTICATION_PLAN.md`
+- `plan-docs/COMPUTE_RATE_LIMITING_PLAN.md`
+- `plan-docs/CLEANUP_PLAN.md`
+- `plan-docs/TEST_MIGRATION_PLAN.md`
+- `plan-docs/USER_MANAGEMENT_AND_BOOTSTRAP.md`
+- `plan-docs/DESKTOP_SINGLE_OWNER.md`
+- `plan-docs/DESKTOP_SHELL.md`
+- `plan-docs/API_REFACTOR.md`
 
 ## Playback Invariants
 
@@ -139,7 +139,7 @@ Current Playwright policy:
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
 - Known intermittent failures that also reproduce on `main` are logged in
-  `v5/KNOWN_E2E_FLAKES.md`. Check it before blaming a change, and add an entry
+  `plan-docs/KNOWN_E2E_FLAKES.md`. Check it before blaming a change, and add an entry
   when a failure is shown to predate the change.
 
 ## Local Stack Discipline
@@ -191,7 +191,7 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - Work efficiently: avoid repeated server startups, unnecessary selective runs,
   redundant polling, and live GitHub watchers. Use bounded status checks.
 - Explain material architecture or data-model decisions before expanding scope.
-- If behavior regressed, compare recent commits and the root v5 documents before
+- If behavior regressed, compare recent commits and the `plan-docs/` documents before
   redesigning it; many playback invariants were solved and documented already.
 - Use the browser and logs together for product diagnosis. Production latency and
   event delivery can expose issues that a fast local stack hides.
@@ -217,7 +217,7 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - `desktop/` is a separate pnpm project (Electron + electron-builder) outside the
   root workspace. It stages the Docker image's runtime layout for the host
   platform (`pnpm --dir desktop run stage`, after `pnpm build`) and packages it
-  (`pnpm --dir desktop package`). See `v5/DESKTOP_SHELL.md`.
+  (`pnpm --dir desktop package`). See `plan-docs/DESKTOP_SHELL.md`.
 - The shell adds no server code and no environment variables beyond
   `DESKTOP_LAUNCH_TOKEN`; it configures the runtime through existing settings.
 - Bundled binaries are pinned by SHA-256 (`desktop/runtime-binaries.json`,
@@ -246,7 +246,7 @@ caused conflicts, high CPU, misleading failures, and overheating.
 ## Current State
 
 - Public API phases 1 to 5.5 are on `main` (#210, #212, #216; history in
-  `v5/API_REFACTOR.md`), and production has every migration through 0028
+  `plan-docs/API_REFACTOR.md`), and production has every migration through 0028
   (`cancelled_at`). Phase 6, the Chrome extension, is still only planned.
 - The MCP at `/api/mcp` is four `gh`-style command tools, one per scope, plus
   `openreader_delete`, the only destructive one. It never shipped in a release

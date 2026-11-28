@@ -2,7 +2,7 @@
 
 Status: prototype, 2026-10-14. `desktop/` builds and runs on macOS arm64
 (staged runtime, `electron .`, and a signed DMG); Windows and Linux packaging is
-written but not yet built. Companion to `v5/DESKTOP_SINGLE_OWNER.md`, which
+written but not yet built. Companion to `plan-docs/DESKTOP_SINGLE_OWNER.md`, which
 owns the auth boundary and the profile.
 
 ## Decision
@@ -69,7 +69,7 @@ import, so the smoke test runs the shell's own startup and sign-in code.
   service ports, `USE_EMBEDDED_WEED_MINI=true`, `FFMPEG_BIN`, `LOG_FORMAT=json`,
   `IMPORT_LIBRARY_DIRS`, and `RUNTIME_SEED_JSON` with one provider, `kokoro`
   (`kokoro-local`), so a fresh install has a voice (see "Local voices" in
-  `v5/DESKTOP_SINGLE_OWNER.md`). No new variables.
+  `plan-docs/DESKTOP_SINGLE_OWNER.md`). No new variables.
 - **Ports.** The app, worker, NATS, NATS monitor and SeaweedFS S3 ports are
   chosen free on 127.0.0.1 at each launch.
 - **Data.** The working directory and `PWD` are the userData directory, so the

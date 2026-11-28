@@ -69,7 +69,7 @@ of this document as each phase lands.
 
 V5 has six explicit request boundaries. A credential valid at one boundary
 must not be reused by a browser at another boundary. The fifth exists only in
-the desktop app (`v5/DESKTOP_SINGLE_OWNER.md`).
+the desktop app (`plan-docs/DESKTOP_SINGLE_OWNER.md`).
 
 | Boundary | Authentication | Authorization purpose |
 | --- | --- | --- |
@@ -879,7 +879,7 @@ True v4.4.0-to-v5 full-Compose upgrade checkpoint on 2026-09-02:
 
 ## Desktop owner session — 2026-10-14
 
-- Added the fifth boundary from `v5/DESKTOP_SINGLE_OWNER.md`:
+- Added the fifth boundary from `plan-docs/DESKTOP_SINGLE_OWNER.md`:
   `src/lib/server/auth/desktop-owner.ts` (Better Auth plugin and owner
   creation), registered by `src/lib/server/auth/auth.ts` only when
   `src/lib/server/auth/desktop-launch-token.ts` reports a configured token.
@@ -899,7 +899,7 @@ True v4.4.0-to-v5 full-Compose upgrade checkpoint on 2026-09-02:
   device authorization issue scoped JWT access tokens for exactly
   `BASE_URL/api/v1`. Refresh tokens rotate. No OAuth token becomes a browser
   session or reaches private/admin, broker or worker routes. MCP is a separate
-  resource, `BASE_URL/api/mcp`, added in phase 5 of `v5/API_REFACTOR.md`.
+  resource, `BASE_URL/api/mcp`, added in phase 5 of `plan-docs/API_REFACTOR.md`.
 - JWT signature, type, issuer, audience and expiry are verified locally. Current
   consent ID, approved scopes, account eligibility and client state are checked
   on every API request. Disconnect deletes consent, refresh/access rows and
