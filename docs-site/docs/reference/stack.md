@@ -3,7 +3,7 @@ title: Stack
 description: The frameworks, libraries and models OpenReader is built on.
 ---
 
-OpenReader is a [pnpm](https://pnpm.io/) workspace written in TypeScript. The architecture is described in the repository's `plan-docs/` folder.
+OpenReader is a [pnpm](https://pnpm.io/) workspace written in TypeScript. The architecture is described in the repository's `knowledge-docs/` folder.
 
 | Package | Role |
 | --- | --- |

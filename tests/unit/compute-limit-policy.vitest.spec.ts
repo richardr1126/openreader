@@ -43,7 +43,7 @@ describe('compute limit policy', () => {
 
   it('keeps the copyable architecture seed aligned with the complete default', () => {
     const plan = readFileSync(
-      path.resolve(import.meta.dirname, '../../plan-docs/COMPUTE_LIMITS.md'),
+      path.resolve(import.meta.dirname, '../../knowledge-docs/COMPUTE_LIMITS.md'),
       'utf8',
     ).replace(/\r\n/g, '\n');
     const seedSection = plan.split('Both seed forms must support the complete policy document:')[1] ?? '';

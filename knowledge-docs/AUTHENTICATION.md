@@ -38,7 +38,7 @@ migration for existing installations and is not planned.
 
 There are six explicit request boundaries. A credential valid at one boundary
 must not be reused by a browser at another boundary. The fifth exists only in
-the desktop app (`plan-docs/DESKTOP_SINGLE_OWNER.md`).
+the desktop app (`knowledge-docs/DESKTOP_SINGLE_OWNER.md`).
 
 | Boundary | Authentication | Authorization purpose |
 | --- | --- | --- |

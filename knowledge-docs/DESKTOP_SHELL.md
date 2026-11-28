@@ -3,7 +3,7 @@
 Status: shipping. Each release builds macOS (signed and notarized), Windows
 x64 and arm64, and Linux x64 and arm64 installers (see CI below), offered on
 `/download` and through electron-updater. Companion to
-`plan-docs/DESKTOP_SINGLE_OWNER.md`, which owns the auth boundary and the
+`knowledge-docs/DESKTOP_SINGLE_OWNER.md`, which owns the auth boundary and the
 profile.
 
 ## Decision
@@ -70,7 +70,7 @@ import, so the smoke test runs the shell's own startup and sign-in code.
   service ports, `USE_EMBEDDED_WEED_MINI=true`, `FFMPEG_BIN`, `LOG_FORMAT=json`,
   `IMPORT_LIBRARY_DIRS`, and `RUNTIME_SEED_JSON` with one provider, `kokoro`
   (`kokoro-local`), so a fresh install has a voice (see "Local voices" in
-  `plan-docs/DESKTOP_SINGLE_OWNER.md`). No new variables.
+  `knowledge-docs/DESKTOP_SINGLE_OWNER.md`). No new variables.
 - **Ports.** The app, worker, NATS, NATS monitor and SeaweedFS S3 ports are
   chosen free on 127.0.0.1 at each launch.
 - **Data.** The working directory and `PWD` are the userData directory, so the

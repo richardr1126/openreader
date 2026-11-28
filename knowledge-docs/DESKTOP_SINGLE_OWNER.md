@@ -1,7 +1,7 @@
 # Desktop Single-Owner Profile
 
 Status: implemented and shipping with the desktop app
-(`plan-docs/DESKTOP_SHELL.md`). The one open item is the merged Voices section
+(`knowledge-docs/DESKTOP_SHELL.md`). The one open item is the merged Voices section
 (see "Implementation status" at the end).
 
 ## Decision
@@ -42,7 +42,7 @@ service.
 
 ## Authentication boundaries
 
-The first four boundaries in `plan-docs/AUTHENTICATION.md` are unchanged:
+The first four boundaries in `knowledge-docs/AUTHENTICATION.md` are unchanged:
 
 1. browser to Next.js: Better Auth session cookie;
 2. Next.js to worker: `COMPUTE_WORKER_TOKEN`;
@@ -286,7 +286,7 @@ Voice choice stays in the reader's existing voice menu; the card has no picker.
   so verification, reset and admin test mail can never be queued for it.
 - Whether the server profile should also adopt the Voices layout later.
 - Electron packaging (formats, update channel, process supervision) lives in
-  `plan-docs/DESKTOP_SHELL.md`.
+  `knowledge-docs/DESKTOP_SHELL.md`.
 
 ## Implementation status
 
@@ -327,14 +327,14 @@ Implemented (web app):
   signed-in visitor from `/` to `/app`, and the only in-app link to the landing
   page sits in the signed-out Account branch, which desktop never renders.
 
-The shell side (`desktop/`, `plan-docs/DESKTOP_SHELL.md`):
+The shell side (`desktop/`, `knowledge-docs/DESKTOP_SHELL.md`):
 
 - **Bridge actions.** `src/lib/client/desktop-bridge.ts` types the bridge;
   `useDesktopBridge()` reads it after hydration. Settings → Library and storage
   shows "Show data folder" and Maintenance shows "Open logs folder" when the
   bridge has them. `DesktopDocumentOpener` in the `/app` layout uploads
   documents the shell opens (menu, file associations) through `uploadDocuments`.
-  The shell side is in `plan-docs/DESKTOP_SHELL.md`.
+  The shell side is in `knowledge-docs/DESKTOP_SHELL.md`.
 
 - **Local voices.** `LocalModelCard` at the top of Admin → Providers (see
   "Local voices" above).

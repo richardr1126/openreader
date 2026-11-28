@@ -1,5 +1,5 @@
 // The OpenReader desktop shell. It starts the bundled runtime, signs the single
-// owner in through the launch-token exchange (plan-docs/DESKTOP_SINGLE_OWNER.md), and
+// owner in through the launch-token exchange (knowledge-docs/DESKTOP_SINGLE_OWNER.md), and
 // shows the app in one window. Pages the app does not serve open in the system
 // browser. The preload bridge (preload.cjs) is the page's only way into the
 // shell, and every bridge call must come from the app's own origin.
