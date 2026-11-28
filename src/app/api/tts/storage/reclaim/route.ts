@@ -54,13 +54,16 @@ export async function POST(request: NextRequest) {
     let deletedObjects = 0;
     let deletedAudiobooks = 0;
     for (const documentId of batch) {
+      // Requests go first: the document stays measured, and so selected by the
+      // next request, until its audio is gone, so a failure on either step is
+      // retried rather than leaving requests for deleted audio behind.
+      if (target === 'all') deletedAudiobooks += await deleteDocumentAudiobookRequests(userId, documentId);
       const result = await client.reclaimTtsPlaybackCache({
         storageUserId: userId,
         documentId,
         keep: null,
       }, { signal });
       deletedObjects += result.deletedAudioObjects + result.deletedSidecarObjects + result.deletedExportObjects;
-      if (target === 'all') deletedAudiobooks += await deleteDocumentAudiobookRequests(userId, documentId);
     }
 
     return NextResponse.json({

@@ -179,6 +179,8 @@ describe('storage routes', () => {
     const response = await libraryReclaim(post('/api/tts/storage/reclaim', { target: 'all' }));
     expect(await response.json()).toEqual({ reclaimedDocuments: 2, remainingDocuments: 0, deletedObjects: 6, deletedAudiobooks: 4 });
     expect(mocks.deleteAudiobooks.mock.calls).toEqual([['user-1', 'a'], ['user-1', 'b']]);
+    // Requests go before the audio, which keeps the document selected for a retry.
+    expect(mocks.deleteAudiobooks.mock.invocationCallOrder[0]).toBeLessThan(mocks.reclaim.mock.invocationCallOrder[0]);
   });
 
   test('rejects unknown library reclaim targets', async () => {

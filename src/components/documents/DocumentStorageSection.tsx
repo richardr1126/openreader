@@ -93,7 +93,12 @@ export function DocumentStorageSection({ documentId, onLayoutRedo }: {
       clearSegmentCaches();
       toast.success('Cache cleared.');
     },
-    onError: (error) => toast.error(errorMessage(error, 'Failed to clear the document cache')),
+    onError: (error) => {
+      // The clear can finish before a later step fails (a rate-limited layout
+      // redo), so the reader drops its plan rather than resume deleted audio.
+      clearSegmentCaches();
+      toast.error(errorMessage(error, 'Failed to clear the document cache'));
+    },
     onSettled: refreshUsage,
   });
 
