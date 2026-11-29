@@ -32,6 +32,7 @@ import {
   ttsPlaybackCursorUpdateSchema,
   ttsPlaybackOperationCreateSchema,
   ttsPlaybackPlanOperationCreateSchema,
+  ttsPlaybackPlanResolveSchema,
   ttsPlaybackSessionResolutionSchema,
   ttsPlaybackSessionPrepareSchema,
   ttsPlaybackSessionResolveSchema,
@@ -365,19 +366,26 @@ export function registerPlaybackJobRoutes(
 
   app.post('/v1/tts-playback/plans/resolve', {
     schema: {
-      body: jsonSchema(ttsPlaybackPlanOperationCreateSchema),
-      response: { 200: jsonSchema(computeOperationSchema.nullable()), 400: errorResponseSchema },
+      body: jsonSchema(ttsPlaybackPlanResolveSchema),
+      response: { 200: jsonSchema(computeOperationSchema.nullable()), 400: errorResponseSchema, 409: errorResponseSchema },
     },
   }, async (request, reply) => {
-    const parsed = ttsPlaybackPlanOperationCreateSchema.safeParse(request.body);
+    const parsed = ttsPlaybackPlanResolveSchema.safeParse(request.body);
     if (!parsed.success) {
       reply.code(400);
       return { error: 'Invalid request body', issues: parsed.error.issues };
     }
-    const planSignature = computePlaybackPlanSignature({
-      ...parsed.data,
-      sessionId: `plan:${parsed.data.documentId}:${parsed.data.settingsHash}`,
-    }, await resolvePlaybackPlanLayoutRevision(parsed.data, context.storage, context.s3Prefix));
+    const planRequest = { ...parsed.data, sessionId: `plan:${parsed.data.documentId}:${parsed.data.settingsHash}` };
+    try {
+      assertHeldPlanMatchesLayout(planRequest, context.s3Prefix);
+    } catch (error) {
+      if (!(error instanceof PlanLayoutChangedError)) throw error;
+      return reply.code(409).send({ error: error.message, code: error.code });
+    }
+    const planSignature = computePlaybackPlanSignature(
+      planRequest,
+      await resolvePlaybackPlanLayoutRevision(parsed.data, context.storage, context.s3Prefix),
+    );
     await ensureOrphanedOpRecovery();
     const index = await deps.operationStateStore.getOpIndex?.(buildTtsPlaybackPlanOperationKey({ ...parsed.data, planSignature }));
     const operation = index?.opId ? await deps.operationStateStore.getOpState(index.opId) : null;

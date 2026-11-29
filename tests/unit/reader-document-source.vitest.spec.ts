@@ -69,6 +69,7 @@ function payload(readerType: ReaderType): ReaderPayload {
       ...base,
       readerType,
       document: { ...document, type: 'pdf' },
+      layoutUpdateAvailable: false,
       parsedDocument: {
         schemaVersion: 1,
         documentId: document.id,

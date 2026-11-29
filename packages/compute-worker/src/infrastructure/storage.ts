@@ -18,9 +18,10 @@ export interface StoredObjectSummary {
 }
 
 /**
- * Set on a parsed PDF that replaced an earlier one (a forced reparse). Its value
- * joins the narration plan identity, so narration replans from the new layout;
- * a PDF's first layout carries none and keeps the plan identity it always had.
+ * The parse that wrote a layout. Its value joins the narration plan identity,
+ * so a reparse or a new parser version plans and records audio of its own.
+ * Layouts written before every parse carried one have none and keep the plan
+ * identity they always had.
  */
 export const PARSED_PDF_NARRATION_REVISION_METADATA = 'narration-revision';
 
@@ -296,7 +297,7 @@ export function createArtifactStorage(config: ArtifactStorageConfig): ParsedPdfA
         ServerSideEncryption: 'AES256',
         Metadata: {
           'operation-id': options.operationId,
-          ...(options.expected ? { [PARSED_PDF_NARRATION_REVISION_METADATA]: options.operationId } : {}),
+          [PARSED_PDF_NARRATION_REVISION_METADATA]: options.operationId,
         },
         ...(options.expected ? { IfMatch: options.expected.etag } : { IfNoneMatch: '*' }),
       }), { abortSignal: options.signal });

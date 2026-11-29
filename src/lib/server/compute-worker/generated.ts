@@ -251,6 +251,7 @@ export interface paths {
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
                                 layoutRevision?: string | null;
+                                parserVersion?: string;
                             };
                         };
                         sessionId: string;
@@ -2106,6 +2107,7 @@ export interface paths {
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
                                 layoutRevision?: string | null;
+                                parserVersion?: string;
                             };
                         };
                         sessionId: string;
@@ -2321,8 +2323,10 @@ export interface paths {
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
                                 layoutRevision?: string | null;
+                                parserVersion?: string;
                             };
                         };
+                        planObjectKey?: string;
                     };
                 };
             };
@@ -2479,6 +2483,19 @@ export interface paths {
                         };
                     };
                 };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
             };
         };
         delete?: never;
@@ -2526,6 +2543,7 @@ export interface paths {
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
                                 layoutRevision?: string | null;
+                                parserVersion?: string;
                             };
                         };
                     };
@@ -4650,6 +4668,7 @@ export interface paths {
                         documentId: string;
                         namespace: string | null;
                         documentObjectKey: string;
+                        parserVersion?: string;
                     };
                 };
             };
@@ -4664,7 +4683,9 @@ export interface paths {
                             artifact: {
                                 objectKey: string;
                                 layoutRevision: string | null;
+                                parserVersion: string;
                             } | null;
+                            currentParserVersion: string;
                             operation: {
                                 opId: string;
                                 subject: {
@@ -5954,7 +5975,9 @@ export interface components {
             artifact: {
                 objectKey: string;
                 layoutRevision: string | null;
+                parserVersion: string;
             } | null;
+            currentParserVersion: string;
             operation: {
                 opId: string;
                 subject: {

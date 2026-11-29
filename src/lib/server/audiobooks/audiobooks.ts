@@ -17,7 +17,7 @@ import {
   ComputeAdmissionLimitedError,
   createAdmittedComputeOperation,
 } from '@/lib/server/compute-limits/run-admitted';
-import { ComputeWorkerClient, isComputeWorkerAvailable, isComputeWorkerUnavailableError } from '@/lib/server/compute-worker/client';
+import { ComputeWorkerClient, computeWorkerRefusal, isComputeWorkerAvailable, isComputeWorkerUnavailableError } from '@/lib/server/compute-worker/client';
 import type {
   TtsPlaybackExportProgressSummary,
   TtsPlaybackPlanResult,
@@ -51,6 +51,12 @@ export type AudiobookIntent = {
   parsed: ParsedTtsPlaybackRequestBody;
   /** Reference only: terminal state stays in the worker after session expiry. */
   generationOperationId?: string;
+  /**
+   * The settings hash the stored plan was resolved under. A layout redo
+   * changes the current hash, so deleting the file built from the stored plan
+   * needs this one.
+   */
+  planSettingsHash?: string;
 };
 
 export type AudiobookCaller = {
@@ -67,6 +73,11 @@ export type AudiobookCaller = {
  * - start, retry-skipped, stop: a caller's explicit command.
  */
 type AudiobookCommand = 'read' | 'advance' | 'start' | 'retry-skipped' | 'stop';
+
+const PLAN_LAYOUT_CHANGED_ISSUE = {
+  code: 'PLAN_LAYOUT_CHANGED',
+  message: 'This reading plan belongs to an earlier PDF layout. Reload the document.',
+} as const;
 
 export class ChapterNotFoundError extends Error {
   constructor() {
@@ -153,6 +164,7 @@ function toStoredRequest(intent: AudiobookIntent): string | object {
     language: parsed.language,
     skipBlockKinds: parsed.skipBlockKinds,
     generationOperationId: intent.generationOperationId,
+    planSettingsHash: intent.planSettingsHash,
   };
   return process.env.POSTGRES_URL ? stored : JSON.stringify(stored);
 }
@@ -177,6 +189,7 @@ function intentFromRow(row: Row): AudiobookIntent | null {
     chapterIndex: row.chapterIndex,
     parsed,
     ...(typeof stored.generationOperationId === 'string' ? { generationOperationId: stored.generationOperationId } : {}),
+    ...(typeof stored.planSettingsHash === 'string' ? { planSettingsHash: stored.planSettingsHash } : {}),
   };
 }
 
@@ -313,36 +326,24 @@ async function advanceAudiobook(input: {
   // (recorded under the same settings hash) would build a book of the wrong
   // passages once that audio exists.
   const heldPlanObjectKey = intent.parsed.planObjectKey ?? null;
-  // A run started before a layout redo landed belongs to a session named by
-  // the earlier layout's settings hash, which the current hash cannot
-  // rebuild. Its operation still names that session, so a stop reaches it
-  // even when no plan for the current layout exists yet.
-  const stopEarlierLayoutRun = async (currentSessionId: string | null) => {
-    if (!intent.generationOperationId) return;
-    const operation = await client.getOperation(intent.generationOperationId);
-    const runSessionId = operation?.subject.kind === 'tts_playback' ? operation.subject.sessionId : null;
-    if (!runSessionId || runSessionId === currentSessionId) return;
-    const run = await client.getTtsPlaybackSession(runSessionId);
-    if (run && (run.status === 'queued' || run.status === 'running')) {
-      const { canceled } = await client.cancelTtsPlaybackSession(runSessionId, run.generationRunId ?? null);
-      if (canceled) input.onRunCancelled?.();
-    }
-  };
+  let { generationOperationId, planSettingsHash } = intent;
   const resolvePlanObjectKey = async (): Promise<string | Audiobook> => {
     if (command === 'stop' && heldPlanObjectKey) return heldPlanObjectKey;
     let operation;
     // A stop never plans, but an adopted run's request has no plan stored yet:
     // find the plan it runs on so the run can still be stopped.
     if (command === 'read' || command === 'stop') {
-      const existing = await findPlaybackPlanOperation({ parsed: intent.parsed, scope, planningInput: { settingsHash, settingsJson, planning } });
+      let existing;
+      try {
+        existing = await findPlaybackPlanOperation({ parsed: intent.parsed, scope, planningInput: { settingsHash, settingsJson, planning } });
+      } catch (error) {
+        if (computeWorkerRefusal(error)?.code !== 'PLAN_LAYOUT_CHANGED') throw error;
+        return reportGeneration('failed', { issue: PLAN_LAYOUT_CHANGED_ISSUE });
+      }
       // A read builds nothing, so once the plan operation has expired it
       // reports the held plan rather than hiding a finished audiobook.
       if (!existing && command === 'read' && heldPlanObjectKey) return heldPlanObjectKey;
-      if (!existing && command === 'stop') {
-        await stopEarlierLayoutRun(null);
-        return reportGeneration('stopped');
-      }
-      if (!existing) return reportGeneration('idle');
+      if (!existing) return reportGeneration(command === 'stop' ? 'stopped' : 'idle');
       operation = existing;
     } else try {
       operation = await createAdmittedPlaybackPlanOperation({
@@ -362,22 +363,22 @@ async function advanceAudiobook(input: {
       return reportGeneration('preparing', { retryAfterMs: error.retryAfterMs });
     }
     if (operation.status === 'queued' || operation.status === 'running') {
-      if (command === 'stop') await stopEarlierLayoutRun(null);
       return reportGeneration('preparing', { operationId: operation.opId });
     }
     const planResult = operation.result as TtsPlaybackPlanResult | undefined;
     if (operation.status === 'failed' || !planResult?.planObjectKey) {
-      if (command === 'stop') await stopEarlierLayoutRun(null);
       return reportGeneration('failed', { operationId: operation.opId, issue: exportOperationIssue(operation) });
     }
     if (heldPlanObjectKey && planResult.planObjectKey !== heldPlanObjectKey) {
-      return reportGeneration('failed', {
-        operationId: operation.opId,
-        issue: { code: 'PLAN_LAYOUT_CHANGED', message: 'This reading plan belongs to an earlier PDF layout. Reload the document.' },
-      });
+      return reportGeneration('failed', { operationId: operation.opId, issue: PLAN_LAYOUT_CHANGED_ISSUE });
     }
-    if (command !== 'read' && !heldPlanObjectKey) {
-      await db.update(audiobookRequests).set({ planObjectKey: planResult.planObjectKey }).where(eq(audiobookRequests.id, id));
+    // Records the hash the plan was confirmed under, which names its file.
+    if (command !== 'read' && (!heldPlanObjectKey || planSettingsHash !== settingsHash)) {
+      planSettingsHash = settingsHash;
+      await db.update(audiobookRequests).set({
+        planObjectKey: planResult.planObjectKey,
+        settingsJson: toStoredRequest({ ...intent, generationOperationId, planSettingsHash }) as never,
+      }).where(eq(audiobookRequests.id, id));
     }
     return planResult.planObjectKey;
   };
@@ -419,7 +420,6 @@ async function advanceAudiobook(input: {
     planObjectKey,
   };
 
-  let generationOperationId = intent.generationOperationId;
   const readGeneration = async (withProgress = false) => {
     const generation = await client.resolveTtsPlaybackSession(sessionScope);
     // Without a session (it expired, or none ever ran) the cache scope is
@@ -447,7 +447,7 @@ async function advanceAudiobook(input: {
     if (!operationId || operationId === generationOperationId || command === 'read' || command === 'stop') return;
     generationOperationId = operationId;
     await db.update(audiobookRequests).set({
-      settingsJson: toStoredRequest({ ...intent, generationOperationId }) as never,
+      settingsJson: toStoredRequest({ ...intent, generationOperationId, planSettingsHash }) as never,
     }).where(eq(audiobookRequests.id, id));
   };
   await rememberGeneration(current.generation.operation?.opId);
@@ -464,8 +464,6 @@ async function advanceAudiobook(input: {
     // A run that finished before the cancel reached it was not cancelled.
     if (canceled) input.onRunCancelled?.();
     current = await readGeneration();
-  } else if (command === 'stop') {
-    await stopEarlierLayoutRun(sessionId);
   }
 
   // Advancing resumes a run that never began or was lost to a worker restart,
@@ -638,24 +636,24 @@ async function startAudiobookUnlocked(
   const existing = await findRow(id, caller.scope.storageUserId, intent.parsed.documentId);
   const stored = existing ? intentFromRow(existing) : null;
   const effective: AudiobookIntent = stored?.parsed.planObjectKey ? stored : intent;
-  // A chapter never starts generation. Its row is kept from the start, so the returned
-  // id can be read until the chapter is ready and its file is built.
-  if (intent.chapterIndex !== null) {
-    const audiobook = await advanceAudiobook({ id, caller, intent: effective, command, includeProgress: true });
-    const inserted = await insertRow(id, caller, effective);
-    if (!inserted) await renewRow(id, caller.scope.storageUserId, requestedAt);
-    options.onRequested?.({ created: inserted });
-    return requested(audiobook);
-  }
+  // The row exists before the plan resolves, so the plan and its settings hash
+  // are stored on it. A chapter never starts generation; its row is kept so the
+  // returned id can be read until the chapter is ready and its file is built.
+  const chapter = intent.chapterIndex !== null;
   const inserted = await insertRow(id, caller, effective);
   if (!inserted) await renewRow(id, caller.scope.storageUserId, requestedAt);
-  options.onRequested?.({ created: inserted });
+  if (!chapter) options.onRequested?.({ created: inserted });
   try {
-    return requested(await advanceAudiobook({ id, caller, intent: effective, command, includeProgress: options.includeProgress }));
+    const audiobook = await advanceAudiobook({
+      id, caller, intent: effective, command, includeProgress: chapter || options.includeProgress,
+    });
+    if (chapter) options.onRequested?.({ created: inserted });
+    return requested(audiobook);
   } catch (error) {
-    // Admission refusal starts no audio. A transient read/network failure can
-    // happen after enqueueing, so retain that intent for the completion signal.
-    if (inserted && error instanceof ComputeAdmissionLimitedError) {
+    // A chapter the book does not have is not requested. Admission refusal
+    // starts no audio. A transient read/network failure can happen after
+    // enqueueing, so retain that intent for the completion signal.
+    if (inserted && (error instanceof ChapterNotFoundError || (!chapter && error instanceof ComputeAdmissionLimitedError))) {
       await deleteRow(id, caller.scope.storageUserId).catch(() => undefined);
     }
     throw error;
@@ -734,18 +732,34 @@ async function stopAudiobookUnlocked(
     return { ...await advanceAudiobook({ id, caller, intent, command: 'read', includeProgress: false }), status: 'cancelled', requestedAt: requested.requestedAt };
   }
   let runCancelled = false;
-  const audiobook = await advanceAudiobook({
-    id,
-    caller,
-    intent,
-    command: 'stop',
-    includeProgress: false,
-    onRunCancelled: () => { runCancelled = true; },
-  });
+  const audiobook = await stopGeneration(id, caller, intent, () => { runCancelled = true; });
   const cancelledAt = Date.now();
   await cancelRow(id, caller.scope.storageUserId, cancelledAt);
   if (runCancelled) await cancelRequestsSharingSession(caller, intent);
   return { ...audiobook, status: 'cancelled', requestedAt: isoTime(cancelledAt) };
+}
+
+/**
+ * Stops the request's run. Its recorded operation names the session it runs
+ * on, which a layout redo may have renamed since, so that session is stopped
+ * directly. Without a recorded active run, the current settings' session is.
+ */
+async function stopGeneration(
+  id: string,
+  caller: AudiobookCaller,
+  intent: AudiobookIntent,
+  onRunCancelled: () => void,
+): Promise<Audiobook> {
+  const client = new ComputeWorkerClient();
+  const operation = intent.generationOperationId ? await client.getOperation(intent.generationOperationId) : null;
+  const runSessionId = operation?.subject.kind === 'tts_playback' ? operation.subject.sessionId : null;
+  const run = runSessionId ? await client.getTtsPlaybackSession(runSessionId) : null;
+  if (!runSessionId || !run || (run.status !== 'queued' && run.status !== 'running')) {
+    return advanceAudiobook({ id, caller, intent, command: 'stop', includeProgress: false, onRunCancelled });
+  }
+  const { canceled } = await client.cancelTtsPlaybackSession(runSessionId, run.generationRunId ?? null);
+  if (canceled) onRunCancelled();
+  return advanceAudiobook({ id, caller, intent, command: 'read', includeProgress: false });
 }
 
 /** Uncancelled whole-book requests on the same generation session as `intent`, which share its run. */
@@ -784,28 +798,47 @@ export class AudiobookBuildingError extends Error {
  * audiobook can be made again from the speech already generated. Its run stops only when no
  * other format still needs it; a chapter never owns the run.
  */
+/** The id of the file built from the request's stored plan, when it has one. */
+function storedArtifactId(caller: AudiobookCaller, intent: AudiobookIntent): string | null {
+  const planObjectKey = intent.parsed.planObjectKey;
+  if (!planObjectKey || !intent.planSettingsHash) return null;
+  return buildTtsPlaybackExportArtifactId({
+    storageUserId: caller.scope.storageUserId,
+    documentId: intent.parsed.documentId,
+    documentVersion: caller.scope.documentVersion,
+    readerType: caller.scope.readerType,
+    settingsHash: intent.planSettingsHash,
+    planObjectKey,
+    format: intent.format,
+    speed: intent.speed,
+    ...(intent.chapterIndex === null ? {} : { chapterIndex: intent.chapterIndex }),
+  });
+}
+
 async function deleteAudiobookUnlocked(caller: AudiobookCaller, id: string, documentId: string): Promise<boolean> {
   const requested = await loadRequested(caller, id, documentId);
   if (!requested) return false;
   const { intent } = requested;
   let artifactId: string | null = null;
-  const observe = (command: AudiobookCommand) => advanceAudiobook({
-    id, caller, intent, command, includeProgress: false,
-    onArtifactId: (value) => { artifactId = value; },
-  });
   let audiobook: Audiobook | null = null;
   try {
-    audiobook = await observe('read');
+    audiobook = await advanceAudiobook({
+      id, caller, intent, command: 'read', includeProgress: false,
+      onArtifactId: (value) => { artifactId = value; },
+    });
   } catch (error) {
     // A chapter the book no longer has has no file to remove.
     if (!(error instanceof ChapterNotFoundError)) throw error;
   }
   if (audiobook?.artifact.state === 'building') throw new AudiobookBuildingError();
-  const running = audiobook?.generation.state === 'generating' || audiobook?.generation.state === 'queued';
-  if (running && intent.chapterIndex === null && !requested.cancelled
+  // The read reports the current layout's session, so it can miss a run still
+  // going on an earlier layout's; stopping checks the recorded run itself.
+  if (intent.chapterIndex === null && !requested.cancelled
     && (await requestsSharingSession(caller, intent)).every((other) => other === id)) {
-    await observe('stop');
+    await stopGeneration(id, caller, intent, () => undefined);
   }
+  // A read refused for a changed layout names no file; the stored plan does.
+  artifactId ??= storedArtifactId(caller, intent);
   if (artifactId) {
     await new ComputeWorkerClient().deleteTtsPlaybackExportArtifact({ artifactId, storageUserId: caller.scope.storageUserId, documentId });
   }

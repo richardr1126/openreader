@@ -150,6 +150,7 @@ async function derivePdfSourceUnits(
   const artifactKey = parsedPdfArtifactKey({
     documentId: request.documentId,
     namespace: documentSource.namespace,
+    parserVersion: documentSource.parserVersion,
     prefix: s3Prefix,
   });
   const raw = await storage.readObject(artifactKey);
@@ -210,12 +211,12 @@ export function resolvePlaybackStartOrdinal(
 }
 
 /**
- * The revision of a reparsed PDF layout, or null for a PDF still on its first
- * layout. Every reparse writes its own revision, so it names one layout body.
+ * The revision of a PDF layout, or null for one written before every parse
+ * recorded its own. Each parse writes a new revision, so it names one body.
  */
 export async function readParsedPdfLayoutRevision(
   storage: Pick<ArtifactStorage, 'headObject'>,
-  input: { documentId: string; namespace: string | null },
+  input: { documentId: string; namespace: string | null; parserVersion?: string },
   s3Prefix: string,
 ): Promise<string | null> {
   if (!storage.headObject) return null;
@@ -233,6 +234,7 @@ async function readPlaybackPlanLayoutRevision(
   return readParsedPdfLayoutRevision(storage, {
     documentId: request.documentId,
     namespace: documentSource.namespace,
+    parserVersion: documentSource.parserVersion,
   }, s3Prefix);
 }
 

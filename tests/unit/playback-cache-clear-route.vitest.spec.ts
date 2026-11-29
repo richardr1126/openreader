@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
-  clear: vi.fn(), reclaim: vi.fn(), warn: vi.fn(), deleteAudiobooks: vi.fn(), createParse: vi.fn(), admit: vi.fn(),
+  clear: vi.fn(), reclaim: vi.fn(), warn: vi.fn(), deleteAudiobooks: vi.fn(), createParse: vi.fn(), admit: vi.fn(), pinCurrent: vi.fn(),
   readerType: 'epub' as 'epub' | 'pdf',
 }));
 vi.mock('@/lib/server/tts/segments-auth', () => ({
@@ -12,6 +12,7 @@ vi.mock('@/lib/server/tts/segments-auth', () => ({
 }));
 vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ deleteDocumentAudiobookRequests: mocks.deleteAudiobooks }));
 vi.mock('@/lib/server/pdf-parse/operation', () => ({ createOrReuseCurrentPdfParseOperation: mocks.createParse }));
+vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({ pinCurrentPdfLayout: mocks.pinCurrent }));
 vi.mock('@/lib/server/runtime-config', () => ({ getResolvedRuntimeConfig: async () => ({ computeLimitPolicies: {} }) }));
 vi.mock('@/lib/server/compute-limits/run-admitted', () => ({
   ComputeAdmissionLimitedError: class ComputeAdmissionLimitedError extends Error {
@@ -44,6 +45,7 @@ describe('cache clear confirmation', () => {
     vi.clearAllMocks();
     mocks.readerType = 'epub';
     mocks.deleteAudiobooks.mockResolvedValue(2);
+    mocks.pinCurrent.mockResolvedValue({ artifact: null, operation: null });
     mocks.admit.mockImplementation(async (input: { create: () => Promise<unknown> }) => input.create());
     mocks.createParse.mockResolvedValue({
       opId: 'parse-op', status: 'queued', subject: { kind: 'pdf_layout', documentId: 'doc-1', namespace: null },
@@ -91,9 +93,11 @@ describe('cache clear confirmation', () => {
   test('a PDF can also redo its layout with a fresh replacement parse', async () => {
     mocks.readerType = 'pdf';
     mocks.clear.mockResolvedValue(cleared);
-    const first = await (await POST(request({ redoLayout: true }))).json();
+    const first = await (await POST(request({ layout: 'redo' }))).json();
     expect(first.layout).toMatchObject({ parseStatus: 'pending', opId: 'parse-op' });
-    await POST(request({ redoLayout: true }));
+    await POST(request({ layout: 'redo' }));
+    // A redo writes the current parser version, so the reader moves to it.
+    expect(mocks.pinCurrent).toHaveBeenCalledWith({ documentId: 'doc-1', storageUserId: 'user-1' });
     const tokens = mocks.createParse.mock.calls.map(([input]) => input.forceToken);
     expect(tokens[0]).toEqual(expect.any(String));
     expect(tokens[1]).not.toBe(tokens[0]);
@@ -102,8 +106,17 @@ describe('cache clear confirmation', () => {
     }));
   });
 
+  test('an update only moves the pin; the restarted reader admits any parse', async () => {
+    mocks.readerType = 'pdf';
+    mocks.clear.mockResolvedValue(cleared);
+    expect((await (await POST(request({ layout: 'update' }))).json()).layout).toBeNull();
+    expect(mocks.pinCurrent).toHaveBeenCalledWith({ documentId: 'doc-1', storageUserId: 'user-1' });
+    expect(mocks.createParse).not.toHaveBeenCalled();
+    expect(mocks.admit).not.toHaveBeenCalled();
+  });
+
   test('only a PDF has a layout to redo', async () => {
-    const result = await POST(request({ redoLayout: true }));
+    const result = await POST(request({ layout: 'redo' }));
     expect(result.status).toBe(400);
     expect(mocks.clear).not.toHaveBeenCalled();
   });
@@ -113,7 +126,7 @@ describe('cache clear confirmation', () => {
     mocks.clear.mockResolvedValueOnce(cleared);
     const { ComputeAdmissionLimitedError } = await import('@/lib/server/compute-limits/run-admitted');
     mocks.admit.mockRejectedValueOnce(new (ComputeAdmissionLimitedError as unknown as new () => Error)());
-    const result = await POST(request({ redoLayout: true }));
+    const result = await POST(request({ layout: 'redo' }));
     expect(result.status).toBe(429);
     expect((await result.json()).error).toContain('cache was cleared');
     expect(mocks.createParse).not.toHaveBeenCalled();

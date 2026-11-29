@@ -46,6 +46,8 @@ export type TtsPlaybackCursorUpdateRequest =
   paths['/v1/tts-playback/sessions/{sessionId}/cursor']['put']['requestBody']['content']['application/json'];
 export type TtsPlaybackPlanRequest =
   Omit<TtsPlaybackRequest, 'sessionId' | 'planObjectKey' | 'generationRunId' | 'expiresAt' | 'aheadWindow' | 'backgroundExtent' | 'generationExtent' | 'retryErroredSegments'>;
+export type TtsPlaybackPlanResolveRequest =
+  paths['/v1/tts-playback/plans/resolve']['post']['requestBody']['content']['application/json'];
 export type TtsPlaybackSessionResolveRequest =
   paths['/v1/tts-playback/sessions/resolve']['post']['requestBody']['content']['application/json'];
 export type TtsPlaybackSessionResolution =
@@ -148,8 +150,11 @@ export type TtsPlaybackCompletedSegment = {
   updatedAt: number | null;
 };
 
+export type PdfLayoutResolveRequest =
+  paths['/v1/pdf-layout/resolve']['post']['requestBody']['content']['application/json'];
 export type PdfLayoutResolution = {
-  artifact: { objectKey: string; layoutRevision: string | null } | null;
+  artifact: { objectKey: string; layoutRevision: string | null; parserVersion: string } | null;
+  currentParserVersion: string;
   operation: ComputeOperation<PdfLayoutResult> | null;
 };
 

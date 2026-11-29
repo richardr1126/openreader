@@ -136,6 +136,7 @@ export const ttsPlaybackPlanningSchema = z.object({
     isPlainText: z.boolean().optional(),
     /** The PDF layout revision the caller's audio identity was built from. */
     layoutRevision: z.string().trim().min(1).max(256).nullable().optional(),
+    parserVersion: z.string().trim().min(1).max(256).optional(),
   }).strict().optional(),
 }).strict();
 
@@ -148,6 +149,11 @@ export const ttsPlaybackPlanOperationCreateSchema = z.object({
   settingsHash: z.string().trim().min(1).max(256),
   settingsJson: z.unknown(),
   planning: ttsPlaybackPlanningSchema,
+}).strict();
+
+/** A plan lookup. A held plan from another layout is refused, as a session would refuse it. */
+export const ttsPlaybackPlanResolveSchema = ttsPlaybackPlanOperationCreateSchema.extend({
+  planObjectKey: z.string().trim().min(1).max(2048).optional(),
 }).strict();
 
 export const ttsPlaybackOperationCreateSchema = ttsPlaybackPlanOperationCreateSchema.extend({
@@ -334,6 +340,8 @@ export const pdfResolveSchema = z.object({
   documentId: documentIdSchema,
   namespace: namespaceSchema,
   documentObjectKey: z.string().trim().min(1).max(2048),
+  /** The version the reader is pinned to; without one, the newest stored layout. */
+  parserVersion: z.string().trim().min(1).max(256).optional(),
 });
 
 export const operationParamsSchema = z.object({
@@ -578,7 +586,8 @@ export const modelStatusSchema = z.object({
 export const modelCancelResultSchema = z.object({ cancelled: z.boolean() });
 
 export const pdfLayoutResolutionSchema = z.object({
-  artifact: z.object({ objectKey: z.string(), layoutRevision: z.string().nullable() }).nullable(),
+  artifact: z.object({ objectKey: z.string(), layoutRevision: z.string().nullable(), parserVersion: z.string() }).nullable(),
+  currentParserVersion: z.string(),
   operation: computeOperationSchema.nullable(),
 });
 

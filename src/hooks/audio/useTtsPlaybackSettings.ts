@@ -14,7 +14,7 @@ import { queryKeys } from '@/lib/client/query-keys';
 
 type UseTtsPlaybackSettingsInput = {
   isPlaying: boolean;
-  restartSeqRef: MutableRefObject<number>;
+  playbackIntentRef: MutableRefObject<number>;
   sentenceAlignmentCacheRef: MutableRefObject<Map<string, TTSSentenceAlignment>>;
   abortAudio: () => void;
   resetPlaybackPlan: (options?: { resetSelection?: boolean; resetSeekLayout?: boolean }) => void;
@@ -51,7 +51,7 @@ export type BookVoiceChange = {
 export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
   const {
     isPlaying,
-    restartSeqRef,
+    playbackIntentRef,
     sentenceAlignmentCacheRef,
     abortAudio,
     resetPlaybackPlan,
@@ -81,7 +81,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
 
   const clearSegmentCaches = useCallback(() => {
     const wasPlaying = isPlaying;
-    restartSeqRef.current += 1;
+    playbackIntentRef.current += 1;
     resetPlaybackPlan({ resetSelection: false });
     abortAudio();
     sentenceAlignmentCacheRef.current.clear();
@@ -98,7 +98,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     abortAudio,
     isPlaying,
     resetPlaybackPlan,
-    restartSeqRef,
+    playbackIntentRef,
     reacquirePlaybackPlan,
     sentenceAlignmentCacheRef,
     setCurrentSentenceAlignment,
@@ -107,30 +107,25 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     setIsProcessing,
   ]);
 
+  // A restart resets the plan, so playback stops until the user plays again.
   const restartAfterConfigUpdate = useCallback(async (
     applyLocalState: () => void,
     update: () => Promise<void>,
-    options: { resetPlan: boolean },
   ) => {
-    const wasPlaying = isPlaying;
-    const sequence = ++restartSeqRef.current;
+    playbackIntentRef.current += 1;
     setIsProcessing(true);
     setIsPlaying(false);
     abortAudio();
-    if (options.resetPlan) resetPlaybackPlan({ resetSelection: false });
+    resetPlaybackPlan({ resetSelection: false });
     applyLocalState();
     await update();
-    if (options.resetPlan) await reacquirePlaybackPlan();
+    await reacquirePlaybackPlan();
     setIsProcessing(false);
-    if (!options.resetPlan && wasPlaying && sequence === restartSeqRef.current) {
-      setIsPlaying(true);
-    }
   }, [
     abortAudio,
-    isPlaying,
+    playbackIntentRef,
     reacquirePlaybackPlan,
     resetPlaybackPlan,
-    restartSeqRef,
     setIsPlaying,
     setIsProcessing,
   ]);
@@ -215,7 +210,6 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
           if (switching) void queryClient.invalidateQueries({ queryKey: queryKeys.allCachedVoices() });
         }
       },
-      { resetPlan: true },
     );
   }, [
     defaultVoice,
@@ -262,7 +256,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
         setReaderSettings(previous);
         toast.error('Could not save this book’s speech settings');
       }
-    }, { resetPlan: true });
+    });
     return saved;
   }, [documentId, onSettingsSaved, queryClient, readerSettings, restartAfterConfigUpdate, setReaderSettings]);
 

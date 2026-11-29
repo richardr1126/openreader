@@ -11,6 +11,7 @@ export const ttsPlaybackPlanningSchema = z.object({
     extent: z.enum(['section', 'document']),
     isPlainText: z.boolean().optional(),
     layoutRevision: z.string().trim().min(1).max(256).nullable().optional(),
+    parserVersion: z.string().trim().min(1).max(256).optional(),
   }).strict().optional(),
 }).strict();
 

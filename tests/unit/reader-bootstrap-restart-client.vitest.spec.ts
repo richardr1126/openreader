@@ -79,9 +79,9 @@ describe('reader bootstrap restart client', () => {
 
     const { clearDocumentCache } = await import('@/lib/client/api/storage');
     const { subscribeReaderBootstrap } = await import('@/lib/client/api/reader-bootstrap');
-    const restart = (await clearDocumentCache('doc-1', { redoLayout: true })).layoutRestart!;
+    const restart = (await clearDocumentCache('doc-1', { layout: 'redo' })).layoutRestart!;
     expect(JSON.parse(String((global.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body)))
-      .toEqual({ documentId: 'doc-1', redoLayout: true });
+      .toEqual({ documentId: 'doc-1', layout: 'redo' });
 
     expect(restart).toEqual({
       operationId: 'parse-op',

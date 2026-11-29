@@ -3,7 +3,7 @@ import { normalizeVoiceCustomization } from '@openreader/tts/voice-customization
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
 import { isTtsProviderType } from '@openreader/tts/provider-catalog';
 import { normalizeLanguageTag } from '@openreader/tts/language';
-import { resolveCurrentPdfParse } from '@/lib/server/pdf-parse/operation';
+import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import { getDocumentSkipBlockKinds } from '@/lib/server/tts/document-skip-kinds';
 import { normalizeSpeechText, BRACKETED_TEXT_MODES } from '@openreader/tts/speech-text';
 import { PARSED_PDF_BLOCK_KINDS, type ParsedPdfBlockKind } from '@/types/parsed-pdf';
@@ -214,9 +214,10 @@ export async function buildTtsPlaybackPlanningInput(
   // skipBlockKinds (etc.) changes which text lands at each ordinal, so reusing a
   // voice-only hash would let the prior segmentation's audio be served against
   // the new grid. Mirrors the worker's plan signature inputs (handlers.ts).
-  const layoutRevision = scope.readerType === 'pdf'
-    ? (await resolveCurrentPdfParse({ documentId: parsed.documentId, namespace: null })).artifact?.layoutRevision ?? null
+  const layout = scope.readerType === 'pdf'
+    ? (await resolvePinnedPdfLayout({ documentId: parsed.documentId, storageUserId: scope.storageUserId })).artifact
     : null;
+  const layoutRevision = layout?.layoutRevision ?? null;
   const settingsHash = buildTtsPlaybackSettingsHash(parsed.settings, {
     maxBlockLength: parsed.maxBlockLength ?? null,
     language: parsed.language ?? parsed.settings.language ?? null,
@@ -242,6 +243,7 @@ export async function buildTtsPlaybackPlanningInput(
         // The worker plans from this same revision, so the plan and the audio
         // recorded under this settings hash always come from one layout.
         layoutRevision,
+        ...(layout ? { parserVersion: layout.parserVersion } : {}),
       },
     },
   };

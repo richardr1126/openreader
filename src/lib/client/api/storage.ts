@@ -31,7 +31,7 @@ export type DocumentCacheClearResult = {
   deletedPlaybackObjects: number;
   invalidatedPlaybackSessions: number;
   deletedAudiobooks: number;
-  /** Set when the PDF layout is being redone; the reader waits for it. */
+  /** Set when the PDF layout is redone or updated; the reader restarts on it. */
   layoutRestart: ReaderBootstrapRestart | null;
 };
 
@@ -59,18 +59,25 @@ export function fetchDocumentStorageUsage(
   return requestJson('/api/tts/storage/document', jsonPost(payload, signal), 'Failed to load storage usage');
 }
 
+/** "Not now" for a newer PDF layout: the reader keeps its own until it updates. */
+export function dismissPdfLayoutUpdate(documentId: string): Promise<{ dismissed: true }> {
+  return requestJson(`/api/documents/${encodeURIComponent(documentId)}/pdf-layout/dismiss`, jsonPost({}), 'Failed to dismiss the layout update');
+}
+
 export function reclaimUnusedDocumentAudio(payload: TtsPlaybackPlanPayload): Promise<DocumentAudioReclaimResult> {
   return requestJson('/api/tts/storage/document/reclaim', jsonPost(payload), 'Failed to reclaim unused audio');
 }
 
 export async function clearDocumentCache(
   documentId: string,
-  options: { redoLayout: boolean },
+  options: { layout?: 'update' | 'redo' } = {},
 ): Promise<DocumentCacheClearResult> {
   const { layout, ...result } = await requestJson<Omit<DocumentCacheClearResult, 'layoutRestart'> & {
     layout: PdfLayoutRedoSnapshot | null;
-  }>('/api/tts/segments/clear', jsonPost({ documentId, redoLayout: options.redoLayout }), 'Failed to clear the document cache');
-  return { ...result, layoutRestart: layout ? pdfLayoutRedoRestart(layout) : null };
+  }>('/api/tts/segments/clear', jsonPost({ documentId, ...(options.layout ? { layout: options.layout } : {}) }), 'Failed to clear the document cache');
+  // An update to a layout that is already parsed has nothing to wait for.
+  const layoutRestart = layout ? pdfLayoutRedoRestart(layout) : options.layout === 'update' ? {} : null;
+  return { ...result, layoutRestart };
 }
 
 export function fetchLibraryStorageUsage(signal?: AbortSignal): Promise<LibraryStorageUsage> {

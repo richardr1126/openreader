@@ -1907,14 +1907,21 @@
               "layoutRevision": {
                 "type": "string",
                 "nullable": true
+              },
+              "parserVersion": {
+                "type": "string"
               }
             },
             "required": [
               "objectKey",
-              "layoutRevision"
+              "layoutRevision",
+              "parserVersion"
             ],
             "additionalProperties": false,
             "nullable": true
+          },
+          "currentParserVersion": {
+            "type": "string"
           },
           "operation": {
             "type": "object",
@@ -2506,6 +2513,7 @@
         },
         "required": [
           "artifact",
+          "currentParserVersion",
           "operation"
         ],
         "additionalProperties": false
@@ -5669,6 +5677,11 @@
                             "minLength": 1,
                             "maxLength": 256,
                             "nullable": true
+                          },
+                          "parserVersion": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
                           }
                         },
                         "required": [
@@ -10252,6 +10265,11 @@
                             "minLength": 1,
                             "maxLength": 256,
                             "nullable": true
+                          },
+                          "parserVersion": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
                           }
                         },
                         "required": [
@@ -11035,6 +11053,11 @@
                             "minLength": 1,
                             "maxLength": 256,
                             "nullable": true
+                          },
+                          "parserVersion": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
                           }
                         },
                         "required": [
@@ -11045,6 +11068,11 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "planObjectKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
                   }
                 },
                 "required": [
@@ -11675,6 +11703,25 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
           }
         }
       }
@@ -11775,6 +11822,11 @@
                             "minLength": 1,
                             "maxLength": 256,
                             "nullable": true
+                          },
+                          "parserVersion": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256
                           }
                         },
                         "required": [
@@ -18597,6 +18649,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2048
+                  },
+                  "parserVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
                   }
                 },
                 "required": [
@@ -18626,14 +18683,21 @@
                         "layoutRevision": {
                           "type": "string",
                           "nullable": true
+                        },
+                        "parserVersion": {
+                          "type": "string"
                         }
                       },
                       "required": [
                         "objectKey",
-                        "layoutRevision"
+                        "layoutRevision",
+                        "parserVersion"
                       ],
                       "additionalProperties": false,
                       "nullable": true
+                    },
+                    "currentParserVersion": {
+                      "type": "string"
                     },
                     "operation": {
                       "type": "object",
@@ -19225,6 +19289,7 @@
                   },
                   "required": [
                     "artifact",
+                    "currentParserVersion",
                     "operation"
                   ],
                   "additionalProperties": false

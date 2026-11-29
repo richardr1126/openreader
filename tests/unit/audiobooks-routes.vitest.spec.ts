@@ -133,6 +133,10 @@ vi.mock('@/lib/server/compute-worker/client', async (importOriginal) => ({
     await importOriginal<typeof import('@/lib/server/compute-worker/client')>()
   ).isComputeWorkerUnavailableError,
   isComputeWorkerAvailable: vi.fn(() => true),
+  computeWorkerRefusal: (error: unknown) => {
+    const refusal = error as { status?: number; code?: string } | null;
+    return refusal?.status ? { status: refusal.status, code: refusal.code ?? null } : null;
+  },
   ComputeWorkerClient: class ComputeWorkerClient {
     resolveTtsPlaybackSession = hoisted.resolveSession;
     resolveTtsPlaybackExportArtifact = hoisted.resolveArtifact;
@@ -782,6 +786,7 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
     expect(status).toBe(404);
     expect(hoisted.createAdmitted).not.toHaveBeenCalled();
     expect(hoisted.createArtifact).not.toHaveBeenCalled();
+    expect(hoisted.rows).toHaveLength(0);
   });
 
   test('a limit at compile keeps the request, reports waiting and retries on the next read', async () => {
@@ -903,6 +908,33 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
       redo();
 
       expect((await get(json.id)).json.generation).toMatchObject({ state: 'failed', issue: { code: 'PLAN_LAYOUT_CHANGED' } });
+    });
+
+    test('a read reports it even before anything plans the new layout', async () => {
+      hoisted.scopes.value = ['documents:read'];
+      hoisted.findPlan.mockRejectedValue(Object.assign(new Error('refused'), { status: 409, code: 'PLAN_LAYOUT_CHANGED' }));
+      const { json } = await lookup();
+
+      expect(json.generation).toMatchObject({ state: 'failed', issue: { code: 'PLAN_LAYOUT_CHANGED' } });
+    });
+
+    test.each([
+      ['the whole book', {}],
+      ['a chapter', { chapter: 0 }],
+    ])('deleting %s still removes the file built from the earlier plan', async (_name, body) => {
+      hoisted.resolveSession.mockResolvedValue(completeSession);
+      const { json } = await start(body);
+      const { purpose: _purpose, ...built } = hoisted.artifactId.mock.calls.at(-1)![0];
+      // The redo changes the current settings hash, and the plan is refused.
+      hoisted.settingsHash.mockReturnValue('settings-2');
+      hoisted.findPlan.mockRejectedValue(Object.assign(new Error('refused'), { status: 409, code: 'PLAN_LAYOUT_CHANGED' }));
+      hoisted.artifactId.mockClear();
+
+      expect((await remove(json.id)).status).toBe(204);
+
+      expect(hoisted.artifactId).toHaveBeenCalledWith({ ...built, settingsHash: 'settings-1' });
+      expect(hoisted.deleteArtifact).toHaveBeenCalledWith(expect.objectContaining({ artifactId: hoisted.artifactId(built) }));
+      expect(hoisted.rows).toHaveLength(0);
     });
   });
 

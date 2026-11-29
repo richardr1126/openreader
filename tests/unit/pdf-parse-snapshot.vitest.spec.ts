@@ -5,7 +5,8 @@ import type { PdfLayoutResolution } from '../../src/lib/server/compute-worker/pr
 describe('pdf parse snapshot', () => {
   test('treats a replacement operation as newer than the previous artifact', () => {
     const resolution = (status: 'queued' | 'running' | 'succeeded' | 'failed'): PdfLayoutResolution => ({
-      artifact: { objectKey: 'parsed/existing.json', layoutRevision: null },
+      artifact: { objectKey: 'parsed/existing.json', layoutRevision: null, parserVersion: 'parser@1' },
+      currentParserVersion: 'parser@1',
       operation: { status } as NonNullable<PdfLayoutResolution['operation']>,
     });
 
@@ -14,7 +15,8 @@ describe('pdf parse snapshot', () => {
     expect(isCurrentPdfParseOperationAuthoritative(resolution('failed'))).toBe(true);
     expect(isCurrentPdfParseOperationAuthoritative(resolution('succeeded'))).toBe(false);
     expect(isCurrentPdfParseOperationAuthoritative({
-      artifact: { objectKey: 'parsed/existing.json', layoutRevision: null },
+      artifact: { objectKey: 'parsed/existing.json', layoutRevision: null, parserVersion: 'parser@1' },
+      currentParserVersion: 'parser@1',
       operation: null,
     })).toBe(false);
   });

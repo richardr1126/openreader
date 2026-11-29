@@ -78,7 +78,7 @@ export function DocumentStorageSection({ documentId, onLayoutRedo }: {
   });
 
   const clearMutation = useMutation({
-    mutationFn: (options: { redoLayout: boolean }) => clearDocumentCache(documentId, options),
+    mutationFn: (options: { layout?: 'redo' }) => clearDocumentCache(documentId, options),
     onSuccess: (result) => {
       if (result.layoutRestart && onLayoutRedo) {
         // The restart follows the redo operation and replaces the reader's
@@ -108,7 +108,7 @@ export function DocumentStorageSection({ documentId, onLayoutRedo }: {
     const action = pendingAction;
     setPendingAction(null);
     if (action === 'reclaim') reclaimMutation.mutate();
-    if (action === 'clear') clearMutation.mutate({ redoLayout: Boolean(onLayoutRedo) && redoLayout });
+    if (action === 'clear') clearMutation.mutate(onLayoutRedo && redoLayout ? { layout: 'redo' } : {});
   };
 
   return (

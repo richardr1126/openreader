@@ -205,8 +205,12 @@ provider rerendered.
 
 A PDF layout redo is an explicit restart, not a query refresh. It is the
 optional part of Clear document cache (`POST /api/tts/segments/clear` with
-`redoLayout`), which returns one restart command with the replacement operation
-ID and its initial progress. The hook replaces the ready entry with that
+`layout: 'redo'`), which returns one restart command with the replacement
+operation ID and its initial progress. The reader's layout update
+(`layout: 'update'`, from its "Improved page layout available" notice) only
+moves the reader's pin and returns the same restart with no operation: the SSE
+route then resolves the pinned layout like a first open, admitting its parse
+when it is missing. The hook replaces the ready entry with that
 pending snapshot at once, and the SSE route validates the operation against the
 document and namespace before following it through parsing and plan readiness.
 That operation stays authoritative over the still-readable previous artifact,
