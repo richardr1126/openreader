@@ -195,14 +195,17 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   // Media on a session a cache clear removed fails at about the time its
   // activation is refused. The refusal owns that outcome: it restarts playback
   // from the same passage instead of reporting the wait as failed.
-  const onPendingSeekExpired = useCallback(() => {
+  // A deferred expiry applies only while no later seek or run replaced it.
+  const onPendingSeekExpired = useCallback((isCurrent: () => boolean) => {
     const activation = activationRef.current;
     if (!activation) {
       expirePendingSeek();
       return;
     }
-    void activation.then(expirePendingSeek, (error) => {
-      if (!(error instanceof PlaybackSessionGoneError)) expirePendingSeek();
+    void activation.then(() => {
+      if (isCurrent()) expirePendingSeek();
+    }, (error) => {
+      if (!(error instanceof PlaybackSessionGoneError) && isCurrent()) expirePendingSeek();
     });
   }, [expirePendingSeek]);
   const {

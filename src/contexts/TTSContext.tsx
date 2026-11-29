@@ -621,7 +621,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     updateConfig,
     reacquirePlaybackPlan,
   });
-  const togglePlay = usePlanLayoutRecovery({ recoveryRef: planLayoutRecoveryRef, isPlayingRef, playbackPlanRef, restartSeqRef,
+  const togglePlay = usePlanLayoutRecovery({ recoveryRef: planLayoutRecoveryRef, isPlayingRef, playbackPlanRef, restartSeqRef, pauseEpochRef,
     playbackPlanKey: playbackPlan?.planObjectKey ?? null, clearSegmentCaches, setIsPlaying, togglePlay: controllerTogglePlay });
 
   const isProcessing = isInteractionProcessing

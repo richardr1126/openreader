@@ -15,16 +15,17 @@ export function usePlanLayoutRecovery(input: {
   playbackPlanRef: MutableRefObject<TtsPlaybackPlan | null>;
   playbackPlanKey: string | null;
   restartSeqRef: MutableRefObject<number>;
+  pauseEpochRef: MutableRefObject<number>;
   clearSegmentCaches: () => void;
   setIsPlaying: (isPlaying: boolean) => void;
   togglePlay: () => void;
 }) {
   const {
-    recoveryRef, isPlayingRef, playbackPlanRef, playbackPlanKey, restartSeqRef,
+    recoveryRef, isPlayingRef, playbackPlanRef, playbackPlanKey, restartSeqRef, pauseEpochRef,
     clearSegmentCaches, setIsPlaying, togglePlay,
   } = input;
   const recoveredPlanKeyRef = useRef<string | null>(null);
-  const resumeRef = useRef<{ refusedPlanKey: string; restartSeq: number } | null>(null);
+  const resumeRef = useRef<{ refusedPlanKey: string; restartSeq: number; pauseEpoch: number } | null>(null);
 
   const recover = useCallback(() => {
     const refusedPlanKey = playbackPlanRef.current?.planObjectKey ?? null;
@@ -32,23 +33,23 @@ export function usePlanLayoutRecovery(input: {
     recoveredPlanKeyRef.current = refusedPlanKey;
     const resume = isPlayingRef.current;
     clearSegmentCaches();
-    resumeRef.current = resume ? { refusedPlanKey, restartSeq: restartSeqRef.current } : null;
+    resumeRef.current = resume ? { refusedPlanKey, restartSeq: restartSeqRef.current, pauseEpoch: pauseEpochRef.current } : null;
     return true;
-  }, [clearSegmentCaches, isPlayingRef, playbackPlanRef, restartSeqRef]);
+  }, [clearSegmentCaches, isPlayingRef, pauseEpochRef, playbackPlanRef, restartSeqRef]);
   useEffect(() => {
     recoveryRef.current = recover;
   }, [recover, recoveryRef]);
 
   // Adoption replaces the plan and stops playback; a newer restart (another
-  // setting change) or the user's own Play or Pause cancels the resume.
+  // setting change), the Play/Pause toggle or any Pause cancels the resume.
   useEffect(() => {
     const resume = resumeRef.current;
     if (!resume || !playbackPlanKey || playbackPlanKey === resume.refusedPlanKey) return;
     resumeRef.current = null;
-    if (resume.restartSeq !== restartSeqRef.current) return;
+    if (resume.restartSeq !== restartSeqRef.current || resume.pauseEpoch !== pauseEpochRef.current) return;
     isPlayingRef.current = true;
     setIsPlaying(true);
-  }, [isPlayingRef, playbackPlanKey, restartSeqRef, setIsPlaying]);
+  }, [isPlayingRef, pauseEpochRef, playbackPlanKey, restartSeqRef, setIsPlaying]);
 
   return useCallback(() => {
     resumeRef.current = null;

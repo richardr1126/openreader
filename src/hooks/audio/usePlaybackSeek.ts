@@ -21,7 +21,8 @@ type UsePlaybackSeekInput = {
   audioRef: MutableRefObject<HTMLAudioElement | null>;
   audioSpeed: number;
   isPlayingRef: MutableRefObject<boolean>;
-  onPendingSeekExpired: () => void;
+  /** `isCurrent` stays true until a later seek or playback run replaces this one. */
+  onPendingSeekExpired: (isCurrent: () => boolean) => void;
   playbackActiveRef: MutableRefObject<boolean>;
   playbackRunIdRef: MutableRefObject<number>;
   playbackSeekLayout: TtsPlaybackSeekLayout | null;
@@ -62,6 +63,11 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     setPendingSeekState(next);
   }, [cancelMediaPosition]);
   const cancelPendingSeek = useCallback(() => setPendingSeek(null), [setPendingSeek]);
+  const expirePendingSeek = useCallback(() => {
+    const sequence = seekSequenceRef.current;
+    const runId = playbackRunIdRef.current;
+    onPendingSeekExpired(() => seekSequenceRef.current === sequence && playbackRunIdRef.current === runId);
+  }, [onPendingSeekExpired, playbackRunIdRef]);
 
   const startPendingSeek = useCallback((ordinal: number, offsetSec = 0, reopenStream = true) => {
     const normalizedOrdinal = Math.max(0, Math.floor(ordinal));
@@ -88,10 +94,10 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     const timeout = setTimeout(() => {
       if (pendingSeekRef.current !== pendingSeek) return;
       setPendingSeek(null);
-      onPendingSeekExpired();
+      expirePendingSeek();
     }, remainingMs);
     return () => clearTimeout(timeout);
-  }, [audioSpeed, onPendingSeekExpired, pendingSeek, playbackActiveRef, playbackSeekLayout, setPendingSeek]);
+  }, [audioSpeed, expirePendingSeek, pendingSeek, playbackActiveRef, playbackSeekLayout, setPendingSeek]);
 
   useEffect(() => {
     if (!pendingSeek || applyingSeekRef.current === pendingSeek) return;
@@ -105,7 +111,7 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
       // The SSE read model reported the layout failed, so the seek expires.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPendingSeek(null);
-      onPendingSeekExpired();
+      expirePendingSeek();
       return;
     }
     const audio = audioRef.current;
@@ -137,18 +143,18 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
         setPlaybackPhase('buffering');
         // A later seek or pause owns both the position and any play() rejection.
         void audio.play().catch(() => {
-          if (seekSequenceRef.current === sequence && isPlayingRef.current) onPendingSeekExpired();
+          if (seekSequenceRef.current === sequence && isPlayingRef.current) expirePendingSeek();
         });
       } catch {
         if (pendingSeekRef.current !== pendingSeek) return;
         setPendingSeek(null);
-        onPendingSeekExpired();
+        expirePendingSeek();
       } finally {
         if (applyingSeekRef.current === pendingSeek) applyingSeekRef.current = null;
       }
     })();
   }, [
-    audioRef, audioSpeed, isPlayingRef, onPendingSeekExpired, pendingSeek,
+    audioRef, audioSpeed, isPlayingRef, expirePendingSeek, pendingSeek,
     playbackActiveRef, playbackRunIdRef, playbackSeekLayout, playbackSessionRef,
     projectPlaybackTime, publishPlaybackTimeSec, setAudioDocumentTime, setPendingSeek, setPlaybackPhase,
   ]);

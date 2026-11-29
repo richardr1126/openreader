@@ -426,6 +426,7 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
   test.each([
     ['no plan exists for the current layout yet', null],
     ['the current layout\'s plan is still being made', { opId: 'plan-op', status: 'running' }],
+    ['the current layout\'s plan failed', { opId: 'plan-op', status: 'failed', error: { message: 'Plan failed' } }],
   ])('Stop reaches an earlier-layout run when %s', async (_case, currentPlan) => {
     hoisted.resolveSession.mockResolvedValue({
       session: { status: 'running', generationRunId: 'earlier-layout-run' },

@@ -292,6 +292,42 @@ test('a seek on a session another tab cleared restarts even when its media fails
   expect(toast.error).not.toHaveBeenCalled();
 });
 
+test('an expiry deferred behind an activation leaves a later seek playing', async () => {
+  const toast = (await import('react-hot-toast')).default;
+  const f = await fixture();
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  await act(async () => f.playback.togglePlay());
+  await act(async () => f.publishLayout({
+    ...layout, status: 'canceled',
+    segments: layout.segments.map((segment) => ({ ...segment, generated: false, estimated: true, audioState: 'pending' })),
+  }));
+  await act(async () => f.playback.seekPlaybackTo(25));
+
+  let confirm!: () => void;
+  mocks.activity.mockImplementationOnce(() => new Promise<undefined>((resolve) => {
+    confirm = () => resolve(undefined);
+  }));
+  const audio = TestAudio.instance;
+  const play = audio.play.bind(audio);
+  let mediaFailed = false;
+  audio.play = async () => {
+    audio.play = play;
+    mediaFailed = true;
+    throw new DOMException('no source', 'NotSupportedError');
+  };
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(mediaFailed).toBe(true));
+  // A newer seek lands on ready audio before the first activation settles.
+  await act(async () => f.publishLayout(layout));
+  await act(async () => f.playback.seekPlaybackTo(5));
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  await act(async () => confirm());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(f.playback.playbackPhase).toBe('playing');
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
 const canceledLayout: TtsPlaybackSeekLayout = {
   ...layout, status: 'canceled',
   segments: layout.segments.map((segment) => ({ ...segment, generated: false, estimated: true, audioState: 'pending' })),

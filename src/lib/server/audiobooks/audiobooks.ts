@@ -367,6 +367,7 @@ async function advanceAudiobook(input: {
     }
     const planResult = operation.result as TtsPlaybackPlanResult | undefined;
     if (operation.status === 'failed' || !planResult?.planObjectKey) {
+      if (command === 'stop') await stopEarlierLayoutRun(null);
       return reportGeneration('failed', { operationId: operation.opId, issue: exportOperationIssue(operation) });
     }
     if (heldPlanObjectKey && planResult.planObjectKey !== heldPlanObjectKey) {
