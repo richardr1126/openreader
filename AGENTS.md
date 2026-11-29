@@ -138,7 +138,7 @@ Current Playwright policy:
   per enabled browser. It exercises every accepted document type.
 - True playback cases do not run in GitHub CI because CI lacks the external TTS
   service; ordinary browser journeys still run there.
-- As of 2026-11-12 the expected clean result is 1828 Vitest tests and 105 local
+- As of 2026-11-29 the expected clean result is 1959 Vitest tests and 109 local
   Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
@@ -250,8 +250,8 @@ caused conflicts, high CPU, misleading failures, and overheating.
 ## Current State
 
 - Public API phases 1 to 5.5 are on `main` (#210, #212, #216; contract in
-  `knowledge-docs/PUBLIC_API.md`), and production has every migration through 0028
-  (`cancelled_at`). Phase 6, the Chrome extension, is still only planned.
+  `knowledge-docs/PUBLIC_API.md`), and production has every migration through 0029
+  (`end_segment_*` bookmark columns for highlights). Phase 6, the Chrome extension, is still only planned.
 - The MCP at `/api/mcp` is four `gh`-style command tools: one per scope, plus
   `openreader_delete`, the only destructive one. It never shipped in a release
   before this shape, so no older tool names need keeping.
