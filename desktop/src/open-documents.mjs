@@ -1,7 +1,7 @@
 // Documents the owner opens from outside the page: File → Open…, a file
 // association, or the Dock. The shell reads them and hands them to the library
 // page through the preload bridge, which uploads them with the same flow as a
-// drop (v5/DESKTOP_SINGLE_OWNER.md). There is no separate upload route.
+// drop (knowledge-docs/DESKTOP_SINGLE_OWNER.md). There is no separate upload route.
 
 import fs from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';

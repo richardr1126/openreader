@@ -1,0 +1,340 @@
+# Public API
+
+One API that the web app and third-party clients (MCP clients, scripts, a future
+Chrome extension) share, on the hosted instance and on self-hosted ones. The
+user-facing reference is `docs-site/docs/reference/public-api.md`, with
+`oauth.md` and `mcp.md` beside it, and the spec is served at
+`/api/v1/openapi.json`. Phases 1 to 5.5 are on `main`; their migrations were
+combined into `0027_public_api`, and `0028` adds `audiobook_requests.cancelled_at`.
+Phase 6, the Chrome extension, is still planned.
+
+## Principles
+
+- A third-party client signs in as a user and works with that user's library
+  and audiobooks through a small, stable, documented API.
+- One route per capability. The web app uses the same routes as outside
+  clients, and a replaced route is deleted in the change that replaces it,
+  together with its callers, tests and documentation. A capability v1 should not
+  expose stays on a private route without duplicating a public one.
+- "Make this audiobook" is a single request that runs through to the finished
+  file, even after the client disconnects.
+- No v1 or MCP request waits for compute, except `POST /speech`, which returns
+  its audio and so waits for synthesis when the text is not cached. Requests
+  return a status at once, uploads and downloads use presigned storage URLs
+  (self-hosted proxy mode keeps streaming), and optional SSE stays within the
+  300-second function limit and must be reconnectable. Polling a resource's status is the main path for
+  external clients; the rule against new polling loops applies to the reader UI.
+- Route handlers stay thin. Logic lives in shared server modules that take a
+  resolved principal rather than a request.
+  `resolveReaderBootstrapState` updates `recentlyOpenedAt`, so it runs only when
+  the reader opens, never on API reads.
+
+Out of scope: live playback streaming (external clients use audiobooks, or
+`webUrl` to open the reader), changes to reader routes or playback invariants,
+personal access tokens (they can be added later on the same scope and principal
+handling), the desktop app as an API target (its ports change each launch), and
+moving user, session or authorization logic into the worker.
+
+## Ownership
+
+| Piece | Owner |
+|---|---|
+| OAuth, token checks, scopes, consent, Connected apps | Next.js |
+| `/api/v1` and `/api/mcp` | Next.js: short requests that authorize, then create or read operations |
+| Parsing, conversion, plans, TTS, assembly | Worker |
+| Audiobook step progression | Next.js `advanceAudiobook`; the worker runs each step and reports completion |
+
+Live reader and playback routes (`documents/[id]/reader-bootstrap`,
+`tts/stream/*`, seek layout), admin, account and user-state routes, bookmarks,
+document settings, recency, previews, personal voice recordings and provider
+configuration stay private.
+
+## Routes
+
+All under `/api/v1`:
+
+| Route | Purpose |
+|---|---|
+| `GET /me` | Current user, granted scopes and the binding TTS character quota |
+| `GET /documents` | List or search, with `cursor`, `limit` (≤ 200), `q`, `folderId` and `ids` |
+| `POST /documents` | Add from `url`, `text` or `uploadId`, with optional `name` and `folderId` |
+| `PATCH /documents`, `DELETE /documents?ids=` | Move or delete up to 200 explicitly selected documents |
+| `GET`, `PATCH`, `DELETE /documents/{id}` | Details and status, rename or move, delete |
+| `GET /documents/{id}/file` | Download the original file |
+| `GET /documents/{id}/cached-voices` | Voices this document version already has segment audio for |
+| `POST /uploads` | Prepare an upload and get its transfer URL |
+| `PUT /uploads/{uploadId}/file` | Transfer bytes in proxy storage mode |
+| `GET /uploads/{uploadId}` | Conversion status; registers the canonical document when done |
+| `GET /uploads/{uploadId}/events?opId=` | Observe the upload's conversion |
+| `GET /providers` | Enabled providers and their allowed models |
+| `GET /voices` | Voices for a provider and model, with stable IDs |
+| `POST /speech` | Speak up to 2,000 characters as `audio/mpeg` (`audio:generate`) |
+| `POST`, `GET /documents/{id}/audiobooks` | Start an audiobook or return the matching one; list without advancing |
+| `GET`, `DELETE /documents/{id}/audiobooks/{audiobookId}` | Status, progress and links; delete the request and file |
+| `POST /documents/{id}/audiobooks/{audiobookId}/cancel` | Stop generation |
+| `POST /documents/{id}/audiobooks/lookup` | State of given settings, creating nothing (web app) |
+| `GET /documents/{id}/audiobooks/events?opId=` | Live progress for one of its operations |
+| `GET /documents/{id}/audiobooks/files/{artifactId}` | Download the finished file |
+| `GET`, `POST`, `DELETE /folders` | List, create, or remove all folders (keeping documents) |
+| `PATCH`, `DELETE /folders/{id}` | Rename or delete a folder |
+
+Conventions:
+
+- Lists return `{ data, nextCursor }` with stable ID cursors.
+- Errors return `{ error: { code, message, retryAfterMs? } }`; a 429 also sets
+  `Retry-After`.
+- `webUrl` is absolute, from `BASE_URL`; `downloadUrl` is relative.
+- JSON control bodies are capped at 3 MB for documents and 64 KB for folders,
+  inline text at 2 MB, and files at `maxUploadMb`.
+- The `/v1` prefix marks what outside clients may rely on. Private routes can
+  change freely. OpenAPI is checked against real responses, and every
+  implemented method must be documented.
+
+### Documents and uploads
+
+- **Creation.** Text and URL sources are created on the server. A URL that
+  returns a PDF, EPUB, DOCX, Markdown or text response is stored as that file,
+  up to `maxUploadMb`, named from `Content-Disposition` or the URL; the type
+  comes from `Content-Type` (or the name when it is generic), and PDF, EPUB and
+  DOCX bytes are checked for their signature. HTML becomes Markdown, up to
+  2 MB. Fetches go through the shared SSRF-protected `fetchExternal`, with a
+  30-second limit.
+- **Uploads.** Preparation takes a filename, exact byte size and content type,
+  stores the metadata in an owner-scoped receipt and returns an ID, transfer
+  URL, headers and expiry. Pending uploads expire after 24 hours and presigned
+  URLs after five minutes. Proxy transfers enforce the declared length, empty
+  uploads are rejected, and the size is rechecked at every finalize.
+- **DOCX conversion has an upload resource**, because document IDs are SHA-256
+  addresses and a DOCX's ID is unknown until the worker produces its PDF.
+  Creation returns `202` with the upload status and events URLs; a later status
+  read verifies and registers the PDF and returns the canonical document.
+  Existing conversions are reused without new admission, and conversion events
+  require ownership of the upload, not of matching content. A missing worker
+  returns 503.
+- **Status** is `processing`, `ready` or `failed` for the document, with
+  `unknown` when the worker cannot answer and `not_started` when no parse
+  exists. Creating a PDF starts an admitted parse. A document stays registered
+  when its first parse is refused or the worker is down, and status reads retry
+  the parse. Reads never open the reader, change recency or create plans.
+- **Bulk actions** take explicit IDs, at most 200; the app batches larger
+  selections. There is no implicit delete-all. Renames and moves keep document
+  versions and playback.
+- Stored documents are served as downloads with a content type derived from
+  the document type, so an upload cannot run script on the app origin.
+
+### Voices and providers
+
+`/voices` follows the caller's saved provider and model unless they are named,
+using the same selection helper as saved-settings playback, so a catalogue from
+the instance default is never paired with another saved provider. Names come
+from the catalogue. v1 and MCP share one implementation, listing catalogue
+voices and the caller's clones for that provider and model; clone summaries come
+from object metadata through HEAD requests, only providers that can speak a
+clone look them up, and a storage failure still lists the catalogue.
+`resolveVoices` reports `listed`, `defaults` or `unreachable`, which tells the
+picker when the list is the provider's unconfirmed standard set.
+
+`cached-voices` uses the worker's `POST /v1/tts-playback/cached-variants`, which
+lists each settings hash with segment audio for the document version. A variant
+is kept only when today's saved settings for its voice and model speed produce
+the same hash, so the list never offers audio a request would not reuse. The
+reader's voice panel and export sheet show the same list ("Cached for this
+book").
+
+### Audiobooks
+
+`advanceAudiobook` is one idempotent function that checks the current state and
+starts whichever step is due: plan, generation or assembly. Each step goes
+through ordinary compute admission. It runs on audiobook `POST` and `GET`, and
+in `after()` on the worker's existing `limits/complete` callback, because the
+worker awaits that callback before acknowledging its job. A lost signal is
+recovered by the next `GET`. A read-only worker `POST /v1/tts-playback/plans/resolve`
+separates plan discovery from enqueueing, so status reads neither spend
+admission again nor retry a failed plan. Keeping each step a separate worker
+operation keeps admission and live settings resolution in the app.
+
+Request body fields are all optional: `voice` (`provider/model/voice`),
+`provider`, `model`, `modelSpeed`, `speed`, `format` and `chapter`. Saved voices,
+options and instructions apply only to the saved provider and model; the saved
+voice speed applies to every model that has one, and `modelSpeed` replaces it.
+`showAllProviderModels` still limits the model. A voice the provider does not
+list is a 400, and an unreachable provider is a 503. The web app instead sends
+explicit `settings`, `planning` and `planObjectKey` so its cache identity
+matches the reader; an explicit plan must match the document, version, reader
+type and stored owner.
+
+Behavior:
+
+- A saved-settings request on an unparsed PDF starts the parse and returns
+  `409 DOCUMENT_PREPARING` with a retry hint, because the settings hash needs
+  the detected language. A requested voice joins language selection before the
+  hash is derived.
+- A chapter request never starts generation: it builds a chapter whose segments
+  are settled, creating a row only while its file is building or waiting.
+- A limit reached at the final compile reports `waiting` and retries on the next
+  read or finished operation. Three segments failing in a row end generation
+  with `PROVIDER_UNAVAILABLE` (no answer or 5xx) or `PROVIDER_REJECTED` (4xx),
+  without retry.
+- **Cancel** stops the shared generation and marks every whole-book request on
+  that session `cancelled`; a new `POST` clears it and resumes. Chapter cancel
+  is rejected.
+- **Delete** (`documents:write`, `204`) removes the request and its file through
+  the worker's `DELETE /v1/tts-playback/exports/{artifactId}`. Segment audio is
+  the document's playback cache and stays, so asking again generates only what
+  is missing. The run is stopped first only when no other uncancelled format or
+  speed shares it, and a file being built returns `409 AUDIOBOOK_BUILDING`.
+- Listings and summaries carry `provider`, `model`, `voice`, `modelSpeed` and
+  `requestedAt`. A finished generation in another format or speed waits for an
+  explicit build rather than assembling on a settings change.
+- Commands are serialized per owner and document, including formats that share
+  a generation session: a process-local queue on SQLite, a transaction-scoped
+  advisory lock on PostgreSQL. The locks use their own small pool with lock and
+  transaction timeouts, and worker calls have a default deadline, so a slow
+  worker cannot exhaust the database pool.
+- Events require the admission to link the operation to the caller; document
+  ownership alone is not enough, because document IDs identify shared content.
+- A failed rebuild reports `failed` even when an older file exists, and needs an
+  explicit retry.
+
+`audiobook_requests` records intent only: owner, document, format, speed,
+chapter and the resolved voice settings, plus the generation operation ID. It
+never stores status or credentials; generation and artifact state stay in worker
+operations. Identical requests deduplicate, a request in another format during a
+running generation gets its own row, a changed document version ends the row,
+and document and account deletion remove rows. Finished requests stay
+addressable for 7 days.
+
+`webDownloadUrl` points to `/audiobooks/{documentId}/{artifactId}`, a page that
+authorizes on the server and starts the download through the v1 file route,
+because a link needing a bearer token cannot be clicked in chat. Signed-out
+visitors, guests and other accounts never learn whether the document exists; a
+guest is asked to sign in and an account is offered Switch account. Reader links
+use the same card when bootstrap returns 404. `src/lib/shared/sign-in-return.ts`
+owns which paths sign-in may return to.
+
+## Authentication
+
+OAuth is the sixth authentication boundary (`AUTHENTICATION.md`). Browsers keep
+the Better Auth session cookie: it is unreadable by scripts, `EventSource`
+cannot send an `Authorization` header, sign-in and consent depend on it, and
+guest and desktop sessions both end in one. One helper,
+`resolveApiPrincipal`, resolves a v1 request to `{ userId, scopes, clientId? }`
+from a cookie (full access, same-origin protection) or a bearer token. Only the
+`Bearer` scheme counts as a token attempt, and a bearer header never falls back
+to the cookie. `installProfile` takes no part.
+
+`@better-auth/oauth-provider` provides:
+
+| Client | Flow |
+|---|---|
+| Remote MCP (Claude, ChatGPT) | Authorization code with S256 PKCE, plus CIMD or DCR registration |
+| Chrome extension | `chrome.identity.launchWebAuthFlow` as a public PKCE client |
+| Local tools | Authorization code with a loopback redirect |
+| CLI or headless scripts | Device flow, then a refresh token |
+
+- Redirect URIs match exactly. Access JWTs last 15 minutes; refresh tokens
+  rotate with no reuse window and last 30 days.
+- The app verifies JWTs with its own keys, exact issuer, resource and token
+  type, then checks current consent, account and client state on every request.
+  Each token binds to the consent's unique ID, so Disconnect is immediate and a
+  reconnect cannot revive an old token. Device approval and refresh are ordered
+  so issuance cannot recreate consent after a racing disconnect.
+- `getSession()` does not accept these JWTs, so private routes stay closed to
+  tokens. Native provider consent-edit and delete endpoints are disabled.
+- Discovery: `/.well-known/oauth-protected-resource/api/v1`,
+  `/.well-known/oauth-protected-resource/api/mcp` and
+  `/.well-known/oauth-authorization-server/api/auth`. The issuer follows
+  `BASE_URL`, so changing it affects existing tokens.
+- Registration is open by default, with one admin switch
+  (`allowOAuthClientRegistration`) that also closes the managed client routes
+  and does not disconnect existing apps. A scheduled task purges expired OAuth
+  rows.
+
+**Scopes** are `documents:read`, `documents:write` and `audio:generate`,
+enforced in the principal helper. `documents:read` never starts or advances
+compute. Tokens never reach admin routes, provider settings, account deletion,
+data export or token management. `/api/v1` and `/api/mcp` are separate
+audiences.
+
+**Consent** shows the app's name, its real redirect host (or the device code),
+the requested scopes, the signed-in account with Switch account, and either the
+verified CIMD domain or **Unverified app**. Verified CIMD clients may show a logo
+fetched live through `/api/oauth/client-logo` (same-origin HTTPS, PNG, JPEG or
+WebP by signature, 256 KB, nothing stored). Guests and inactive, deleting or
+unverified users cannot approve. **Connected apps** under Settings → Account
+disconnects one app, including approved but unexchanged device codes.
+
+**Limits.** Apps share the user's compute, storage and file limits, and the
+consent screen says so when an app asks to generate audio. Limits key on the
+user, since a hosted client's requests come from the vendor's IP. There is no
+per-app or MCP-specific request limit.
+
+## MCP
+
+`/api/mcp` is a stateless streamable HTTP endpoint
+(`src/lib/server/mcp/server.ts`, `@modelcontextprotocol/server`) on the same
+shared logic. It is its own OAuth audience (`BASE_URL/api/mcp`), never accepts a
+cookie, has no CORS and requires the Origin check. Re-consent cutoffs are in
+`docs-site/docs/reference/mcp.md`.
+
+It exposes four `gh`-style command tools: one per scope, so a permission prompt
+names what a call can do, plus a separate destructive tool. `src/lib/server/mcp/cli.ts`
+owns the tokenizer, flags and help:
+
+| Tool | Scope | Commands |
+|---|---|---|
+| `openreader` | `documents:read` | `docs list\|view`, `folders list`, `voices list\|cached`, `audiobook list\|view` |
+| `openreader_docs` | `documents:write` | `docs add <url\|uploadId\|->` (text in `input`), `docs upload`, `docs rename`, `docs move`, `folders create\|rename` |
+| `openreader_audio` | `audio:generate` | `audiobook create\|cancel` |
+| `openreader_delete` | `documents:write` | `docs delete`, `folders delete` (keeps documents), `audiobook delete` |
+
+- Tools return a status at once and never wait for an audiobook. They return
+  `webUrl` and, once ready, `webDownloadUrl`, never a worker audio URL or a
+  playback token.
+- Only `openreader_delete` is `destructiveHint: true`; the others say `false`,
+  since MCP assumes non-read-only tools are destructive. Cancel stays in
+  `openreader_audio` because it keeps the audio and can be resumed. The delete
+  description steers agents to `audiobook delete` when they mean one audiobook.
+- `audiobook list` and `view` read with generation disabled and wait briefly for
+  a held lock. Summaries include a `next` hint with the exact `audiobook create`
+  command that resumes a cancelled, interrupted or usage-limited run.
+- `docs upload` returns `uploadPageUrl` (`/app/upload[/<folder>]`, a signed-in
+  library page that opens the upload dialog). With `--name` and `--size` it also
+  prepares an upload and returns its transfer URL, headers and a `curl` command.
+  Because an MCP token cannot call `/api/v1`, the proxy transfer URL carries
+  `owner`, `expires` and an HMAC over user, upload ID and expiry (keyed by
+  `AUTH_SECRET` under its own label, valid 30 minutes, authorizing only that
+  `PUT`). Registering still takes the MCP token.
+
+## Phase 6: Chrome extension
+
+Planned. The extension signs in through OAuth and takes an instance URL, so it
+works with self-hosted servers. It sends the page's rendered text to
+`POST /documents`, because the server cannot see logged-in or paywalled pages
+and its URL fetch is capped at 2 MB. Extensions with host permissions bypass
+CORS, so `chrome-extension://` origins are not added to `trustedOrigins`.
+
+## Decisions
+
+1. **US-only check on the hosted MCP:** kept. It reads the vendor's IP, not the
+   user's, so it can misjudge either way; exempting these routes would weaken the
+   restriction, so revisit only if real connectors show a problem.
+2. **Guests:** OAuth never admits guests. Audiobooks advance from worker signals
+   only for signed-in users, keyed on the stored user ID; a guest's export
+   compiles on the guest's own next request, and its audio still finishes and
+   stays cached.
+3. **Creation caps instead of per-IP limits:** permanent per-IP counts are out
+   because IPs are reassigned and shared, and a device cookie resets with the
+   guest session. Stored IPs are keyed hashes (`COMPUTE_LIMITS.md`).
+4. **Storage measurement:** the worker measures per document when audio changes,
+   rather than a live byte counter that would hook every write and still need a
+   repair scan.
+5. **New environment variables** only when a phase proves them necessary; prefer
+   runtime settings.
+
+## Before removing a route
+
+Confirm nothing in use still calls it, including shipped desktop builds and any
+native client. Audiobook and document changes share code with the reader, such as plan
+preparation, and must not alter session identity, cached audio reuse or any
+other playback invariant.

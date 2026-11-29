@@ -1,0 +1,75 @@
+# Codebase Conventions
+
+How code is removed, split and kept compatible, plus settled ownership
+decisions that have no other home. The architecture boundaries themselves are in
+`AGENTS.md` and the other documents in this folder.
+
+## Removing a path
+
+When an endpoint or runtime path is retired, remove all of these in the same
+change:
+
+- the route implementation and its request/response schema;
+- app and worker protocol types;
+- the client method and every caller;
+- the OpenAPI entry and generated client surface (regenerate with
+  `pnpm compute:openapi:generate` and commit the result with the source change);
+- route-map and contract assertions;
+- tests that only cover the retired behavior;
+- active documentation and environment or configuration references.
+
+A negative regression assertion may stay when it protects an important hard
+cut, but it should not pin an obsolete replacement in place.
+
+## Splitting files
+
+Split a file when it holds several independently testable responsibilities or
+domain owners: one domain's routes, one worker job kind, one lifecycle
+controller, one settings panel with its mutations, one persisted-state adapter,
+one storage or configuration concern. A long algorithm with cohesive state stays
+whole.
+
+Do not split by line count, add thin wrappers with no ownership or testing
+benefit, split state that must stay synchronized into separate React sources of
+truth, or duplicate parsing, validation or storage logic. Prefer small
+composition roots over broad barrel files, keep React providers to the smallest
+stable consumer surface, and keep operation-key parsing beside its
+construction. Generated code, frozen versioned docs, migration history and
+model code are never size debt.
+
+Keep structural moves separate from dead-code deletion and from behavior
+changes, and cover complex logic with tests before moving it.
+
+## Compatibility register
+
+Every retained compatibility path has an owner, a reason and a removal
+condition. Words such as `legacy` or `deprecated` are not reasons to delete
+something on their own. Reviewed 2026-11-28; v5.0.0 shipped 2026-09-17.
+
+| Path | Reason | Removal condition | State |
+|---|---|---|---|
+| v4 storage decommission (`runV4Decommission`), frozen migration history and versioned docs | Migrates v4 object layouts and preserves released documentation | Kept permanently as migration history | Keep |
+| `S3_ENDPOINT` alias and warning (`src/lib/server/storage/s3.ts`) | Lets v4 deployments move to explicit internal/public endpoints | The warning says "removed in OpenReader 5.0" | **Overdue**: owner to decide alongside the v4 upgrade guide |
+| `API_BASE` / `API_KEY` / `API_MODEL_NAME` provider seed (`src/lib/server/admin/seed.ts`) | Gives env-only v4 installs their first shared provider row | Planned for 5.0 once v4 upgrades are expected to have provider rows | **Overdue**: owner to decide alongside the v4 upgrade guide |
+| Browser `openreader-db` IndexedDB deletion (`src/app/providers.tsx`) | Cleans up clients from before server-backed state | After v4.4.0 | **Overdue** |
+| Safari PDF.js legacy build (`src/lib/client/pdf.ts`) | Safari 18 and earlier need the legacy build | Supported Safari baseline drops 18 and standard-build PDF E2E passes on the oldest supported Safari | Keep |
+| Provider preference normalization (`src/lib/server/user/preferences-normalize.ts`) | Converts stored built-in/sentinel selections to shared providers | A migration rewrites those values and the oldest supported snapshot no longer has them | Keep |
+| Legacy filesystem claim cleanup (`src/lib/server/user/legacy-fs-claim-cleanup.ts`) | Claims can still meet pre-server-storage filesystem records | The upgrade floor excludes filesystem-backed user data | Keep |
+| Non-EPUB TTS locator `location`/`page` fields | PDF and HTML plans still use them | A versioned plan migration moves every persisted plan to typed locator fields | Keep |
+| Historical `defaultTtsProvider` / `defaultTtsModel` row cleanup (admin seed) | Removes env-seed settings that conflict with provider-owned defaults | The upgrade floor guarantees a migration deleted those rows | Keep |
+
+When a condition is met, remove the path as described above and update this
+table in the same change.
+
+## Settled ownership
+
+- **Uploads:** `useDocumentUploads` is the one client lifecycle owner. File,
+  created-document, web-import, drag-and-drop and server-library uploads all go
+  through it. The browser uploads to object storage through `XMLHttpRequest`
+  (actual bytes, at most three at once); the short prepare and finalize
+  requests stay with Next. DOCX conversion reports worker `fetching`,
+  `converting` and `uploading` phases through the operation SSE proxy into the
+  same status model. There is no polling and no second progress source.
+- **Reading position:** progress and bookmarks store only the playback segment
+  cursor (`segment_key`, `segment_ordinal`). Migration `0021_ios_parity`
+  rewrote older positions once, so no runtime position-token parsing remains.

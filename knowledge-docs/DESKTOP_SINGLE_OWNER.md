@@ -1,9 +1,8 @@
-# V5 Desktop Single-Owner Profile
+# Desktop Single-Owner Profile
 
-Status: web-app side implemented 2026-10-14 (see "Implementation status" at the
-end). The Electron shell is a prototype (`v5/DESKTOP_SHELL.md`), with the preload
-bridge, menu and file associations. Local voices (the card, the desktop seed and
-the onboarding step) are implemented.
+Status: implemented and shipping with the desktop app
+(`knowledge-docs/DESKTOP_SHELL.md`). The one open item is the merged Voices section
+(see "Implementation status" at the end).
 
 ## Decision
 
@@ -43,7 +42,7 @@ service.
 
 ## Authentication boundaries
 
-The four boundaries in `v5/AUTHENTICATION_PLAN.md` are unchanged:
+The first four boundaries in `knowledge-docs/AUTHENTICATION.md` are unchanged:
 
 1. browser to Next.js: Better Auth session cookie;
 2. Next.js to worker: `COMPUTE_WORKER_TOKEN`;
@@ -55,9 +54,6 @@ Desktop adds:
 5. **desktop shell to Next.js: `DESKTOP_LAUNCH_TOKEN`.** It is used only to
    obtain a boundary-1 session cookie. After that the desktop app runs on the
    same four boundaries as every other deployment.
-
-`AGENTS.md` and `v5/AUTHENTICATION_PLAN.md` must list the fifth boundary when it
-is implemented.
 
 ## Per-launch owner session
 
@@ -204,10 +200,12 @@ Shared by both profiles. It is the top of Admin → Providers (on desktop,
 Providers under General), shown on desktop always and on a server once a `kokoro-local`
 provider exists.
 
-Card: **Kokoro on this device** (server: **Kokoro on the compute worker**).
+Card: `LocalModelCard`, titled with the `kokoro-local` brand (**Kokoro-82M**)
+and its language summary, with **Default** and **Ready** badges and **Set as
+default** when the provider is offered. State lives in `useLocalVoices`.
 
 - State line: *Not downloaded · about 316.9 MB*, *Downloading · 128 MB of 316.9 MB*,
-  *Partly downloaded*, *Downloaded · 316.9 MB* (with a Ready badge), or the failure
+  *Partly downloaded · 40 MB of 316.9 MB*, *Downloaded · 316.9 MB*, or the failure
   reason (a cancel reads *The Kokoro download was canceled.*).
 - Components listed with progress while downloading: Model weights, Voice pack,
   Pronunciation data. Each file is checked against a pinned size and
@@ -288,7 +286,7 @@ Voice choice stays in the reader's existing voice menu; the card has no picker.
   so verification, reset and admin test mail can never be queued for it.
 - Whether the server profile should also adopt the Voices layout later.
 - Electron packaging (formats, update channel, process supervision) lives in
-  `v5/DESKTOP_SHELL.md`.
+  `knowledge-docs/DESKTOP_SHELL.md`.
 
 ## Implementation status
 
@@ -329,16 +327,16 @@ Implemented (web app):
   signed-in visitor from `/` to `/app`, and the only in-app link to the landing
   page sits in the signed-out Account branch, which desktop never renders.
 
-Prototype: the shell (`desktop/`, `v5/DESKTOP_SHELL.md`).
+The shell side (`desktop/`, `knowledge-docs/DESKTOP_SHELL.md`):
 
 - **Bridge actions.** `src/lib/client/desktop-bridge.ts` types the bridge;
   `useDesktopBridge()` reads it after hydration. Settings → Library and storage
   shows "Show data folder" and Maintenance shows "Open logs folder" when the
   bridge has them. `DesktopDocumentOpener` in the `/app` layout uploads
   documents the shell opens (menu, file associations) through `uploadDocuments`.
-  The shell side is in `v5/DESKTOP_SHELL.md`.
+  The shell side is in `knowledge-docs/DESKTOP_SHELL.md`.
 
-- **Local voices.** `LocalVoicesCard` at the top of Admin → Providers (see
+- **Local voices.** `LocalModelCard` at the top of Admin → Providers (see
   "Local voices" above).
 
 - **First run.** The shell's `kokoro` provider seed and the `voices`

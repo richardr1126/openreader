@@ -1,7 +1,7 @@
 # OpenReader Agent Guide
 
 This file gives future coding agents the durable context needed to work safely
-and effectively in this repository. Read the relevant documents in `v5/`
+and effectively in this repository. Read the relevant documents in `knowledge-docs/`
 before changing an architectural boundary. Never place passwords, API keys,
 database URLs, or other secrets in this file, commits, logs, or PR text.
 
@@ -31,7 +31,9 @@ version or tag a release unless asked.
 - NATS JetStream carries durable operation/job state and events.
 - Object storage is SeaweedFS locally or an S3-compatible service externally.
 - The worker must not query the application database. It obtains provider
-  execution configuration from the authenticated app-owned credential broker.
+  execution configuration, and runs the few SQL steps it needs (limits, storage
+  usage, maintenance), through the authenticated app-owned broker routes under
+  `/api/internal/compute/`.
 - Provider credentials must never appear in NATS jobs, operation state, events,
   logs, browser responses, or artifacts.
 - Keep the six authentication boundaries distinct:
@@ -48,7 +50,7 @@ version or tag a release unless asked.
      OAuth tokens cannot authenticate private/admin routes or worker services.
      MCP has its own `/api/mcp` audience and never accepts a cookie. Disconnecting an app revokes
      its consent and refresh access; JWT verification checks the current grant.
-- `installProfile` (`server` | `desktop`, see `v5/DESKTOP_SINGLE_OWNER.md`) is a
+- `installProfile` (`server` | `desktop`, see `knowledge-docs/DESKTOP_SINGLE_OWNER.md`) is a
   derived, presentation-only fact. It must never take part in authorization;
   `pnpm check:install-profile` keeps it out of `src/app/api/**`,
   `src/lib/server/auth/**` and `src/proxy.ts`.
@@ -57,16 +59,18 @@ version or tag a release unless asked.
 
 Normative architecture and history:
 
-- `v5/PLAYBACK_ARCHITECTURE.md`
-- `v5/READER_READINESS_STATE_MACHINE.md`
-- `v5/AUTHENTICATION_PLAN.md`
-- `v5/COMPUTE_RATE_LIMITING_PLAN.md`
-- `v5/CLEANUP_PLAN.md`
-- `v5/TEST_MIGRATION_PLAN.md`
-- `v5/USER_MANAGEMENT_AND_BOOTSTRAP.md`
-- `v5/DESKTOP_SINGLE_OWNER.md`
-- `v5/DESKTOP_SHELL.md`
-- `v5/API_REFACTOR.md`
+- `knowledge-docs/PLAYBACK_ARCHITECTURE.md`
+- `knowledge-docs/READER_BOOTSTRAP.md`
+- `knowledge-docs/PDF_LAYOUT.md`
+- `knowledge-docs/AUTHENTICATION.md`
+- `knowledge-docs/COMPUTE_LIMITS.md`
+- `knowledge-docs/CODEBASE_CONVENTIONS.md`
+- `knowledge-docs/BROWSER_TESTING.md`
+- `knowledge-docs/USER_MANAGEMENT_AND_BOOTSTRAP.md`
+- `knowledge-docs/DESKTOP_SINGLE_OWNER.md`
+- `knowledge-docs/DESKTOP_SHELL.md`
+- `knowledge-docs/PUBLIC_API.md`
+- `knowledge-docs/CLEANUP_FINDINGS.md`
 
 ## Playback Invariants
 
@@ -138,6 +142,9 @@ Current Playwright policy:
   Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
+- Known intermittent failures that also reproduce on `main` are logged in
+  `knowledge-docs/KNOWN_E2E_FLAKES.md`. Check it before blaming a change, and add an entry
+  when a failure is shown to predate the change.
 
 ## Local Stack Discipline
 
@@ -188,7 +195,7 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - Work efficiently: avoid repeated server startups, unnecessary selective runs,
   redundant polling, and live GitHub watchers. Use bounded status checks.
 - Explain material architecture or data-model decisions before expanding scope.
-- If behavior regressed, compare recent commits and the root v5 documents before
+- If behavior regressed, compare recent commits and the `knowledge-docs/` documents before
   redesigning it; many playback invariants were solved and documented already.
 - Use the browser and logs together for product diagnosis. Production latency and
   event delivery can expose issues that a fast local stack hides.
@@ -214,7 +221,7 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - `desktop/` is a separate pnpm project (Electron + electron-builder) outside the
   root workspace. It stages the Docker image's runtime layout for the host
   platform (`pnpm --dir desktop run stage`, after `pnpm build`) and packages it
-  (`pnpm --dir desktop package`). See `v5/DESKTOP_SHELL.md`.
+  (`pnpm --dir desktop package`). See `knowledge-docs/DESKTOP_SHELL.md`.
 - The shell adds no server code and no environment variables beyond
   `DESKTOP_LAUNCH_TOKEN`; it configures the runtime through existing settings.
 - Bundled binaries are pinned by SHA-256 (`desktop/runtime-binaries.json`,
@@ -242,10 +249,10 @@ caused conflicts, high CPU, misleading failures, and overheating.
 
 ## Current State
 
-- Public API phases 1 to 5.5 are on `main` (#210, #212, #216; history in
-  `v5/API_REFACTOR.md`), and production has every migration through 0028
+- Public API phases 1 to 5.5 are on `main` (#210, #212, #216; contract in
+  `knowledge-docs/PUBLIC_API.md`), and production has every migration through 0028
   (`cancelled_at`). Phase 6, the Chrome extension, is still only planned.
-- The MCP at `/api/mcp` is four `gh`-style command tools, one per scope, plus
+- The MCP at `/api/mcp` is four `gh`-style command tools: one per scope, plus
   `openreader_delete`, the only destructive one. It never shipped in a release
   before this shape, so no older tool names need keeping.
 - Audiobooks are listed with `GET /documents/{id}/audiobooks`, stopped with
@@ -259,6 +266,10 @@ caused conflicts, high CPU, misleading failures, and overheating.
   stacking or `afterLeave` sequencing. An open modal makes the page inert, so
   errors a user must act on show inside the dialog. Toasts stay visible above
   modals through `AboveModals` (`src/components/ui/top-layer.tsx`).
+- A PDF's saved layout is reused until it is redone, and its layout revision is
+  part of plan identity (`knowledge-docs/PDF_LAYOUT.md`). Text in tables and
+  charts is kept (#243); PDFs added since then skip it by default, and older
+  PDFs keep their earlier skip list (#247).
 - Open follow-ups for the owner: whether the full Compose files should require
   worker/broker/playback secrets instead of shipping known defaults, and whether
   to bump the pinned `kokoro-fastapi-cpu:v0.2.4` image in the Compose examples.

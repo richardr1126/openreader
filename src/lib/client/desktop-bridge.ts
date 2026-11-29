@@ -1,7 +1,7 @@
 /**
  * The desktop shell's preload bridge (`desktop/src/preload.cjs`). It is a
  * capability, not a mode: the UI offers a native action only when the bridge has
- * it, and never reads `installProfile` to decide (v5/DESKTOP_SINGLE_OWNER.md).
+ * it, and never reads `installProfile` to decide (knowledge-docs/DESKTOP_SINGLE_OWNER.md).
  */
 export interface DesktopOpenedFile {
   name: string;

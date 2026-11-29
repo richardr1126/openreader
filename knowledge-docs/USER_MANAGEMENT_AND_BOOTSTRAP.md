@@ -1,4 +1,4 @@
-# V5 User Management and Administrator Bootstrap
+# User Management and Administrator Bootstrap
 
 ## Ownership and directory
 
@@ -95,7 +95,7 @@ long-lived inline password.
 ## Desktop owner
 
 The desktop app has no password bootstrap. Its first launch-token exchange
-(`v5/DESKTOP_SINGLE_OWNER.md`) creates one active managed admin without a
+(`knowledge-docs/DESKTOP_SINGLE_OWNER.md`) creates one active managed admin without a
 credential account, records it in the `desktopOwner` setting, writes the
 `initialAdminBootstrapped` marker so this password seed stays inert, closes
 sign-ups and turns guest sessions off.
