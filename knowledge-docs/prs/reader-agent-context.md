@@ -2,7 +2,8 @@
 
 Branch `worktree-reader-agent-context`. The contract this PR ships is
 `../READER_AGENT_CONTEXT.md`. This file tracks what is left before the PR
-opens and gets deleted once it merges.
+opens. Before merge, fold anything durable into the parent knowledge docs and
+delete this file.
 
 ## Done
 
