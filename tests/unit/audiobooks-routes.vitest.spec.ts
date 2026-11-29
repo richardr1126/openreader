@@ -786,6 +786,7 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
     expect(status).toBe(404);
     expect(hoisted.createAdmitted).not.toHaveBeenCalled();
     expect(hoisted.createArtifact).not.toHaveBeenCalled();
+    expect(hoisted.rows).toHaveLength(0);
   });
 
   test('a limit at compile keeps the request, reports waiting and retries on the next read', async () => {
@@ -917,9 +918,12 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
       expect(json.generation).toMatchObject({ state: 'failed', issue: { code: 'PLAN_LAYOUT_CHANGED' } });
     });
 
-    test('deleting it still removes the file built from the earlier plan', async () => {
+    test.each([
+      ['the whole book', {}],
+      ['a chapter', { chapter: 0 }],
+    ])('deleting %s still removes the file built from the earlier plan', async (_name, body) => {
       hoisted.resolveSession.mockResolvedValue(completeSession);
-      const { json } = await start();
+      const { json } = await start(body);
       const { purpose: _purpose, ...built } = hoisted.artifactId.mock.calls.at(-1)![0];
       // The redo changes the current settings hash, and the plan is refused.
       hoisted.settingsHash.mockReturnValue('settings-2');
@@ -929,7 +933,7 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
       expect((await remove(json.id)).status).toBe(204);
 
       expect(hoisted.artifactId).toHaveBeenCalledWith({ ...built, settingsHash: 'settings-1' });
-      expect(hoisted.deleteArtifact).toHaveBeenCalledWith(expect.objectContaining({ artifactId: 'abcdef1234567890' }));
+      expect(hoisted.deleteArtifact).toHaveBeenCalledWith(expect.objectContaining({ artifactId: hoisted.artifactId(built) }));
       expect(hoisted.rows).toHaveLength(0);
     });
   });

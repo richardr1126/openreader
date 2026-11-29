@@ -636,24 +636,24 @@ async function startAudiobookUnlocked(
   const existing = await findRow(id, caller.scope.storageUserId, intent.parsed.documentId);
   const stored = existing ? intentFromRow(existing) : null;
   const effective: AudiobookIntent = stored?.parsed.planObjectKey ? stored : intent;
-  // A chapter never starts generation. Its row is kept from the start, so the returned
-  // id can be read until the chapter is ready and its file is built.
-  if (intent.chapterIndex !== null) {
-    const audiobook = await advanceAudiobook({ id, caller, intent: effective, command, includeProgress: true });
-    const inserted = await insertRow(id, caller, effective);
-    if (!inserted) await renewRow(id, caller.scope.storageUserId, requestedAt);
-    options.onRequested?.({ created: inserted });
-    return requested(audiobook);
-  }
+  // The row exists before the plan resolves, so the plan and its settings hash
+  // are stored on it. A chapter never starts generation; its row is kept so the
+  // returned id can be read until the chapter is ready and its file is built.
+  const chapter = intent.chapterIndex !== null;
   const inserted = await insertRow(id, caller, effective);
   if (!inserted) await renewRow(id, caller.scope.storageUserId, requestedAt);
-  options.onRequested?.({ created: inserted });
+  if (!chapter) options.onRequested?.({ created: inserted });
   try {
-    return requested(await advanceAudiobook({ id, caller, intent: effective, command, includeProgress: options.includeProgress }));
+    const audiobook = await advanceAudiobook({
+      id, caller, intent: effective, command, includeProgress: chapter || options.includeProgress,
+    });
+    if (chapter) options.onRequested?.({ created: inserted });
+    return requested(audiobook);
   } catch (error) {
-    // Admission refusal starts no audio. A transient read/network failure can
-    // happen after enqueueing, so retain that intent for the completion signal.
-    if (inserted && error instanceof ComputeAdmissionLimitedError) {
+    // A chapter the book does not have is not requested. Admission refusal
+    // starts no audio. A transient read/network failure can happen after
+    // enqueueing, so retain that intent for the completion signal.
+    if (inserted && (error instanceof ChapterNotFoundError || (!chapter && error instanceof ComputeAdmissionLimitedError))) {
       await deleteRow(id, caller.scope.storageUserId).catch(() => undefined);
     }
     throw error;
