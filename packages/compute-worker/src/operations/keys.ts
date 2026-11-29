@@ -230,6 +230,7 @@ export function buildTtsPlaybackOperationKey(input: {
 }
 
 export function buildTtsPlaybackPlanOperationKey(input: {
+  storageUserId: string;
   documentId: string;
   documentVersion: number;
   readerType: 'pdf' | 'epub' | 'html';
@@ -246,6 +247,7 @@ export function buildTtsPlaybackPlanOperationKey(input: {
     input.planSignature,
     // Revisit completed operations once to add outlines; plan/audio keys stay stable.
     'outline-v1',
+    encodeURIComponent(input.storageUserId),
   ].join('|');
 }
 
@@ -294,9 +296,10 @@ export function ttsPlaybackResetScopeFromOperationKey(opKey: string): {
   if (kind !== 'tts_playback' && kind !== 'tts_playback_plan' && kind !== 'tts_playback_export') return null;
   // tts_playback        | v1 | documentId | version | settingsHash  | scopeHash    | sessionId  | intent
   // tts_playback_export | v1 | documentId | version | storageUserId | settingsHash | artifactId | format | speed
-  // tts_playback_plan   | v1 | documentId | version | readerType    | settingsHash | planSignature
+  // tts_playback_plan   | v1 | documentId | version | readerType    | settingsHash | planSignature | outline-v1 | storageUserId
   const settingsHash = kind === 'tts_playback' ? parts[4] : parts[5];
-  const storageUserId = kind === 'tts_playback_export' ? parts[4] ?? null : null;
+  const storageUserId = kind === 'tts_playback_export' ? parts[4] ?? null
+    : kind === 'tts_playback_plan' && parts[7] === 'outline-v1' && parts[8] ? decodeURIComponent(parts[8]) : null;
   const documentVersion = Number(parts[3]);
   if (!settingsHash || !Number.isFinite(documentVersion)) return null;
   if (kind === 'tts_playback_export' && !storageUserId) return null;

@@ -42,6 +42,7 @@ describe('playback operation invalidation', () => {
       opId: 'plan',
       kind: 'tts_playback_plan',
       opKey: buildTtsPlaybackPlanOperationKey({
+        storageUserId: scope.storageUserId,
         documentId: scope.documentId,
         documentVersion: scope.documentVersion,
         readerType: 'pdf',
@@ -53,6 +54,7 @@ describe('playback operation invalidation', () => {
       opId: 'unrelated',
       kind: 'tts_playback_plan',
       opKey: buildTtsPlaybackPlanOperationKey({
+        storageUserId: scope.storageUserId,
         documentId: 'other-document',
         documentVersion: scope.documentVersion,
         readerType: 'pdf',
@@ -68,7 +70,15 @@ describe('playback operation invalidation', () => {
         readerType: 'pdf', settingsHash: scope.settingsHash, planObjectKey: 'other-plan.json',
       }),
     });
-    const rows = [live, plan, unrelated, unrelatedLive];
+    const foreignPlan = state({
+      opId: 'foreign-plan', kind: 'tts_playback_plan',
+      opKey: buildTtsPlaybackPlanOperationKey({
+        storageUserId: 'other-user', documentId: scope.documentId,
+        documentVersion: scope.documentVersion, readerType: 'pdf',
+        settingsHash: scope.settingsHash, planSignature: 'foreign-signature',
+      }),
+    });
+    const rows = [live, plan, unrelated, unrelatedLive, foreignPlan];
     type InvalidationInput = Parameters<NonNullable<OrchestratorLike['markFailedIfUnchanged']>>[0];
     const markFailedIfUnchanged = vi.fn(async (_input: InvalidationInput) => ({ status: 'failed' }));
     const operationStateStore = {

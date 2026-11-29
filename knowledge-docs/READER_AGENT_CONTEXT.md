@@ -103,6 +103,8 @@ scope and canonical session unchanged. Older PDF plans read the original PDF's
 outline without rerunning layout inference. Missing sidecars are not cached by
 the app or export chapter read model while enrichment is pending. Cache cleanup
 uses their `storageUserId`, as it does for the plans beside them.
+Plan operation keys also carry the encoded storage owner, so clearing audio
+cannot invalidate another owner's plan operation for the same document bytes.
 
 `src/lib/shared/chapters.ts` owns `deriveChapters` for the reader contents,
 `GET /api/v1/documents/{id}/chapters` and `docs chapters <doc>`

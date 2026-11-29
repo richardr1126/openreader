@@ -30,5 +30,10 @@ parent knowledge docs and delete this file.
 
 ## Left
 
+- First full Playwright run: 110 passed, the new Chromium audiobook-title
+  assertion failed, and its two dependent playback projects did not run. This
+  exposed cross-owner plan-operation invalidation on cache clear. Plan operation
+  keys now name the owner; the invalidation regression covers a foreign plan
+  with identical document/version/settings. Revalidation is pending.
 - Run the complete local Playwright matrix (Chromium and WebKit, including
   true playback), record its outcome and confirm port 3003 is free.
