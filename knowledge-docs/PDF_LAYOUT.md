@@ -7,11 +7,14 @@ reader draws word boxes on top of it. Readiness of the parse is owned by
 
 ## Parsing
 
-The parser version (`PDF_PARSER_VERSION` in
-`packages/compute-worker/src/operations/contracts.ts`) names the layout model
-and the pdf.js text extractor together. It addresses the stored artifact and
-the parse checkpoints, so a new version never reads another version's output.
-Change it whenever a parser change alters the blocks a stored PDF would get.
+A parser version names the layout model and the pdf.js text extractor
+together. `PDF_PARSER_VERSIONS` in
+`packages/compute-worker/src/operations/contracts.ts` lists them newest first;
+the first is the current version, and the only one a parse ever writes. A
+version addresses the stored artifact and the parse checkpoints, so it never
+reads another version's output. Add a new version at the front whenever a
+parser change alters the blocks a stored PDF would get, and keep the older
+ones listed while readers may still be pinned to them.
 
 Each page combines two sources: the layout model's regions and pdf.js text
 items. `mergeTextWithRegions`
@@ -41,9 +44,10 @@ saved batches for the same source bytes and parser version.
 
 The parsed artifact lives at one key per document and parser version. The
 first write is conditional on the key being absent. A layout redo (part of
-Clear document cache) overwrites it conditionally on the stored ETag and sets
-the `narration-revision` object metadata to the redo's operation ID. A PDF
-still on its first layout has no revision.
+Clear document cache) overwrites it conditionally on the stored ETag. Every
+parse sets the `narration-revision` object metadata to its operation ID, so a
+new version's layout never shares plan or audio identity with an older one.
+Only layouts written before that have no revision.
 
 The revision is part of plan identity (#247, #250):
 
@@ -60,8 +64,36 @@ The revision is part of plan identity (#247, #250):
 - Old plans stay in place for open sessions and audiobooks. Audio is keyed by
   its text, so passages the redo did not change reuse their cached audio.
 
-A saved layout is reused until it is redone. Changing `PDF_PARSER_VERSION`
-names a new artifact key, so every PDF is parsed again on its next open.
+## Per-reader layout pin
+
+Each reader keeps the parser version it first opened a PDF with, so a parser
+release never changes its narration or highlights on its own. The pin lives in
+the reader's document settings as `pdfLayout: { parserVersion,
+dismissedParserVersion }`. `src/lib/server/pdf-parse/layout-pin.ts` is its only
+writer, and the settings route keeps it when it saves a client snapshot.
+`updateDocumentSettingsRow` (`src/lib/server/documents/settings-row.ts`) is the
+one writer of that row: a compare-and-swap on a strictly increasing
+`updatedAt`, so the client's settings and the pin never overwrite each other.
+
+- **First open:** the reader is pinned to the layout it is served. When two
+  requests race, the one that loses serves the winner's layout.
+- **Missing pinned layout:** the reader is moved to the newest stored version.
+- **Update** (the reader's "Improved page layout available" notice) clears the
+  book's cache and pins the current version, which is parsed on the restart
+  if it is not stored yet. It never re-parses a stored layout.
+- **Not now** records the current version as dismissed, so it is offered again
+  only when a later version ships.
+- **Redo layout** (Clear document cache) pins the current version and forces a
+  fresh parse, which replaces the shared layout for every reader on it.
+
+`/v1/pdf-layout/resolve` takes the pinned `parserVersion`. It reports an
+operation only when the artifact is absent or is the current version, because
+an older version is never parsed again.
+
+A tab opened before the layout changed still holds the earlier plan. Its
+audiobook lookup reports `PLAN_LAYOUT_CHANGED` instead of Idle. An audiobook
+request stores the settings hash its plan was confirmed under, so deleting it
+removes the file built from that plan even after the layout changes.
 
 ## Missing artifacts
 

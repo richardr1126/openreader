@@ -385,6 +385,8 @@ owns document/config inputs that are outside the media controller:
   records, sessions, exports, and audiobooks instead of reusing ordinals that
   belonged to the previous passages. A request without the field (an older web
   app during a deploy) has the worker read the revision from the layout itself.
+  Each reader is pinned to one parser version's layout until it chooses Update
+  or redoes the layout (`PDF_LAYOUT.md`).
 - Segment/word highlight state and current document anchor.
 - EPUB cursor-follow navigation guards.
 - Non-playback interaction busy state for navigation and settings changes.
