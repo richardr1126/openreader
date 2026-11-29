@@ -10,6 +10,8 @@ import {
   highlightText,
   mergeHighlightRange,
   resolveHighlights,
+  editHighlightRanges,
+  highlightCoverage,
   truncateBookmarkSnippet,
 } from '@/lib/client/reader/bookmarks';
 import type { DocumentBookmark } from '@/types/bookmarks';
@@ -103,6 +105,35 @@ describe('highlights', () => {
     endSegmentKey: `key-${end}`,
     endSegmentOrdinal: end,
     ...extra,
+  });
+
+  test('removing the middle of a passage retains both sides and their metadata', () => {
+    const original = highlight('a', 0, 2, { label: 'Keep me', createdAtMs: 123 });
+    const edit = editHighlightRanges(plan, [original], { start: 1, end: 1, startOffset: 3, endOffset: 7 }, 'remove')!;
+    expect(edit.expected).toEqual([original]);
+    expect(edit.replacements).toHaveLength(2);
+    expect(edit.replacements.map((row) => [row.segmentOrdinal, row.startOffset, row.endSegmentOrdinal, row.endOffset])).toEqual([
+      [0, 0, 1, 3], [1, 7, 2, plan[2].text.length],
+    ]);
+    expect(edit.replacements.every((row) => row.sourceId === 'a' && row.label === 'Keep me')).toBe(true);
+  });
+
+  test('trims only the selected edge and leaves unrelated marks unchanged', () => {
+    const original = highlight('a', 0, 0);
+    const other = highlight('b', 3, 3);
+    const edit = editHighlightRanges(plan, [original, other], { start: 0, end: 0, startOffset: 0, endOffset: 4 }, 'remove')!;
+    expect(edit.replacements).toHaveLength(2);
+    expect(edit.replacements.find((row) => row.sourceId === 'a')?.startOffset).toBe(4);
+    expect(edit.replacements.find((row) => row.id === 'b')?.endSegmentOrdinal).toBe(3);
+  });
+
+  test('merges only overlapping text and copies the exact saved substring', () => {
+    const rows = [highlight('a', 0, 0, { startOffset: 0, endOffset: 4 })];
+    const edit = editHighlightRanges(plan, rows, { start: 0, end: 0, startOffset: 3, endOffset: 8 }, 'add')!;
+    expect(edit.replacements).toHaveLength(1);
+    expect(edit.replacements[0]).toMatchObject({ startOffset: 0, endOffset: 8 });
+    expect(highlightText(plan, { start: 0, end: 0, startOffset: 0, endOffset: 8 })).toBe('Sentence');
+    expect(highlightCoverage(plan, resolveHighlights(plan, rows), { start: 0, end: 0 })).toEqual({ covered: false, overlaps: true });
   });
 
   test('builds an ordered create body from either selection direction', () => {

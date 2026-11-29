@@ -13,6 +13,9 @@ export type DocumentBookmark = {
   /** The last sentence a highlight covers; both null on a bookmark. */
   endSegmentKey: string | null;
   endSegmentOrdinal: number | null;
+  /** Half-open UTF-16 offsets in endpoint text; null means the full endpoint. */
+  startOffset?: number | null;
+  endOffset?: number | null;
   /** Optional user-given name; null shows the snippet instead. */
   label: string | null;
   /** The bookmarked sentence or the start of the highlight, for list display. */
@@ -29,6 +32,8 @@ export type CreateDocumentBookmarkInput = {
   /** Given together, and only for a highlight. */
   endSegmentKey?: string;
   endSegmentOrdinal?: number;
+  startOffset?: number;
+  endOffset?: number;
   label?: string | null;
   snippet: string;
 };
@@ -36,3 +41,9 @@ export type CreateDocumentBookmarkInput = {
 export function isHighlight(bookmark: Pick<DocumentBookmark, 'endSegmentOrdinal'>): boolean {
   return bookmark.endSegmentOrdinal !== null;
 }
+
+/** Replace highlights atomically, rejecting edits based on an old snapshot. */
+export type HighlightEdit = {
+  expected: DocumentBookmark[];
+  replacements: (CreateDocumentBookmarkInput & { id: string; sourceId?: string })[];
+};

@@ -1,9 +1,16 @@
-import type { CreateDocumentBookmarkInput, DocumentBookmark } from '@/types/bookmarks';
+import type { CreateDocumentBookmarkInput, DocumentBookmark, HighlightEdit } from '@/types/bookmarks';
 import { requestJson } from '@/lib/client/api/http';
 
 function bookmarksUrl(documentId: string, bookmarkId?: string): string {
   const base = `/api/documents/${encodeURIComponent(documentId)}/bookmarks`;
   return bookmarkId ? `${base}/${encodeURIComponent(bookmarkId)}` : base;
+}
+
+export async function editDocumentHighlights(documentId: string, edit: HighlightEdit): Promise<DocumentBookmark[]> {
+  const data = await requestJson<{ bookmarks: DocumentBookmark[] }>(bookmarksUrl(documentId), {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(edit),
+  }, 'Failed to save highlights');
+  return data.bookmarks;
 }
 
 /** Newest first. */

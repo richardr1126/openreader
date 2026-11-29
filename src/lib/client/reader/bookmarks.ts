@@ -1,4 +1,4 @@
-import { isHighlight, type CreateDocumentBookmarkInput, type DocumentBookmark } from '@/types/bookmarks';
+import { isHighlight, type CreateDocumentBookmarkInput, type DocumentBookmark, type HighlightEdit } from '@/types/bookmarks';
 import type { CanonicalTtsSegment } from '@openreader/tts/segment-plan';
 
 export const BOOKMARK_SNIPPET_DISPLAY_LENGTH = 200;
@@ -58,7 +58,11 @@ export type ResolvedHighlight = {
   highlight: DocumentBookmark;
   start: number;
   end: number;
+  startOffset?: number;
+  endOffset?: number;
 };
+
+export type HighlightRange = Pick<ResolvedHighlight, 'start' | 'end' | 'startOffset' | 'endOffset'>;
 
 /**
  * Place each highlight in the plan by the keys of its first and last
@@ -71,16 +75,133 @@ export function resolveHighlights(
   plan: readonly PlanSegment[],
   bookmarks: readonly DocumentBookmark[],
 ): ResolvedHighlight[] {
-  const ordinalOf = new Map(plan.map((segment) => [segment.key, segment.ordinal]));
+  const locate = (key: string, hint: number) => {
+    const exact = plan.find((segment) => segment.ordinal === hint && segment.key === key);
+    if (exact) return exact;
+    const matches = plan.filter((segment) => segment.key === key);
+    return matches.length === 1 ? matches[0] : undefined;
+  };
   const resolved: ResolvedHighlight[] = [];
   for (const highlight of bookmarks) {
     if (!isHighlight(highlight) || highlight.endSegmentKey === null) continue;
-    const start = ordinalOf.get(highlight.segmentKey);
-    const end = ordinalOf.get(highlight.endSegmentKey);
-    if (start === undefined || end === undefined) continue;
-    resolved.push({ highlight, start: Math.min(start, end), end: Math.max(start, end) });
+    const first = locate(highlight.segmentKey, highlight.segmentOrdinal);
+    const last = locate(highlight.endSegmentKey, highlight.endSegmentOrdinal!);
+    if (!first || !last || first.ordinal > last.ordinal) continue;
+    const startOffset = highlight.startOffset ?? 0;
+    const endOffset = highlight.endOffset ?? last.text.length;
+    if (!validOffset(first.text, startOffset) || !validOffset(last.text, endOffset)
+      || (first.ordinal === last.ordinal && startOffset >= endOffset)) continue;
+    resolved.push({ highlight, start: first.ordinal, end: last.ordinal, startOffset, endOffset });
   }
   return resolved.sort((a, b) => a.start - b.start || a.end - b.end);
+}
+
+function validOffset(text: string, offset: number): boolean {
+  return Number.isSafeInteger(offset) && offset >= 0 && offset <= text.length
+    && !(offset > 0 && /[\uD800-\uDBFF]/.test(text[offset - 1]) && /[\uDC00-\uDFFF]/.test(text[offset] ?? ''));
+}
+
+/** Linear coordinates are private to an edit; only stable segment endpoints are stored. */
+function coordinates(plan: readonly PlanSegment[]) {
+  let cursor = 0;
+  const spans = plan.map((segment) => {
+    const start = cursor;
+    cursor += segment.text.length + 1;
+    return { ...segment, start, end: cursor - 1 };
+  });
+  const bounds = (range: HighlightRange): [number, number] | null => {
+    const first = spans.find((span) => span.ordinal === range.start);
+    const last = spans.find((span) => span.ordinal === range.end);
+    const a = range.startOffset ?? 0;
+    const b = range.endOffset ?? last?.text.length ?? 0;
+    if (!first || !last || !validOffset(first.text, a) || !validOffset(last.text, b)) return null;
+    return first.start + a < last.start + b ? [first.start + a, last.start + b] : null;
+  };
+  const range = (a: number, b: number): HighlightRange | null => {
+    const covered = spans.filter((span) => span.end > a && span.start < b);
+    const first = covered[0], last = covered.at(-1);
+    return first && last ? {
+      start: first.ordinal, end: last.ordinal,
+      startOffset: Math.max(0, a - first.start), endOffset: Math.min(last.text.length, b - last.start),
+    } : null;
+  };
+  return { bounds, range };
+}
+
+export function highlightCoverage(plan: readonly PlanSegment[], highlights: readonly ResolvedHighlight[], target: HighlightRange) {
+  const { bounds } = coordinates(plan);
+  const selected = bounds(target);
+  if (!selected) return { covered: false, overlaps: false };
+  let through = selected[0];
+  let overlaps = false;
+  for (const entry of highlights) {
+    const extent = bounds(entry);
+    if (!extent || extent[1] <= selected[0] || extent[0] >= selected[1]) continue;
+    overlaps = true;
+    if (extent[0] <= through) through = Math.max(through, extent[1]);
+  }
+  return { covered: through >= selected[1], overlaps };
+}
+
+/** Add by union; remove by subtraction, retaining both sides of a middle cut. */
+export function editHighlightRanges(
+  plan: readonly PlanSegment[], rows: readonly DocumentBookmark[], target: HighlightRange, mode: 'add' | 'remove',
+): HighlightEdit | null {
+  const expected = rows.filter(isHighlight);
+  const placed = resolveHighlights(plan, expected);
+  const { bounds, range } = coordinates(plan);
+  const selection = bounds(target);
+  if (!selection) return null;
+  let [low, high] = selection;
+  const replacement = (entry: HighlightRange, source?: DocumentBookmark): HighlightEdit['replacements'][number] => {
+    const first = plan.find((segment) => segment.ordinal === entry.start)!;
+    const last = plan.find((segment) => segment.ordinal === entry.end)!;
+    return {
+      id: crypto.randomUUID(), sourceId: source?.id,
+      segmentKey: first.key, segmentOrdinal: first.ordinal,
+      endSegmentKey: last.key, endSegmentOrdinal: last.ordinal,
+      startOffset: entry.startOffset ?? 0, endOffset: entry.endOffset ?? last.text.length,
+      label: source?.label ?? null, snippet: truncateBookmarkSnippet(highlightText(plan, entry)),
+    };
+  };
+  const affected = new Set<string>();
+  const added: HighlightEdit['replacements'] = [];
+  if (mode === 'add') {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const entry of placed) {
+        const extent = bounds(entry)!;
+        if (extent[0] >= high || extent[1] <= low || affected.has(entry.highlight.id)) continue;
+        affected.add(entry.highlight.id);
+        low = Math.min(low, extent[0]); high = Math.max(high, extent[1]); changed = true;
+      }
+    }
+    const sources = placed.filter((entry) => affected.has(entry.highlight.id)).map((entry) => entry.highlight);
+    const source = sources.toSorted((a, b) => a.createdAtMs - b.createdAtMs)[0];
+    const next = replacement(range(low, high)!, source);
+    next.label = [...new Set(sources.map((row) => row.label).filter(Boolean))].join('\n') || null;
+    added.push(next);
+  } else {
+    for (const entry of placed) {
+      const [a, b] = bounds(entry)!;
+      if (a >= high || b <= low) continue;
+      affected.add(entry.highlight.id);
+      for (const [left, right] of [[a, Math.min(low, b)], [Math.max(high, a), b]]) {
+        const remaining = left < right ? range(left, right) : null;
+        if (remaining) added.push(replacement(remaining, entry.highlight));
+      }
+    }
+  }
+  return {
+    expected,
+    replacements: [...expected.filter((row) => !affected.has(row.id)).map((row) => ({
+      id: row.id, segmentKey: row.segmentKey, segmentOrdinal: row.segmentOrdinal,
+      endSegmentKey: row.endSegmentKey!, endSegmentOrdinal: row.endSegmentOrdinal!,
+      ...(row.startOffset == null ? {} : { startOffset: row.startOffset, endOffset: row.endOffset! }),
+      label: row.label, snippet: row.snippet,
+    })), ...added],
+  };
 }
 
 /** The highlights covering any sentence in `[from, to]`. */
@@ -118,10 +239,11 @@ export function mergeHighlightRange(
 }
 
 /** The full text of a highlight's sentences, joined as they are read. */
-export function highlightText(plan: readonly PlanSegment[], entry: Pick<ResolvedHighlight, 'start' | 'end'>): string {
+export function highlightText(plan: readonly PlanSegment[], entry: HighlightRange): string {
   return plan
     .filter((segment) => segment.ordinal >= entry.start && segment.ordinal <= entry.end)
-    .map((segment) => segment.text.replace(/\s+/gu, ' ').trim())
+    .map((segment) => segment.text.slice(segment.ordinal === entry.start ? entry.startOffset ?? 0 : 0,
+      segment.ordinal === entry.end ? entry.endOffset ?? segment.text.length : segment.text.length).replace(/\s+/gu, ' ').trim())
     .filter(Boolean)
     .join(' ');
 }

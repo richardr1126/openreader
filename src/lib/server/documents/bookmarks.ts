@@ -15,6 +15,8 @@ export type BookmarkRow = {
   segmentOrdinal: number;
   endSegmentKey: string | null;
   endSegmentOrdinal: number | null;
+  startOffset: number | null;
+  endOffset: number | null;
   label: string | null;
   snippet: string;
   createdAt: number | null;
@@ -29,6 +31,8 @@ export const bookmarkSelection = {
   segmentOrdinal: userDocumentBookmarks.segmentOrdinal,
   endSegmentKey: userDocumentBookmarks.endSegmentKey,
   endSegmentOrdinal: userDocumentBookmarks.endSegmentOrdinal,
+  startOffset: userDocumentBookmarks.startOffset,
+  endOffset: userDocumentBookmarks.endOffset,
   label: userDocumentBookmarks.label,
   snippet: userDocumentBookmarks.snippet,
   createdAt: userDocumentBookmarks.createdAt,
@@ -41,6 +45,8 @@ export type ParsedBookmarkCreate = {
   segmentOrdinal: number;
   endSegmentKey: string | null;
   endSegmentOrdinal: number | null;
+  startOffset: number | null;
+  endOffset: number | null;
   label: string | null;
   snippet: string;
 };
@@ -92,6 +98,14 @@ export function parseBookmarkCreateBody(body: unknown): ParseResult<ParsedBookma
   }
 
   const label = normalizeBookmarkLabel(record.label);
+  const startOffset = record.startOffset ?? null;
+  const endOffset = record.endOffset ?? null;
+  if ((startOffset === null) !== (endOffset === null)
+    || (startOffset !== null && (!Number.isSafeInteger(startOffset) || (startOffset as number) < 0
+      || !Number.isSafeInteger(endOffset) || (endOffset as number) < 0 || end.endSegmentKey === null
+      || (end.endSegmentOrdinal === position.segmentOrdinal && (endOffset as number) <= (startOffset as number))))) {
+    return { ok: false, error: 'Invalid highlight offsets' };
+  }
   if (label === false) return { ok: false, error: 'Invalid label' };
 
   if (typeof record.snippet !== 'string') return { ok: false, error: 'Invalid snippet' };
@@ -99,7 +113,7 @@ export function parseBookmarkCreateBody(body: unknown): ParseResult<ParsedBookma
 
   return {
     ok: true,
-    value: { id, ...position, ...end, label: label ?? null, snippet },
+    value: { id, ...position, ...end, startOffset: startOffset as number | null, endOffset: endOffset as number | null, label: label ?? null, snippet },
   };
 }
 
@@ -112,6 +126,8 @@ export function toDocumentBookmark(row: BookmarkRow): DocumentBookmark {
     segmentOrdinal: Number(row.segmentOrdinal),
     endSegmentKey: row.endSegmentOrdinal === null ? null : row.endSegmentKey,
     endSegmentOrdinal: row.endSegmentOrdinal === null ? null : Number(row.endSegmentOrdinal),
+    startOffset: row.startOffset ?? null,
+    endOffset: row.endOffset ?? null,
     label: row.label ?? null,
     snippet: row.snippet ?? '',
     createdAtMs: Number(row.createdAt ?? 0),
