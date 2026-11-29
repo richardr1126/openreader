@@ -151,6 +151,11 @@ export const ttsPlaybackPlanOperationCreateSchema = z.object({
   planning: ttsPlaybackPlanningSchema,
 }).strict();
 
+/** A plan lookup. A held plan from another layout is refused, as a session would refuse it. */
+export const ttsPlaybackPlanResolveSchema = ttsPlaybackPlanOperationCreateSchema.extend({
+  planObjectKey: z.string().trim().min(1).max(2048).optional(),
+}).strict();
+
 export const ttsPlaybackOperationCreateSchema = ttsPlaybackPlanOperationCreateSchema.extend({
   sessionId: z.string().trim().min(1).max(128),
   planObjectKey: z.string().trim().min(1).max(2048),

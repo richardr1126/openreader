@@ -133,6 +133,10 @@ vi.mock('@/lib/server/compute-worker/client', async (importOriginal) => ({
     await importOriginal<typeof import('@/lib/server/compute-worker/client')>()
   ).isComputeWorkerUnavailableError,
   isComputeWorkerAvailable: vi.fn(() => true),
+  computeWorkerRefusal: (error: unknown) => {
+    const refusal = error as { status?: number; code?: string } | null;
+    return refusal?.status ? { status: refusal.status, code: refusal.code ?? null } : null;
+  },
   ComputeWorkerClient: class ComputeWorkerClient {
     resolveTtsPlaybackSession = hoisted.resolveSession;
     resolveTtsPlaybackExportArtifact = hoisted.resolveArtifact;
@@ -903,6 +907,14 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
       redo();
 
       expect((await get(json.id)).json.generation).toMatchObject({ state: 'failed', issue: { code: 'PLAN_LAYOUT_CHANGED' } });
+    });
+
+    test('a read reports it even before anything plans the new layout', async () => {
+      hoisted.scopes.value = ['documents:read'];
+      hoisted.findPlan.mockRejectedValue(Object.assign(new Error('refused'), { status: 409, code: 'PLAN_LAYOUT_CHANGED' }));
+      const { json } = await lookup();
+
+      expect(json.generation).toMatchObject({ state: 'failed', issue: { code: 'PLAN_LAYOUT_CHANGED' } });
     });
   });
 

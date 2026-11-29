@@ -17,7 +17,7 @@ import {
   ComputeAdmissionLimitedError,
   createAdmittedComputeOperation,
 } from '@/lib/server/compute-limits/run-admitted';
-import { ComputeWorkerClient, isComputeWorkerAvailable, isComputeWorkerUnavailableError } from '@/lib/server/compute-worker/client';
+import { ComputeWorkerClient, computeWorkerRefusal, isComputeWorkerAvailable, isComputeWorkerUnavailableError } from '@/lib/server/compute-worker/client';
 import type {
   TtsPlaybackExportProgressSummary,
   TtsPlaybackPlanResult,
@@ -67,6 +67,11 @@ export type AudiobookCaller = {
  * - start, retry-skipped, stop: a caller's explicit command.
  */
 type AudiobookCommand = 'read' | 'advance' | 'start' | 'retry-skipped' | 'stop';
+
+const PLAN_LAYOUT_CHANGED_ISSUE = {
+  code: 'PLAN_LAYOUT_CHANGED',
+  message: 'This reading plan belongs to an earlier PDF layout. Reload the document.',
+} as const;
 
 export class ChapterNotFoundError extends Error {
   constructor() {
@@ -319,7 +324,13 @@ async function advanceAudiobook(input: {
     // A stop never plans, but an adopted run's request has no plan stored yet:
     // find the plan it runs on so the run can still be stopped.
     if (command === 'read' || command === 'stop') {
-      const existing = await findPlaybackPlanOperation({ parsed: intent.parsed, scope, planningInput: { settingsHash, settingsJson, planning } });
+      let existing;
+      try {
+        existing = await findPlaybackPlanOperation({ parsed: intent.parsed, scope, planningInput: { settingsHash, settingsJson, planning } });
+      } catch (error) {
+        if (computeWorkerRefusal(error)?.code !== 'PLAN_LAYOUT_CHANGED') throw error;
+        return reportGeneration('failed', { issue: PLAN_LAYOUT_CHANGED_ISSUE });
+      }
       // A read builds nothing, so once the plan operation has expired it
       // reports the held plan rather than hiding a finished audiobook.
       if (!existing && command === 'read' && heldPlanObjectKey) return heldPlanObjectKey;
@@ -350,10 +361,7 @@ async function advanceAudiobook(input: {
       return reportGeneration('failed', { operationId: operation.opId, issue: exportOperationIssue(operation) });
     }
     if (heldPlanObjectKey && planResult.planObjectKey !== heldPlanObjectKey) {
-      return reportGeneration('failed', {
-        operationId: operation.opId,
-        issue: { code: 'PLAN_LAYOUT_CHANGED', message: 'This reading plan belongs to an earlier PDF layout. Reload the document.' },
-      });
+      return reportGeneration('failed', { operationId: operation.opId, issue: PLAN_LAYOUT_CHANGED_ISSUE });
     }
     if (command !== 'read' && !heldPlanObjectKey) {
       await db.update(audiobookRequests).set({ planObjectKey: planResult.planObjectKey }).where(eq(audiobookRequests.id, id));

@@ -370,6 +370,23 @@ describe('compute worker API routes', () => {
     }
   });
 
+  test('resolving a plan refuses a held plan from another layout', async () => {
+    const payload = {
+      userId: 'user-1',
+      storageUserId: 'user-1',
+      documentId: 'e'.repeat(64),
+      documentVersion: 123,
+      readerType: 'pdf',
+      settingsHash: 'settings-hash',
+      settingsJson: { providerRef: 'p', providerType: 'openai', ttsModel: 'm', voice: 'v', nativeSpeed: 1 },
+      planning: { enforceSourceBoundaries: true, documentSource: { namespace: null, extent: 'document', layoutRevision: 'after-redo' } },
+      planObjectKey: 'plans/from-the-earlier-layout.json',
+    };
+    const response = await runtime.app.inject({ method: 'POST', url: '/v1/tts-playback/plans/resolve', headers: AUTH, payload });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: 'PLAN_LAYOUT_CHANGED' });
+  });
+
   test('creates isolated TTS playback plan operations', async () => {
     const documentId = 'f'.repeat(64);
     const response = await runtime.app.inject({

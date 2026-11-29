@@ -23,6 +23,7 @@ import type {
   TtsPlaybackExportProgressRequest,
   TtsPlaybackExportProgressSummary,
   TtsPlaybackPlanRequest,
+  TtsPlaybackPlanResolveRequest,
   TtsPlaybackSessionCancelResponse,
   TtsPlaybackSessionState,
   TtsPlaybackCompletedSegment,
@@ -218,7 +219,8 @@ export class ComputeWorkerClient {
     return this.requestJson('POST', '/v1/tts-playback/plans/jobs', input);
   }
 
-  resolveTtsPlaybackPlanOperation(input: TtsPlaybackPlanRequest): Promise<ComputeOperation | null> {
+  /** Refuses (409 PLAN_LAYOUT_CHANGED) a held `planObjectKey` from another layout. */
+  resolveTtsPlaybackPlanOperation(input: TtsPlaybackPlanResolveRequest): Promise<ComputeOperation | null> {
     return this.requestJson('POST', '/v1/tts-playback/plans/resolve', input);
   }
 

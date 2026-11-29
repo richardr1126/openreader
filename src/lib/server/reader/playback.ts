@@ -188,15 +188,20 @@ export async function resolveSpeechSettings(
   };
 }
 
-/** Reports the canonical plan operation for one playback request without creating one. */
+/**
+ * Reports the canonical plan operation for one playback request without
+ * creating one. A held plan from another layout is refused by the worker with
+ * PLAN_LAYOUT_CHANGED, even when nothing has planned the current layout yet.
+ */
 export function findPlaybackPlanOperation(input: {
   parsed: ParsedTtsPlaybackRequestBody;
   scope: ResolvedSegmentDocumentScope;
   planningInput: Awaited<ReturnType<typeof buildTtsPlaybackPlanningInput>>;
 }): Promise<ComputeOperation | null> {
-  return new ComputeWorkerClient().resolveTtsPlaybackPlanOperation(
-    toTtsPlaybackPlanRequest({ parsed: input.parsed, scope: input.scope, ...input.planningInput }),
-  );
+  return new ComputeWorkerClient().resolveTtsPlaybackPlanOperation({
+    ...toTtsPlaybackPlanRequest({ parsed: input.parsed, scope: input.scope, ...input.planningInput }),
+    ...(input.parsed.planObjectKey ? { planObjectKey: input.parsed.planObjectKey } : {}),
+  });
 }
 
 /** Creates or reuses the canonical plan operation for one playback request. */
