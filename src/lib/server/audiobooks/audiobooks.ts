@@ -443,6 +443,17 @@ async function advanceAudiobook(input: {
     // A run that finished before the cancel reached it was not cancelled.
     if (canceled) input.onRunCancelled?.();
     current = await readGeneration();
+  } else if (command === 'stop' && generationOperationId) {
+    // A run started before a layout redo landed belongs to a session named
+    // by the earlier layout's settings hash, which the current hash cannot
+    // rebuild. Its operation still names that session.
+    const operation = await client.getOperation(generationOperationId);
+    const runSessionId = operation?.subject.kind === 'tts_playback' ? operation.subject.sessionId : null;
+    const run = runSessionId && runSessionId !== sessionId ? await client.getTtsPlaybackSession(runSessionId) : null;
+    if (run && (run.status === 'queued' || run.status === 'running')) {
+      const { canceled } = await client.cancelTtsPlaybackSession(runSessionId!, run.generationRunId ?? null);
+      if (canceled) input.onRunCancelled?.();
+    }
   }
 
   // Advancing resumes a run that never began or was lost to a worker restart,

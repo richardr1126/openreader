@@ -13,6 +13,7 @@ const hoisted = vi.hoisted(() => ({
   deleteArtifact: vi.fn(),
   artifactId: vi.fn(),
   getOperation: vi.fn(),
+  getSession: vi.fn(),
   plan: vi.fn(),
   readPlan: vi.fn(),
   storageLimit: vi.fn(),
@@ -141,6 +142,7 @@ vi.mock('@/lib/server/compute-worker/client', async (importOriginal) => ({
     cancelTtsPlaybackSession = hoisted.cancelSession;
     deleteTtsPlaybackExportArtifact = hoisted.deleteArtifact;
     getOperation = hoisted.getOperation;
+    getTtsPlaybackSession = hoisted.getSession;
   },
 }));
 
@@ -286,7 +288,7 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
     for (const mock of [
       hoisted.resolveSession, hoisted.resolveArtifact, hoisted.createPlayback, hoisted.createArtifact,
       hoisted.createAdmitted, hoisted.exportProgress, hoisted.cancelSession, hoisted.deleteArtifact, hoisted.artifactId,
-      hoisted.getOperation, hoisted.plan,
+      hoisted.getOperation, hoisted.getSession, hoisted.plan,
       hoisted.readPlan, hoisted.findPlan, hoisted.ensurePdf, hoisted.settingsHash, hoisted.storageLimit,
     ]) mock.mockReset();
     hoisted.storageLimit.mockResolvedValue(null);
@@ -398,6 +400,26 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
     expect(hoisted.cancelSession).toHaveBeenCalledWith('session-1', 'observed-run');
     expect(json).toMatchObject({ status: 'cancelled', generation: { state: 'stopped' } });
     expect(hoisted.exportProgress).not.toHaveBeenCalled();
+    expect(hoisted.rows).toEqual([expect.objectContaining({ id: started.id, cancelledAt: expect.any(Number) })]);
+  });
+
+  test('Stop reaches a run started before a layout redo landed', async () => {
+    hoisted.resolveSession.mockResolvedValue({
+      session: { status: 'running', generationRunId: 'earlier-layout-run' },
+      operation: { opId: 'generation-op', status: 'running' },
+    });
+    const { json: started } = await start({ includeProgress: false });
+    // The redo renamed the session for the current layout; the run's own is untouched.
+    hoisted.resolveSession.mockResolvedValue({ session: null, operation: null, progress: null });
+    hoisted.getOperation.mockResolvedValue({
+      opId: 'generation-op', status: 'running',
+      subject: { kind: 'tts_playback', documentId: 'doc-1', sessionId: 'earlier-layout-session' },
+    });
+    hoisted.getSession.mockResolvedValue({ status: 'running', generationRunId: 'earlier-layout-run' });
+
+    await stop(started.id);
+
+    expect(hoisted.cancelSession).toHaveBeenCalledWith('earlier-layout-session', 'earlier-layout-run');
     expect(hoisted.rows).toEqual([expect.objectContaining({ id: started.id, cancelledAt: expect.any(Number) })]);
   });
 
