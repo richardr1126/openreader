@@ -129,7 +129,7 @@ const CONFIRM_COPY: Record<LibraryAudioReclaimTarget, { title: string; message: 
   },
   all: {
     title: 'Delete all audio?',
-    message: 'All generated audio and audiobook exports for every document will be deleted. Playback regenerates audio the next time you press play. Open readers should be reloaded.',
+    message: 'All generated audio and audiobooks for every document will be deleted. Playback regenerates audio the next time you press play. Open readers should be reloaded.',
     confirmText: 'Delete all audio',
   },
 };

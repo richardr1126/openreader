@@ -192,6 +192,23 @@ describe('playback session continuation controller', () => {
     } finally { await app.close(); }
   });
 
+  test('refuses to resume a session a cache clear canceled', async () => {
+    const fixture = createFixture(playbackSession({ status: 'canceled', playbackActive: false }));
+    const app = Fastify();
+    registerPlaybackSessionRoutes({ ...fixture.context, app } as ComputeWorkerRouteContext,
+      fixture.readModel, fixture.controller);
+    try {
+      const resumed = await app.inject({ method: 'PUT', url: '/v1/tts-playback/sessions/session-1/cursor',
+        payload: {
+          ordinal: 12, playbackActive: true,
+          sessionInstanceId: resolveTtsPlaybackSessionInstanceId(fixture.currentSession()),
+        } });
+      expect(resumed.statusCode).toBe(409);
+      expect(fixture.currentSession()).toMatchObject({ status: 'canceled', playbackActive: false });
+      expect(fixture.enqueueOrReuse).not.toHaveBeenCalled();
+    } finally { await app.close(); }
+  });
+
   test('does not enqueue cursor or stream continuations while explicitly paused', async () => {
     const fixture = createFixture(playbackSession({ playbackActive: false }));
 

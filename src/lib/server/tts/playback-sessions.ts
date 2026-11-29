@@ -42,7 +42,11 @@ export async function resolveTtsPlaybackSession(
   if (!ctxOrRes.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const session = await getComputeWorkerClient().getTtsPlaybackSession(normalizedSessionId);
-  if (!session || session.userId !== ctxOrRes.userId) {
+  if (!session) {
+    // A cache clear or expiry removed it; the tab must start a new session.
+    return NextResponse.json({ error: 'Playback session is no longer active', code: 'TTS_PLAYBACK_SESSION_GONE' }, { status: 404 });
+  }
+  if (session.userId !== ctxOrRes.userId) {
     return NextResponse.json({ error: 'Playback session not found' }, { status: 404 });
   }
   if (Number(session.expiresAt) <= Date.now()) {

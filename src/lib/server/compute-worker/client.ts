@@ -47,10 +47,16 @@ class WorkerHttpError extends Error {
     message: string,
     readonly status: number,
     readonly retryAfterMs: number | null = null,
+    readonly code: string | null = null,
   ) {
     super(message);
     this.name = 'WorkerHttpError';
   }
+}
+
+/** The worker's status and error code for a request it refused, else null. */
+export function computeWorkerRefusal(error: unknown): { status: number; code: string | null } | null {
+  return error instanceof WorkerHttpError ? { status: error.status, code: error.code } : null;
 }
 
 // A hung worker must not hold callers forever, including those holding a lock.
@@ -476,11 +482,21 @@ export class ComputeWorkerClient {
         `Worker request failed (${method} ${path}): ${response.status}${detail ? ` ${detail}` : ''}`,
         response.status,
         parseRetryAfterMs(response.headers.get('retry-after')),
+        parseErrorCode(detail),
       );
     }
     if (response.status === 204) return undefined as T;
     const parsed = await response.json() as T;
     return parsed;
+  }
+}
+
+function parseErrorCode(detail: string): string | null {
+  try {
+    const code = (JSON.parse(detail) as { code?: unknown } | null)?.code;
+    return typeof code === 'string' ? code : null;
+  } catch {
+    return null;
   }
 }
 

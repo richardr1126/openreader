@@ -42,6 +42,7 @@ import { useTtsDocumentExport, type TtsDocumentAudioExportRequest } from '@/hook
 import type { Audiobook } from '@/types/tts-export';
 import { useTtsPlanController } from '@/hooks/audio/useTtsPlanController';
 import { useTtsPlaybackModel } from '@/hooks/audio/useTtsPlaybackModel';
+import { usePlanLayoutRecovery } from '@/hooks/audio/usePlanLayoutRecovery';
 import { useTtsPlaybackSettings, type BookVoiceChange } from '@/hooks/audio/useTtsPlaybackSettings';
 import type { TtsPlaybackPlanPayload, TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
 import { isPlaybackPhaseProcessing } from '@/lib/client/tts/playback-control';
@@ -367,6 +368,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
   }, [setSelectedOrdinal]);
 
   const advanceRef = useRef<((backwards?: boolean) => void | Promise<void>) | null>(null);
+  const planLayoutRecoveryRef = useRef<() => boolean>(() => false);
   const {
     acceptBootstrapPlaybackPlan,
     applyPlaybackPlan,
@@ -405,9 +407,9 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
   const {
     playbackPhase,
     playbackTimeSec, modelDownload,
-    abortAudio: controllerAbortAudio,
-    cancelPendingSeek: controllerCancelPendingSeek,
-    pauseActivePlayback: controllerPauseActivePlayback,
+    abortAudio,
+    cancelPendingSeek,
+    pauseActivePlayback,
     seekPlaybackTo: controllerSeekPlaybackTo,
     seekPlaybackToOrdinal: controllerSeekPlaybackToOrdinal,
     syncActivePlaybackToOrdinal,
@@ -430,12 +432,10 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     setCurrentSentenceAlignment,
     setCurrentWordIndex,
     onAdvance: () => advanceRef.current?.(),
+    onPlanLayoutChanged: () => planLayoutRecoveryRef.current(),
     controller: playbackController,
   });
 
-  const abortAudio = controllerAbortAudio;
-  const cancelPendingSeek = controllerCancelPendingSeek;
-  const pauseActivePlayback = controllerPauseActivePlayback;
   const seekPlaybackTo = useCallback((seconds: number) => {
     followingNarrationRef.current = true;
     setFollowing(true);
@@ -446,7 +446,6 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     setFollowing(true);
     return controllerSeekPlaybackToOrdinal(ordinal);
   }, [controllerSeekPlaybackToOrdinal]);
-  const togglePlay = controllerTogglePlay;
 
   const {
     pause,
@@ -622,6 +621,8 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     updateConfig,
     reacquirePlaybackPlan,
   });
+  const togglePlay = usePlanLayoutRecovery({ recoveryRef: planLayoutRecoveryRef, isPlayingRef, playbackPlanRef, restartSeqRef, pauseEpochRef,
+    playbackPlanKey: playbackPlan?.planObjectKey ?? null, clearSegmentCaches, setIsPlaying, togglePlay: controllerTogglePlay });
 
   const isProcessing = isInteractionProcessing
     || isPlaybackPhaseProcessing(isPlaying, playbackPhase);

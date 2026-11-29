@@ -149,7 +149,7 @@ export type TtsPlaybackCompletedSegment = {
 };
 
 export type PdfLayoutResolution = {
-  artifact: { objectKey: string } | null;
+  artifact: { objectKey: string; layoutRevision: string | null } | null;
   operation: ComputeOperation<PdfLayoutResult> | null;
 };
 

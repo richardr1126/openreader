@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   totals: vi.fn(),
   audioDocumentIds: [] as string[],
   reclaim: vi.fn(),
+  deleteAudiobooks: vi.fn(),
   owned: new Set<string>(),
   workerAvailable: true,
   authorized: true,
@@ -26,6 +27,7 @@ vi.mock('@/lib/server/compute-worker/client', async (importOriginal) => ({
     reclaimTtsPlaybackCache: mocks.reclaim,
   }),
 }));
+vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ deleteDocumentAudiobookRequests: mocks.deleteAudiobooks }));
 vi.mock('@/lib/server/auth/auth', () => ({
   requireAuthContext: async () => (mocks.authorized
     ? { userId: 'user-1' }
@@ -164,10 +166,21 @@ describe('storage routes', () => {
     mocks.audioDocumentIds = ['kept', 'a', 'b', 'c', 'd', 'e', 'f'];
     const response = await libraryReclaim(post('/api/tts/storage/reclaim', { target: 'orphaned' }));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ reclaimedDocuments: 5, remainingDocuments: 1, deletedObjects: 15 });
+    expect(await response.json()).toEqual({ reclaimedDocuments: 5, remainingDocuments: 1, deletedObjects: 15, deletedAudiobooks: 0 });
     const reclaimed = mocks.reclaim.mock.calls.map(([input]) => input);
     expect(reclaimed.map((input) => input.documentId)).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(reclaimed.every((input) => input.keep === null && input.storageUserId === 'user-1')).toBe(true);
+    expect(mocks.deleteAudiobooks).not.toHaveBeenCalled();
+  });
+
+  test('deleting all audio also removes the audiobooks whose files it deleted', async () => {
+    mocks.audioDocumentIds = ['a', 'b'];
+    mocks.deleteAudiobooks.mockResolvedValue(2);
+    const response = await libraryReclaim(post('/api/tts/storage/reclaim', { target: 'all' }));
+    expect(await response.json()).toEqual({ reclaimedDocuments: 2, remainingDocuments: 0, deletedObjects: 6, deletedAudiobooks: 4 });
+    expect(mocks.deleteAudiobooks.mock.calls).toEqual([['user-1', 'a'], ['user-1', 'b']]);
+    // Requests go before the audio, which keeps the document selected for a retry.
+    expect(mocks.deleteAudiobooks.mock.invocationCallOrder[0]).toBeLessThan(mocks.reclaim.mock.invocationCallOrder[0]);
   });
 
   test('rejects unknown library reclaim targets', async () => {

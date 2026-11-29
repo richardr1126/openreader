@@ -97,6 +97,87 @@ async function setHighlightMode(page: Page, sentence: boolean, words: boolean) {
   await expect(settings).toBeHidden();
 }
 
+/** Clearing the cache with a layout redo must leave a plan that plays. */
+async function redoPdfLayoutAndPlay(page: Page) {
+  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
+  await settings.getByRole('button', { name: 'Clear document cache', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Clear document cache?', exact: true });
+  const redo = confirm.getByRole('switch', { name: 'Also redo page layout detection', exact: true });
+  await redo.click();
+  await expect(redo).toHaveAttribute('aria-checked', 'true');
+  await confirm.getByRole('button', { name: 'Clear cache', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cache cleared. Redoing the page layout.' })).toBeVisible();
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await expect(play).toBeEnabled({ timeout: 60_000 });
+  await play.click();
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  await expect(pause).toBeVisible({ timeout: 60_000 });
+  await pause.click();
+}
+
+function playbackSessionCreated(page: Page) {
+  return page.waitForResponse((response) => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === '/api/tts/stream/sessions' && response.status() === 202, { timeout: 60_000 });
+}
+
+async function expectPlaybackAdvancing(page: Page) {
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 60_000 });
+  const from = await readPlaybackPosition(page);
+  await expect.poll(() => readPlaybackPosition(page), { timeout: 30_000 }).toBeGreaterThan(from + 1);
+  await expect(page.getByRole('status').filter({ hasText: 'Try Play again' })).toHaveCount(0);
+}
+
+/**
+ * A tab opened before another tab redid the PDF layout holds the earlier plan,
+ * and the redo cancels its session. Its next Play re-plans and plays.
+ */
+async function verifyStaleReaderRecovery(page: Page) {
+  const stale = await page.context().newPage();
+  await stale.goto(page.url());
+  const play = stale.getByRole('button', { name: 'Play', exact: true });
+  const pause = stale.getByRole('button', { name: 'Pause', exact: true });
+  await expect(play).toBeEnabled({ timeout: 60_000 });
+  await play.click();
+  await expect(pause).toBeVisible({ timeout: 60_000 });
+  await pause.click();
+  await expect(play).toBeVisible();
+
+  await page.bringToFront();
+  await redoPdfLayoutAndPlay(page);
+  await stale.bringToFront();
+  await stale.getByRole('button', { name: 'Open audiobook export', exact: true }).click();
+  const exportDialog = stale.getByRole('dialog', { name: 'Export audiobook', exact: true });
+  await expect(exportDialog.getByRole('status').filter({
+    hasText: 'The document\'s page layout changed since this tab opened it.',
+  })).toBeVisible({ timeout: 30_000 });
+  await expect(exportDialog.getByRole('button', { name: 'Reload', exact: true })).toBeVisible();
+  await stale.getByRole('button', { name: 'Hide audiobook export', exact: true }).click();
+  await expect(exportDialog).toBeHidden();
+
+  let replanned = playbackSessionCreated(stale);
+  await play.click();
+  await replanned;
+  await expectPlaybackAdvancing(stale);
+
+  // Playing, it pauses once the cancellation reaches it rather than taking the
+  // session from the tab that redid the layout; Play then re-plans.
+  let staleStarts = 0;
+  stale.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tts/stream/sessions') staleStarts += 1;
+  });
+  await page.bringToFront();
+  await redoPdfLayoutAndPlay(page);
+  await stale.bringToFront();
+  await expect(play).toBeVisible({ timeout: 30_000 });
+  expect(staleStarts).toBe(0);
+  replanned = playbackSessionCreated(stale);
+  await play.click();
+  await replanned;
+  await expectPlaybackAdvancing(stale);
+  await stale.close();
+}
+
 async function readEpubSegmentHighlightCount(page: Page) {
   return page.frameLocator('iframe').locator('body').evaluate((body) => {
     const view = body.ownerDocument.defaultView as (Window & {
@@ -352,7 +433,7 @@ async function returnToLibrary(page: Page) {
 }
 
 test('anonymous user controls playback across every accepted document journey', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   await enterAnonymousLibrary(page);
 
   // Exercise added silence through the real provider, progressive stream,
@@ -559,6 +640,7 @@ test('anonymous user controls playback across every accepted document journey', 
 
   await openDocument(page, pdfLinks.and(page.locator(`[href="${sourcePdfHref}"]`)), 'sample.pdf');
   await verifyWordOnlyPlayback(page, 'pdf');
+  await verifyStaleReaderRecovery(page);
   await startAndCancelPlayback(page);
   await returnToLibrary(page);
 

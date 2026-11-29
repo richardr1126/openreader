@@ -425,11 +425,29 @@ export const postTtsPlaybackCursor = async (
     signal: AbortSignal.any([AbortSignal.timeout(10_000), ...(options.signal ? [options.signal] : [])]),
   }).catch(() => null);
   if (!response?.ok) {
-    if (options.requireAcknowledgement) throw new Error('Playback activation could not be confirmed');
-    return null;
+    if (!options.requireAcknowledgement) return null;
+    const code = response ? await response.json().then((body: { code?: unknown }) => body?.code, () => null) : null;
+    throw code === PLAYBACK_SESSION_GONE
+      ? new PlaybackSessionGoneError()
+      : new Error('Playback activation could not be confirmed');
   }
   return response.json().catch(() => null);
 };
+
+const PLAYBACK_SESSION_GONE = 'TTS_PLAYBACK_SESSION_GONE';
+
+/** A cache clear removed this tab's session, or another prepare replaced it. */
+export class PlaybackSessionGoneError extends Error {
+  constructor() {
+    super('Playback session is no longer active');
+    this.name = 'PlaybackSessionGoneError';
+  }
+}
+
+/** The tab's reading plan predates a PDF layout redo; it must re-plan first. */
+export function isPlanLayoutChangedError(error: unknown): boolean {
+  return (error as TTSRequestError | null)?.code === 'PLAN_LAYOUT_CHANGED';
+}
 
 /** A voice preview the server refused, with a message fit to show inline. */
 export class VoicePreviewRequestError extends Error {

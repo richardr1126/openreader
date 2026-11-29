@@ -97,13 +97,20 @@ export function computeSegmentationSignature(input: SegmentationSignatureInput):
 export function buildTtsPlaybackSettingsHash(
   settings: TTSSegmentSettings,
   segmentation: SegmentationSignatureInput,
+  /**
+   * A reparsed PDF's layout revision. Audio is recorded per plan ordinal, so a
+   * new layout must not find the earlier layout's audio. It joins only when
+   * present, so a PDF on its first layout keeps its existing audio.
+   */
+  layoutRevision: string | null = null,
 ): string {
   const separator = String.fromCharCode(0);
-  return createHash('sha256')
+  const hash = createHash('sha256')
     .update(settingsCanonical(settings))
     .update(separator)
-    .update(segmentationSignatureCanonical(segmentation))
-    .digest('hex');
+    .update(segmentationSignatureCanonical(segmentation));
+  if (layoutRevision) hash.update(separator).update(layoutRevision);
+  return hash.digest('hex');
 }
 
 export function buildTtsSegmentSettingsJson(settings: TTSSegmentSettings): TTSSegmentSettings | string {

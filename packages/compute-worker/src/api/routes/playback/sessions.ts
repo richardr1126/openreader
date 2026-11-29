@@ -6,7 +6,12 @@ import {
   buildTtsPlaybackOperationKey,
   buildTtsPlaybackPlanOperationKey,
 } from '../../../operations/keys';
-import { computePlaybackPlanSignature, readPlaybackPlanLayoutRevision } from '../../../jobs/playback/plan';
+import {
+  assertHeldPlanMatchesLayout,
+  computePlaybackPlanSignature,
+  PlanLayoutChangedError,
+  resolvePlaybackPlanLayoutRevision,
+} from '../../../jobs/playback/plan';
 import { isInflightStatus, shouldReuseExistingOperation } from '../../../operations/state-machine';
 import { toComputeOperation } from '../../compute-operation';
 import type { PlaybackSessionController } from '../../playback/session-controller';
@@ -62,6 +67,12 @@ export function registerPlaybackSessionRoutes(
       return reply.code(400).send({ error: 'Live preparation requires a start ordinal and generation identity' });
     }
     if (!playbackStorage) return reply.code(503).send({ error: 'TTS playback storage is unavailable' });
+    try {
+      assertHeldPlanMatchesLayout(parsed.data, context.s3Prefix);
+    } catch (error) {
+      if (!(error instanceof PlanLayoutChangedError)) throw error;
+      return reply.code(409).send({ error: error.message, code: error.code });
+    }
     await controller.putSessionState(parsed.data, 'queued', null, false);
     const session = await readModel.readSession(parsed.data.sessionId);
     if (!session || session.generationRunId !== parsed.data.generationRunId) {
@@ -261,6 +272,11 @@ export function registerPlaybackSessionRoutes(
     if (parsed.data.sessionInstanceId !== sessionInstanceId) {
       return reply.code(409).send({ error: 'Playback session was replaced' });
     }
+    // A canceled session (a cache clear) never generates again, so resuming it
+    // would play only what the browser already buffered.
+    if (session.status === 'canceled') {
+      return reply.code(409).send({ error: 'Playback session was canceled' });
+    }
     await playbackStorage?.sessions.patchSession(sessionId, {
       cursorOrdinal: parsed.data.ordinal,
       cursorUpdatedAt: now,
@@ -361,7 +377,7 @@ export function registerPlaybackJobRoutes(
     const planSignature = computePlaybackPlanSignature({
       ...parsed.data,
       sessionId: `plan:${parsed.data.documentId}:${parsed.data.settingsHash}`,
-    }, await readPlaybackPlanLayoutRevision(parsed.data, context.storage, context.s3Prefix));
+    }, await resolvePlaybackPlanLayoutRevision(parsed.data, context.storage, context.s3Prefix));
     await ensureOrphanedOpRecovery();
     const index = await deps.operationStateStore.getOpIndex?.(buildTtsPlaybackPlanOperationKey({ ...parsed.data, planSignature }));
     const operation = index?.opId ? await deps.operationStateStore.getOpState(index.opId) : null;
@@ -388,7 +404,7 @@ export function registerPlaybackJobRoutes(
     const planSignature = computePlaybackPlanSignature({
       ...parsed.data,
       sessionId: `plan:${parsed.data.documentId}:${parsed.data.settingsHash}`,
-    }, await readPlaybackPlanLayoutRevision(parsed.data, context.storage, context.s3Prefix));
+    }, await resolvePlaybackPlanLayoutRevision(parsed.data, context.storage, context.s3Prefix));
     const requestOp: WorkerOperationRequest = {
       kind: 'tts_playback_plan',
       opKey: buildTtsPlaybackPlanOperationKey({

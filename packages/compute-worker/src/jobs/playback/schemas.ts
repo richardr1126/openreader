@@ -10,6 +10,7 @@ export const ttsPlaybackPlanningSchema = z.object({
     skipBlockKinds: z.array(z.string().trim().min(1).max(64)).max(64).optional(),
     extent: z.enum(['section', 'document']),
     isPlainText: z.boolean().optional(),
+    layoutRevision: z.string().trim().min(1).max(256).nullable().optional(),
   }).strict().optional(),
 }).strict();
 

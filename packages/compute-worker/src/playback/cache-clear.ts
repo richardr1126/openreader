@@ -1,4 +1,4 @@
-import type { ArtifactStorage } from '../infrastructure/storage';
+import { isNotFound, type ArtifactStorage } from '../infrastructure/storage';
 import { ttsPlaybackExportArtifactScopePrefix } from '../storage/artifact-addressing';
 import { deletePrefix, findExportArtifactPrefixesByMetadata, storageUserHash } from '../storage/prefix-cleanup';
 import type { TtsPlaybackResetScope } from './storage';
@@ -14,6 +14,42 @@ export type TtsPlaybackCacheClearResult = {
   deletedPlanObjects: number;
   deletedExportObjects: number;
 };
+
+const PLAN_READ_BATCH = 8;
+
+/**
+ * Plan folders are keyed by document content, which other users can share, so
+ * only this owner's plans are deleted. A plan written before plans recorded an
+ * owner, or one that no longer parses, has no way to say whose it is and is
+ * deleted as before.
+ */
+async function deleteOwnedPlans(storage: ArtifactStorage, planPrefix: string, storageUserId: string): Promise<number> {
+  const keys = await storage.listPrefix(planPrefix);
+  let deleted = 0;
+  for (let index = 0; index < keys.length; index += PLAN_READ_BATCH) {
+    await Promise.all(keys.slice(index, index + PLAN_READ_BATCH).map(async (key) => {
+      let bytes: ArrayBuffer;
+      try {
+        bytes = await storage.readObject(key);
+      } catch (error) {
+        // A plan deleted since the listing is already gone. Any other read
+        // failure fails the clear rather than guessing whose plan it is.
+        if (isNotFound(error)) return;
+        throw error;
+      }
+      let owner: unknown;
+      try {
+        owner = (JSON.parse(Buffer.from(bytes).toString('utf8')) as { storageUserId?: unknown }).storageUserId;
+      } catch {
+        owner = undefined; // An unreadable plan is unusable to every owner.
+      }
+      if (owner !== undefined && owner !== storageUserId) return;
+      await storage.deleteObject(key);
+      deleted += 1;
+    }));
+  }
+  return deleted;
+}
 
 export async function clearTtsPlaybackArtifacts(input: {
   storage: ArtifactStorage;
@@ -46,7 +82,7 @@ export async function clearTtsPlaybackArtifacts(input: {
   const [deletedAudioObjects, deletedSidecarObjects, deletedPlanObjects] = await Promise.all([
     deletePrefix(storage, audioPrefix),
     deletePrefix(storage, sidecarPrefix),
-    planPrefix === null ? 0 : deletePrefix(storage, planPrefix),
+    planPrefix === null ? 0 : deleteOwnedPlans(storage, planPrefix, scope.storageUserId),
   ]);
 
   // Export artifacts are user/document-scoped, so the whole scope prefix can

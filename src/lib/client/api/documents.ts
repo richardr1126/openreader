@@ -176,43 +176,29 @@ export async function markDocumentOpened(
   return (await res.json()) as { documentId: string; recentlyOpenedAt: number };
 }
 
-export async function forceReparsePdfDocument(
-  id: string,
-  options?: { signal?: AbortSignal },
-): Promise<ReaderBootstrapRestart> {
-  const res = await fetch(`/api/documents/${encodeURIComponent(id)}/parsed`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ replace: true }),
-    signal: options?.signal,
-    cache: 'no-store',
-  });
-
-  const data = (await res.json().catch(() => null)) as {
-    parseStatus?: string;
-    parseProgress?: {
-      phase?: string;
-      pagesParsed?: number;
-      totalPages?: number;
-      downloadedBytes?: number;
-      totalBytes?: number;
-    } | null;
-    opId?: string | null;
-    error?: string;
-    detail?: string;
+/** The PDF layout snapshot a layout redo returns. */
+export type PdfLayoutRedoSnapshot = {
+  parseStatus?: string;
+  parseProgress?: {
+    phase?: string;
+    pagesParsed?: number;
+    totalPages?: number;
+    downloadedBytes?: number;
+    totalBytes?: number;
   } | null;
+  opId?: string | null;
+};
 
-  if (!res.ok) {
-    throw new Error(data?.error || data?.detail || 'Failed to start PDF reparse');
-  }
-  const operationId = data?.opId?.trim();
-  if (!operationId) throw new Error('PDF reparse started without an operation ID.');
-  const progress = data?.parseProgress;
+/** Turns a started layout redo into the reader's restart command. */
+export function pdfLayoutRedoRestart(data: PdfLayoutRedoSnapshot): ReaderBootstrapRestart {
+  const operationId = data.opId?.trim();
+  if (!operationId) throw new Error('The layout redo started without an operation ID.');
+  const progress = data.parseProgress;
   return {
     operationId,
     progress: {
       kind: 'pdf-parse',
-      phase: data?.parseStatus === 'running'
+      phase: data.parseStatus === 'running'
         ? progress?.phase === 'download_model'
           ? 'downloading-model'
           : progress?.phase === 'merge' ? 'merging' : 'parsing'

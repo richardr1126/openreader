@@ -85,7 +85,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   const documentStorage = readerSettings.getByLabel('Document storage usage', { exact: true });
   await expect(documentStorage).toContainText('Audio for current settings');
   await expect(readerSettings.getByRole('button', { name: 'Reclaim unused audio', exact: true })).toBeVisible();
-  await expect(readerSettings.getByRole('button', { name: 'Delete all audio', exact: true })).toBeEnabled();
+  await expect(readerSettings.getByRole('button', { name: 'Clear document cache', exact: true })).toBeEnabled();
   await pageMode.click();
   await page.getByRole('option', { name: 'Two pages', exact: true }).click();
   await expect(pageMode).toHaveText('Two pages');

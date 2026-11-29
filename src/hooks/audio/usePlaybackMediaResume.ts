@@ -10,18 +10,18 @@ export function usePlaybackMediaResume(input: {
   playbackRunIdRef: MutableRefObject<number>;
   setIsPlaying: (value: boolean) => void;
   setPlaybackPhase: (phase: TtsPlaybackPhase) => void;
-  setWorkerPlaybackActive: (active: boolean) => void;
+  activatePreparedSession: () => void;
   startPlaybackForegroundSync: (runId: number) => void;
   checkRecovery: () => void;
 }) {
   const {
     isPlayingRef, playbackInFlightRef,
     playbackRunIdRef, setIsPlaying, setPlaybackPhase,
-    setWorkerPlaybackActive, startPlaybackForegroundSync, checkRecovery,
+    activatePreparedSession, startPlaybackForegroundSync, checkRecovery,
   } = input;
   return useCallback((audio: HTMLAudioElement) => {
     const runId = playbackRunIdRef.current;
-    setWorkerPlaybackActive(true);
+    activatePreparedSession();
     startPlaybackForegroundSync(runId);
     playbackInFlightRef.current = true;
     setPlaybackPhase('buffering');
@@ -35,6 +35,6 @@ export function usePlaybackMediaResume(input: {
   }, [
     isPlayingRef, playbackInFlightRef,
     playbackRunIdRef, setIsPlaying, setPlaybackPhase,
-    setWorkerPlaybackActive, startPlaybackForegroundSync, checkRecovery,
+    activatePreparedSession, startPlaybackForegroundSync, checkRecovery,
   ]);
 }

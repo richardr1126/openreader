@@ -295,7 +295,6 @@ describe('server-state architecture', () => {
       '/api/documents/[id]/bookmarks',
       '/api/documents/[id]/bookmarks/[bookmarkId]',
       '/api/documents/[id]/opened',
-      '/api/documents/[id]/parsed',
       '/api/documents/[id]/reader-bootstrap',
       '/api/documents/[id]/reader-bootstrap/events',
       '/api/documents/[id]/settings',
@@ -671,7 +670,7 @@ describe('server-state architecture', () => {
     expect(playbackSeek).not.toContain('postTtsPlaybackCursor');
     expect(playbackSeek).not.toContain('getTtsPlaybackSeekLayout');
     expect(playbackSeek).not.toContain('setTimeout(() => { void tick(); }, 600)');
-    expect(playbackSeek).toContain('onPendingSeekExpired();');
+    expect(playbackSeek).toContain('expirePendingSeek();');
     // Heartbeats and explicit seeks share the playhead cursor writer. It uses
     // the projected ordinal when no seek target is supplied and never derives
     // the cursor from UI indexes. `null` means no faithful playhead yet.

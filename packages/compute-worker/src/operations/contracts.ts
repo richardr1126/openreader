@@ -92,6 +92,7 @@ export interface TtsPlaybackJobRequest {
       extent: 'section' | 'document';
       /** HTML: parse as plain text (.txt) rather than markdown. */
       isPlainText?: boolean;
+      layoutRevision?: string | null;
     };
   };
 }

@@ -2,8 +2,10 @@ import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, type S3Client } 
 import { expect, test } from 'vitest';
 import { createArtifactStorage } from '../../src/infrastructure/storage';
 import {
+  assertHeldPlanMatchesLayout,
   computePlaybackPlanSignature,
-  readPlaybackPlanLayoutRevision,
+  PlanLayoutChangedError,
+  readParsedPdfLayoutRevision,
   resolveAndPersistTtsPlaybackPlan,
 } from '../../src/jobs/playback/plan';
 import { ttsPlaybackPlanArtifactKey } from '../../src/storage/artifact-addressing';
@@ -74,7 +76,7 @@ test('Force reparse gives narration a plan from the new layout and keeps the old
   await storage.putParsedPdf(DOCUMENT_ID, null, layout('Edited block text.'), {
     operationId: 'first-parse', expected: null, signal: AbortSignal.timeout(1_000),
   });
-  expect(await readPlaybackPlanLayoutRevision(request, storage, PREFIX)).toBeNull();
+  expect(await readParsedPdfLayoutRevision(storage, { documentId: DOCUMENT_ID, namespace: null }, PREFIX)).toBeNull();
   const before = await resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX });
   expect(before.plannedSegments.map((segment) => segment.text)).toEqual(['Edited block text.']);
 
@@ -82,16 +84,46 @@ test('Force reparse gives narration a plan from the new layout and keeps the old
   await storage.putParsedPdf(DOCUMENT_ID, null, layout('Original block text.'), {
     operationId: 'reparse', expected: revision, signal: AbortSignal.timeout(1_000),
   });
-  expect(await readPlaybackPlanLayoutRevision(request, storage, PREFIX)).toBe('reparse');
+  expect(await readParsedPdfLayoutRevision(storage, { documentId: DOCUMENT_ID, namespace: null }, PREFIX)).toBe('reparse');
   const after = await resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX });
   expect(after.planObjectKey).not.toBe(before.planObjectKey);
   expect(after.plannedSegments.map((segment) => segment.text)).toEqual(['Original block text.']);
 
-  // Sessions and audiobooks holding the old plan still read it.
+  // A session started on the old layout names it, so it keeps reading the
+  // plan its audio was recorded against.
+  const onOldLayout = (planObjectKey: string, layoutRevision: string | null) => ({
+    ...request,
+    planObjectKey,
+    planning: { documentSource: { ...request.planning.documentSource, layoutRevision } },
+  });
   const held = await resolveAndPersistTtsPlaybackPlan({
-    request: { ...request, planObjectKey: before.planObjectKey }, storage, s3Prefix: PREFIX,
+    request: onOldLayout(before.planObjectKey, null), storage, s3Prefix: PREFIX,
   });
   expect(held.plannedSegments.map((segment) => segment.text)).toEqual(['Edited block text.']);
+  // A caller naming the new layout cannot pair its audio with the old plan.
+  await expect(resolveAndPersistTtsPlaybackPlan({
+    request: onOldLayout(before.planObjectKey, 'reparse'), storage, s3Prefix: PREFIX,
+  })).rejects.toThrow('earlier PDF layout');
+});
+
+test('a plan for a named layout is never built from a different layout', async () => {
+  const storage = memoryS3();
+  await storage.putParsedPdf(DOCUMENT_ID, null, layout('Old layout text.'), {
+    operationId: 'first-parse', expected: null, signal: AbortSignal.timeout(1_000),
+  });
+  const revision = await storage.getParsedPdfRevision(DOCUMENT_ID, null, AbortSignal.timeout(1_000));
+  await storage.putParsedPdf(DOCUMENT_ID, null, layout('New layout text.'), {
+    operationId: 'reparse', expected: revision, signal: AbortSignal.timeout(1_000),
+  });
+  const namingFirstLayout = {
+    ...request,
+    planning: { documentSource: { ...request.planning.documentSource, layoutRevision: null } },
+  };
+  await expect(resolveAndPersistTtsPlaybackPlan({ request: namingFirstLayout, storage, s3Prefix: PREFIX }))
+    .rejects.toThrow('layout changed');
+  expect(await storage.objectExists(ttsPlaybackPlanArtifactKey({
+    ...request, planSignature: computePlaybackPlanSignature(request, null), prefix: PREFIX,
+  }))).toBe(false);
 });
 
 test('a reparse that lands while a plan is derived moves the plan to the new layout identity', async () => {
@@ -146,4 +178,25 @@ test('a held plan from an earlier layout is not rebuilt from the reparsed layout
     request: { ...request, planObjectKey: currentKey }, storage, s3Prefix: PREFIX,
   });
   expect(rebuilt.plannedSegments.map((segment) => segment.text)).toEqual(['New layout text.']);
+});
+
+test('a session prepare refuses a held plan from another layout before any session exists', () => {
+  const keyFor = (revision: string | null) => ttsPlaybackPlanArtifactKey({
+    ...request, planSignature: computePlaybackPlanSignature(request, revision), prefix: PREFIX,
+  });
+  const naming = (planObjectKey: string, layoutRevision: string | null | undefined) => ({
+    ...request,
+    planObjectKey,
+    planning: { documentSource: { ...request.planning.documentSource, layoutRevision } },
+  });
+  expect(() => assertHeldPlanMatchesLayout(naming(keyFor(null), 'reparse'), PREFIX)).toThrow(PlanLayoutChangedError);
+  expect(() => assertHeldPlanMatchesLayout(naming(keyFor('reparse'), 'reparse'), PREFIX)).not.toThrow();
+  expect(() => assertHeldPlanMatchesLayout(naming(keyFor(null), null), PREFIX)).not.toThrow();
+  // Without a named revision only the plan job, which reads the stored one, can tell.
+  expect(() => assertHeldPlanMatchesLayout(naming(keyFor(null), undefined), PREFIX)).not.toThrow();
+  try {
+    assertHeldPlanMatchesLayout(naming(keyFor(null), 'reparse'), PREFIX);
+  } catch (error) {
+    expect(error).toMatchObject({ code: 'PLAN_LAYOUT_CHANGED', retryable: false });
+  }
 });

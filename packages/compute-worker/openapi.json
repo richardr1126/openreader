@@ -1903,10 +1903,15 @@
             "properties": {
               "objectKey": {
                 "type": "string"
+              },
+              "layoutRevision": {
+                "type": "string",
+                "nullable": true
               }
             },
             "required": [
-              "objectKey"
+              "objectKey",
+              "layoutRevision"
             ],
             "additionalProperties": false,
             "nullable": true
@@ -5658,6 +5663,12 @@
                           },
                           "isPlainText": {
                             "type": "boolean"
+                          },
+                          "layoutRevision": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -10235,6 +10246,12 @@
                           },
                           "isPlainText": {
                             "type": "boolean"
+                          },
+                          "layoutRevision": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -11012,6 +11029,12 @@
                           },
                           "isPlainText": {
                             "type": "boolean"
+                          },
+                          "layoutRevision": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -11746,6 +11769,12 @@
                           },
                           "isPlainText": {
                             "type": "boolean"
+                          },
+                          "layoutRevision": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -18593,10 +18622,15 @@
                       "properties": {
                         "objectKey": {
                           "type": "string"
+                        },
+                        "layoutRevision": {
+                          "type": "string",
+                          "nullable": true
                         }
                       },
                       "required": [
-                        "objectKey"
+                        "objectKey",
+                        "layoutRevision"
                       ],
                       "additionalProperties": false,
                       "nullable": true

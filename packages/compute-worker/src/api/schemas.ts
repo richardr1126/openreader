@@ -134,6 +134,8 @@ export const ttsPlaybackPlanningSchema = z.object({
     skipBlockKinds: z.array(z.string().trim().min(1).max(64)).max(64).optional(),
     extent: z.enum(['section', 'document']),
     isPlainText: z.boolean().optional(),
+    /** The PDF layout revision the caller's audio identity was built from. */
+    layoutRevision: z.string().trim().min(1).max(256).nullable().optional(),
   }).strict().optional(),
 }).strict();
 
@@ -576,7 +578,7 @@ export const modelStatusSchema = z.object({
 export const modelCancelResultSchema = z.object({ cancelled: z.boolean() });
 
 export const pdfLayoutResolutionSchema = z.object({
-  artifact: artifactReferenceSchema.nullable(),
+  artifact: z.object({ objectKey: z.string(), layoutRevision: z.string().nullable() }).nullable(),
   operation: computeOperationSchema.nullable(),
 });
 
