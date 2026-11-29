@@ -8,6 +8,7 @@ import { useFolders } from '@/hooks/useFolders';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
 import { putUserPreferences, type PreferencesResponse } from '@/lib/client/api/user-state';
 import { queryKeys } from '@/lib/client/query-keys';
+import { createClientId } from '@/lib/client/id';
 import { combineQueryStates, deriveQueryState } from '@/lib/client/query/query-state';
 import type { DocumentListDocument, ReadingStatusFilter } from '@/types/documents';
 import { useDocumentSelection } from './dnd/DocumentSelectionContext';
@@ -212,7 +213,7 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     const name = newFolderName.trim()
       || suggestFolderName(pendingMerge.sources[0], pendingMerge.target);
     const documentIds = [...pendingMerge.sources, pendingMerge.target].map((document) => document.id);
-    const folderId = crypto.randomUUID();
+    const folderId = createClientId();
     setPendingMerge(null);
     setNewFolderName('');
     updateListState({ sidebarFilter: `folder:${folderId}` });
@@ -244,7 +245,7 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       updateListState({ sidebarFilter: 'all' });
       return;
     }
-    const folderId = crypto.randomUUID();
+    const folderId = createClientId();
     updateListState({ sidebarFilter: `folder:${folderId}` });
     selection.clear();
     try {

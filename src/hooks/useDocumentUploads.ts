@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type { BaseDocument } from '@/types/documents';
+import { createClientId } from '@/lib/client/id';
 import {
   uploadDocuments as uploadServerDocuments,
   type DocumentUploadProgressEvent,
@@ -52,11 +53,6 @@ function sourceType(file: File): 'pdf' | 'epub' | 'docx' | 'html' {
     || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   ) return 'docx';
   return 'html';
-}
-
-function createBatchId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
-  return `upload-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 function errorMessage(error: unknown): string {
@@ -160,7 +156,7 @@ export function useDocumentUploads(documentsQueryKey: QueryKey): DocumentUploads
     options?: PublicUploadOptions,
   ): Promise<BaseDocument[]> => {
     if (files.length === 0) return [];
-    const batch = createDocumentUploadBatch(createBatchId(), files, options?.folderId);
+    const batch = createDocumentUploadBatch(createClientId(), files, options?.folderId);
     const runtime = { files, options };
     runtimesRef.current.set(batch.id, runtime);
     dispatch({ type: 'add', batch });

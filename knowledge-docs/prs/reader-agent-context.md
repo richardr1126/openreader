@@ -30,7 +30,10 @@ docs, privacy policy and E2E journeys for all of it. The branch is rebased on
      with the existing `reader goto --at <segmentKey>`.
    - Keep existing audiobook chapter boundaries and change only the titles,
      unless the owner agrees otherwise.
-2. **One client ID helper.**
+2. **One client ID helper.** Complete: `src/lib/client/id.ts` supplies UUIDs
+   with a `getRandomValues` fallback to folders, bookmarks, highlights,
+   reader presence and uploads. The plain-HTTP regression test checks the UUID
+   format and worker acceptance.
    - `crypto.randomUUID` exists only in secure contexts, so on a plain-HTTP
      LAN address, creating a folder (`useDocumentListController.ts`) or a
      bookmark or highlight (`useDocumentBookmarks.ts`) throws.

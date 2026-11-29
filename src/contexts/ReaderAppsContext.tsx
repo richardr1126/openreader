@@ -8,6 +8,7 @@ import { useConfig } from '@/contexts/ConfigContext';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useLatestRef } from '@/hooks/useLatestRef';
 import { queryKeys } from '@/lib/client/query-keys';
+import { createClientId } from '@/lib/client/id';
 import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import type { ReaderType } from '@/types/user-state';
 
@@ -56,11 +57,6 @@ const ReaderAppsContext = createContext<ReaderAppsContextValue | null>(null);
 /** How long a closed command stream waits before reconnecting, after the browser gives up on it. */
 const COMMANDS_RECONNECT_MS = 10_000;
 
-/** `crypto.randomUUID` exists only in secure contexts, and a plain-HTTP LAN address is not one. */
-export function newReaderId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
 function SharingQuestion({ appName, onDone }: { appName: string; onDone: () => void }) {
   const { updateConfigKey } = useConfig();
   const [saving, setSaving] = useState(false);
@@ -90,7 +86,7 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const sessionId = session?.user?.id ?? 'no-session';
   const { readerSharing, preferencesReady } = useConfig();
   const queryClient = useQueryClient();
-  const [readerId] = useState(newReaderId);
+  const [readerId] = useState(createClientId);
   const [apps, setApps] = useState<ReaderSharingApp[]>([]);
   const [question, setQuestion] = useState<{ id: string; appName: string } | null>(null);
   const handlerRef = useRef<CommandHandler | null>(null);
