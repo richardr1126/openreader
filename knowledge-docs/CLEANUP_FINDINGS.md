@@ -37,9 +37,17 @@ hole. One shared bounded reader for all six would remove the drift.
 
 `resolveTtsPlaybackSessionInstanceId` (`packages/compute-worker/src/playback/storage.ts`)
 returns `legacy:<expiresAt>:<generationRunId>` when a record has no
-`sessionInstanceId`. It is not a dead fallback: `putSessionIfNewer` calls it on
-every write, so this is how instance ids are minted today. The `legacy:` prefix
-and the optional field type suggest otherwise. Records older than the field
-(#137, 2026-09-03) are long gone under the `compute_state` bucket's 24-hour
-TTL, so the id could be minted explicitly at session creation and the field
-made required, with no stored-data migration.
+`sessionInstanceId`. #137 (2026-09-03) added the field and wrote this to
+derive an id for records already in KV, hence `legacy:`. But session creation
+(`putSessionState` in `src/api/playback/session-controller.ts`) never sets the
+field, so `putSessionIfNewer` fills it from this fallback and stores it: every
+session since #137 has a `legacy:` id. It stays stable because it is stored
+once, and unique because each start gets a later `expiresAt`.
+
+Records older than the field are long gone under the `compute_state` bucket's
+24-hour TTL. Mint the id explicitly at creation, make the field required, drop
+the fallback, and drop the `sessionExpiresAt` match in `sidecarMatchesSession`
+for cursor and activity rows without an instance id. Every cursor and activity
+write already stores the instance id, so the `sessionExpiresAt` they also write
+can go too. No stored-data migration:
+live records keep the id already stored on them.
