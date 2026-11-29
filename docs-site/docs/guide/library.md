@@ -9,7 +9,7 @@ The library is the first screen you see after signing in. It holds every documen
 
 | Format | Notes |
 | --- | --- |
-| PDF | Read with the page layout or as flowing text. Layout analysis finds headers, footers, footnotes, titles and other blocks, and you can choose which of them to skip when reading aloud. |
+| PDF | Read with the page layout or as flowing text. Layout analysis finds headers, footers, footnotes, titles and other blocks, and you can choose which of them to skip when reading aloud. When an update improves layout analysis, a PDF you have already opened keeps its layout and audio until you choose **Update** in the reader. |
 | EPUB | Read as the book or as flowing text. |
 | TXT, Markdown | Read as text. |
 | DOCX | Converted to PDF when you upload it. Conversion uses LibreOffice on the compute worker, and an admin can turn it off. |

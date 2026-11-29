@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createComputeWorkerApp } from '../../src/api/app';
 import { buildTtsPlaybackOperationKey } from '../../src/operations/keys';
-import { PDF_PARSER_VERSION } from '../../src/operations/contracts';
+import { PDF_PARSER_VERSION, PDF_PARSER_VERSIONS } from '../../src/operations/contracts';
 import { FakeControlPlane } from '../fixtures/fake-control-plane';
 
 const AUTH = { authorization: 'Bearer test-token' };
@@ -429,7 +429,7 @@ describe('compute worker API routes', () => {
     });
     expect(create.statusCode).toBe(202);
 
-    const artifactKey = `openreader/documents_v1/parsed_v2/${documentId}/pp-doclayoutv3-onnx%40800%2Bpdfjs%404.8.69.json`;
+    const artifactKey = `openreader/documents_v1/parsed_v2/${documentId}/${encodeURIComponent(PDF_PARSER_VERSION)}.json`;
     fake.seedArtifact(artifactKey);
     const resolve = await runtime.app.inject({
       method: 'POST',
@@ -454,7 +454,7 @@ describe('compute worker API routes', () => {
 
   test('resolves a current PDF artifact after operation state has expired', async () => {
     const documentId = 'd'.repeat(64);
-    const artifactKey = `openreader/documents_v1/parsed_v2/${documentId}/pp-doclayoutv3-onnx%40800%2Bpdfjs%404.8.69.json`;
+    const artifactKey = `openreader/documents_v1/parsed_v2/${documentId}/${encodeURIComponent(PDF_PARSER_VERSION)}.json`;
     fake.seedArtifact(artifactKey);
 
     const resolve = await runtime.app.inject({
@@ -486,6 +486,14 @@ describe('compute worker API routes', () => {
     })).json();
 
     expect(await resolve(older)).toMatchObject({ artifact: { parserVersion: older }, currentParserVersion: PDF_PARSER_VERSION });
+    // A reader without a pin opens the newest layout stored.
+    const previous = PDF_PARSER_VERSIONS[1];
+    fake.seedArtifact(`openreader/documents_v1/parsed_v2/${documentId}/${encodeURIComponent(previous)}.json`);
+    const unpinned = (await runtime.app.inject({
+      method: 'POST', url: '/v1/pdf-layout/resolve', headers: AUTH,
+      payload: { documentId, namespace: null, documentObjectKey: `openreader/${documentId}.pdf` },
+    })).json();
+    expect(unpinned).toMatchObject({ artifact: { parserVersion: previous }, operation: null });
     // After an update the reader waits for the current parse instead of reopening the older layout.
     expect(await resolve(PDF_PARSER_VERSION)).toMatchObject({ artifact: null, operation: null });
   });
@@ -497,7 +505,7 @@ describe('compute worker API routes', () => {
       headers: AUTH,
       payload: { documentId, namespace: null, documentObjectKey: `openreader/${documentId}.pdf` },
     });
-    const artifactKey = (documentId: string) => `openreader/documents_v1/parsed_v2/${documentId}/pp-doclayoutv3-onnx%40800%2Bpdfjs%404.8.69.json`;
+    const artifactKey = (documentId: string) => `openreader/documents_v1/parsed_v2/${documentId}/${encodeURIComponent(PDF_PARSER_VERSION)}.json`;
     const succeeded = async (documentId: string) => {
       const opId = (await layoutRequest(documentId, '/v1/pdf-layout/jobs')).json().opId as string;
       fake.seedState({ ...fake.getState(opId)!, status: 'succeeded', result: { parsedObjectKey: artifactKey(documentId) } });
