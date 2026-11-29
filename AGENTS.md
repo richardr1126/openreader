@@ -154,6 +154,10 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - Avoid broad process-killing commands and repeated stack restarts.
 - When manual testing is genuinely needed, use the existing Docker Compose
   examples or the owner's normal `pnpm build` then `pnpm start` flow.
+- Start that stack from the shell as a background command, then open its URL
+  in the browser. Do not use the desktop app's preview server tool or
+  `.claude/launch.json`: it stops the session to ask for approval in the
+  Documents folder.
 - After tests, confirm port 3003 is free. Do not leave background stacks unless
   the owner explicitly asks to smoke-test one.
 
