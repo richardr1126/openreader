@@ -163,6 +163,8 @@ export function AudiobookExportModal({
     setAudioPlayerSpeedAndRestart,
     setBookVoiceAndRestart,
     resolveDocumentAudioExport,
+    playbackPlanKey,
+    clearSegmentCaches,
   } = useTTS();
   const cachedVoices = useCachedVoices(documentId, isOpen);
   const { providers } = useSharedProviders();
@@ -177,7 +179,9 @@ export function AudiobookExportModal({
   const exportState = useAudiobookExport({
     documentId,
     isOpen,
-    settingsKey: !isLoading && voice ? `${providerRef}|${ttsModel}|${voice}|${voiceSpeed}` : null,
+    // A re-plan (such as after a PDF layout redo) resolves the export again.
+    settingsKey: !isLoading && voice && playbackPlanKey
+      ? `${providerRef}|${ttsModel}|${voice}|${voiceSpeed}|${playbackPlanKey}` : null,
     format: exportFormat,
     speed: audioPlayerSpeed,
     resolve: resolveDocumentAudioExport,
@@ -265,6 +269,7 @@ export function AudiobookExportModal({
       : planned > 0
       ? `${settledCount}/${planned} segments${skipped > 0 ? ` · ${skipped} skipped` : ''}`
       : 'Preparing segments';
+  const layoutChanged = snapshot?.generation.issue?.code === 'PLAN_LAYOUT_CHANGED';
   const generationNotice = describeGenerationState(generationState, snapshot?.generation.issue ?? null);
   const skippedNotice = describeSkippedSegments(snapshot);
   const artifactNotice = artifactState === 'failed'
@@ -289,6 +294,7 @@ export function AudiobookExportModal({
       label: generationState === 'complete' ? 'Building…' : 'Starting…', onClick: start, variant: 'secondary' as const,
     };
     if (isGenerating) return { label: pendingAction === 'stop' ? 'Stopping…' : 'Stop', onClick: stop, variant: 'secondary' as const };
+    if (layoutChanged) return { label: 'Reload', onClick: clearSegmentCaches, variant: 'primary' as const };
     if (RESUMABLE_STATES.has(generationState)) return { label: 'Resume', onClick: start, variant: 'primary' as const };
     if (generationState === 'complete') {
       return artifactState === 'failed' || artifactState === 'none' || artifactState === 'stale'
@@ -305,9 +311,11 @@ export function AudiobookExportModal({
       ? { label: isQueued ? 'Queued' : 'Generating', tone: 'foreground' as const }
       : isBuilding
         ? { label: 'Building', tone: 'foreground' as const }
-        : RESUMABLE_STATES.has(generationState)
-          ? { label: generationState === 'failed' ? 'Failed' : 'Paused', tone: 'muted' as const }
-          : { label: 'Idle', tone: 'muted' as const };
+        : layoutChanged
+          ? { label: 'Outdated', tone: 'muted' as const }
+          : RESUMABLE_STATES.has(generationState)
+            ? { label: generationState === 'failed' ? 'Failed' : 'Paused', tone: 'muted' as const }
+            : { label: 'Idle', tone: 'muted' as const };
 
   if (isLoading) {
     return null;
@@ -478,7 +486,7 @@ export function AudiobookExportModal({
             </div>
           </Section>
 
-          {isLoadingChapters && <p role="status" className="text-xs text-soft animate-pulse">Loading chapter progress…</p>}
+          {isLoadingChapters && !layoutChanged && <p role="status" className="text-xs text-soft animate-pulse">Loading chapter progress…</p>}
           {chapters.length > 0 && (
             <Section
               title={documentType === 'pdf' ? 'Pages' : 'Chapters'}

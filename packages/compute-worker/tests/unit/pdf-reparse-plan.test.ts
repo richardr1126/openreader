@@ -2,7 +2,9 @@ import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, type S3Client } 
 import { expect, test } from 'vitest';
 import { createArtifactStorage } from '../../src/infrastructure/storage';
 import {
+  assertHeldPlanMatchesLayout,
   computePlaybackPlanSignature,
+  PlanLayoutChangedError,
   readParsedPdfLayoutRevision,
   resolveAndPersistTtsPlaybackPlan,
 } from '../../src/jobs/playback/plan';
@@ -176,4 +178,25 @@ test('a held plan from an earlier layout is not rebuilt from the reparsed layout
     request: { ...request, planObjectKey: currentKey }, storage, s3Prefix: PREFIX,
   });
   expect(rebuilt.plannedSegments.map((segment) => segment.text)).toEqual(['New layout text.']);
+});
+
+test('a session prepare refuses a held plan from another layout before any session exists', () => {
+  const keyFor = (revision: string | null) => ttsPlaybackPlanArtifactKey({
+    ...request, planSignature: computePlaybackPlanSignature(request, revision), prefix: PREFIX,
+  });
+  const naming = (planObjectKey: string, layoutRevision: string | null | undefined) => ({
+    ...request,
+    planObjectKey,
+    planning: { documentSource: { ...request.planning.documentSource, layoutRevision } },
+  });
+  expect(() => assertHeldPlanMatchesLayout(naming(keyFor(null), 'reparse'), PREFIX)).toThrow(PlanLayoutChangedError);
+  expect(() => assertHeldPlanMatchesLayout(naming(keyFor('reparse'), 'reparse'), PREFIX)).not.toThrow();
+  expect(() => assertHeldPlanMatchesLayout(naming(keyFor(null), null), PREFIX)).not.toThrow();
+  // Without a named revision only the plan job, which reads the stored one, can tell.
+  expect(() => assertHeldPlanMatchesLayout(naming(keyFor(null), undefined), PREFIX)).not.toThrow();
+  try {
+    assertHeldPlanMatchesLayout(naming(keyFor(null), 'reparse'), PREFIX);
+  } catch (error) {
+    expect(error).toMatchObject({ code: 'PLAN_LAYOUT_CHANGED', retryable: false });
+  }
 });

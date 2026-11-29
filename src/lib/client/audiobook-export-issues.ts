@@ -59,6 +59,8 @@ export function describeGenerationState(
   issue: TtsExportIssue | null,
 ): string | null {
   const cause = describeExportIssue(issue);
+  // Nothing failed: this tab's plan is outdated, and only a reload fixes it.
+  if (issue?.code === 'PLAN_LAYOUT_CHANGED') return cause;
   switch (state) {
     case 'queued':
       return 'Queued: another audiobook export is generating. This one starts automatically when a slot frees up.';

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   ComputeWorkerClient,
+  computeWorkerRefusal,
   getComputeWorkerPublicBaseUrl,
   isComputeWorkerAvailable,
 } from '@/lib/server/compute-worker/client';
@@ -202,6 +203,13 @@ export async function POST(request: NextRequest) {
     }, { status: 202 });
     return response;
   } catch (error) {
+    if (computeWorkerRefusal(error)?.code === 'PLAN_LAYOUT_CHANGED') {
+      // This tab holds a plan from before a PDF layout redo. It re-plans and retries.
+      return NextResponse.json({
+        error: 'This reading plan belongs to an earlier PDF layout.',
+        code: 'PLAN_LAYOUT_CHANGED',
+      }, { status: 409 });
+    }
     return errorResponse(error, {
       logger,
       event: 'tts.playback.session_create_failed',

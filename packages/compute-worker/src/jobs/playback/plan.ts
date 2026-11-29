@@ -344,6 +344,45 @@ export async function readPersistedTtsPlaybackPlanSegments(
 
 const MAX_LAYOUT_REVISION_ATTEMPTS = 3;
 
+/** A tab still holds a plan from before a PDF layout redo. It must re-plan. */
+export class PlanLayoutChangedError extends Error {
+  readonly code = 'PLAN_LAYOUT_CHANGED';
+  readonly retryable = false;
+
+  constructor() {
+    super('This reading plan belongs to an earlier PDF layout. Reload the document.');
+    this.name = 'PlanLayoutChangedError';
+  }
+}
+
+function playbackPlanObjectKeyFor(request: TtsPlaybackPlanCapableRequest, revision: string | null, s3Prefix: string) {
+  const planSignature = computePlaybackPlanSignature(request, revision);
+  return {
+    planSignature,
+    planObjectKey: ttsPlaybackPlanArtifactKey({
+      documentId: request.documentId,
+      documentVersion: request.documentVersion,
+      readerType: request.readerType,
+      planSignature,
+      prefix: s3Prefix,
+    }),
+  };
+}
+
+/**
+ * Audio is recorded per ordinal under the request's settings hash, which names
+ * one layout. A held plan from another layout would pair that audio with other
+ * text, so it is refused rather than played or rebuilt. Without a named
+ * revision the check waits for the plan job, which reads the stored one.
+ */
+export function assertHeldPlanMatchesLayout(request: TtsPlaybackPlanCapableRequest, s3Prefix: string): void {
+  const revision = request.planning.documentSource?.layoutRevision;
+  if (!request.planObjectKey || revision === undefined) return;
+  if (playbackPlanObjectKeyFor(request, revision, s3Prefix).planObjectKey !== request.planObjectKey) {
+    throw new PlanLayoutChangedError();
+  }
+}
+
 export async function resolveAndPersistTtsPlaybackPlan(input: {
   request: TtsPlaybackPlanCapableRequest;
   storage: ArtifactStorage;
@@ -361,20 +400,8 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
   const readLayoutRevision = () => readPlaybackPlanLayoutRevision(input.request, input.storage, input.s3Prefix);
   for (let tries = 1; ; tries += 1) {
     const revision = namedRevision !== undefined ? namedRevision : await readLayoutRevision();
-    const planSignature = computePlaybackPlanSignature(input.request, revision);
-    const planObjectKey = ttsPlaybackPlanArtifactKey({
-      documentId: input.request.documentId,
-      documentVersion: input.request.documentVersion,
-      readerType: input.request.readerType,
-      planSignature,
-      prefix: input.s3Prefix,
-    });
-    // Audio is recorded per ordinal under the request's settings hash, which
-    // names one layout. A held plan from another layout would pair that audio
-    // with other text, so it is refused rather than played or rebuilt.
-    if (heldPlanObjectKey && heldPlanObjectKey !== planObjectKey) {
-      throw new Error('This reading plan belongs to an earlier PDF layout. Reload the document.');
-    }
+    const { planSignature, planObjectKey } = playbackPlanObjectKeyFor(input.request, revision, input.s3Prefix);
+    if (heldPlanObjectKey && heldPlanObjectKey !== planObjectKey) throw new PlanLayoutChangedError();
     const write = await prepareArtifactWrite(input.storage, planObjectKey, input.attempt);
     let plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);
     if (!plannedSegments || plannedSegments.length === 0) {

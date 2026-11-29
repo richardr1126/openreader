@@ -9,9 +9,12 @@ import { planCanonicalTtsSegments } from '@openreader/tts/segment-plan';
 
 const mocks = vi.hoisted(() => ({
   createSession: vi.fn(), recovery: vi.fn(), foreground: vi.fn(),
-  activity: vi.fn(async () => undefined), stop: vi.fn(), refresh: vi.fn(),
+  activity: vi.fn(async () => undefined), stop: vi.fn(), refresh: vi.fn(), layoutChanged: vi.fn(() => true),
 }));
-vi.mock('@/lib/client/api/tts', () => ({ createTtsPlaybackSession: mocks.createSession }));
+vi.mock('@/lib/client/api/tts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/client/api/tts')>(),
+  createTtsPlaybackSession: mocks.createSession,
+}));
 vi.mock('@/lib/client/tts/playback-recovery', () => ({ createTtsMediaRecovery: mocks.recovery }));
 vi.mock('@/hooks/audio/usePlaybackForegroundSync', () => ({ usePlaybackForegroundSync: mocks.foreground }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }));
@@ -63,6 +66,7 @@ const layout: TtsPlaybackSeekLayout = {
   })),
 };
 let root: Root;
+let setProbePlaying: (value: boolean) => void = () => undefined;
 beforeEach(() => {
   vi.clearAllMocks();
   const { window, document } = parseHTML('<html><body><div id="root"></div></body></html>');
@@ -79,6 +83,7 @@ beforeEach(() => {
     sessionId: 'canonical', sessionInstanceId: `instance-${mocks.createSession.mock.calls.length}`,
     audioUrl: '/audio', timelineUrl: '/timeline',
   }));
+  mocks.activity.mockImplementation(async () => undefined);
   mocks.recovery.mockReturnValue({ check: vi.fn(), stop: vi.fn() });
   mocks.foreground.mockImplementation((input: { setPlaybackSeekLayout: (value: TtsPlaybackSeekLayout) => void }) => ({
     modelDownload: null, setWorkerPlaybackActive: mocks.activity,
@@ -114,6 +119,7 @@ async function fixture(initialLayout = layout) {
   };
   function Probe() {
     const [isPlaying, setIsPlaying] = useState(false);
+    setProbePlaying = setIsPlaying;
     const [seekLayout, setSeekLayout] = useState<TtsPlaybackSeekLayout | null>(initialLayout);
     publishLayout = setSeekLayout;
     const selectedOrdinalRef = useRef<number | null>(1);
@@ -126,6 +132,7 @@ async function fixture(initialLayout = layout) {
       selectedOrdinal: selectedOrdinalRef.current, selectedOrdinalRef, playbackRunIdRef: useRef(0),
       setIsPlaying, setSelectedOrdinal: (ordinal) => { selectedOrdinalRef.current = ordinal; },
       setPlaybackSeekLayout: setSeekLayout, setCurrentSentenceAlignment: vi.fn(), setCurrentWordIndex: vi.fn(), onAdvance: vi.fn(),
+      onPlanLayoutChanged: mocks.layoutChanged,
       controller: {
         buildPlaybackPlanRequest: () => request,
         buildPlaybackSessionRequest: () => ({ ...request, selectedOrdinal: selectedOrdinalRef.current ?? 0 }),
@@ -207,4 +214,124 @@ test('a preparation deadline settles loading and permits another Play', async ()
   await act(async () => f.playback.togglePlay());
   await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
   expect(mocks.createSession).toHaveBeenCalledTimes(2);
+});
+
+test('resuming a session another tab cleared starts a new session from the same passage', async () => {
+  const { PlaybackSessionGoneError } = await import('@/lib/client/api/tts');
+  const toast = (await import('react-hot-toast')).default;
+  const f = await fixture();
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  await act(async () => f.playback.togglePlay());
+  expect(f.playback.playbackPhase).toBe('ready');
+
+  mocks.activity.mockImplementationOnce(async () => { throw new PlaybackSessionGoneError(); });
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(mocks.createSession).toHaveBeenCalledTimes(2));
+  expect(mocks.createSession.mock.calls[1][0]).toMatchObject({ startIntent: { selectedOrdinal: 1 } });
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+test('a plan refused for an earlier PDF layout re-plans instead of failing playback', async () => {
+  const toast = (await import('react-hot-toast')).default;
+  // The TTS context owns the re-plan: it stops playback until the new plan is adopted.
+  mocks.layoutChanged.mockImplementationOnce(() => { setProbePlaying(false); return true; });
+  mocks.createSession.mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 409, code: 'PLAN_LAYOUT_CHANGED' }));
+  const f = await fixture();
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(mocks.layoutChanged).toHaveBeenCalledTimes(1));
+  expect(f.playback.playbackPhase).toBe('idle');
+  expect(mocks.createSession).toHaveBeenCalledTimes(1);
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+test('a layout refusal that cannot re-plan reports the failure', async () => {
+  const toast = (await import('react-hot-toast')).default;
+  mocks.layoutChanged.mockReturnValueOnce(false);
+  mocks.createSession.mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 409, code: 'PLAN_LAYOUT_CHANGED' }));
+  const f = await fixture();
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('failed'));
+  expect(toast.error).toHaveBeenCalledTimes(1);
+});
+
+test('a seek on a session another tab cleared restarts even when its media fails first', async () => {
+  const { PlaybackSessionGoneError } = await import('@/lib/client/api/tts');
+  const toast = (await import('react-hot-toast')).default;
+  const f = await fixture();
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  await act(async () => f.playback.togglePlay());
+  // The clear's canceled snapshot leaves the seek target without audio.
+  await act(async () => f.publishLayout({
+    ...layout, status: 'canceled',
+    segments: layout.segments.map((segment) => ({ ...segment, generated: false, estimated: true, audioState: 'pending' })),
+  }));
+  await act(async () => f.playback.seekPlaybackTo(25));
+
+  let refuse!: () => void;
+  mocks.activity.mockImplementationOnce(() => new Promise<undefined>((_resolve, reject) => {
+    refuse = () => reject(new PlaybackSessionGoneError());
+  }));
+  // The removed session's media fails before its activation is refused.
+  const audio = TestAudio.instance;
+  const play = audio.play.bind(audio);
+  let mediaFailed = false;
+  audio.play = async () => {
+    audio.play = play;
+    mediaFailed = true;
+    throw new DOMException('no source', 'NotSupportedError');
+  };
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(mediaFailed).toBe(true));
+  expect(f.playback.playbackPhase).not.toBe('failed');
+  await act(async () => refuse());
+  await vi.waitFor(() => expect(mocks.createSession).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+const canceledLayout: TtsPlaybackSeekLayout = {
+  ...layout, status: 'canceled',
+  segments: layout.segments.map((segment) => ({ ...segment, generated: false, estimated: true, audioState: 'pending' })),
+};
+
+test('a session another tab cleared during playback pauses, and Play starts a new one', async () => {
+  const { PlaybackSessionGoneError } = await import('@/lib/client/api/tts');
+  const toast = (await import('react-hot-toast')).default;
+  const f = await fixture();
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  mocks.activity.mockClear();
+  // The worker refuses every write to the canceled session.
+  mocks.activity.mockImplementation(async (...args: unknown[]) => {
+    if (args[0] === true) throw new PlaybackSessionGoneError();
+    return undefined;
+  });
+  await act(async () => f.publishLayout(canceledLayout));
+  expect(mocks.activity).toHaveBeenCalledWith(true, true);
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('ready'));
+  expect(TestAudio.instance.paused).toBe(true);
+  // Starting a session is the user's call, so another tab keeps its session.
+  expect(mocks.createSession).toHaveBeenCalledTimes(1);
+
+  // Play's activation of the canceled session is refused; the new one is not.
+  mocks.activity.mockImplementation(async () => undefined);
+  mocks.activity.mockImplementationOnce(async () => { throw new PlaybackSessionGoneError(); });
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(mocks.createSession).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+test('a late canceled snapshot leaves a live session playing', async () => {
+  const f = await fixture();
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  mocks.activity.mockClear();
+  await act(async () => f.publishLayout(canceledLayout));
+  expect(mocks.activity).toHaveBeenCalledWith(true, true);
+  expect(mocks.createSession).toHaveBeenCalledTimes(1);
+  expect(f.playback.playbackPhase).toBe('playing');
 });

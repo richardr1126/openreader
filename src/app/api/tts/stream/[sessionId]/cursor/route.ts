@@ -3,7 +3,7 @@ import {
   TTS_PLAYBACK_SESSION_TTL_MS,
   resolveTtsPlaybackSession,
 } from '@/lib/server/tts/playback-sessions';
-import { getComputeWorkerClient } from '@/lib/server/compute-worker/client';
+import { computeWorkerRefusal, getComputeWorkerClient } from '@/lib/server/compute-worker/client';
 import { createRequestLogger } from '@/lib/server/logger';
 import { errorResponse } from '@/lib/server/errors/next-response';
 
@@ -69,6 +69,13 @@ export async function POST(
       expiresAt,
     });
   } catch (error) {
+    const refusal = computeWorkerRefusal(error);
+    if (refusal?.status === 404 || refusal?.status === 409) {
+      // Another prepare replaced this session, or a cache clear removed it.
+      // The tab must start a new session rather than keep writing to this one.
+      return NextResponse.json({ error: 'Playback session is no longer active', code: 'TTS_PLAYBACK_SESSION_GONE' },
+        { status: refusal.status });
+    }
     return errorResponse(error, {
       logger,
       event: 'tts.playback.cursor_failed',

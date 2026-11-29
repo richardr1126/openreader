@@ -8,6 +8,8 @@ import {
 } from '@/types/tts';
 import {
   createTtsPlaybackSession,
+  isPlanLayoutChangedError,
+  PlaybackSessionGoneError,
   type TtsPlaybackPlanPayload,
   type TtsPlaybackSeekLayout,
   type TtsPlaybackSessionPayload,
@@ -65,6 +67,8 @@ type UseTtsPlaybackInput = {
   setCurrentSentenceAlignment: (alignment: TTSSentenceAlignment | undefined) => void;
   setCurrentWordIndex: (wordIndex: number | null) => void;
   onAdvance: () => void | Promise<void>;
+  /** Re-plans after a PDF layout redo and resumes; false when it cannot. */
+  onPlanLayoutChanged: () => boolean;
   controller: PlaybackController;
 };
 
@@ -87,6 +91,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     setCurrentSentenceAlignment,
     setCurrentWordIndex,
     onAdvance,
+    onPlanLayoutChanged,
     controller,
   } = input;
   const playbackInFlightRef = useRef(false);
@@ -160,7 +165,9 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     refreshPlaybackTimeline,
     setPlaybackSeekLayout: setActivePlaybackSeekLayout,
   });
-  const onPendingSeekExpired = useCallback(() => {
+  // An acknowledged activation of a reused session, while it is in flight.
+  const activationRef = useRef<Promise<void> | null>(null);
+  const expirePendingSeek = useCallback(() => {
     if (!isPlayingRef.current) {
       setPlaybackPhase('ready');
       return;
@@ -185,6 +192,19 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     stopPlaybackProjectionLoop,
     unlockedAudioRef,
   ]);
+  // Media on a session a cache clear removed fails at about the time its
+  // activation is refused. The refusal owns that outcome: it restarts playback
+  // from the same passage instead of reporting the wait as failed.
+  const onPendingSeekExpired = useCallback(() => {
+    const activation = activationRef.current;
+    if (!activation) {
+      expirePendingSeek();
+      return;
+    }
+    void activation.then(expirePendingSeek, (error) => {
+      if (!(error instanceof PlaybackSessionGoneError)) expirePendingSeek();
+    });
+  }, [expirePendingSeek]);
   const {
     cancelPendingSeek,
     getPendingSeekOrdinal,
@@ -510,6 +530,12 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       }
     } catch (error) {
       if (runId !== playbackRunIdRef.current || isPlaybackAbortError(error)) return;
+      if (isPlanLayoutChangedError(error)) {
+        playbackInFlightRef.current = false;
+        cancelPendingSeek();
+        resetPlaybackSession({ preservePosition: true });
+        if (onPlanLayoutChanged()) return;
+      }
       console.error('Error playing TTS playback:', error);
       setWorkerPlaybackActive(false);
       stopPlaybackProjectionLoop();
@@ -536,6 +562,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     getPendingSeekOffsetSec,
     isPlayingRef,
     onAdvance,
+    onPlanLayoutChanged,
     pauseActivePlayback,
     playbackCursorOrdinalRef,
     playbackRunIdRef,
@@ -558,6 +585,65 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     stopPlaybackProjectionLoop,
   ]);
 
+  // Resuming or seeking reuses the prepared session. A cache clear in another
+  // tab may have removed it, so the activation must be acknowledged; when the
+  // session is gone this tab starts a new one from the same position.
+  const activatePreparedSession = useCallback(() => {
+    const runId = playbackRunIdRef.current;
+    const session = playbackSessionRef.current;
+    const activation = setWorkerPlaybackActive(true, true);
+    activationRef.current = activation;
+    const settled = () => {
+      if (activationRef.current === activation) activationRef.current = null;
+    };
+    activation.then(settled, settled);
+    void activation.catch((error) => {
+      if (!(error instanceof PlaybackSessionGoneError)) return;
+      if (runId !== playbackRunIdRef.current || playbackSessionRef.current !== session || !isPlayingRef.current) return;
+      unlockedAudioRef.current?.pause();
+      invalidatePlaybackRun();
+      cancelPendingSeek();
+      resetPlaybackSession({ preservePosition: true });
+      clearAudioSource();
+      playbackInFlightRef.current = true;
+      void playWorkerPlaybackStream();
+    });
+  }, [
+    cancelPendingSeek,
+    clearAudioSource,
+    invalidatePlaybackRun,
+    isPlayingRef,
+    playbackRunIdRef,
+    playWorkerPlaybackStream,
+    resetPlaybackSession,
+    setWorkerPlaybackActive,
+    unlockedAudioRef,
+  ]);
+  // A cache clear in another tab cancels the session this tab is playing, and
+  // its snapshot shows no audio, so the end of the document is never reached.
+  // Once the worker confirms the session is gone this tab pauses where it is;
+  // Play then starts a new session. Restarting here instead would take the
+  // session from the tab the user is playing in. A late snapshot from an
+  // earlier session leaves the current one playing.
+  const layoutStatus = playbackSeekLayout?.status ?? null;
+  const layoutSessionId = playbackSeekLayout?.sessionId ?? null;
+  useEffect(() => {
+    if (layoutStatus !== 'canceled' || !isPlayingRef.current || !playbackActiveRef.current) return;
+    const session = playbackSessionRef.current;
+    if (!layoutSessionId || session?.sessionId !== layoutSessionId) return;
+    const runId = playbackRunIdRef.current;
+    void setWorkerPlaybackActive(true, true).catch((error) => {
+      if (!(error instanceof PlaybackSessionGoneError)) return;
+      if (runId !== playbackRunIdRef.current || playbackSessionRef.current !== session || !isPlayingRef.current) return;
+      cancelPendingSeek();
+      pauseActivePlayback();
+      setIsPlaying(false);
+    });
+  }, [
+    cancelPendingSeek, isPlayingRef, layoutSessionId, layoutStatus, pauseActivePlayback,
+    playbackRunIdRef, setIsPlaying, setWorkerPlaybackActive,
+  ]);
+
   const resumeActivePlayback = usePlaybackMediaResume({
     isPlayingRef,
     playbackInFlightRef,
@@ -565,7 +651,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     checkRecovery,
     setIsPlaying,
     setPlaybackPhase,
-    setWorkerPlaybackActive,
+    activatePreparedSession,
     startPlaybackForegroundSync,
   });
 
@@ -592,7 +678,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       const offsetSec = pendingSeekOrdinal !== null
         ? getPendingSeekOffsetSec() : Math.max(0, playbackTimeSec - (slot?.startMs ?? playbackTimeSec * 1000) / 1000);
       startPendingSeek(ordinal, offsetSec);
-      setWorkerPlaybackActive(true);
+      activatePreparedSession();
       startPlaybackForegroundSync(playbackRunIdRef.current);
       return;
     }
@@ -608,6 +694,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     isPlayingRef.current = true;
     setIsPlaying(true);
   }, [
+    activatePreparedSession,
     cancelPendingSeek,
     getPendingSeekOrdinal,
     getPendingSeekOffsetSec,
@@ -621,7 +708,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     resumeActivePlayback,
     setIsPlaying,
     setPlaybackPhase,
-    setWorkerPlaybackActive,
     startPendingSeek,
     startPlaybackForegroundSync,
     unlockAudioOnUserGesture,
