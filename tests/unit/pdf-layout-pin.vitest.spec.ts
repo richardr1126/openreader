@@ -87,3 +87,12 @@ test('a write that lands in between is kept, not overwritten', async () => {
   });
   expect(stored()).toEqual({ schemaVersion: 1, language: 'fr', pdfLayout: { parserVersion: 'parser@2' } });
 });
+
+test('a first open that loses the pin to another request serves the winning layout', async () => {
+  mocks.resolve.mockImplementation(async ({ parserVersion }: { parserVersion?: string }) => {
+    if (!parserVersion) seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@1' } }, 0);
+    return layout(parserVersion ?? 'parser@2');
+  });
+  expect((await resolvePinnedPdfLayout(scope)).artifact?.parserVersion).toBe('parser@1');
+  expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@1' });
+});

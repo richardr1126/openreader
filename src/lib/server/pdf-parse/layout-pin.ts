@@ -39,12 +39,16 @@ async function readPin({ documentId, storageUserId }: LayoutScope): Promise<PdfL
  * client's settings and their write time as they are. A null change writes
  * nothing.
  */
-async function writePin(scope: LayoutScope, change: (pin: PdfLayoutPin | undefined) => PdfLayoutPin | null): Promise<void> {
+async function writePin(scope: LayoutScope, change: (pin: PdfLayoutPin | undefined) => PdfLayoutPin | null): Promise<PdfLayoutPin | undefined> {
+  let result: PdfLayoutPin | undefined;
   await updateDocumentSettingsRow({ documentId: scope.documentId, userId: scope.storageUserId }, (row) => {
     const data = row?.data ?? {};
-    const pin = change(mergeDocumentSettings(undefined, data).pdfLayout);
+    const stored = mergeDocumentSettings(undefined, data).pdfLayout;
+    const pin = change(stored);
+    result = pin ?? stored;
     return pin ? { data: { schemaVersion: 1, ...data, pdfLayout: pin }, clientUpdatedAtMs: row?.clientUpdatedAtMs ?? 0 } : null;
   });
+  return result;
 }
 
 function resolveLayout(documentId: string, parserVersion: string | undefined): Promise<PdfLayoutResolution> {
@@ -64,7 +68,9 @@ export async function resolvePinnedPdfLayout(scope: LayoutScope): Promise<Pinned
   // Pins the layout served: the first one opened, or the newest stored one
   // when the pinned version's layout is gone. A pin moved meanwhile wins.
   if (version && version !== pin?.parserVersion) {
-    await writePin(scope, (stored) => (stored?.parserVersion === pin?.parserVersion ? { ...stored, parserVersion: version } : null));
+    const winner = await writePin(scope, (stored) => (stored?.parserVersion === pin?.parserVersion ? { ...stored, parserVersion: version } : null));
+    // Another request pinned first: serve its layout, so every request agrees.
+    if (winner?.parserVersion !== version) return resolvePinnedPdfLayout(scope);
   }
   return {
     ...resolved,
