@@ -63,6 +63,13 @@ follow-up.
      `feat/opt-in-layout-updates`; not yet checked on `main`. Unconfirmed
      cause: under load, the redo parse is still running when the stale tab
      looks, so the old layout is still current.
+- **Chromium too:** mode 2 also fails in `playback-chromium`, on the TXT
+  (`verifyWordOnlyPlayback(page, 'html')`): Pause never appears, or no word
+  highlight within 15 seconds. 2 of 2 runs failed at `5bd68c96` with
+  `pnpm exec playwright test tests/e2e/playback-controls.spec.ts
+  --project=playback-chromium --repeat-each=2`, so it predates the
+  reader-context branch. It failed again in the full matrix after rebasing onto
+  `8193c5ba`.
 - **Repeating it alone:** `pnpm exec playwright test --project=playback-webkit
   --repeat-each 3`. Passing `--project` to `pnpm test:e2e` still runs the whole
   matrix. Copy `tests/results` away straight after a failing run, because the
