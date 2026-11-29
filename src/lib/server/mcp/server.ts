@@ -20,6 +20,7 @@ import { createDocument } from '@/lib/server/documents/create';
 import { documentCaller, documentRequestFailure } from '@/lib/server/documents/request';
 import { describeDocument, documentId, documentWebUrl, listDocumentResources, removeDocuments, requireDocument, updateDocuments } from '@/lib/server/documents/resources';
 import { DOCUMENT_SEARCH_DEFAULT_LIMIT, parseDocumentSearchLimit, parseDocumentSearchQuery, searchDocument } from '@/lib/server/documents/search';
+import { listDocumentChapters } from '@/lib/server/documents/chapters';
 import { signUploadLink } from '@/lib/server/documents/upload-links';
 import { prepareDocumentUpload, submitDocumentUpload, uploadId } from '@/lib/server/documents/uploads';
 import { createFolder, deleteFolder, folderId, listFolders, requireFolder, updateFolder } from '@/lib/server/folders';
@@ -186,6 +187,16 @@ const readCommands: CliCommand<Context>[] = [
     run: async ({ args }, { principal }) => {
       const document = await describeDocument(await requireDocument(principal, args.doc));
       return { ...documentSummary(document), status: document.status, error: document.error };
+    },
+  }),
+  command({
+    name: ['docs', 'chapters'],
+    args: ['doc'],
+    summary: 'List the reader contents with titles, depth, ordinals, segmentKey and webUrl. Jump with reader goto <doc> --at <segmentKey>. Preparing a new document uses compute limits; retry after retryAfterMs if it is still preparing.',
+    run: async ({ args }, { principal }) => {
+      const document = await requireDocument(principal, args.doc);
+      const { data } = await listDocumentChapters(await audiobookOwner(principal, document.id), document.id, document.name);
+      return { chapters: data };
     },
   }),
   command({

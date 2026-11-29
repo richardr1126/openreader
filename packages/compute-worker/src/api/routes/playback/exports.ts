@@ -9,6 +9,7 @@ import {
 } from '../../../storage/artifact-addressing';
 import { deletePrefix } from '../../../storage/prefix-cleanup';
 import { groupExportChapters, type ExportChapterGroup } from '../../../jobs/playback/export-chapters';
+import { readPlaybackOutline } from '../../../jobs/playback/outline';
 import { readPersistedTtsPlaybackPlanSegments } from '../../../jobs/playback/plan';
 import { toComputeOperation } from '../../compute-operation';
 import type { PlaybackSessionReadModel } from '../../playback/session-read-model';
@@ -190,12 +191,13 @@ export function registerPlaybackExportSessionRoutes(
     if (cached) return cached;
     const segments = await readPersistedTtsPlaybackPlanSegments(storage, planObjectKey);
     if (!segments) return null;
-    const groups = groupExportChapters(segments);
+    const outline = await readPlaybackOutline(storage, planObjectKey);
+    const groups = groupExportChapters(segments, outline ?? []);
     if (chapterGroups.size >= CHAPTER_GROUP_CACHE_MAX) {
       const oldest = chapterGroups.keys().next().value;
       if (oldest !== undefined) chapterGroups.delete(oldest);
     }
-    chapterGroups.set(planObjectKey, groups);
+    if (outline !== null) chapterGroups.set(planObjectKey, groups);
     return groups;
   };
 

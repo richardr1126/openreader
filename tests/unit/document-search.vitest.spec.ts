@@ -10,6 +10,7 @@ vi.mock('@/lib/server/tts/playback-plans', () => ({ readTtsPlaybackPlanArtifact:
 vi.mock('@/lib/server/runtime-config', () => ({ getResolvedRuntimeConfig: async () => ({ computeLimitPolicies: { policy: true } }) }));
 
 import { parseDocumentSearchLimit, parseDocumentSearchQuery, searchDocument } from '@/lib/server/documents/search';
+import { listDocumentChapters } from '@/lib/server/documents/chapters';
 import { ApiRequestError } from '@/lib/server/api/responses';
 import { GET } from '@/app/api/v1/documents/[id]/search/route';
 import { NextRequest } from 'next/server';
@@ -76,6 +77,19 @@ test('queries and limits are validated', () => {
   expect(parseDocumentSearchLimit('5')).toBe(5);
   expect(() => parseDocumentSearchLimit('0')).toThrow(ApiRequestError);
   expect(() => parseDocumentSearchLimit(201)).toThrow(ApiRequestError);
+});
+
+test('chapter contents use the shared outline and link to the first real segment', async () => {
+  mocks.artifact.mockResolvedValue({ artifact: { segments, outline: [
+    { title: 'Spice', depth: 0, target: { readerType: 'pdf', page: 1 } },
+    { title: 'Control', depth: 1, target: { readerType: 'pdf', page: 2 } },
+  ] } });
+  expect(await listDocumentChapters(caller, doc, 'Dune')).toEqual({ data: [
+    { title: 'Spice', startOrdinal: 0, endOrdinal: 0, depth: 0, segmentKey: 'k0', page: 1, webUrl: `http://localhost:3003/pdf/${doc}?at=k0&page=1` },
+    { title: 'Control', startOrdinal: 1, endOrdinal: 2, depth: 1, segmentKey: 'k1', page: 2, webUrl: `http://localhost:3003/pdf/${doc}?at=k1&page=2` },
+  ] });
+  mocks.operation.mockResolvedValue({ status: 'queued' });
+  await expect(listDocumentChapters(caller, doc, 'Dune')).rejects.toMatchObject({ code: 'DOCUMENT_PREPARING', status: 409 });
 });
 
 test('the route answers a PDF still being parsed with that answer, not a server error', async () => {

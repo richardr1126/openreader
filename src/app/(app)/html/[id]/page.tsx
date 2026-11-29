@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { HTMLViewer } from '@/components/views/HTMLViewer';
 import {
   ReaderShell,
@@ -22,7 +22,6 @@ import { ReaderHighlightsProvider } from '@/components/reader/ReaderHighlights';
 import { ReaderNavigationSidebars, isReaderNavigationPanel, type ReaderNavigationPanel } from '@/components/reader/ReaderNavigationSidebars';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { ReadingProgress } from '@/components/reader/ReaderNavigator';
-import type { OutlineEntry } from '@/lib/client/reader/chapters';
 
 export default function HTMLPage() {
   const { id } = useParams();
@@ -60,14 +59,6 @@ function HtmlReader({
     payload.settings,
   );
   const language = documentSettings.language ?? 'auto';
-  // Markdown headings name the contents; plain text has none and reads as one flow.
-  const outline = useMemo<OutlineEntry[]>(() => blocks
-    .filter((block) => block.kind === 'heading')
-    .map((block) => ({
-      title: block.headingText || block.plainText,
-      target: { readerType: 'html', location: block.anchorId },
-      depth: (block.headingLevel ?? 1) - 1,
-    })), [blocks]);
   const [activeSidebar, setActiveSidebar] = useState<null | 'settings' | 'audiobook' | 'voice' | ReaderNavigationPanel>(null);
   const { sentenceBookmark } = useDocumentBookmarks(routeDocumentId);
   const [containerHeight, setContainerHeight] = useState<string>('auto');
@@ -172,7 +163,7 @@ function HtmlReader({
       <ReaderNavigationSidebars
         open={rendererReady && isReaderNavigationPanel(activeSidebar) ? activeSidebar : null}
         onClose={() => setActiveSidebar(null)}
-        outline={outline}
+        outline={payload.plan.outline ?? []}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}
       />

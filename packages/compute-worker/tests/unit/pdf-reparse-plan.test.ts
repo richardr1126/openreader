@@ -50,6 +50,7 @@ function layout(text: string) {
     documentId: DOCUMENT_ID,
     parserVersion: 'test',
     parsedAt: 0,
+    outline: [],
     pages: [{
       pageNumber: 1,
       width: 100,

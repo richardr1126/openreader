@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { getFFmpegPath } from '@openreader/tts/ffmpeg-bin';
 import { groupExportChapters } from './export-chapters';
 import type { TtsPlaybackSegmentInput } from './plan';
+import type { OutlineEntry } from '../../../../../src/lib/shared/chapters';
 
 type ExportChapter = { title: string; startMs: number; endMs: number };
 
@@ -64,12 +65,13 @@ function escapeFfmetadataValue(value: string): string {
 export function buildExportChapters(input: {
   segments: TtsPlaybackSegmentInput[];
   durationsByOrdinal: Map<number, number>;
+  outline?: readonly OutlineEntry[];
   speed: number;
 }): ExportChapter[] {
   const speed = Math.max(0.5, Math.min(3, Number.isFinite(input.speed) ? input.speed : 1));
   const chapters: ExportChapter[] = [];
   let cursorMs = 0;
-  for (const group of groupExportChapters(input.segments)) {
+  for (const group of groupExportChapters(input.segments, input.outline)) {
     const startMs = cursorMs;
     for (const ordinal of group.ordinals) {
       cursorMs += Math.max(1, Math.floor(input.durationsByOrdinal.get(ordinal) ?? 1000));

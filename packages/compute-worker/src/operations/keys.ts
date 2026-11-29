@@ -244,6 +244,8 @@ export function buildTtsPlaybackPlanOperationKey(input: {
     input.readerType,
     input.settingsHash,
     input.planSignature,
+    // Revisit completed operations once to add outlines; plan/audio keys stay stable.
+    'outline-v1',
   ].join('|');
 }
 

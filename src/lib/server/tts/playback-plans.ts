@@ -12,6 +12,7 @@ import type { ComputeOperation, TtsPlaybackPlanResult } from '@/lib/server/compu
 import { getS3Config, getS3InternalClient } from '@/lib/server/storage/s3';
 import type { TTSSegmentLocator } from '@/types/client';
 import type { TTSSentenceAlignment } from '@/types/tts';
+import { playbackOutlineKey, type OutlineEntry } from '@/lib/shared/chapters';
 
 export type TtsPlaybackPlanArtifactSegment = {
   ordinal: number;
@@ -30,6 +31,7 @@ export type TtsPlaybackPlanArtifact = {
   settingsHash: string;
   settingsJson?: unknown;
   segments: TtsPlaybackPlanArtifactSegment[];
+  outline?: OutlineEntry[];
 };
 
 function requirePlaybackSchemaVersion(value: unknown, artifactName: string): asserts value is 1 {
@@ -69,6 +71,10 @@ export function readTtsPlaybackPlanArtifact(planObjectKey: string): Promise<TtsP
   }
   const read = fetchTtsPlaybackPlanArtifact(planObjectKey);
   planArtifactCache.set(planObjectKey, read);
+  void read.then(result => {
+    // A concurrent operation may still be enriching this released plan.
+    if (result.artifact.outline === undefined && planArtifactCache.get(planObjectKey) === read) planArtifactCache.delete(planObjectKey);
+  }, () => undefined);
   read.catch(() => {
     if (planArtifactCache.get(planObjectKey) === read) planArtifactCache.delete(planObjectKey);
   });
@@ -87,6 +93,18 @@ async function fetchTtsPlaybackPlanArtifact(planObjectKey: string): Promise<TtsP
   const body = await result.Body?.transformToString();
   if (!body) throw new Error('TTS playback plan artifact is empty');
   const parsed = JSON.parse(body) as Partial<TtsPlaybackPlanArtifact> & { segments?: unknown[] };
+  let outline: OutlineEntry[] | undefined;
+  try {
+    const result = await getS3InternalClient().send(new GetObjectCommand({ Bucket: cfg.bucket, Key: playbackOutlineKey(planObjectKey) }));
+    const artifact = JSON.parse(await result.Body!.transformToString()) as { schemaVersion: number; storageUserId: string; outline: OutlineEntry[] };
+    if (artifact.schemaVersion !== 1 || artifact.storageUserId !== parsed.storageUserId || !Array.isArray(artifact.outline)) {
+      throw new Error('Invalid playback outline artifact');
+    }
+    outline = artifact.outline;
+  } catch (error) {
+    const missing = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (missing.name !== 'NoSuchKey' && missing.name !== 'NotFound' && missing.$metadata?.httpStatusCode !== 404) throw error;
+  }
   requirePlaybackSchemaVersion(parsed.schemaVersion, 'TTS playback plan');
   const segments = Array.isArray(parsed.segments)
     ? parsed.segments.map((item): TtsPlaybackPlanArtifactSegment | null => {
@@ -104,7 +122,7 @@ async function fetchTtsPlaybackPlanArtifact(planObjectKey: string): Promise<TtsP
     }).filter((item): item is TtsPlaybackPlanArtifactSegment => Boolean(item))
     : [];
   return {
-    body,
+    body: JSON.stringify({ ...parsed, outline }),
     artifact: {
       schemaVersion: 1,
       sessionId: typeof parsed.sessionId === 'string' ? parsed.sessionId : null,
@@ -115,6 +133,7 @@ async function fetchTtsPlaybackPlanArtifact(planObjectKey: string): Promise<TtsP
       settingsHash: typeof parsed.settingsHash === 'string' ? parsed.settingsHash : '',
       settingsJson: parsed.settingsJson,
       segments,
+      outline,
     },
   };
 }

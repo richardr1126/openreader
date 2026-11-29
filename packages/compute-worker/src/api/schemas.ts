@@ -37,6 +37,10 @@ export const parsedPdfDocumentSchema = z.object({
   parserVersion: z.string(),
   parsedAt: z.number(),
   pages: z.array(parsedPdfPageSchema),
+  outline: z.array(z.object({
+    title: z.string(), depth: z.number(),
+    target: z.object({ readerType: z.literal('pdf'), page: z.number() }),
+  })).optional(),
 });
 
 export const ttsSentenceAlignmentSchema = z.object({

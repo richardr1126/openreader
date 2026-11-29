@@ -92,6 +92,8 @@ describe('playback cache clear', () => {
     const planRoot = `${prefix}/tts_playback_plan_v1/${documentId}/3/pdf`;
     await storage.putObject(`${planRoot}/mine.json`, Buffer.from(JSON.stringify({ storageUserId: 'user-1' })));
     await storage.putObject(`${planRoot}/theirs.json`, Buffer.from(JSON.stringify({ storageUserId: 'user-2' })));
+    await storage.putObject(`${planRoot}/mine.json.outline.json`, Buffer.from(JSON.stringify({ storageUserId: 'user-1', schemaVersion: 1, outline: [] })));
+    await storage.putObject(`${planRoot}/theirs.json.outline.json`, Buffer.from(JSON.stringify({ storageUserId: 'user-2', schemaVersion: 1, outline: [] })));
     await storage.putObject(`${planRoot}/ownerless.json`, Buffer.from('{}'));
 
     const result = await clearTtsPlaybackArtifacts({
@@ -100,8 +102,8 @@ describe('playback cache clear', () => {
       scope: { storageUserId: 'user-1', documentId, documentVersion: 3, readerType: 'pdf', namespace: null },
     });
 
-    expect(result.deletedPlanObjects).toBe(2);
-    expect([...storage.objects.keys()]).toEqual([`${planRoot}/theirs.json`]);
+    expect(result.deletedPlanObjects).toBe(3);
+    expect([...storage.objects.keys()]).toEqual([`${planRoot}/theirs.json`, `${planRoot}/theirs.json.outline.json`]);
   });
 
   test('a plan that cannot be read fails the clear and is kept', async () => {

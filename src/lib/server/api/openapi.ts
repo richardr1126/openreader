@@ -147,6 +147,11 @@ export const publicApiSpec = {
     },
     '/documents/{id}/cached-voices': { parameters: [parameter('id', 'path', docId)],
       get: operation('listCachedVoices', 'List the voices this document already has audio for', 'documents:read', { '200': response('Voices whose cached audio this document can reuse with its current reading settings, newest first. Requesting one of them, with its modelSpeed, reuses that audio.', ref('CachedVoiceList')) }) },
+    '/documents/{id}/chapters': { parameters: [parameter('id', 'path', docId)],
+      get: operation('listDocumentChapters', 'List the reader contents', 'documents:read', {
+        '200': response('Chapters in reading order, with a segment key for reader goto.', ref('DocumentChapterList')),
+        '409': { ...errorResponse, description: 'DOCUMENT_PREPARING: retry after retryAfterMs.' },
+      }, { description: 'Uses the reader reading plan and saved settings. Preparing a new plan uses compute limits and returns immediately while work is pending. Audiobook chapter boundaries are unchanged and can differ from these contents.' }) },
     '/documents/{id}/search': { parameters: [parameter('id', 'path', docId),
       parameter('q', 'query', { type: 'string', minLength: 1, maxLength: 200 }, true, 'Text to find. Matching ignores case, accents and runs of whitespace, and may span sentences.'),
       parameter('limit', 'query', { type: 'integer', minimum: 1, maximum: 200, default: 20 })],
@@ -166,6 +171,8 @@ export const publicApiSpec = {
       } },
     },
     schemas: {
+      DocumentChapterList: object({ data: array(object({ title: string, startOrdinal: integer, endOrdinal: integer, depth: integer,
+        segmentKey: nullableString, page: { type: ['integer', 'null'] }, webUrl: string })) }),
       DocumentSearchResult: object({ truncated: boolean, data: array(object({ ordinal: integer,
         segmentKey: { ...nullableString, description: 'Content identity of the sentence the match starts in. Pass it as at= on a reader URL to open there.' },
         snippet: string, matchStart: { ...integer, description: 'Start of the match inside snippet.' }, matchEnd: { ...integer, description: 'End of the match inside snippet, exclusive.' },

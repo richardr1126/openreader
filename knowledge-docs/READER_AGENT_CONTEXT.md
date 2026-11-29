@@ -1,7 +1,5 @@
 # Reader context and control for connected apps
 
-Status: built. Steps 1 to 5 are on this branch.
-
 A connected app the user chose, such as a self-hosted agent or a hosted MCP
 client, can search a document, see what the user is reading, and move or play
 the reader, but only with the user's consent. Everything here goes through the existing public API and MCP on
@@ -34,47 +32,94 @@ context and send a few commands; the browser keeps playing audio itself.
 Later, not now: in-app reader tabs (several open documents in one window).
 Until then, "a reader view" means one open reader page.
 
-## Steps
+## Commands and document navigation
 
-1. **Typed command layer.** Done. A command declares its arguments and flags
-   once, and `commandsFor<Context>()` infers the types `run` receives. A
-   trailing `name...` argument takes the rest of the line, and a string flag's
-   `parse` validates and converts it during parsing. Rules the shared v1
-   parsers own, such as audiobook speed ranges, stay there.
-2. **Document search.** Done. `src/lib/shared/book-search.ts` is shared by the
-   reader and `src/lib/server/documents/search.ts`, which backs both
-   `GET /api/v1/documents/{id}/search?q=&limit=` (`documents:read`) and
-   `openreader docs search <doc> <query...> [--limit]`. It resolves the default
-   plan with `createAdmittedPlaybackPlanOperation`, the same way opening the
-   reader does, and searches its segments. A plan that is still building
-   answers 409 `DOCUMENT_PREPARING` with a retry time instead of waiting for
-   compute. Each hit carries a snippet with the match range, segment key and
-   ordinal, the PDF page, and a `webUrl` that opens there. `truncated` says
-   whether more matches exist than `limit`.
-3. **Position links.** Done. Reader URLs take an optional `at=<segmentKey>`.
-   `ReaderShell` reads it once at mount and, when the key is in the plan, uses
-   it as the bootstrap's `initialPosition`, the single owner of where a reader
-   opens, instead of the saved progress. A PDF link may give `page=<n>`
-   instead, or as well; the key wins and the page is the fallback. Once the
-   renderer is ready, the shell removes both from the URL, so a reload resumes
-   from saved progress. Links without them, or with a key from an older plan,
-   behave as today.
-4. **Reader context** (`reader:read`). Done. `GET /api/v1/reader` and
-   `openreader_reader reader view` return the most recently active reader's
-   live state (`source: live`) when one is sharing a document the user still
-   has, else the saved position of the last-opened document (`source:
-   saved`, without sentence or page, which would need the plan). Both come
-   from `readReaderContext` in `src/lib/server/reader/presence.ts`.
-5. **Reader control** (`reader:control`). Done. `POST /api/v1/reader/commands`
-   takes `{ type: goto, documentId, at?, page? }`, `{ type: play }` or
-   `{ type: pause }`, and the `openreader_control` tool runs `reader goto
-   <doc> [--at <segmentKey>] [--page <n>]`, `reader play` and `reader pause`.
-   Control is its own tool because each MCP tool needs exactly one scope. The
-   answer is 200 with an `outcome` (`done`, `sent`, `needs_user_gesture`,
-   `not_found`, `failed` or `not_open`) and, for goto, a `webUrl` the user
-   can open whether or not a view was open to move. A missing document is 404
-   play without `audio:generate` is 403, and so is goto to a document the user
-   keeps from connected apps.
+### Typed command layer
+
+A command declares its arguments and flags
+once, and `commandsFor<Context>()` infers the types `run` receives. A
+trailing `name...` argument takes the rest of the line, and a string flag's
+`parse` validates and converts it during parsing. Rules the shared v1
+parsers own, such as audiobook speed ranges, stay there.
+
+### Document search
+
+`src/lib/shared/book-search.ts` is shared by the
+reader and `src/lib/server/documents/search.ts`, which backs both
+`GET /api/v1/documents/{id}/search?q=&limit=` (`documents:read`) and
+`openreader docs search <doc> <query...> [--limit]`. It resolves the default
+plan with `createAdmittedPlaybackPlanOperation`, the same way opening the
+reader does, and searches its segments. A plan that is still building
+answers 409 `DOCUMENT_PREPARING` with a retry time instead of waiting for
+compute. Each hit carries a snippet with the match range, segment key and
+ordinal, the PDF page, and a `webUrl` that opens there. `truncated` says
+whether more matches exist than `limit`.
+
+### Position links
+
+Reader URLs take an optional `at=<segmentKey>`.
+`ReaderShell` reads it once at mount and, when the key is in the plan, uses
+it as the bootstrap's `initialPosition`, the single owner of where a reader
+opens, instead of the saved progress. A PDF link may give `page=<n>`
+instead, or as well; the key wins and the page is the fallback. Once the
+renderer is ready, the shell removes both from the URL, so a reload resumes
+from saved progress. Links without them, or with a key from an older plan,
+resume the saved position.
+
+### Reader context (`reader:read`)
+
+`GET /api/v1/reader` and
+`openreader_reader reader view` return the most recently active reader's
+live state (`source: live`) when one is sharing a document the user still
+has, else the saved position of the last-opened document (`source:
+saved`, without sentence or page, which would need the plan). Both come
+from `readReaderContext` in `src/lib/server/reader/presence.ts`.
+
+### Reader control (`reader:control`)
+
+`POST /api/v1/reader/commands`
+takes `{ type: goto, documentId, at?, page? }`, `{ type: play }` or
+`{ type: pause }`, and the `openreader_control` tool runs `reader goto
+<doc> [--at <segmentKey>] [--page <n>]`, `reader play` and `reader pause`.
+Control is its own tool because each MCP tool needs exactly one scope. The
+answer is 200 with an `outcome` (`done`, `sent`, `needs_user_gesture`,
+`not_found`, `failed` or `not_open`) and, for goto, a `webUrl` the user
+can open whether or not a view was open to move. A missing document is 404;
+play without `audio:generate` is 403, and so is goto to a document the user
+keeps from connected apps.
+
+### Titled chapters
+
+The worker extracts EPUB nav or NCX alongside the OPF during spine parsing,
+Markdown headings during block parsing, and PDF bookmarks with `getOutline()`
+during layout parsing. Plain text has no outline. PDF layouts carry the outline
+without changing their parser version or narration revision: this metadata does
+not change blocks or spoken text.
+
+Each plan has an owner-scoped outline artifact at `<planObjectKey>.outline.json`.
+The plan operation's `outline-v1` suffix revisits completed operations once to
+backfill that sidecar, keeping every released plan key, segment ordinal, audio
+scope and canonical session unchanged. Older PDF plans read the original PDF's
+outline without rerunning layout inference. Missing sidecars are not cached by
+the app or export chapter read model while enrichment is pending. Cache cleanup
+uses their `storageUserId`, as it does for the plans beside them.
+
+`src/lib/shared/chapters.ts` owns `deriveChapters` for the reader contents,
+`GET /api/v1/documents/{id}/chapters` and `docs chapters <doc>`
+(`documents:read`), and audiobook titles. The app supplies the stored outline
+through the bootstrap plan; browsers do not extract a separate outline. Chapters
+start and end on real plan ordinals, preserve outline nesting, and fall back to
+resource/page titles or the document title when no outline exists. Chapter
+responses include `title`, `depth`, `startOrdinal`, `endOrdinal`, `segmentKey`,
+`page` and `webUrl`. They share search's admitted plan preparation and
+`DOCUMENT_PREPARING` response. Apps jump with the existing
+`reader goto <doc> --at <segmentKey>`.
+
+Audiobooks retain their existing contiguous locator groups (EPUB resource,
+PDF page, HTML block). The shared derived chapter containing each group's first
+ordinal supplies its title. The list, per-chapter download and M4B markers agree;
+only names change, never export chapter indexes, segment membership or timing.
+Existing built audio files remain reusable.
 
 ## Live channel
 

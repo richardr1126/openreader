@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 
 const mocks = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/lib/server/storage/s3', () => ({
@@ -9,10 +10,13 @@ vi.mock('@/lib/server/compute-worker/client', () => ({ getComputeWorkerClient: v
 
 import { readTtsPlaybackPlanArtifact } from '@/lib/server/tts/playback-plans';
 
-const body = JSON.stringify({ schemaVersion: 1, segments: [{ ordinal: 0, text: 'A sentence.' }] });
+const body = JSON.stringify({ schemaVersion: 1, storageUserId: 'u1', segments: [{ ordinal: 0, text: 'A sentence.' }] });
 
 beforeEach(() => {
-  mocks.send.mockReset().mockResolvedValue({ Body: { transformToString: async () => body } });
+  mocks.send.mockReset().mockImplementation(async (command: GetObjectCommand) => {
+    if (command.input.Key?.endsWith('.outline.json')) return { Body: { transformToString: async () => JSON.stringify({ schemaVersion: 1, storageUserId: 'u1', outline: [] }) } };
+    return { Body: { transformToString: async () => body } };
+  });
 });
 
 test('reads an immutable plan artifact once per object key', async () => {
@@ -20,12 +24,25 @@ test('reads an immutable plan artifact once per object key', async () => {
   const second = await readTtsPlaybackPlanArtifact('plans/cached.json');
   expect(second).toBe(first);
   expect(first.artifact.segments).toHaveLength(1);
-  expect(mocks.send).toHaveBeenCalledTimes(1);
+  expect(mocks.send).toHaveBeenCalledTimes(2);
 });
 
 test('retries a plan artifact whose read failed', async () => {
   mocks.send.mockRejectedValueOnce(new Error('unavailable'));
   await expect(readTtsPlaybackPlanArtifact('plans/flaky.json')).rejects.toThrow('unavailable');
-  await expect(readTtsPlaybackPlanArtifact('plans/flaky.json')).resolves.toMatchObject({ body });
-  expect(mocks.send).toHaveBeenCalledTimes(2);
+  await expect(readTtsPlaybackPlanArtifact('plans/flaky.json')).resolves.toMatchObject({ artifact: { segments: [{ text: 'A sentence.' }] } });
+  expect(mocks.send).toHaveBeenCalledTimes(3);
+});
+
+test('loads stored outline titles with the plan and rejects a foreign owner', async () => {
+  const outline = [{ title: 'Introduction', depth: 0, target: { readerType: 'pdf', page: 1 } }];
+  mocks.send.mockImplementation(async (command: GetObjectCommand) => ({ Body: { transformToString: async () => JSON.stringify(
+    command.input.Key?.endsWith('.outline.json') ? { schemaVersion: 1, storageUserId: 'u1', outline }
+      : { schemaVersion: 1, storageUserId: 'u1', segments: [] },
+  ) } }));
+  const result = await readTtsPlaybackPlanArtifact('plans/titled.json');
+  expect(result.artifact.outline).toEqual(outline);
+  expect(JSON.parse(result.body).outline).toEqual(outline);
+  mocks.send.mockResolvedValueOnce({ Body: { transformToString: async () => JSON.stringify({ schemaVersion: 1, storageUserId: 'u2', segments: [] }) } });
+  await expect(readTtsPlaybackPlanArtifact('plans/foreign.json')).rejects.toThrow('Invalid playback outline');
 });

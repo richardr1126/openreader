@@ -5981,6 +5981,15 @@ export interface components {
                     parentSectionId?: string;
                 }[];
             }[];
+            outline?: {
+                title: string;
+                depth: number;
+                target: {
+                    /** @enum {string} */
+                    readerType: "pdf";
+                    page: number;
+                };
+            }[];
         };
         TTSSentenceAlignment: {
             sentence: string;

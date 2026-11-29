@@ -90,6 +90,7 @@ recent activity, create playback plans or start parsing.
 | --- | --- |
 | List/search | `GET /api/v1/documents` |
 | Read metadata and status | `GET /api/v1/documents/{id}` |
+| Reader contents and chapter titles | `GET /api/v1/documents/{id}/chapters` |
 | Search inside a document | `GET /api/v1/documents/{id}/search?q=&limit=` |
 | Rename or move | `PATCH /api/v1/documents/{id}` with `name` and/or `folderId` |
 | Delete | `DELETE /api/v1/documents/{id}` |
@@ -105,6 +106,22 @@ substring. `folderId=` selects unfiled documents; omitting it selects all folder
 at most 200 IDs. Deletion always requires explicit IDs. Setting `folderId` to
 `null` moves a document out of its folder. Renaming or moving does not invalidate
 the document's audio or change its version.
+
+## Document chapters
+
+`GET /api/v1/documents/{id}/chapters` needs `documents:read` and returns
+`{ data: [...] }` in reading order. Each chapter has `title`, `depth` (zero is
+top level), inclusive `startOrdinal` and `endOrdinal`, the first sentence's
+`segmentKey`, `page` (PDF only; otherwise null), and `webUrl` to open there.
+Titles come from the document's contents or headings, with page/resource or
+document titles when no outline is available. Use the key with a reader `goto`
+command to jump there.
+
+Chapters use saved reading settings. A document never opened before is prepared
+first, which counts toward compute limits. While preparation is pending, the
+request returns `409 DOCUMENT_PREPARING` with `retryAfterMs`. Retry after that
+interval. Audiobook titles use the same contents, but keep their existing
+chapter boundaries, so several audio chapters may share a title.
 
 ## File uploads and DOCX
 

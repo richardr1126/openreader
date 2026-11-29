@@ -3,6 +3,7 @@ import { normalizeLocator } from '@openreader/tts/segments';
 import type { TTSSegmentLocator } from '@openreader/tts/types';
 import { isHtmlLocator, isPdfLocator, isStableEpubLocator } from '@openreader/tts/types';
 import type { TtsPlaybackSegmentInput } from './plan';
+import { deriveChapters, type OutlineEntry } from '../../../../../src/lib/shared/chapters';
 
 /**
  * One export chapter: a contiguous run of plan segments sharing a locator
@@ -24,7 +25,7 @@ function fallbackChapterTitle(locator: TTSSegmentLocator | null, index: number):
   return `Chapter ${index}`;
 }
 
-export function groupExportChapters(segments: TtsPlaybackSegmentInput[]): ExportChapterGroup[] {
+export function groupExportChapters(segments: TtsPlaybackSegmentInput[], outline: readonly OutlineEntry[] = []): ExportChapterGroup[] {
   const chapters: ExportChapterGroup[] = [];
   let activeGroup: string | null = null;
   for (const segment of segments) {
@@ -41,6 +42,16 @@ export function groupExportChapters(segments: TtsPlaybackSegmentInput[]): Export
       });
     }
     chapters[chapters.length - 1]!.ordinals.push(segment.ordinal);
+  }
+  if (outline.length) {
+    const named = deriveChapters(segments.map(segment => ({ ...segment,
+      ownerLocator: normalizeLocator(segment.locator as TTSSegmentLocator),
+    })), outline, 'Document');
+    for (const chapter of chapters) {
+      const first = chapter.ordinals[0];
+      const title = named.find(entry => first >= entry.startOrdinal && first <= entry.endOrdinal)?.title;
+      if (title) chapter.title = title;
+    }
   }
   return chapters;
 }

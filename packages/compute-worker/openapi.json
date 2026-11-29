@@ -150,6 +150,45 @@
               ],
               "additionalProperties": false
             }
+          },
+          "outline": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "depth": {
+                  "type": "number"
+                },
+                "target": {
+                  "type": "object",
+                  "properties": {
+                    "readerType": {
+                      "type": "string",
+                      "enum": [
+                        "pdf"
+                      ]
+                    },
+                    "page": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "readerType",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "title",
+                "depth",
+                "target"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

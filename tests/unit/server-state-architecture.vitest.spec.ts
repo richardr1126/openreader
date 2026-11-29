@@ -359,6 +359,7 @@ describe('server-state architecture', () => {
       '/api/v1/documents/[id]/audiobooks/files/[artifactId]',
       '/api/v1/documents/[id]/audiobooks/lookup',
       '/api/v1/documents/[id]/cached-voices',
+      '/api/v1/documents/[id]/chapters',
       '/api/v1/documents/[id]/file',
       '/api/v1/documents/[id]/search',
       '/api/v1/folders',

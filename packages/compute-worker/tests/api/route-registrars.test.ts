@@ -176,7 +176,11 @@ describe('compute worker domain route registrars', () => {
     registerPlaybackExportSessionRoutes({
       app,
       s3Prefix: 'openreader',
-      storage: { readObject: async () => Buffer.from(JSON.stringify(plan)) },
+      storage: { readObject: async (key: string) => Buffer.from(JSON.stringify(key.endsWith('.outline.json')
+        ? { schemaVersion: 1, storageUserId: 'user-1', outline: [
+          { title: 'Introduction', depth: 0, target: { readerType: 'pdf', page: 1 } },
+          { title: 'Results', depth: 0, target: { readerType: 'pdf', page: 2 } },
+        ] } : plan)) },
     } as unknown as ComputeWorkerRouteContext, {
       listSegmentStates: async (scope: unknown) => {
         scopes.push(scope);
@@ -216,8 +220,8 @@ describe('compute worker domain route registrars', () => {
       skippedSegments: 1,
       lastSkipError: { message: 'fetch failed', code: null },
       chapters: [
-        { index: 0, title: 'Page 1', page: 1, plannedSegments: 2, completedSegments: 1, skippedSegments: 1, durationMs: 1_500 },
-        { index: 1, title: 'Page 2', page: 2, plannedSegments: 1, completedSegments: 0, generatingSegments: 1 },
+        { index: 0, title: 'Introduction', page: 1, plannedSegments: 2, completedSegments: 1, skippedSegments: 1, durationMs: 1_500 },
+        { index: 1, title: 'Results', page: 2, plannedSegments: 1, completedSegments: 0, generatingSegments: 1 },
       ],
     });
   });

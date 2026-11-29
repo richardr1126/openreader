@@ -54,7 +54,7 @@ and `--help` after a command describes its flags.
 
 | Tool | Scope | Commands |
 | --- | --- | --- |
-| `openreader` | `documents:read` | `docs list`, `docs view <doc>`, `docs search <doc> <query>`, `folders list`, `voices list`, `voices cached <doc>`, `audiobook list <doc>`, `audiobook view <id>` |
+| `openreader` | `documents:read` | `docs list`, `docs view <doc>`, `docs chapters <doc>`, `docs search <doc> <query>`, `folders list`, `voices list`, `voices cached <doc>`, `audiobook list <doc>`, `audiobook view <id>` |
 | `openreader_docs` | `documents:write` | `docs add <source>`, `docs upload`, `docs rename <doc> <name>`, `docs move <doc> <folder>`, `folders create <name>`, `folders rename <folder> <name>` |
 | `openreader_delete` | `documents:write` | `docs delete <doc>`, `folders delete <folder>`, `audiobook delete <id>` |
 | `openreader_audio` | `audio:generate` | `audiobook create <doc>`, `audiobook cancel <id>` |
@@ -93,6 +93,13 @@ that opens the reader at that sentence. A document never opened before is prepar
 first, which counts toward the user's compute limits; if it is still preparing, the
 error says when to search again.
 
+`docs chapters <doc>` lists the reader's contents with titles, nesting depth,
+inclusive ordinal ranges, `segmentKey`, PDF `page` and `webUrl`. Like search,
+it may first prepare the document and report when to retry. Jump to an entry
+with `reader goto <doc> --at <segmentKey>` using `openreader_control`, or open
+its `webUrl`. Audiobooks use these titles while keeping their existing chapter
+boundaries.
+
 `reader view` shows what the user is reading: with a reader open and sharing, the
 document, the sentence being read, the PDF page, any text the user has selected and
 whether it is playing; otherwise the last document opened and where the user left
@@ -102,7 +109,7 @@ while OpenReader asks the user whether to share; `READER_NEEDS_APPROVAL` means t
 have not answered yet.
 
 `reader goto <doc> --at <segmentKey>` moves the open reader to a sentence from
-`docs search` or `reader view`, and `--page` to a PDF page, whether or not it is
+`docs search`, `docs chapters` or `reader view`, and `--page` to a PDF page, whether or not it is
 playing; from the library it opens the document. `reader play` also
 needs `audio:generate`. Each returns an `outcome`: `not_open` means no reader is
 sharing, so give the user `webUrl`; `needs_user_gesture` means the browser is

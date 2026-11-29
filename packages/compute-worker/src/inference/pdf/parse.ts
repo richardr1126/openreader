@@ -6,6 +6,7 @@ import { mergeTextWithRegions } from './document-layout';
 import { configurePdfjsNodeRuntime, resolvePdfjsStandardFontDataUrl } from './pdfjs';
 import { PDF_PARSER_VERSION } from '../../operations/contracts';
 import { stitchCrossPageBlocks } from './stitch';
+import { extractPdfOutline } from './outline';
 import { renderPage } from './render';
 import { normalizeTextItemsForLayout } from './normalize-text';
 import type { ModelDownloadProgressHandler } from '../model-download';
@@ -176,6 +177,7 @@ export async function parsePdf(input: ParsePdfInput): Promise<ParsedPdfDocument>
       parserVersion: PDF_PARSER_VERSION,
       parsedAt: Date.now(),
       pages,
+      outline: await extractPdfOutline(pdf).catch(() => []),
     };
 
     return stitchCrossPageBlocks(doc);

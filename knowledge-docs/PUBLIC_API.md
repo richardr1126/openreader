@@ -61,6 +61,8 @@ All under `/api/v1`:
 | `PATCH /documents`, `DELETE /documents?ids=` | Move or delete up to 200 explicitly selected documents |
 | `GET`, `PATCH`, `DELETE /documents/{id}` | Details and status, rename or move, delete |
 | `GET /documents/{id}/file` | Download the original file |
+| `GET /documents/{id}/chapters` | Reader contents with titles, depth, ordinal ranges, segment keys and position links (`documents:read`) |
+| `GET /documents/{id}/search?q=&limit=` | Full-text matches in the reading plan (`documents:read`) |
 | `GET /documents/{id}/cached-voices` | Voices this document version already has segment audio for |
 | `POST /uploads` | Prepare an upload and get its transfer URL |
 | `PUT /uploads/{uploadId}/file` | Transfer bytes in proxy storage mode |
@@ -283,7 +285,7 @@ owns the tokenizer, flags and help:
 
 | Tool | Scope | Commands |
 |---|---|---|
-| `openreader` | `documents:read` | `docs list\|view`, `folders list`, `voices list\|cached`, `audiobook list\|view` |
+| `openreader` | `documents:read` | `docs list\|view\|search\|chapters`, `folders list`, `voices list\|cached`, `audiobook list\|view` |
 | `openreader_docs` | `documents:write` | `docs add <url\|uploadId\|->` (text in `input`), `docs upload`, `docs rename`, `docs move`, `folders create\|rename` |
 | `openreader_audio` | `audio:generate` | `audiobook create\|cancel` |
 | `openreader_delete` | `documents:write` | `docs delete`, `folders delete` (keeps documents), `audiobook delete` |
@@ -308,12 +310,25 @@ owns the tokenizer, flags and help:
 
 ## Phase 5.6: Reader context and control
 
-Document search and position links under `documents:read`, and the open reader's
+Document search, titled chapters and position links under `documents:read`, and the open reader's
 context and control for connected apps under the `reader:read` and
 `reader:control` scopes. The
 decisions and live channel are in `READER_AGENT_CONTEXT.md`. Audio still never
 streams through v1 or MCP, and the playback invariants are unchanged: commands go
 through the reader's existing seek and playback owners.
+
+`GET /documents/{id}/chapters` and MCP `docs chapters <doc>` return the same
+contents as the reader: `{ data: [{ title, depth, startOrdinal, endOrdinal,
+segmentKey, page, webUrl }] }` (MCP uses `chapters` instead of `data`). Ordinals
+are inclusive and the key names the first sentence. They use saved reading
+settings and the same admitted plan preparation as document search, returning
+409 `DOCUMENT_PREPARING` with a retry time while pending. The worker extracts
+EPUB nav/NCX, PDF bookmarks and Markdown headings and stores an owner-scoped
+outline beside the immutable plan. No SQL migration or plan/audio identity
+change is needed. `deriveChapters` in `src/lib/shared/chapters.ts` is the one
+owner of titles and contents. Audiobook chapter titles use it while retaining
+their existing locator-group boundaries. Jump through
+`reader goto <doc> --at <segmentKey>` or the returned `webUrl`.
 
 ## Phase 6: Chrome extension
 

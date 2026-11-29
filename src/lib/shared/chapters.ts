@@ -36,6 +36,11 @@ export type ReaderChapter = {
   depth: number;
 };
 
+/** Outline metadata sits beside the immutable plan; both share its scope. */
+export function playbackOutlineKey(planObjectKey: string): string {
+  return `${planObjectKey}.outline.json`;
+}
+
 /** Inferred titles longer than this read as prose, not a heading. */
 const INFERRED_TITLE_LIMIT = 64;
 

@@ -4,8 +4,8 @@ import {
   chapterIndexForOrdinal,
   deriveChapters,
   type ChapterSegment,
-} from '@/lib/client/reader/chapters';
-import { epubTocOutline, findEpubTocTitle } from '@/lib/client/epub/toc-titles';
+} from '@/lib/shared/chapters';
+import type { OutlineEntry } from '@/lib/shared/chapters';
 
 const epub = (spineHref: string, ordinal: number, text: string): ChapterSegment => ({
   ordinal,
@@ -22,7 +22,6 @@ const html = (location: string, ordinal: number): ChapterSegment => ({
   text: `Sentence ${ordinal}.`,
   ownerLocator: { readerType: 'html', location },
 });
-
 describe('deriveChapters', () => {
   const book = [
     epub('OEBPS/cover.xhtml', 0, 'A very long dedication sentence that reads as prose rather than a heading at all.'),
@@ -33,13 +32,12 @@ describe('deriveChapters', () => {
   ];
 
   it('names runs from the EPUB table of contents and keeps unnamed front matter', () => {
-    const outline = epubTocOutline([
-      { id: 'p', href: 'part.xhtml', label: 'Part One (image only)', subitems: [
-        { id: '1', href: 'ch1.xhtml#start', label: 'The Cyclone' },
-        { id: '1b', href: 'ch1.xhtml#later', label: 'Same file' },
-        { id: '2', href: 'ch2.xhtml', label: 'The Council' },
-      ] },
-    ]);
+    const outline: OutlineEntry[] = [
+      { title: 'Part One (image only)', target: { readerType: 'epub', href: 'part.xhtml' }, depth: 0 },
+      { title: 'The Cyclone', target: { readerType: 'epub', href: 'ch1.xhtml#start' }, depth: 1 },
+      { title: 'Same file', target: { readerType: 'epub', href: 'ch1.xhtml#later' }, depth: 1 },
+      { title: 'The Council', target: { readerType: 'epub', href: 'ch2.xhtml' }, depth: 1 },
+    ];
     expect(deriveChapters(book, outline, 'Oz')).toEqual([
       { title: 'Chapter 1', startOrdinal: 0, endOrdinal: 0, depth: 0 },
       { title: 'The Cyclone', startOrdinal: 1, endOrdinal: 2, depth: 0 },
@@ -48,13 +46,13 @@ describe('deriveChapters', () => {
   });
 
   it('names a run by its first new title when a repeated heading leads it', () => {
-    const outline = epubTocOutline([
-      { id: 't', href: 'cover.xhtml#title', label: 'The Wonderful Wizard of Oz' },
-      { id: 'c', href: 'cover.xhtml#contents', label: 'Contents' },
-      { id: 'h', href: 'ch1.xhtml#title', label: 'The Wonderful Wizard of Oz' },
-      { id: '1', href: 'ch1.xhtml#start', label: 'Chapter I The Cyclone' },
-      { id: '2', href: 'ch2.xhtml', label: 'Chapter II The Council' },
-    ]);
+    const outline: OutlineEntry[] = [
+      { title: 'The Wonderful Wizard of Oz', target: { readerType: 'epub', href: 'cover.xhtml#title' }, depth: 0 },
+      { title: 'Contents', target: { readerType: 'epub', href: 'cover.xhtml#contents' }, depth: 0 },
+      { title: 'The Wonderful Wizard of Oz', target: { readerType: 'epub', href: 'ch1.xhtml#title' }, depth: 0 },
+      { title: 'Chapter I The Cyclone', target: { readerType: 'epub', href: 'ch1.xhtml#start' }, depth: 0 },
+      { title: 'Chapter II The Council', target: { readerType: 'epub', href: 'ch2.xhtml' }, depth: 0 },
+    ];
     expect(deriveChapters(book, outline, 'Oz').map((chapter) => chapter.title))
       .toEqual(['The Wonderful Wizard of Oz', 'Chapter I The Cyclone', 'Chapter II The Council']);
   });
@@ -96,13 +94,5 @@ describe('deriveChapters', () => {
     const chapters = deriveChapters([pdf(1, 0), pdf(2, 1), pdf(2, 2)], [], 'Doc');
     expect(chapterIndexForOrdinal(chapters, 2)).toBe(1);
     expect(chapterIndexForOrdinal(chapters, null)).toBe(-1);
-  });
-});
-
-describe('findEpubTocTitle', () => {
-  it('matches spine hrefs by suffix after dropping fragments', () => {
-    const toc = [{ id: 'a', href: 'Text/ch%201.xhtml#x', label: ' One ' }];
-    expect(findEpubTocTitle(toc, 'OEBPS/Text/ch 1.xhtml')).toBe('One');
-    expect(findEpubTocTitle(toc, 'OEBPS/Text/ch2.xhtml')).toBeNull();
   });
 });
