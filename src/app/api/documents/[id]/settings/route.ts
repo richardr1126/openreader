@@ -6,15 +6,11 @@ import { resolveOwnedDocumentAccess } from '@/lib/server/documents/access';
 import { mergeDocumentSettings, preserveDocumentAppearance } from '@/lib/shared/document-settings';
 import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings } from '@/types/document-settings';
 import { coerceTimestampMs, nowTimestampMs } from '@/lib/shared/timestamps';
+import { updateDocumentSettingsRow } from '@/lib/server/documents/settings-row';
 import { errorToLog, serverLogger } from '@/lib/server/logger';
 import { errorResponse } from '@/lib/server/errors/next-response';
 
 export const dynamic = 'force-dynamic';
-
-function serializeForDb(payload: Record<string, unknown>): Record<string, unknown> | string {
-  if (process.env.POSTGRES_URL) return payload;
-  return JSON.stringify(payload);
-}
 
 function normalizeClientUpdatedAtMs(value: unknown): number {
   const normalized = coerceTimestampMs(value, nowTimestampMs());
@@ -88,61 +84,23 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (scope instanceof Response) return scope;
 
     const body = (await req.json().catch(() => null)) as { settings?: unknown; clientUpdatedAtMs?: unknown } | null;
-    let incoming = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, body?.settings ?? null);
+    const incoming = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, body?.settings ?? null);
     const clientUpdatedAtMs = normalizeClientUpdatedAtMs(body?.clientUpdatedAtMs);
 
-    const existingRows = await db
-      .select({
-        dataJson: documentSettings.dataJson,
-        clientUpdatedAtMs: documentSettings.clientUpdatedAtMs,
-      })
-      .from(documentSettings)
-      .where(and(
-        eq(documentSettings.documentId, documentId),
-        eq(documentSettings.userId, scope.ownerUserId),
-      ))
-      .limit(1);
-
-    const existing = existingRows[0];
-    const previous = parseStored(existing?.dataJson);
-    // The server owns the layout pin; a client snapshot never moves it.
-    incoming = { ...preserveDocumentAppearance(incoming, previous), pdfLayout: previous.pdfLayout };
-    if (!incoming.pdfLayout) delete incoming.pdfLayout;
-    const existingUpdatedAt = Number(existing?.clientUpdatedAtMs ?? 0);
-    if (existing && clientUpdatedAtMs < existingUpdatedAt) {
-      return NextResponse.json({
-        settings: parseStored(existing.dataJson),
-        clientUpdatedAtMs: existingUpdatedAt,
-        applied: false,
-      });
-    }
-
-    const updatedAt = nowTimestampMs();
-    const payload = serializeForDb(incoming as unknown as Record<string, unknown>);
-
-    await db
-      .insert(documentSettings)
-      .values({
-        documentId,
-        userId: scope.ownerUserId,
-        dataJson: payload as never,
-        clientUpdatedAtMs,
-        updatedAt,
-      })
-      .onConflictDoUpdate({
-        target: [documentSettings.documentId, documentSettings.userId],
-        set: {
-          dataJson: payload as never,
-          clientUpdatedAtMs,
-          updatedAt,
-        },
-      });
-
-    return NextResponse.json({
-      settings: incoming,
-      clientUpdatedAtMs,
-      applied: true,
+    let response = { settings: incoming, clientUpdatedAtMs, applied: true };
+    await updateDocumentSettingsRow({ documentId, userId: scope.ownerUserId }, (row) => {
+      const previous = parseStored(row?.data);
+      if (row && clientUpdatedAtMs < row.clientUpdatedAtMs) {
+        response = { settings: previous, clientUpdatedAtMs: row.clientUpdatedAtMs, applied: false };
+        return null;
+      }
+      // The server owns the layout pin; a client snapshot never moves it.
+      const settings: DocumentSettings = { ...preserveDocumentAppearance(incoming, previous), pdfLayout: previous.pdfLayout };
+      if (!settings.pdfLayout) delete settings.pdfLayout;
+      response = { settings, clientUpdatedAtMs, applied: true };
+      return { data: settings as unknown as Record<string, unknown>, clientUpdatedAtMs };
     });
+    return NextResponse.json(response);
   } catch (error) {
     serverLogger.error({
       event: 'documents.settings.update.failed',

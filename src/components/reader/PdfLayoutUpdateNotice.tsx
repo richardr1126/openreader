@@ -26,7 +26,7 @@ export function PdfLayoutUpdateNotice({ documentId, onUpdate }: {
       if (result.layoutRestart) onUpdate(result.layoutRestart);
     },
     onError: (error) => {
-      // The cache can be cleared before the parse is refused.
+      // The cache can be cleared before a later step fails.
       clearSegmentCaches();
       toast.error(error instanceof Error ? error.message : 'Failed to update the page layout');
     },

@@ -106,17 +106,13 @@ describe('cache clear confirmation', () => {
     }));
   });
 
-  test('an update moves the reader to the current layout, parsing it only when missing', async () => {
+  test('an update only moves the pin; the restarted reader admits any parse', async () => {
     mocks.readerType = 'pdf';
     mocks.clear.mockResolvedValue(cleared);
-    const missing = await (await POST(request({ layout: 'update' }))).json();
-    expect(missing.layout).toMatchObject({ opId: 'parse-op' });
-    expect(mocks.createParse).toHaveBeenCalledWith({ documentId: 'doc-1', namespace: null, forceToken: undefined });
-
-    mocks.createParse.mockClear();
-    mocks.pinCurrent.mockResolvedValue({ artifact: { objectKey: 'parsed.json', layoutRevision: 'r', parserVersion: 'p2' }, operation: null });
     expect((await (await POST(request({ layout: 'update' }))).json()).layout).toBeNull();
+    expect(mocks.pinCurrent).toHaveBeenCalledWith({ documentId: 'doc-1', storageUserId: 'user-1' });
     expect(mocks.createParse).not.toHaveBeenCalled();
+    expect(mocks.admit).not.toHaveBeenCalled();
   });
 
   test('only a PDF has a layout to redo', async () => {

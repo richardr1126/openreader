@@ -114,14 +114,18 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/** The parse the reader waits for, or null when the current layout is already stored. */
+/**
+ * The redo parse the reader waits for. An update only moves the pin: the
+ * reader restarts and its bootstrap reads the current layout, or admits its
+ * parse, as for any first open.
+ */
 async function changePdfLayout(
   documentId: string,
   action: 'update' | 'redo',
   scope: { userId: string; storageUserId: string; isAnonymousUser: boolean },
 ) {
-  const pinned = await pinCurrentPdfLayout({ documentId, storageUserId: scope.storageUserId });
-  if (action === 'update' && pinned.artifact) return null;
+  await pinCurrentPdfLayout({ documentId, storageUserId: scope.storageUserId });
+  if (action === 'update') return null;
   const runtimeConfig = await getResolvedRuntimeConfig();
   // A fresh token keeps the worker from reusing the parse that wrote the
   // current layout.

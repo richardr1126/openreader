@@ -1,30 +1,39 @@
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterAll, beforeEach, expect, test, vi } from 'vitest';
+import type Database from 'better-sqlite3';
+import type { drizzle } from 'drizzle-orm/better-sqlite3';
 
 const mocks = vi.hoisted(() => ({
-  row: null as { dataJson: string; clientUpdatedAtMs: number } | null,
+  db: null as unknown as ReturnType<typeof drizzle>,
+  sqlite: null as Database.Database | null,
   resolve: vi.fn(),
 }));
-vi.mock('@openreader/database', () => ({
-  db: {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => (mocks.row ? [mocks.row] : []) }) }) }),
-    insert: () => ({
-      values: (values: { dataJson: string; clientUpdatedAtMs: number }) => ({
-        onConflictDoUpdate: async ({ set }: { set: { dataJson: string } }) => {
-          mocks.row = mocks.row ? { ...mocks.row, dataJson: set.dataJson } : values;
-        },
-      }),
-    }),
-  },
-}));
+vi.mock('@openreader/database', async () => {
+  const [{ default: Sqlite }, { drizzle }] = await Promise.all([import('better-sqlite3'), import('drizzle-orm/better-sqlite3')]);
+  mocks.sqlite = new Sqlite(':memory:');
+  mocks.sqlite.exec(`CREATE TABLE document_settings (
+    document_id text NOT NULL, user_id text NOT NULL, data_json text NOT NULL DEFAULT '{}',
+    client_updated_at_ms integer NOT NULL DEFAULT 0, created_at integer, updated_at integer,
+    PRIMARY KEY (document_id, user_id)
+  )`);
+  mocks.db = drizzle(mocks.sqlite);
+  return { db: mocks.db };
+});
 vi.mock('@/lib/server/documents/blobstore', () => ({ documentKey: (id: string) => `documents/${id}` }));
 vi.mock('@/lib/server/compute-worker/client', () => ({
   getComputeWorkerClient: () => ({ resolvePdfLayout: mocks.resolve }),
 }));
 
+import { updateDocumentSettingsRow } from '@/lib/server/documents/settings-row';
 import { dismissPdfLayoutUpdate, pinCurrentPdfLayout, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 
 const scope = { documentId: 'a'.repeat(64), storageUserId: 'reader' };
-const stored = () => JSON.parse(mocks.row!.dataJson);
+const key = { documentId: scope.documentId, userId: scope.storageUserId };
+const row = () => mocks.sqlite!.prepare('SELECT data_json, client_updated_at_ms FROM document_settings').get() as
+  { data_json: string; client_updated_at_ms: number } | undefined;
+const stored = () => JSON.parse(row()!.data_json);
+const seed = (data: object, clientUpdatedAtMs: number) => mocks.sqlite!
+  .prepare('INSERT INTO document_settings (document_id, user_id, data_json, client_updated_at_ms, updated_at) VALUES (?, ?, ?, ?, 1)')
+  .run(key.documentId, key.userId, JSON.stringify(data), clientUpdatedAtMs);
 const layout = (parserVersion: string | null) => ({
   artifact: parserVersion ? { objectKey: `${parserVersion}.json`, layoutRevision: null, parserVersion } : null,
   currentParserVersion: 'parser@2',
@@ -32,16 +41,17 @@ const layout = (parserVersion: string | null) => ({
 });
 
 beforeEach(() => {
-  mocks.row = null;
+  mocks.sqlite!.exec('DELETE FROM document_settings');
   mocks.resolve.mockReset();
 });
+afterAll(() => mocks.sqlite?.close());
 
 test('a reader keeps the layout it first opened and is offered the newer one', async () => {
-  mocks.row = { dataJson: JSON.stringify({ schemaVersion: 1, language: 'en' }), clientUpdatedAtMs: 42 };
+  seed({ schemaVersion: 1, language: 'en' }, 42);
   mocks.resolve.mockResolvedValue(layout('parser@1'));
   expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ artifact: { parserVersion: 'parser@1' }, updateAvailable: true });
   expect(stored()).toEqual({ schemaVersion: 1, language: 'en', pdfLayout: { parserVersion: 'parser@1' } });
-  expect(mocks.row!.clientUpdatedAtMs).toBe(42);
+  expect(row()!.client_updated_at_ms).toBe(42);
 
   await resolvePinnedPdfLayout(scope);
   expect(mocks.resolve).toHaveBeenLastCalledWith(expect.objectContaining({ parserVersion: 'parser@1' }));
@@ -61,4 +71,19 @@ test('an update pins the current version even before its layout is parsed', asyn
   const updated = await pinCurrentPdfLayout(scope);
   expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2' });
   expect(updated).toMatchObject({ artifact: null, updateAvailable: false });
+});
+
+test('a write that lands in between is kept, not overwritten', async () => {
+  mocks.resolve.mockResolvedValue(layout('parser@1'));
+  seed({ schemaVersion: 1, language: 'en' }, 1);
+  let interleaved = false;
+  await updateDocumentSettingsRow(key, (current) => {
+    if (!interleaved) {
+      interleaved = true;
+      mocks.sqlite!.prepare("UPDATE document_settings SET data_json = ?, updated_at = 2")
+        .run(JSON.stringify({ ...current!.data, pdfLayout: { parserVersion: 'parser@2' } }));
+    }
+    return { data: { ...current!.data, language: 'fr' }, clientUpdatedAtMs: 5 };
+  });
+  expect(stored()).toEqual({ schemaVersion: 1, language: 'fr', pdfLayout: { parserVersion: 'parser@2' } });
 });

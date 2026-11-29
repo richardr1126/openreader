@@ -3,9 +3,9 @@ import { db } from '@openreader/database';
 import { documentSettings } from '@openreader/database/schema';
 import { getComputeWorkerClient } from '@/lib/server/compute-worker/client';
 import { documentKey } from '@/lib/server/documents/blobstore';
+import { updateDocumentSettingsRow } from '@/lib/server/documents/settings-row';
 import type { PdfLayoutResolution } from '@/lib/server/compute-worker/protocol';
 import { mergeDocumentSettings } from '@/lib/shared/document-settings';
-import { nowTimestampMs } from '@/lib/shared/timestamps';
 import type { PdfLayoutPin } from '@/types/document-settings';
 
 /**
@@ -21,31 +21,30 @@ export type PinnedPdfLayoutResolution = PdfLayoutResolution & {
   updateAvailable: boolean;
 };
 
-async function readStoredSettings({ documentId, storageUserId }: LayoutScope): Promise<Record<string, unknown> | null> {
+async function readPin({ documentId, storageUserId }: LayoutScope): Promise<PdfLayoutPin | undefined> {
   const [row] = await db.select({ dataJson: documentSettings.dataJson }).from(documentSettings)
     .where(and(eq(documentSettings.documentId, documentId), eq(documentSettings.userId, storageUserId)))
     .limit(1) as Array<{ dataJson: unknown }>;
-  if (!row) return null;
+  if (!row) return undefined;
   try {
     const value = typeof row.dataJson === 'string' ? JSON.parse(row.dataJson) : row.dataJson;
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+    return mergeDocumentSettings(undefined, value).pdfLayout;
   } catch {
-    return {};
+    return undefined;
   }
 }
 
-function readPin(stored: Record<string, unknown> | null): PdfLayoutPin | undefined {
-  return mergeDocumentSettings(undefined, stored).pdfLayout;
-}
-
-/** Writes the pin alone, leaving the client's settings and their write time as they are. */
-async function writePin(scope: LayoutScope, stored: Record<string, unknown> | null, pin: PdfLayoutPin): Promise<void> {
-  const data = { schemaVersion: 1, ...stored, pdfLayout: pin };
-  const dataJson = (process.env.POSTGRES_URL ? data : JSON.stringify(data)) as never;
-  const updatedAt = nowTimestampMs();
-  await db.insert(documentSettings)
-    .values({ documentId: scope.documentId, userId: scope.storageUserId, dataJson, clientUpdatedAtMs: 0, updatedAt })
-    .onConflictDoUpdate({ target: [documentSettings.documentId, documentSettings.userId], set: { dataJson, updatedAt } });
+/**
+ * Applies `change` to the pin as stored when the write lands, leaving the
+ * client's settings and their write time as they are. A null change writes
+ * nothing.
+ */
+async function writePin(scope: LayoutScope, change: (pin: PdfLayoutPin | undefined) => PdfLayoutPin | null): Promise<void> {
+  await updateDocumentSettingsRow({ documentId: scope.documentId, userId: scope.storageUserId }, (row) => {
+    const data = row?.data ?? {};
+    const pin = change(mergeDocumentSettings(undefined, data).pdfLayout);
+    return pin ? { data: { schemaVersion: 1, ...data, pdfLayout: pin }, clientUpdatedAtMs: row?.clientUpdatedAtMs ?? 0 } : null;
+  });
 }
 
 function resolveLayout(documentId: string, parserVersion: string | undefined): Promise<PdfLayoutResolution> {
@@ -59,11 +58,14 @@ function resolveLayout(documentId: string, parserVersion: string | undefined): P
 
 /** The layout this reader reads and narrates, pinning it the first time. */
 export async function resolvePinnedPdfLayout(scope: LayoutScope): Promise<PinnedPdfLayoutResolution> {
-  const stored = await readStoredSettings(scope);
-  const pin = readPin(stored);
+  const pin = await readPin(scope);
   const resolved = await resolveLayout(scope.documentId, pin?.parserVersion);
   const version = resolved.artifact?.parserVersion;
-  if (version && version !== pin?.parserVersion) await writePin(scope, stored, { ...pin, parserVersion: version });
+  // Pins the layout served: the first one opened, or the newest stored one
+  // when the pinned version's layout is gone. A pin moved meanwhile wins.
+  if (version && version !== pin?.parserVersion) {
+    await writePin(scope, (stored) => (stored?.parserVersion === pin?.parserVersion ? { ...stored, parserVersion: version } : null));
+  }
   return {
     ...resolved,
     updateAvailable: Boolean(version && version !== resolved.currentParserVersion
@@ -73,15 +75,13 @@ export async function resolvePinnedPdfLayout(scope: LayoutScope): Promise<Pinned
 
 /** Moves the reader to the current parser version, whose layout may still need parsing. */
 export async function pinCurrentPdfLayout(scope: LayoutScope): Promise<PinnedPdfLayoutResolution> {
-  const stored = await readStoredSettings(scope);
   const { currentParserVersion } = await resolveLayout(scope.documentId, undefined);
-  await writePin(scope, stored, { parserVersion: currentParserVersion });
+  await writePin(scope, () => ({ parserVersion: currentParserVersion }));
   return resolvePinnedPdfLayout(scope);
 }
 
 /** "Not now": the reader is not offered this version again. */
 export async function dismissPdfLayoutUpdate(scope: LayoutScope): Promise<void> {
-  const stored = await readStoredSettings(scope);
   const { currentParserVersion } = await resolveLayout(scope.documentId, undefined);
-  await writePin(scope, stored, { ...readPin(stored), dismissedParserVersion: currentParserVersion });
+  await writePin(scope, (stored) => ({ ...stored, dismissedParserVersion: currentParserVersion }));
 }

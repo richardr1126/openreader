@@ -793,8 +793,9 @@ async function deleteAudiobookUnlocked(caller: AudiobookCaller, id: string, docu
     if (!(error instanceof ChapterNotFoundError)) throw error;
   }
   if (audiobook?.artifact.state === 'building') throw new AudiobookBuildingError();
-  const running = audiobook?.generation.state === 'generating' || audiobook?.generation.state === 'queued';
-  if (running && intent.chapterIndex === null && !requested.cancelled
+  // The read reports the current layout's session, so it can miss a run still
+  // going on an earlier layout's; stopping checks the recorded run itself.
+  if (intent.chapterIndex === null && !requested.cancelled
     && (await requestsSharingSession(caller, intent)).every((other) => other === id)) {
     await stopGeneration(id, caller, intent, () => undefined);
   }
