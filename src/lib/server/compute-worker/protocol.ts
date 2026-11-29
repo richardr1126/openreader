@@ -148,8 +148,11 @@ export type TtsPlaybackCompletedSegment = {
   updatedAt: number | null;
 };
 
+export type PdfLayoutResolveRequest =
+  paths['/v1/pdf-layout/resolve']['post']['requestBody']['content']['application/json'];
 export type PdfLayoutResolution = {
-  artifact: { objectKey: string; layoutRevision: string | null } | null;
+  artifact: { objectKey: string; layoutRevision: string | null; parserVersion: string } | null;
+  currentParserVersion: string;
   operation: ComputeOperation<PdfLayoutResult> | null;
 };
 

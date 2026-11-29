@@ -1,6 +1,7 @@
 import type {
   PdfLayoutRequest,
   PdfLayoutResolution,
+  PdfLayoutResolveRequest,
   PdfLayoutResult,
   DocumentPreviewRequest,
   DocumentPreviewResolution,
@@ -185,11 +186,12 @@ export class ComputeWorkerClient {
     await this.requestJson('DELETE', `/v1/models/${model}`);
   }
 
-  resolvePdfLayout(input: PdfLayoutRequest): Promise<PdfLayoutResolution> {
+  resolvePdfLayout(input: PdfLayoutResolveRequest): Promise<PdfLayoutResolution> {
     return this.requestJson('POST', '/v1/pdf-layout/resolve', {
       documentId: input.documentId,
       namespace: input.namespace,
       documentObjectKey: input.documentObjectKey,
+      ...(input.parserVersion ? { parserVersion: input.parserVersion } : {}),
     });
   }
 

@@ -24,6 +24,7 @@ import { ReaderHighlightsProvider } from '@/components/reader/ReaderHighlights';
 import { ReaderNavigationSidebars, isReaderNavigationPanel, type ReaderNavigationPanel } from '@/components/reader/ReaderNavigationSidebars';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { usePdfOutline } from '@/hooks/pdf/usePdfOutline';
+import { PdfLayoutUpdateNotice } from '@/components/reader/PdfLayoutUpdateNotice';
 
 // Dynamic import for client-side rendering only
 const PDFViewer = dynamic(
@@ -153,6 +154,9 @@ function PdfReader({
         ) : null}
       </ReaderHeaderActions>
       <div className="relative flex flex-col overflow-hidden" style={{ height: containerHeight }}>
+        {rendererReady && payload.layoutUpdateAvailable ? (
+          <PdfLayoutUpdateNotice documentId={routeDocumentId} onUpdate={restartBootstrap} />
+        ) : null}
         <div id="main-content" tabIndex={-1} className={rendererReady ? 'min-h-0 flex-1' : 'min-h-0 flex-1 opacity-0 pointer-events-none'}>
           {readerShowsLayout ? (
             <PDFViewer

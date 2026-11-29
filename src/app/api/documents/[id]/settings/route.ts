@@ -104,7 +104,10 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       .limit(1);
 
     const existing = existingRows[0];
-    incoming = preserveDocumentAppearance(incoming, parseStored(existing?.dataJson));
+    const previous = parseStored(existing?.dataJson);
+    // The server owns the layout pin; a client snapshot never moves it.
+    incoming = { ...preserveDocumentAppearance(incoming, previous), pdfLayout: previous.pdfLayout };
+    if (!incoming.pdfLayout) delete incoming.pdfLayout;
     const existingUpdatedAt = Number(existing?.clientUpdatedAtMs ?? 0);
     if (existing && clientUpdatedAtMs < existingUpdatedAt) {
       return NextResponse.json({

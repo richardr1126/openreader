@@ -251,6 +251,7 @@ export interface paths {
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
                                 layoutRevision?: string | null;
+                                parserVersion?: string;
                             };
                         };
                         sessionId: string;
@@ -2106,6 +2107,7 @@ export interface paths {
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
                                 layoutRevision?: string | null;
+                                parserVersion?: string;
                             };
                         };
                         sessionId: string;
@@ -2321,6 +2323,7 @@ export interface paths {
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
                                 layoutRevision?: string | null;
+                                parserVersion?: string;
                             };
                         };
                     };
@@ -2526,6 +2529,7 @@ export interface paths {
                                 extent: "section" | "document";
                                 isPlainText?: boolean;
                                 layoutRevision?: string | null;
+                                parserVersion?: string;
                             };
                         };
                     };
@@ -4650,6 +4654,7 @@ export interface paths {
                         documentId: string;
                         namespace: string | null;
                         documentObjectKey: string;
+                        parserVersion?: string;
                     };
                 };
             };
@@ -4664,7 +4669,9 @@ export interface paths {
                             artifact: {
                                 objectKey: string;
                                 layoutRevision: string | null;
+                                parserVersion: string;
                             } | null;
+                            currentParserVersion: string;
                             operation: {
                                 opId: string;
                                 subject: {
@@ -5954,7 +5961,9 @@ export interface components {
             artifact: {
                 objectKey: string;
                 layoutRevision: string | null;
+                parserVersion: string;
             } | null;
+            currentParserVersion: string;
             operation: {
                 opId: string;
                 subject: {

@@ -21,8 +21,8 @@ import {
   createOrReuseCurrentPdfParseOperation,
   fetchPdfParseOperation,
   isPdfParseOperationForDocument,
-  resolveCurrentPdfParse,
 } from '@/lib/server/pdf-parse/operation';
+import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import {
   isCurrentPdfParseOperationAuthoritative,
 } from '@/lib/server/pdf-parse/snapshot';
@@ -89,7 +89,7 @@ export async function ensurePdfReady(
   documentId: string,
   scope: ResolvedSegmentDocumentScope,
   options: ReaderBootstrapResolveOptions,
-): Promise<ReaderBootstrapResolution | { parsedDocument: ParsedPdfDocument }> {
+): Promise<ReaderBootstrapResolution | { parsedDocument: ParsedPdfDocument; layoutUpdateAvailable: boolean }> {
   const input = {
     documentId,
     namespace: null,
@@ -112,7 +112,8 @@ export async function ensurePdfReady(
     const requestedReadiness = resolvePdfOperationReadiness(requestedOperation);
     if (requestedReadiness) return requestedReadiness;
   }
-  let resolved = await resolveCurrentPdfParse(input);
+  const layoutScope = { documentId, storageUserId: scope.storageUserId };
+  let resolved = await resolvePinnedPdfLayout(layoutScope);
   const failedResult = resolved.operation?.status === 'failed'
     ? resolvePdfOperationReadiness(resolved.operation)?.result
     : undefined;
@@ -135,8 +136,8 @@ export async function ensurePdfReady(
         create: () => createOrReuseCurrentPdfParseOperation(input),
       });
       resolved = operation.status === 'succeeded'
-        ? await resolveCurrentPdfParse(input)
-        : { artifact: null, operation };
+        ? await resolvePinnedPdfLayout(layoutScope)
+        : { ...resolved, artifact: null, operation };
     } catch (error) {
       if (!(error instanceof ComputeAdmissionLimitedError) || options.throwAdmissionLimit) throw error;
       return {
@@ -165,7 +166,7 @@ export async function ensurePdfReady(
       if (!Array.isArray(parsedDocument.pages)) {
         throw new Error('Parsed PDF artifact does not contain pages');
       }
-      return { parsedDocument };
+      return { parsedDocument, layoutUpdateAvailable: resolved.updateAvailable };
     } catch {
       return {
         result: {
@@ -219,10 +220,12 @@ export async function resolveReaderBootstrapState(
     };
   }
   let parsedPdfDocument: ParsedPdfDocument | null = null;
+  let layoutUpdateAvailable = false;
   if (scope.readerType === 'pdf') {
     const pdfState = await ensurePdfReady(documentId, scope, options);
     if ('result' in pdfState) return pdfState;
     parsedPdfDocument = pdfState.parsedDocument;
+    layoutUpdateAvailable = pdfState.layoutUpdateAvailable;
   }
 
   const [documentRows, settingsRows, progressRows, preferenceRows] = await Promise.all([
@@ -296,6 +299,7 @@ export async function resolveReaderBootstrapState(
       playback: planResult.playback,
       initialPosition,
       parsedDocument: parsedPdfDocument,
+      layoutUpdateAvailable,
     };
   } else if (row.type === 'epub') {
     payload = {

@@ -22,7 +22,8 @@ export type ReaderBootstrapProgress = {
 };
 
 export type ReaderBootstrapRestart = {
-  operationId: string;
+  /** The parse the reader waits for; without one it reloads once the layout is ready. */
+  operationId?: string;
   progress?: ReaderBootstrapProgress;
 };
 
@@ -39,6 +40,8 @@ type ReaderPayloadBase<T extends ReaderType> = {
 
 export type PdfReaderPayload = ReaderPayloadBase<'pdf'> & {
   parsedDocument: ParsedPdfDocument;
+  /** A newer page layout exists that this reader has not taken or dismissed. */
+  layoutUpdateAvailable: boolean;
 };
 
 export type ReaderPayload =

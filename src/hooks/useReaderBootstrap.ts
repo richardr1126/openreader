@@ -167,11 +167,10 @@ export function useReaderBootstrap(documentId: string | undefined) {
       : latest);
   };
   const restart = useCallback((input: ReaderBootstrapRestart) => {
-    const operationId = input.operationId.trim();
-    if (!operationId) throw new Error('Reader restart requires an operation ID.');
+    const operationId = input.operationId?.trim();
     const pending: ReaderBootstrapResult = {
       status: 'pending',
-      operationId,
+      ...(operationId ? { operationId } : {}),
       ...(input.progress ? { progress: input.progress } : {}),
     };
     setSettled(null);

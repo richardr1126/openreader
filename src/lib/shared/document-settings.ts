@@ -2,6 +2,7 @@ import {
   DEFAULT_DOCUMENT_SETTINGS,
   type DocumentSettings,
   type DocumentVoiceOverride,
+  type PdfLayoutPin,
 } from '@/types/document-settings';
 import { PARSED_PDF_BLOCK_KINDS, type ParsedPdfBlockKind } from '@/types/parsed-pdf';
 import { normalizeLanguageTag } from '@openreader/tts/language';
@@ -49,6 +50,16 @@ function normalizeVoiceOverride(value: unknown): DocumentVoiceOverride | undefin
   };
 }
 
+function normalizePdfLayoutPin(value: unknown): PdfLayoutPin | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const rec = value as Record<string, unknown>;
+  const text = (entry: unknown) => typeof entry === 'string' && entry.trim() ? entry.trim().slice(0, 256) : undefined;
+  const parserVersion = text(rec.parserVersion);
+  const dismissedParserVersion = text(rec.dismissedParserVersion);
+  if (!parserVersion && !dismissedParserVersion) return undefined;
+  return { ...(parserVersion ? { parserVersion } : {}), ...(dismissedParserVersion ? { dismissedParserVersion } : {}) };
+}
+
 export function mergeDocumentSettings(
   defaults: DocumentSettings = DEFAULT_DOCUMENT_SETTINGS,
   stored: unknown,
@@ -61,6 +72,7 @@ export function mergeDocumentSettings(
   const pdf = rec.pdf && typeof rec.pdf === 'object' ? rec.pdf as Record<string, unknown> : null;
   const voiceOverride = normalizeVoiceOverride(rec.voiceOverride);
   const playback = rec.playback && typeof rec.playback === 'object' ? rec.playback as Record<string, unknown> : null;
+  const pdfLayout = normalizePdfLayoutPin(rec.pdfLayout);
 
   return {
     schemaVersion: 1,
@@ -74,6 +86,7 @@ export function mergeDocumentSettings(
     ...(rec.presentation ? { presentation: normalizeReaderPresentationOverride(rec.presentation) } : {}),
     ...(playback ? { playback: { ...(typeof playback.maxSegmentLength === 'number' && Number.isFinite(playback.maxSegmentLength)
       ? { maxSegmentLength: clampTtsSegmentMaxBlockLength(playback.maxSegmentLength) } : {}) } } : {}),
+    ...(pdfLayout ? { pdfLayout } : {}),
   };
 }
 

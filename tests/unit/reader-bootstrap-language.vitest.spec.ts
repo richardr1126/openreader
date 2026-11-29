@@ -16,9 +16,9 @@ vi.mock('@/lib/server/tts/segments-auth', () => ({
   resolveSegmentDocumentScope: mocks.scope,
 }));
 vi.mock('@/lib/server/pdf-parse/operation', () => ({
-  resolveCurrentPdfParse: mocks.pdf,
   createOrReuseCurrentPdfParseOperation: mocks.createPdf,
 }));
+vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({ resolvePinnedPdfLayout: mocks.pdf }));
 vi.mock('@/lib/server/compute-limits/run-admitted', () => ({
   createAdmittedComputeOperation: ({ create }: { create: () => Promise<unknown> }) => create(),
   ComputeAdmissionLimitedError: class extends Error {},

@@ -37,6 +37,14 @@ export interface DocumentSettings {
   voiceCustomization?: Partial<VoiceCustomization>;
   presentation?: Partial<ReaderPresentation>;
   playback?: { maxSegmentLength?: number };
+  /** Server-owned: the PDF parser version this reader keeps until it updates. */
+  pdfLayout?: PdfLayoutPin;
+}
+
+export interface PdfLayoutPin {
+  parserVersion?: string;
+  /** The newer version the reader chose "Not now" for. */
+  dismissedParserVersion?: string;
 }
 
 export interface DocumentVoiceOverride {

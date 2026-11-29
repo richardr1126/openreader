@@ -76,7 +76,7 @@ test('Force reparse gives narration a plan from the new layout and keeps the old
   await storage.putParsedPdf(DOCUMENT_ID, null, layout('Edited block text.'), {
     operationId: 'first-parse', expected: null, signal: AbortSignal.timeout(1_000),
   });
-  expect(await readParsedPdfLayoutRevision(storage, { documentId: DOCUMENT_ID, namespace: null }, PREFIX)).toBeNull();
+  expect(await readParsedPdfLayoutRevision(storage, { documentId: DOCUMENT_ID, namespace: null }, PREFIX)).toBe('first-parse');
   const before = await resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX });
   expect(before.plannedSegments.map((segment) => segment.text)).toEqual(['Edited block text.']);
 
@@ -97,7 +97,7 @@ test('Force reparse gives narration a plan from the new layout and keeps the old
     planning: { documentSource: { ...request.planning.documentSource, layoutRevision } },
   });
   const held = await resolveAndPersistTtsPlaybackPlan({
-    request: onOldLayout(before.planObjectKey, null), storage, s3Prefix: PREFIX,
+    request: onOldLayout(before.planObjectKey, 'first-parse'), storage, s3Prefix: PREFIX,
   });
   expect(held.plannedSegments.map((segment) => segment.text)).toEqual(['Edited block text.']);
   // A caller naming the new layout cannot pair its audio with the old plan.

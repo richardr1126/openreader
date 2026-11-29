@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { deleteDocumentAudiobookRequests } from '@/lib/server/audiobooks/audiobooks';
 import { ComputeAdmissionLimitedError, createAdmittedComputeOperation } from '@/lib/server/compute-limits/run-admitted';
 import { createOrReuseCurrentPdfParseOperation } from '@/lib/server/pdf-parse/operation';
+import { pinCurrentPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import { pdfParseSnapshotFromWorkerState } from '@/lib/server/pdf-parse/snapshot';
 import { getResolvedRuntimeConfig } from '@/lib/server/runtime-config';
 import { resolveSegmentDocumentScope } from '@/lib/server/tts/segments-auth';
@@ -14,12 +15,15 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-function parseBody(value: unknown): { documentId: string; redoLayout: boolean } | null {
+/** `update` moves the reader to the current parser's layout; `redo` parses it again for everyone. */
+type LayoutAction = 'update' | 'redo' | null;
+
+function parseBody(value: unknown): { documentId: string; layout: LayoutAction } | null {
   if (!value || typeof value !== 'object') return null;
   const rec = value as Record<string, unknown>;
   if (typeof rec.documentId !== 'string' || !rec.documentId.trim()) return null;
-  if (rec.redoLayout !== undefined && typeof rec.redoLayout !== 'boolean') return null;
-  return { documentId: rec.documentId.trim().toLowerCase(), redoLayout: rec.redoLayout === true };
+  if (rec.layout !== undefined && rec.layout !== 'update' && rec.layout !== 'redo') return null;
+  return { documentId: rec.documentId.trim().toLowerCase(), layout: rec.layout ?? null };
 }
 
 export async function POST(request: NextRequest) {
@@ -35,7 +39,7 @@ export async function POST(request: NextRequest) {
 
     const scope = await resolveSegmentDocumentScope(request, parsed.documentId);
     if (scope instanceof Response) return scope;
-    if (parsed.redoLayout && scope.readerType !== 'pdf') {
+    if (parsed.layout && scope.readerType !== 'pdf') {
       return NextResponse.json({ error: 'Only a PDF has a page layout to redo' }, { status: 400 });
     }
 
@@ -63,8 +67,10 @@ export async function POST(request: NextRequest) {
     const deletedAudiobooks = await deleteDocumentAudiobookRequests(scope.storageUserId, parsed.documentId);
     // The layout is shared by everyone who added this PDF. A redo gives it a
     // new revision, which names a new plan and audio cache for every reader,
-    // so nobody's audio from the earlier layout is played against it.
-    const layout = parsed.redoLayout ? await redoPdfLayout(parsed.documentId, scope) : null;
+    // so nobody's audio from the earlier layout is played against it. Either
+    // action moves this reader to the current parser version, the only one a
+    // parse writes.
+    const layout = parsed.layout ? await changePdfLayout(parsed.documentId, parsed.layout, scope) : null;
     const deletedAudioObjects = cleared.deletedAudioObjects + previousVersions.deletedAudioObjects;
     const deletedSidecarObjects = cleared.deletedSidecarObjects + previousVersions.deletedSidecarObjects;
     const deletedExportObjects = cleared.deletedExportObjects + previousVersions.deletedExportObjects;
@@ -84,7 +90,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof ComputeAdmissionLimitedError) {
       return NextResponse.json({
-        error: 'The cache was cleared, but the layout redo is rate limited. Try again shortly.',
+        error: 'The cache was cleared, but the layout parse is rate limited. Try again shortly.',
         code: error.code,
         retryAfterMs: error.retryAfterMs,
       }, {
@@ -108,18 +114,22 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function redoPdfLayout(
+/** The parse the reader waits for, or null when the current layout is already stored. */
+async function changePdfLayout(
   documentId: string,
-  scope: { userId: string; isAnonymousUser: boolean },
+  action: 'update' | 'redo',
+  scope: { userId: string; storageUserId: string; isAnonymousUser: boolean },
 ) {
+  const pinned = await pinCurrentPdfLayout({ documentId, storageUserId: scope.storageUserId });
+  if (action === 'update' && pinned.artifact) return null;
   const runtimeConfig = await getResolvedRuntimeConfig();
   // A fresh token keeps the worker from reusing the parse that wrote the
   // current layout.
-  const replaceToken = randomUUID();
+  const replaceToken = action === 'redo' ? randomUUID() : undefined;
   const operation = await createAdmittedComputeOperation({
     policy: runtimeConfig.computeLimitPolicies,
     action: 'pdf_layout',
-    requestKey: `${documentId}:replace:${replaceToken}`,
+    requestKey: `${documentId}:${replaceToken ? `replace:${replaceToken}` : 'current'}`,
     subject: { userId: scope.userId, isAnonymous: scope.isAnonymousUser },
     create: () => createOrReuseCurrentPdfParseOperation({ documentId, namespace: null, forceToken: replaceToken }),
   });

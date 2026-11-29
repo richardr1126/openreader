@@ -9,10 +9,12 @@ const mocks = vi.hoisted(() => ({
   providers: vi.fn(), voices: vi.fn(), credentials: vi.fn(), completed: vi.fn(), enqueue: vi.fn(), readPlan: vi.fn(), resolvePlan: vi.fn(),
   createdAt: vi.fn(), layoutRevision: null as string | null,
 }));
-vi.mock('@/lib/server/pdf-parse/operation', () => ({
-  resolveCurrentPdfParse: async () => ({
-    artifact: { objectKey: 'parsed.json', layoutRevision: mocks.layoutRevision },
+vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({
+  resolvePinnedPdfLayout: async () => ({
+    artifact: { objectKey: 'parsed.json', layoutRevision: mocks.layoutRevision, parserVersion: 'parser@1' },
+    currentParserVersion: 'parser@1',
     operation: null,
+    updateAvailable: false,
   }),
 }));
 vi.mock('@/lib/server/tts/document-skip-kinds', async (importOriginal) => ({

@@ -16,7 +16,13 @@ export type {
   ParsedPdfDocument,
 } from '../api/types';
 
-export const PDF_PARSER_VERSION = 'pp-doclayoutv3-onnx@800+pdfjs@4.8.69';
+/**
+ * Every parser version a layout may still be stored under, newest first. A
+ * reader keeps the version it opened a PDF with until it updates, so a new
+ * version is added here rather than replacing the old one.
+ */
+export const PDF_PARSER_VERSIONS = ['pp-doclayoutv3-onnx@800+pdfjs@4.8.69'] as const;
+export const PDF_PARSER_VERSION: string = PDF_PARSER_VERSIONS[0];
 export const DOCUMENT_PREVIEW_RENDERER_VERSION = 'document-preview@pdfjs-4.8.69+epub-cover-v1';
 export const DOCX_CONVERTER_VERSION = 'docx-to-pdf@libreoffice-v1';
 
@@ -93,6 +99,8 @@ export interface TtsPlaybackJobRequest {
       /** HTML: parse as plain text (.txt) rather than markdown. */
       isPlainText?: boolean;
       layoutRevision?: string | null;
+      /** PDF: the parser version whose layout the reader is pinned to. */
+      parserVersion?: string;
     };
   };
 }

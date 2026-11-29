@@ -1,6 +1,6 @@
 import { hashOpKey } from '../../infrastructure/nats-adapters';
 import { isNotFound } from '../../infrastructure/storage';
-import type { WorkerOperationRequest } from '../../operations/contracts';
+import { PDF_PARSER_VERSION, PDF_PARSER_VERSIONS, type WorkerOperationRequest } from '../../operations/contracts';
 import {
   buildDocumentConversionOperationKey,
   buildDocumentPreviewOperationKey,
@@ -105,6 +105,28 @@ async function operationWithoutArtifact(
 function pdfLayoutExists(context: ComputeWorkerRouteContext, input: { documentId: string; namespace: string | null }) {
   const artifactKey = parsedPdfArtifactKey({ ...input, prefix: context.s3Prefix });
   return context.deps.artifactExists?.(artifactKey) ?? Promise.resolve(false);
+}
+
+/**
+ * The layout a reader opens: its pinned version while that is stored, else the
+ * newest stored one. A pin to the current version waits for its parse rather
+ * than falling back, so an update is never undone by an older layout.
+ */
+async function findPdfLayoutVersion(
+  context: ComputeWorkerRouteContext,
+  input: { documentId: string; namespace: string | null },
+  hasCurrent: boolean,
+  pinned: string | undefined,
+): Promise<string | null> {
+  const candidates = pinned === PDF_PARSER_VERSION ? [PDF_PARSER_VERSION]
+    : [...new Set([...(pinned ? [pinned] : []), ...PDF_PARSER_VERSIONS])];
+  for (const version of candidates) {
+    if (version === PDF_PARSER_VERSION ? hasCurrent
+      : await context.deps.artifactExists?.(parsedPdfArtifactKey({ ...input, parserVersion: version, prefix: context.s3Prefix }))) {
+      return version;
+    }
+  }
+  return null;
 }
 
 function logAccepted(context: ComputeWorkerRouteContext, requestOp: WorkerOperationRequest, op: Awaited<ReturnType<ComputeWorkerRouteContext['deps']['orchestrator']['enqueueOrReuse']>>): void {
@@ -220,14 +242,21 @@ export function registerDocumentResolutionRoutes(context: ComputeWorkerRouteCont
       return { error: 'Invalid request body', issues: parsed.error.issues };
     }
     await ensureOrphanedOpRecovery();
-    const operation = await readIndexedOperation(context, buildPdfOperationKey(parsed.data));
-    const hasArtifact = await pdfLayoutExists(context, parsed.data);
+    const { parserVersion: pinned, ...input } = parsed.data;
+    const operation = await readIndexedOperation(context, buildPdfOperationKey(input));
+    const hasCurrent = await pdfLayoutExists(context, input);
+    const parserVersion = await findPdfLayoutVersion(context, input, hasCurrent, pinned);
     return {
-      artifact: hasArtifact ? {
-        objectKey: parsedPdfArtifactKey({ ...parsed.data, prefix: s3Prefix }),
-        layoutRevision: await readParsedPdfLayoutRevision(context.storage, parsed.data, s3Prefix),
+      artifact: parserVersion ? {
+        objectKey: parsedPdfArtifactKey({ ...input, parserVersion, prefix: s3Prefix }),
+        layoutRevision: await readParsedPdfLayoutRevision(context.storage, { ...input, parserVersion }, s3Prefix),
+        parserVersion,
       } : null,
-      operation: operation && describesArtifact(operation, hasArtifact) ? toComputeOperation(operation) : null,
+      currentParserVersion: PDF_PARSER_VERSION,
+      // A parse only ever writes the current version, so its operation says
+      // nothing about an older layout the reader keeps.
+      operation: operation && (!parserVersion || parserVersion === PDF_PARSER_VERSION)
+        && describesArtifact(operation, hasCurrent) ? toComputeOperation(operation) : null,
     };
   });
 
