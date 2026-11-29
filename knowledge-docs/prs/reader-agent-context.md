@@ -26,20 +26,19 @@ parent knowledge docs and delete this file.
 - Visible smoke test: uploaded EPUB and Markdown through the UI, selected
   "Chapter I The Cyclone" through Contents, checked matching audiobook titles,
   and checked Markdown heading nesting. Stopped the temporary stack afterwards.
-- Validation so far: 2,026 Vitest tests passed; application and worker
+- Fixed cross-owner plan-operation invalidation exposed by the full matrix:
+  clearing one user's cache no longer invalidates another user's plan for the
+  same document/version/settings. Plan and audio artifact identities stay stable.
+- Final validation: 2,026 Vitest tests and all 113 local Playwright cases
+  passed, including true playback in Chromium and WebKit; application and worker
   TypeScript checks, route-error lint, compute boundary, install-profile check,
   generated worker contract, and production build passed. The build reports
   the two existing lint warnings in `TTSContext.tsx` and `useReaderBootstrap.ts`.
-  Refreshed the Vitest count in `AGENTS.md`.
+  Refreshed the test counts in `AGENTS.md`. The final full matrix ran against
+  `db1db48b`; port 3003 was free after teardown.
 
 ## Left
 
-- First full Playwright run: 110 passed, the new Chromium audiobook-title
-  assertion failed, and its two dependent playback projects did not run. This
-  exposed cross-owner plan-operation invalidation on cache clear. Plan operation
-  keys now name the owner; the invalidation regression covers a foreign plan
-  with identical document/version/settings. All 111 ordinary cases passed in
-  the next full run; the two true-playback journeys are still running. The
-  final shared-fallback cleanup will be included in a fresh full matrix.
-- Run the complete local Playwright matrix (Chromium and WebKit, including
-  true playback), record its outcome and confirm port 3003 is free.
+None. Durable behavior is documented in the parent knowledge docs. Retain this
+tracking file until the owner opens the PR; delete it before that PR merges,
+as described above.
