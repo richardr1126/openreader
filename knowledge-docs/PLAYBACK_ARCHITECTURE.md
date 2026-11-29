@@ -301,6 +301,11 @@ For each planned segment:
    the remaining ahead window; it never runs more than one alignment at once.
    English language tags use the smaller timestamped Whisper tiny English model;
    other and unknown languages use the multilingual timestamped base model.
+   Each cross-attention row comes from the decoder step that predicts the next
+   token, so a DTW jump marks where a token ends. A word starts where the
+   previous token ended (#244); the functions in `whisper/timestamps.ts` say
+   "end" to keep that convention visible. Stored alignments keep the timings
+   they were made with; there is no re-alignment migration.
 8. Replace the provisional sidecar timing with exact alignment and emit another
    progress snapshot. A paused, superseded, or cache-cleared generation run
    stops both further synthesis and timing backfills at the same ownership

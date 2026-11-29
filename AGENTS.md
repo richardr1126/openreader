@@ -61,6 +61,7 @@ Normative architecture and history:
 
 - `knowledge-docs/PLAYBACK_ARCHITECTURE.md`
 - `knowledge-docs/READER_BOOTSTRAP.md`
+- `knowledge-docs/PDF_LAYOUT.md`
 - `knowledge-docs/AUTHENTICATION.md`
 - `knowledge-docs/COMPUTE_LIMITS.md`
 - `knowledge-docs/CODEBASE_CONVENTIONS.md`
@@ -265,6 +266,10 @@ caused conflicts, high CPU, misleading failures, and overheating.
   stacking or `afterLeave` sequencing. An open modal makes the page inert, so
   errors a user must act on show inside the dialog. Toasts stay visible above
   modals through `AboveModals` (`src/components/ui/top-layer.tsx`).
+- A PDF's saved layout is reused until it is redone, and its layout revision is
+  part of plan identity (`knowledge-docs/PDF_LAYOUT.md`). Text in tables and
+  charts is kept (#243); PDFs added since then skip it by default, and older
+  PDFs keep their earlier skip list (#247).
 - Open follow-ups for the owner: whether the full Compose files should require
   worker/broker/playback secrets instead of shipping known defaults, and whether
   to bump the pinned `kokoro-fastapi-cpu:v0.2.4` image in the Compose examples.

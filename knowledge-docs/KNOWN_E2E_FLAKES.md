@@ -27,6 +27,17 @@ which drift. Remove an entry once its fix lands.
      seconds and no audio request.
   3. Seen once: in the voice panel step, the pending voice changes never show
      `Speed 1x → 1.1x`.
+  4. `verifyStaleReaderRecovery`: after the other tab redoes the layout, the
+     stale tab's audiobook export shows Idle instead of "The document's page
+     layout changed since this tab opened it." The lookup returned `idle` with
+     no operation. Seen about 1 in 3 to 6 runs on
+     `feat/opt-in-layout-updates`; not yet checked on `main`. Unconfirmed
+     cause: under load, the redo parse is still running when the stale tab
+     looks, so the old layout is still current.
+- **Repeating it alone:** `pnpm exec playwright test --project=playback-webkit
+  --repeat-each 3`. Passing `--project` to `pnpm test:e2e` still runs the whole
+  matrix. Copy `tests/results` away straight after a failing run, because the
+  next run overwrites it.
 - **Diagnosing:** add `stdout: 'pipe'` to `webServer` in `playwright.config.ts`
   temporarily to see worker logs, and revert it afterwards. Do not set
   `DEBUG=pw:webserver`: `weed mini` parses `DEBUG` and exits. Traces land in

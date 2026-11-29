@@ -109,7 +109,10 @@ with search and language and always offers a way back to all voices.
   silence later EPUB chapters or PDF pages.
 - Both default to off. PDFs show these rows with the block-kind controls. PDF
   skip kinds inherit the app default when absent; an explicit empty array skips
-  nothing.
+  nothing. With no saved app default either, the default depends on when the
+  PDF was added (see `PDF_LAYOUT.md`).
+- Settings → TTS Save writes only the fields the user changed. Untouched
+  defaults stay unsaved, so a later change to a default still reaches them.
 
 Plan text, segment keys, ordinals, anchors, bookmarks and saved locations are
 unchanged. Filtering runs over the whole ordered plan before a generation
