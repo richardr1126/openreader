@@ -75,6 +75,55 @@ Until then, "a reader view" means one open reader page.
    can open whether or not a view was open to move. A missing document is 404
    play without `audio:generate` is 403, and so is goto to a document the user
    keeps from connected apps.
+6. **Titled chapters** (owner chose this design 2026-11-29; not started). The
+   work goes on this same branch, as more commits in the reader PR. Today the
+   reader's chapter list comes from the browser, so the server can only jump
+   by segment key or page, and audiobooks get generic "Chapter N" / "Page N"
+   / "Section N" names.
+   - Chapter starts are plan runs, where the owner locator changes (a new EPUB
+     spine href, PDF page or HTML location). The outline
+     (`OutlineEntry {title, target, depth}`) only names and groups them.
+     `deriveChapters(playbackSegments, outline, documentTitle)` in
+     `src/lib/client/reader/chapters.ts` does this. Its browser outline
+     sources are `epubTocOutline` (`src/lib/client/epub/toc-titles.ts`),
+     `usePdfOutline` (`src/hooks/pdf/usePdfOutline.ts`) and the HTML/Markdown
+     headings in `src/app/(app)/html/[id]/page.tsx`.
+   - The worker extracts the outline during its existing parse:
+     - EPUB: the nav document, or the NCX TOC, beside the OPF that
+       `extractEpubSpine` (`packages/compute-worker/src/inference/epub/spine-text.ts`)
+       already reads.
+     - PDF: pdf.js `getOutline()` in the layout job (`jobs/pdf-layout.ts`,
+       `storage/pdf-parse-checkpoint.ts`), with destinations resolved to page
+       numbers.
+     - Markdown/HTML: headings.
+   - Store the outline as a worker-written artifact next to the parse output
+     (`storage/artifact-write.ts`, `artifact-addressing.ts`), keyed like the
+     parse so a redo or Clear document cache replaces it. That needs no schema
+     change. Ask the owner before adding a column or migration instead.
+   - Move `deriveChapters` and its types to `src/lib/shared/chapters.ts`, so
+     one owner serves the reader, v1/MCP and audiobook export. The reader
+     should use the server outline instead of the browser ones, if that keeps
+     its sidebar identical. Otherwise keep the browser sources and say why
+     here. Don't leave two parallel outline sources.
+   - API:
+     - `GET /api/v1/documents/{id}/chapters` (`documents:read`) returns
+       `{ chapters: [{ index, title, depth, segmentKey, ordinal, page? }] }`,
+       with the same 409 `DOCUMENT_PREPARING` behavior as search.
+     - The MCP `openreader_docs` tool gets `docs chapters <doc>`.
+     - Agents jump with the existing `reader goto <doc> --at <segmentKey>`.
+       Don't add a new goto flag unless a chapter index is clearly needed.
+   - Audiobooks: replace `groupExportChapters`'s generic titles
+     (`packages/compute-worker/src/jobs/playback/export-chapters.ts`, used by
+     `export-job.ts`, `ffmpeg-export.ts` and `api/routes/playback/exports.ts`)
+     with the shared titled chapters. Then the chapter markers, per-chapter
+     downloads and the reader all agree. Changing existing audiobook chapter
+     boundaries counts as a behavior change for released v5 data, so keep
+     each chapter's boundaries and change only its titles unless the owner
+     agrees.
+   - Update `PUBLIC_API.md` Phase 5.6, `docs-site/docs/reference/{public-api,mcp}.md`
+     and the AGENTS.md test counts. Add Vitest coverage for the outline
+     extraction and the shared derivation, and one Playwright assertion that
+     the chapters endpoint lists titled chapters that goto can open.
 
 ## Live channel
 
