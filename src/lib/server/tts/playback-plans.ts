@@ -97,7 +97,8 @@ async function fetchTtsPlaybackPlanArtifact(planObjectKey: string): Promise<TtsP
   try {
     const result = await getS3InternalClient().send(new GetObjectCommand({ Bucket: cfg.bucket, Key: playbackOutlineKey(planObjectKey) }));
     const artifact = JSON.parse(await result.Body!.transformToString()) as { schemaVersion: number; storageUserId: string; outline: OutlineEntry[] };
-    if (artifact.schemaVersion !== 1 || artifact.storageUserId !== parsed.storageUserId || !Array.isArray(artifact.outline)) {
+    if (artifact.schemaVersion !== 1 || typeof artifact.storageUserId !== 'string'
+      || (parsed.storageUserId !== undefined && artifact.storageUserId !== parsed.storageUserId) || !Array.isArray(artifact.outline)) {
       throw new Error('Invalid playback outline artifact');
     }
     outline = artifact.outline;

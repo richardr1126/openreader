@@ -66,6 +66,8 @@ export function buildExportChapters(input: {
   segments: TtsPlaybackSegmentInput[];
   durationsByOrdinal: Map<number, number>;
   outline?: readonly OutlineEntry[];
+  /** A single-chapter download keeps its name from the complete plan. */
+  chapterTitle?: string | null;
   speed: number;
 }): ExportChapter[] {
   const speed = Math.max(0.5, Math.min(3, Number.isFinite(input.speed) ? input.speed : 1));
@@ -77,7 +79,7 @@ export function buildExportChapters(input: {
       cursorMs += Math.max(1, Math.floor(input.durationsByOrdinal.get(ordinal) ?? 1000));
     }
     chapters.push({
-      title: group.title,
+      title: input.chapterTitle ?? group.title,
       startMs: Math.max(0, Math.floor(startMs / speed)),
       endMs: Math.max(0, Math.floor(cursorMs / speed)),
     });

@@ -235,7 +235,7 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
           });
         }
       } finally { await assembledFile.close(); }
-      const chapters = buildExportChapters({ segments: plannedSegments, outline, durationsByOrdinal, speed: parsed.speed });
+      const chapters = buildExportChapters({ segments: plannedSegments, outline, chapterTitle, durationsByOrdinal, speed: parsed.speed });
       const needsFfmpeg = parsed.format === 'm4b' || speedNeedsTranscode(parsed.speed);
       await reportProgress({
         phase: needsFfmpeg ? 'transcoding' : 'uploading',

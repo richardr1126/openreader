@@ -17,6 +17,8 @@ parent knowledge docs and delete this file.
   and audiobook titles. Export chapter boundaries and timing are unchanged.
   Books without outlines also use the shared inferred titles; the worker has
   no separate fallback title generator.
+  Single-chapter M4B files retain titles inherited from earlier outline targets,
+  and released plans without owner headers still accept outline enrichment.
 - One client ID helper with a secure-context UUID path and `getRandomValues`
   fallback, used by folders, bookmarks, highlights, reader presence and uploads.
 - Rewrote the Steps section as current behavior and documented chapters in

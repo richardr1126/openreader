@@ -69,6 +69,10 @@ test('titles name export groups and M4B markers without changing any chapter bou
   const markers = buildExportChapters({ ...input, outline });
   expect(markers.map(({ title, ...rest }) => rest)).toEqual(buildExportChapters(input).map(({ title, ...rest }) => rest));
   expect(markers.map(chapter => chapter.title)).toEqual(titled.map(chapter => chapter.title));
+  // Page 2 inherits Introduction from page 1. Exporting only that page must
+  // retain the full-plan title even though its outline target is outside it.
+  expect(buildExportChapters({ ...input, outline, segments: [segments[2]], chapterTitle: titled[1].title }))
+    .toEqual([{ title: 'Introduction', startMs: 0, endMs: 667 }]);
 });
 
 test('exports without an outline use the shared inferred titles too', () => {

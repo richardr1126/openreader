@@ -43,6 +43,9 @@ test('loads stored outline titles with the plan and rejects a foreign owner', as
   const result = await readTtsPlaybackPlanArtifact('plans/titled.json');
   expect(result.artifact.outline).toEqual(outline);
   expect(JSON.parse(result.body).outline).toEqual(outline);
+  // Released plans without an owner header remain readable when enriched.
+  mocks.send.mockResolvedValueOnce({ Body: { transformToString: async () => JSON.stringify({ schemaVersion: 1, segments: [] }) } });
+  expect((await readTtsPlaybackPlanArtifact('plans/ownerless.json')).artifact.outline).toEqual(outline);
   mocks.send.mockResolvedValueOnce({ Body: { transformToString: async () => JSON.stringify({ schemaVersion: 1, storageUserId: 'u2', segments: [] }) } });
   await expect(readTtsPlaybackPlanArtifact('plans/foreign.json')).rejects.toThrow('Invalid playback outline');
 });
