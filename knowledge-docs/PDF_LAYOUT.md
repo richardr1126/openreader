@@ -60,8 +60,8 @@ The revision is part of plan identity (#247, #250):
 - Old plans stay in place for open sessions and audiobooks. Audio is keyed by
   its text, so passages the redo did not change reuse their cached audio.
 
-A saved layout is reused until it is redone. A parser change therefore reaches
-a PDF only through a redo, never on its own.
+A saved layout is reused until it is redone. Changing `PDF_PARSER_VERSION`
+names a new artifact key, so every PDF is parsed again on its next open.
 
 ## Missing artifacts
 

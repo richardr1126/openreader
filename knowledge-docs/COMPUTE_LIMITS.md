@@ -27,8 +27,9 @@ Constraints:
 
 - Only new work counts. Artifact reuse, operation reuse, cached TTS audio and
   idempotent retries never consume usage twice.
-- Provider credentials, raw IP addresses and device identifiers never reach
-  NATS or the worker.
+- Provider credentials never reach NATS; the worker gets them from the
+  authenticated credential broker for the provider calls it makes. Raw IP
+  addresses and device identifiers reach neither NATS nor the worker.
 - Cached playback, plan creation, alignment and export assembly are never billed
   as TTS characters, and synthesis is never interrupted mid-segment.
 - `maxUploadMb` is a separate request and storage limit, and Better Auth request

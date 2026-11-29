@@ -18,8 +18,9 @@ Phase 6, the Chrome extension, is still planned.
   expose stays on a private route without duplicating a public one.
 - "Make this audiobook" is a single request that runs through to the finished
   file, even after the client disconnects.
-- No v1 or MCP request waits for compute. Requests return a status at once,
-  uploads and downloads use presigned storage URLs (self-hosted proxy mode keeps
+- No v1 or MCP request waits for compute, except `POST /speech`, which returns
+  its audio and so waits for synthesis when the text is not cached. Requests
+  return a status at once, uploads and downloads use presigned storage URLs (self-hosted proxy mode keeps
   streaming), and optional SSE stays within the 300-second function limit and
   must be reconnectable. Polling a resource's status is the main path for
   external clients; the rule against new polling loops applies to the reader UI.
