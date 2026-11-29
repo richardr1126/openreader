@@ -51,6 +51,12 @@ export type AudiobookIntent = {
   parsed: ParsedTtsPlaybackRequestBody;
   /** Reference only: terminal state stays in the worker after session expiry. */
   generationOperationId?: string;
+  /**
+   * The settings hash the stored plan was resolved under. A layout redo
+   * changes the current hash, so deleting the file built from the stored plan
+   * needs this one.
+   */
+  planSettingsHash?: string;
 };
 
 export type AudiobookCaller = {
@@ -158,6 +164,7 @@ function toStoredRequest(intent: AudiobookIntent): string | object {
     language: parsed.language,
     skipBlockKinds: parsed.skipBlockKinds,
     generationOperationId: intent.generationOperationId,
+    planSettingsHash: intent.planSettingsHash,
   };
   return process.env.POSTGRES_URL ? stored : JSON.stringify(stored);
 }
@@ -182,6 +189,7 @@ function intentFromRow(row: Row): AudiobookIntent | null {
     chapterIndex: row.chapterIndex,
     parsed,
     ...(typeof stored.generationOperationId === 'string' ? { generationOperationId: stored.generationOperationId } : {}),
+    ...(typeof stored.planSettingsHash === 'string' ? { planSettingsHash: stored.planSettingsHash } : {}),
   };
 }
 
@@ -318,6 +326,7 @@ async function advanceAudiobook(input: {
   // (recorded under the same settings hash) would build a book of the wrong
   // passages once that audio exists.
   const heldPlanObjectKey = intent.parsed.planObjectKey ?? null;
+  let { generationOperationId, planSettingsHash } = intent;
   const resolvePlanObjectKey = async (): Promise<string | Audiobook> => {
     if (command === 'stop' && heldPlanObjectKey) return heldPlanObjectKey;
     let operation;
@@ -363,8 +372,13 @@ async function advanceAudiobook(input: {
     if (heldPlanObjectKey && planResult.planObjectKey !== heldPlanObjectKey) {
       return reportGeneration('failed', { operationId: operation.opId, issue: PLAN_LAYOUT_CHANGED_ISSUE });
     }
-    if (command !== 'read' && !heldPlanObjectKey) {
-      await db.update(audiobookRequests).set({ planObjectKey: planResult.planObjectKey }).where(eq(audiobookRequests.id, id));
+    // Records the hash the plan was confirmed under, which names its file.
+    if (command !== 'read' && (!heldPlanObjectKey || planSettingsHash !== settingsHash)) {
+      planSettingsHash = settingsHash;
+      await db.update(audiobookRequests).set({
+        planObjectKey: planResult.planObjectKey,
+        settingsJson: toStoredRequest({ ...intent, generationOperationId, planSettingsHash }) as never,
+      }).where(eq(audiobookRequests.id, id));
     }
     return planResult.planObjectKey;
   };
@@ -406,7 +420,6 @@ async function advanceAudiobook(input: {
     planObjectKey,
   };
 
-  let generationOperationId = intent.generationOperationId;
   const readGeneration = async (withProgress = false) => {
     const generation = await client.resolveTtsPlaybackSession(sessionScope);
     // Without a session (it expired, or none ever ran) the cache scope is
@@ -434,7 +447,7 @@ async function advanceAudiobook(input: {
     if (!operationId || operationId === generationOperationId || command === 'read' || command === 'stop') return;
     generationOperationId = operationId;
     await db.update(audiobookRequests).set({
-      settingsJson: toStoredRequest({ ...intent, generationOperationId }) as never,
+      settingsJson: toStoredRequest({ ...intent, generationOperationId, planSettingsHash }) as never,
     }).where(eq(audiobookRequests.id, id));
   };
   await rememberGeneration(current.generation.operation?.opId);
@@ -785,6 +798,23 @@ export class AudiobookBuildingError extends Error {
  * audiobook can be made again from the speech already generated. Its run stops only when no
  * other format still needs it; a chapter never owns the run.
  */
+/** The id of the file built from the request's stored plan, when it has one. */
+function storedArtifactId(caller: AudiobookCaller, intent: AudiobookIntent): string | null {
+  const planObjectKey = intent.parsed.planObjectKey;
+  if (!planObjectKey || !intent.planSettingsHash) return null;
+  return buildTtsPlaybackExportArtifactId({
+    storageUserId: caller.scope.storageUserId,
+    documentId: intent.parsed.documentId,
+    documentVersion: caller.scope.documentVersion,
+    readerType: caller.scope.readerType,
+    settingsHash: intent.planSettingsHash,
+    planObjectKey,
+    format: intent.format,
+    speed: intent.speed,
+    ...(intent.chapterIndex === null ? {} : { chapterIndex: intent.chapterIndex }),
+  });
+}
+
 async function deleteAudiobookUnlocked(caller: AudiobookCaller, id: string, documentId: string): Promise<boolean> {
   const requested = await loadRequested(caller, id, documentId);
   if (!requested) return false;
@@ -807,6 +837,8 @@ async function deleteAudiobookUnlocked(caller: AudiobookCaller, id: string, docu
     && (await requestsSharingSession(caller, intent)).every((other) => other === id)) {
     await stopGeneration(id, caller, intent, () => undefined);
   }
+  // A read refused for a changed layout names no file; the stored plan does.
+  artifactId ??= storedArtifactId(caller, intent);
   if (artifactId) {
     await new ComputeWorkerClient().deleteTtsPlaybackExportArtifact({ artifactId, storageUserId: caller.scope.storageUserId, documentId });
   }
