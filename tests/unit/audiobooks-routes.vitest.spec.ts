@@ -423,6 +423,29 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
     expect(hoisted.rows).toEqual([expect.objectContaining({ id: started.id, cancelledAt: expect.any(Number) })]);
   });
 
+  test.each([
+    ['no plan exists for the current layout yet', null],
+    ['the current layout\'s plan is still being made', { opId: 'plan-op', status: 'running' }],
+  ])('Stop reaches an earlier-layout run when %s', async (_case, currentPlan) => {
+    hoisted.resolveSession.mockResolvedValue({
+      session: { status: 'running', generationRunId: 'earlier-layout-run' },
+      operation: { opId: 'generation-op', status: 'running' },
+    });
+    const { json: started } = await start({ includeProgress: false });
+    hoisted.rows[0].planObjectKey = null;
+    hoisted.findPlan.mockResolvedValue(currentPlan);
+    hoisted.getOperation.mockResolvedValue({
+      opId: 'generation-op', status: 'running',
+      subject: { kind: 'tts_playback', documentId: 'doc-1', sessionId: 'earlier-layout-session' },
+    });
+    hoisted.getSession.mockResolvedValue({ status: 'running', generationRunId: 'earlier-layout-run' });
+
+    await stop(started.id);
+
+    expect(hoisted.cancelSession).toHaveBeenCalledWith('earlier-layout-session', 'earlier-layout-run');
+    expect(hoisted.rows).toEqual([expect.objectContaining({ id: started.id, cancelledAt: expect.any(Number) })]);
+  });
+
   test('detects a stale file using durable operation counts during fast discovery', async () => {
     hoisted.resolveSession.mockResolvedValue({ ...completeSession,
       progress: { completedCount: 2234, plannedCount: 2234, skippedCount: 0 },

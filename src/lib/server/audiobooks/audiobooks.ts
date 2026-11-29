@@ -313,6 +313,21 @@ async function advanceAudiobook(input: {
   // (recorded under the same settings hash) would build a book of the wrong
   // passages once that audio exists.
   const heldPlanObjectKey = intent.parsed.planObjectKey ?? null;
+  // A run started before a layout redo landed belongs to a session named by
+  // the earlier layout's settings hash, which the current hash cannot
+  // rebuild. Its operation still names that session, so a stop reaches it
+  // even when no plan for the current layout exists yet.
+  const stopEarlierLayoutRun = async (currentSessionId: string | null) => {
+    if (!intent.generationOperationId) return;
+    const operation = await client.getOperation(intent.generationOperationId);
+    const runSessionId = operation?.subject.kind === 'tts_playback' ? operation.subject.sessionId : null;
+    if (!runSessionId || runSessionId === currentSessionId) return;
+    const run = await client.getTtsPlaybackSession(runSessionId);
+    if (run && (run.status === 'queued' || run.status === 'running')) {
+      const { canceled } = await client.cancelTtsPlaybackSession(runSessionId, run.generationRunId ?? null);
+      if (canceled) input.onRunCancelled?.();
+    }
+  };
   const resolvePlanObjectKey = async (): Promise<string | Audiobook> => {
     if (command === 'stop' && heldPlanObjectKey) return heldPlanObjectKey;
     let operation;
@@ -323,7 +338,11 @@ async function advanceAudiobook(input: {
       // A read builds nothing, so once the plan operation has expired it
       // reports the held plan rather than hiding a finished audiobook.
       if (!existing && command === 'read' && heldPlanObjectKey) return heldPlanObjectKey;
-      if (!existing) return reportGeneration(command === 'stop' ? 'stopped' : 'idle');
+      if (!existing && command === 'stop') {
+        await stopEarlierLayoutRun(null);
+        return reportGeneration('stopped');
+      }
+      if (!existing) return reportGeneration('idle');
       operation = existing;
     } else try {
       operation = await createAdmittedPlaybackPlanOperation({
@@ -343,6 +362,7 @@ async function advanceAudiobook(input: {
       return reportGeneration('preparing', { retryAfterMs: error.retryAfterMs });
     }
     if (operation.status === 'queued' || operation.status === 'running') {
+      if (command === 'stop') await stopEarlierLayoutRun(null);
       return reportGeneration('preparing', { operationId: operation.opId });
     }
     const planResult = operation.result as TtsPlaybackPlanResult | undefined;
@@ -443,17 +463,8 @@ async function advanceAudiobook(input: {
     // A run that finished before the cancel reached it was not cancelled.
     if (canceled) input.onRunCancelled?.();
     current = await readGeneration();
-  } else if (command === 'stop' && generationOperationId) {
-    // A run started before a layout redo landed belongs to a session named
-    // by the earlier layout's settings hash, which the current hash cannot
-    // rebuild. Its operation still names that session.
-    const operation = await client.getOperation(generationOperationId);
-    const runSessionId = operation?.subject.kind === 'tts_playback' ? operation.subject.sessionId : null;
-    const run = runSessionId && runSessionId !== sessionId ? await client.getTtsPlaybackSession(runSessionId) : null;
-    if (run && (run.status === 'queued' || run.status === 'running')) {
-      const { canceled } = await client.cancelTtsPlaybackSession(runSessionId!, run.generationRunId ?? null);
-      if (canceled) input.onRunCancelled?.();
-    }
+  } else if (command === 'stop') {
+    await stopEarlierLayoutRun(sessionId);
   }
 
   // Advancing resumes a run that never began or was lost to a worker restart,
