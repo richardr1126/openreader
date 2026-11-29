@@ -8,8 +8,8 @@ the reader, but only with the user's consent. Everything here goes through the e
 the sixth authentication boundary (OAuth). Nothing assumes a particular agent
 service or protocol beyond OAuth 2.1 for v1 and MCP for `/api/mcp`.
 
-This extends `API_REFACTOR.md`, whose phase 5 listed live playback as a
-non-goal. Audio still never streams through v1 or MCP. Apps read reader
+This extends `PUBLIC_API.md`, which keeps live playback streaming out of
+scope. Audio still never streams through v1 or MCP. Apps read reader
 context and send a few commands; the browser keeps playing audio itself.
 
 ## Decisions (owner, 2026-11-25)
