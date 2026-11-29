@@ -35,6 +35,8 @@ export function describeExportIssue(issue: TtsExportIssue | null): string | null
       return 'It waited too long for other audiobook exports to finish.';
     case 'WORKER_ORPHANED_OP':
       return 'Generation stopped unexpectedly (for example, OpenReader restarted).';
+    case 'PLAN_LAYOUT_CHANGED':
+      return 'The document\'s page layout changed since this tab opened it. Reload the document.';
     case 'COMPUTE_WORK_NOT_STARTED':
       return 'OpenReader stopped or was too busy before this export could start.';
     case 'UPSTREAM_TIMEOUT':

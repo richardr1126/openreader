@@ -307,13 +307,22 @@ async function advanceAudiobook(input: {
     retryAfterMs: extra.retryAfterMs ?? null,
   });
 
-  let planObjectKey = intent.parsed.planObjectKey ?? null;
-  if (!planObjectKey) {
+  // A held plan key is only trusted for stop. Every other command resolves the
+  // plan for the current settings and layout: a tab opened before a layout
+  // redo still holds the old plan, and pairing it with the new layout's audio
+  // (recorded under the same settings hash) would build a book of the wrong
+  // passages once that audio exists.
+  const heldPlanObjectKey = intent.parsed.planObjectKey ?? null;
+  const resolvePlanObjectKey = async (): Promise<string | Audiobook> => {
+    if (command === 'stop' && heldPlanObjectKey) return heldPlanObjectKey;
     let operation;
     // A stop never plans, but an adopted run's request has no plan stored yet:
     // find the plan it runs on so the run can still be stopped.
     if (command === 'read' || command === 'stop') {
       const existing = await findPlaybackPlanOperation({ parsed: intent.parsed, scope, planningInput: { settingsHash, settingsJson, planning } });
+      // A read builds nothing, so once the plan operation has expired it
+      // reports the held plan rather than hiding a finished audiobook.
+      if (!existing && command === 'read' && heldPlanObjectKey) return heldPlanObjectKey;
       if (!existing) return reportGeneration(command === 'stop' ? 'stopped' : 'idle');
       operation = existing;
     } else try {
@@ -340,9 +349,20 @@ async function advanceAudiobook(input: {
     if (operation.status === 'failed' || !planResult?.planObjectKey) {
       return reportGeneration('failed', { operationId: operation.opId, issue: exportOperationIssue(operation) });
     }
-    planObjectKey = planResult.planObjectKey;
-    if (command !== 'read') await db.update(audiobookRequests).set({ planObjectKey }).where(eq(audiobookRequests.id, id));
-  }
+    if (heldPlanObjectKey && planResult.planObjectKey !== heldPlanObjectKey) {
+      return reportGeneration('failed', {
+        operationId: operation.opId,
+        issue: { code: 'PLAN_LAYOUT_CHANGED', message: 'This reading plan belongs to an earlier PDF layout. Reload the document.' },
+      });
+    }
+    if (command !== 'read' && !heldPlanObjectKey) {
+      await db.update(audiobookRequests).set({ planObjectKey: planResult.planObjectKey }).where(eq(audiobookRequests.id, id));
+    }
+    return planResult.planObjectKey;
+  };
+  const resolvedPlan = await resolvePlanObjectKey();
+  if (typeof resolvedPlan !== 'string') return resolvedPlan;
+  const planObjectKey = resolvedPlan;
 
   const sessionScope = {
     storageUserId: scope.storageUserId,
