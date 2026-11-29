@@ -71,6 +71,12 @@ test('titles name export groups and M4B markers without changing any chapter bou
   expect(markers.map(chapter => chapter.title)).toEqual(titled.map(chapter => chapter.title));
 });
 
+test('exports without an outline use the shared inferred titles too', () => {
+  const segments = ['A short heading', 'Prose that is deliberately far too long to qualify as an inferred chapter heading for the contents.']
+    .map((text, ordinal) => ({ ordinal, text, locator: { readerType: 'epub' as const, spineHref: `${ordinal}.xhtml`, spineIndex: ordinal, charOffset: 0 } }));
+  expect(groupExportChapters(segments).map(chapter => chapter.title)).toEqual(['A short heading', 'Chapter 2']);
+});
+
 test('a released plan gains an outline once without replacing its segments or object identity', async () => {
   const documentId = 'a'.repeat(64);
   const prefix = 'test';
