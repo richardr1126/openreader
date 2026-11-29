@@ -72,6 +72,7 @@ Normative architecture and history:
 - `knowledge-docs/PUBLIC_API.md`
 - `knowledge-docs/CLEANUP_FINDINGS.md`
 - `knowledge-docs/READER_AGENT_CONTEXT.md`
+- `knowledge-docs/prs/`: one file per in-flight PR with what is left; deleted on merge
 
 ## Playback Invariants
 
