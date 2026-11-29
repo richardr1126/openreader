@@ -26,15 +26,20 @@ is currently ordinal-based: a quarter of the 48-ordinal window).
 ## Unbounded broker request bodies
 
 `AUTHENTICATION.md` requires the normal small JSON size limit on broker routes.
-`storage` uses `readApiJson(request, 2048)`, but `maintenance`,
-`limits/complete` and `email-execution` call `request.json()` with no limit.
+`storage` (`readApiJson(request, 2048)`) and `tts-credentials` (Content-Length
+check, then a byte check) enforce it; `limits/consume` checks the size only
+after reading the whole body; `maintenance`, `limits/complete` and
+`email-execution` call `request.json()` with no limit. `limits/policy` is a GET.
 The callers hold the broker token, so this is defence in depth, not an open
-hole. `tts-credentials`, `limits/consume` and `limits/policy` were not checked.
+hole. One shared bounded reader for all six would remove the drift.
 
-## Session instance fallback
+## Misleading session instance name
 
 `resolveTtsPlaybackSessionInstanceId` (`packages/compute-worker/src/playback/storage.ts`)
-derives `legacy:<expiresAt>:<runId>` for session records without a
-`sessionInstanceId`. Session KV records expire, so this likely only covered
-records written before the field existed and could be deleted. Not verified
-against the KV TTL.
+returns `legacy:<expiresAt>:<generationRunId>` when a record has no
+`sessionInstanceId`. It is not a dead fallback: `putSessionIfNewer` calls it on
+every write, so this is how instance ids are minted today. The `legacy:` prefix
+and the optional field type suggest otherwise. Records older than the field
+(#137, 2026-09-03) are long gone under the `compute_state` bucket's 24-hour
+TTL, so the id could be minted explicitly at session creation and the field
+made required, with no stored-data migration.
