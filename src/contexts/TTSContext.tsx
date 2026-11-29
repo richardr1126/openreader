@@ -310,13 +310,12 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
   const resolvedLanguage = playbackPlanRequest?.payload.settings.language ?? DEFAULT_TTS_LANGUAGE;
 
   const playbackRunIdRef = useRef(0);
-  // Guard to coalesce rapid restarts and only resume the latest change
-  const restartSeqRef = useRef(0);
+  // Advances on every Play, Pause and restart; a deferred resume runs only while unchanged.
+  const playbackIntentRef = useRef(0);
   const sentenceAlignmentCacheRef = useRef<Map<string, TTSSentenceAlignment>>(new Map());
   const [currentSentenceAlignment, setCurrentSentenceAlignment] = useState<TTSSentenceAlignment | undefined>();
   const [currentWordIndex, setCurrentWordIndex] = useState<number | null>(null);
   const isPlayingRef = useRef(false);
-  const pauseEpochRef = useRef(0);
   const playbackAnchorRef = useRef<PlaybackAnchor | null>(null);
   const [playbackAnchor, setPlaybackAnchor] = useState<PlaybackAnchor | null>(null);
   const [followingNarration, setFollowing] = useState(true);
@@ -461,7 +460,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     sentences,
     advanceRef,
     isPlayingRef,
-    pauseEpochRef,
+    playbackIntentRef,
     playbackAnchorRef,
     playbackPlanReady: Boolean(playbackPlan?.planObjectKey),
     playbackPlanRef,
@@ -597,7 +596,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     setBookSpeechSettings,
   } = useTtsPlaybackSettings({
     isPlaying,
-    restartSeqRef,
+    playbackIntentRef,
     sentenceAlignmentCacheRef,
     abortAudio,
     resetPlaybackPlan,
@@ -621,8 +620,9 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     updateConfig,
     reacquirePlaybackPlan,
   });
-  const togglePlay = usePlanLayoutRecovery({ recoveryRef: planLayoutRecoveryRef, isPlayingRef, playbackPlanRef, restartSeqRef, pauseEpochRef,
-    playbackPlanKey: playbackPlan?.planObjectKey ?? null, clearSegmentCaches, setIsPlaying, togglePlay: controllerTogglePlay });
+  usePlanLayoutRecovery({ recoveryRef: planLayoutRecoveryRef, isPlayingRef, playbackPlanRef, playbackIntentRef,
+    playbackPlanKey: playbackPlan?.planObjectKey ?? null, clearSegmentCaches, setIsPlaying });
+  const togglePlay = useCallback(() => { playbackIntentRef.current += 1; controllerTogglePlay(); }, [controllerTogglePlay]);
 
   const isProcessing = isInteractionProcessing
     || isPlaybackPhaseProcessing(isPlaying, playbackPhase);

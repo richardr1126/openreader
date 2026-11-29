@@ -313,21 +313,6 @@ async function advanceAudiobook(input: {
   // (recorded under the same settings hash) would build a book of the wrong
   // passages once that audio exists.
   const heldPlanObjectKey = intent.parsed.planObjectKey ?? null;
-  // A run started before a layout redo landed belongs to a session named by
-  // the earlier layout's settings hash, which the current hash cannot
-  // rebuild. Its operation still names that session, so a stop reaches it
-  // even when no plan for the current layout exists yet.
-  const stopEarlierLayoutRun = async (currentSessionId: string | null) => {
-    if (!intent.generationOperationId) return;
-    const operation = await client.getOperation(intent.generationOperationId);
-    const runSessionId = operation?.subject.kind === 'tts_playback' ? operation.subject.sessionId : null;
-    if (!runSessionId || runSessionId === currentSessionId) return;
-    const run = await client.getTtsPlaybackSession(runSessionId);
-    if (run && (run.status === 'queued' || run.status === 'running')) {
-      const { canceled } = await client.cancelTtsPlaybackSession(runSessionId, run.generationRunId ?? null);
-      if (canceled) input.onRunCancelled?.();
-    }
-  };
   const resolvePlanObjectKey = async (): Promise<string | Audiobook> => {
     if (command === 'stop' && heldPlanObjectKey) return heldPlanObjectKey;
     let operation;
@@ -338,11 +323,7 @@ async function advanceAudiobook(input: {
       // A read builds nothing, so once the plan operation has expired it
       // reports the held plan rather than hiding a finished audiobook.
       if (!existing && command === 'read' && heldPlanObjectKey) return heldPlanObjectKey;
-      if (!existing && command === 'stop') {
-        await stopEarlierLayoutRun(null);
-        return reportGeneration('stopped');
-      }
-      if (!existing) return reportGeneration('idle');
+      if (!existing) return reportGeneration(command === 'stop' ? 'stopped' : 'idle');
       operation = existing;
     } else try {
       operation = await createAdmittedPlaybackPlanOperation({
@@ -362,12 +343,10 @@ async function advanceAudiobook(input: {
       return reportGeneration('preparing', { retryAfterMs: error.retryAfterMs });
     }
     if (operation.status === 'queued' || operation.status === 'running') {
-      if (command === 'stop') await stopEarlierLayoutRun(null);
       return reportGeneration('preparing', { operationId: operation.opId });
     }
     const planResult = operation.result as TtsPlaybackPlanResult | undefined;
     if (operation.status === 'failed' || !planResult?.planObjectKey) {
-      if (command === 'stop') await stopEarlierLayoutRun(null);
       return reportGeneration('failed', { operationId: operation.opId, issue: exportOperationIssue(operation) });
     }
     if (heldPlanObjectKey && planResult.planObjectKey !== heldPlanObjectKey) {
@@ -464,8 +443,6 @@ async function advanceAudiobook(input: {
     // A run that finished before the cancel reached it was not cancelled.
     if (canceled) input.onRunCancelled?.();
     current = await readGeneration();
-  } else if (command === 'stop') {
-    await stopEarlierLayoutRun(sessionId);
   }
 
   // Advancing resumes a run that never began or was lost to a worker restart,
@@ -734,18 +711,34 @@ async function stopAudiobookUnlocked(
     return { ...await advanceAudiobook({ id, caller, intent, command: 'read', includeProgress: false }), status: 'cancelled', requestedAt: requested.requestedAt };
   }
   let runCancelled = false;
-  const audiobook = await advanceAudiobook({
-    id,
-    caller,
-    intent,
-    command: 'stop',
-    includeProgress: false,
-    onRunCancelled: () => { runCancelled = true; },
-  });
+  const audiobook = await stopGeneration(id, caller, intent, () => { runCancelled = true; });
   const cancelledAt = Date.now();
   await cancelRow(id, caller.scope.storageUserId, cancelledAt);
   if (runCancelled) await cancelRequestsSharingSession(caller, intent);
   return { ...audiobook, status: 'cancelled', requestedAt: isoTime(cancelledAt) };
+}
+
+/**
+ * Stops the request's run. Its recorded operation names the session it runs
+ * on, which a layout redo may have renamed since, so that session is stopped
+ * directly. Without a recorded active run, the current settings' session is.
+ */
+async function stopGeneration(
+  id: string,
+  caller: AudiobookCaller,
+  intent: AudiobookIntent,
+  onRunCancelled: () => void,
+): Promise<Audiobook> {
+  const client = new ComputeWorkerClient();
+  const operation = intent.generationOperationId ? await client.getOperation(intent.generationOperationId) : null;
+  const runSessionId = operation?.subject.kind === 'tts_playback' ? operation.subject.sessionId : null;
+  const run = runSessionId ? await client.getTtsPlaybackSession(runSessionId) : null;
+  if (!runSessionId || !run || (run.status !== 'queued' && run.status !== 'running')) {
+    return advanceAudiobook({ id, caller, intent, command: 'stop', includeProgress: false, onRunCancelled });
+  }
+  const { canceled } = await client.cancelTtsPlaybackSession(runSessionId, run.generationRunId ?? null);
+  if (canceled) onRunCancelled();
+  return advanceAudiobook({ id, caller, intent, command: 'read', includeProgress: false });
 }
 
 /** Uncancelled whole-book requests on the same generation session as `intent`, which share its run. */
@@ -789,13 +782,12 @@ async function deleteAudiobookUnlocked(caller: AudiobookCaller, id: string, docu
   if (!requested) return false;
   const { intent } = requested;
   let artifactId: string | null = null;
-  const observe = (command: AudiobookCommand) => advanceAudiobook({
-    id, caller, intent, command, includeProgress: false,
-    onArtifactId: (value) => { artifactId = value; },
-  });
   let audiobook: Audiobook | null = null;
   try {
-    audiobook = await observe('read');
+    audiobook = await advanceAudiobook({
+      id, caller, intent, command: 'read', includeProgress: false,
+      onArtifactId: (value) => { artifactId = value; },
+    });
   } catch (error) {
     // A chapter the book no longer has has no file to remove.
     if (!(error instanceof ChapterNotFoundError)) throw error;
@@ -804,7 +796,7 @@ async function deleteAudiobookUnlocked(caller: AudiobookCaller, id: string, docu
   const running = audiobook?.generation.state === 'generating' || audiobook?.generation.state === 'queued';
   if (running && intent.chapterIndex === null && !requested.cancelled
     && (await requestsSharingSession(caller, intent)).every((other) => other === id)) {
-    await observe('stop');
+    await stopGeneration(id, caller, intent, () => undefined);
   }
   if (artifactId) {
     await new ComputeWorkerClient().deleteTtsPlaybackExportArtifact({ artifactId, storageUserId: caller.scope.storageUserId, documentId });

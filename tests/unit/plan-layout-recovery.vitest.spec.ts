@@ -23,12 +23,11 @@ function setup() {
     recoveryRef: { current: () => false },
     isPlayingRef: { current: true },
     playbackPlanRef: { current: { planObjectKey: 'plans/refused.json' } as TtsPlaybackPlan },
-    restartSeqRef: { current: 0 },
-    pauseEpochRef: { current: 0 },
+    playbackIntentRef: { current: 0 },
   };
   const setIsPlaying = vi.fn();
   function Probe({ playbackPlanKey }: { playbackPlanKey: string }) {
-    usePlanLayoutRecovery({ ...refs, playbackPlanKey, clearSegmentCaches: vi.fn(), setIsPlaying, togglePlay: vi.fn() });
+    usePlanLayoutRecovery({ ...refs, playbackPlanKey, clearSegmentCaches: vi.fn(), setIsPlaying });
     return null;
   }
   const render = (playbackPlanKey: string) => act(() => root.render(createElement(Probe, { playbackPlanKey })));
@@ -46,7 +45,7 @@ test('a re-plan started while playing resumes on the new plan', () => {
 test('a Pause during the re-plan keeps the new plan paused', () => {
   const { refs, setIsPlaying, render } = setup();
   expect(refs.recoveryRef.current()).toBe(true);
-  refs.pauseEpochRef.current += 1;
+  refs.playbackIntentRef.current += 1;
   render('plans/relaid.json');
   expect(setIsPlaying).not.toHaveBeenCalled();
 });

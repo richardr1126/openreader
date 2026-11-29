@@ -14,18 +14,15 @@ export function usePlanLayoutRecovery(input: {
   isPlayingRef: MutableRefObject<boolean>;
   playbackPlanRef: MutableRefObject<TtsPlaybackPlan | null>;
   playbackPlanKey: string | null;
-  restartSeqRef: MutableRefObject<number>;
-  pauseEpochRef: MutableRefObject<number>;
+  playbackIntentRef: MutableRefObject<number>;
   clearSegmentCaches: () => void;
   setIsPlaying: (isPlaying: boolean) => void;
-  togglePlay: () => void;
 }) {
   const {
-    recoveryRef, isPlayingRef, playbackPlanRef, playbackPlanKey, restartSeqRef, pauseEpochRef,
-    clearSegmentCaches, setIsPlaying, togglePlay,
+    recoveryRef, isPlayingRef, playbackPlanRef, playbackPlanKey, playbackIntentRef, clearSegmentCaches, setIsPlaying,
   } = input;
   const recoveredPlanKeyRef = useRef<string | null>(null);
-  const resumeRef = useRef<{ refusedPlanKey: string; restartSeq: number; pauseEpoch: number } | null>(null);
+  const resumeRef = useRef<{ refusedPlanKey: string; intent: number } | null>(null);
 
   const recover = useCallback(() => {
     const refusedPlanKey = playbackPlanRef.current?.planObjectKey ?? null;
@@ -33,26 +30,21 @@ export function usePlanLayoutRecovery(input: {
     recoveredPlanKeyRef.current = refusedPlanKey;
     const resume = isPlayingRef.current;
     clearSegmentCaches();
-    resumeRef.current = resume ? { refusedPlanKey, restartSeq: restartSeqRef.current, pauseEpoch: pauseEpochRef.current } : null;
+    resumeRef.current = resume ? { refusedPlanKey, intent: playbackIntentRef.current } : null;
     return true;
-  }, [clearSegmentCaches, isPlayingRef, pauseEpochRef, playbackPlanRef, restartSeqRef]);
+  }, [clearSegmentCaches, isPlayingRef, playbackIntentRef, playbackPlanRef]);
   useEffect(() => {
     recoveryRef.current = recover;
   }, [recover, recoveryRef]);
 
-  // Adoption replaces the plan and stops playback; a newer restart (another
-  // setting change), the Play/Pause toggle or any Pause cancels the resume.
+  // Adoption replaces the plan and stops playback; any Play, Pause or restart
+  // since the re-plan began cancels the resume.
   useEffect(() => {
     const resume = resumeRef.current;
     if (!resume || !playbackPlanKey || playbackPlanKey === resume.refusedPlanKey) return;
     resumeRef.current = null;
-    if (resume.restartSeq !== restartSeqRef.current || resume.pauseEpoch !== pauseEpochRef.current) return;
+    if (resume.intent !== playbackIntentRef.current) return;
     isPlayingRef.current = true;
     setIsPlaying(true);
-  }, [isPlayingRef, pauseEpochRef, playbackPlanKey, restartSeqRef, setIsPlaying]);
-
-  return useCallback(() => {
-    resumeRef.current = null;
-    togglePlay();
-  }, [togglePlay]);
+  }, [isPlayingRef, playbackIntentRef, playbackPlanKey, setIsPlaying]);
 }

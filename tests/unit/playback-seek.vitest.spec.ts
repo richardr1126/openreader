@@ -59,7 +59,7 @@ describe('playback seek ownership', () => {
     const plan = { sessionId: 'canonical', documentId: 'book', readerType, segments: [] };
     const input: Parameters<typeof useTtsDocumentNavigation>[0] = {
       activeReaderType: readerType, isPlaying: true, sentences: segments.map((entry) => entry.text),
-      advanceRef: { current: null }, isPlayingRef: { current: true }, pauseEpochRef: { current: 0 },
+      advanceRef: { current: null }, isPlayingRef: { current: true }, playbackIntentRef: { current: 0 },
       playbackAnchorRef: { current: null }, playbackPlanReady: true, playbackPlanRef: { current: plan },
       playbackSegmentsRef: { current: segments }, selectedOrdinalRef: { current: 1 },
       cancelPendingSeek: vi.fn(), pauseActivePlayback: vi.fn(), seekPlaybackToOrdinal: vi.fn(),
@@ -139,7 +139,7 @@ describe('playback seek ownership', () => {
     const seek = vi.fn((ordinal: number) => { selectedOrdinalRef.current = ordinal; return true; });
     const input: Parameters<typeof useTtsDocumentNavigation>[0] = {
       activeReaderType: 'html', isPlaying: true, sentences: segments.map((segment) => segment.text),
-      advanceRef: { current: null }, isPlayingRef: { current: true }, pauseEpochRef: { current: 0 },
+      advanceRef: { current: null }, isPlayingRef: { current: true }, playbackIntentRef: { current: 0 },
       playbackAnchorRef: { current: null }, playbackPlanReady: true, playbackPlanRef: { current: null },
       playbackSegmentsRef: { current: segments }, selectedOrdinalRef,
       cancelPendingSeek: vi.fn(), pauseActivePlayback: vi.fn(), seekPlaybackToOrdinal: seek,

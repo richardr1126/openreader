@@ -43,7 +43,7 @@ type UseTtsDocumentNavigationInput = {
   sentences: string[];
   advanceRef: MutableRefObject<((backwards?: boolean) => void | Promise<void>) | null>;
   isPlayingRef: MutableRefObject<boolean>;
-  pauseEpochRef: MutableRefObject<number>;
+  playbackIntentRef: MutableRefObject<number>;
   playbackAnchorRef: MutableRefObject<PlaybackAnchor | null>;
   playbackPlanReady: boolean;
   playbackPlanRef: MutableRefObject<TtsPlaybackPlan | null>;
@@ -69,7 +69,7 @@ export function useTtsDocumentNavigation(input: UseTtsDocumentNavigationInput) {
     sentences,
     advanceRef,
     isPlayingRef,
-    pauseEpochRef,
+    playbackIntentRef,
     playbackAnchorRef,
     playbackPlanReady,
     playbackPlanRef,
@@ -93,14 +93,14 @@ export function useTtsDocumentNavigation(input: UseTtsDocumentNavigationInput) {
   }, [isPlaying, isPlayingRef]);
 
   const pause = useCallback(() => {
-    pauseEpochRef.current += 1;
+    playbackIntentRef.current += 1;
     cancelPendingSeek();
     pauseActivePlayback();
     setIsPlaying(false);
   }, [
     cancelPendingSeek,
     pauseActivePlayback,
-    pauseEpochRef,
+    playbackIntentRef,
     setIsPlaying,
   ]);
 
