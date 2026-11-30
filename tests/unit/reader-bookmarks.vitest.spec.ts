@@ -5,10 +5,8 @@ import {
   bookmarkInputForSegment,
   findBookmarkForSegment,
   formatBookmarkAge,
-  highlightInputForSegments,
   highlightsToMarkdown,
   highlightText,
-  mergeHighlightRange,
   resolveHighlights,
   editHighlightRanges,
   highlightCoverage,
@@ -136,34 +134,11 @@ describe('highlights', () => {
     expect(highlightCoverage(plan, resolveHighlights(plan, rows), { start: 0, end: 0 })).toEqual({ covered: false, overlaps: true });
   });
 
-  test('builds an ordered create body from either selection direction', () => {
-    expect(highlightInputForSegments({ start: plan[3], end: plan[1], id: ID })).toEqual({
-      id: ID,
-      segmentKey: 'key-1',
-      segmentOrdinal: 1,
-      endSegmentKey: 'key-3',
-      endSegmentOrdinal: 3,
-      snippet: 'Sentence 1.',
-    });
-  });
-
   test('resolves highlights by key in reading order and skips bookmarks', () => {
     const moved = highlight('b', 3, 4, { segmentOrdinal: 0, endSegmentOrdinal: 1 });
     const resolved = resolveHighlights(plan, [moved, bookmark({ id: 'mark' }), highlight('a', 0, 1)]);
     expect(resolved.map(({ highlight: row, start, end }) => [row.id, start, end])).toEqual([['a', 0, 1], ['b', 3, 4]]);
     expect(findBookmarkForSegment([highlight('a', 0, 1)], plan[0])).toBeNull();
-  });
-
-  test('merges through chained overlaps and keeps their labels', () => {
-    const resolved = resolveHighlights(plan, [
-      highlight('a', 1, 2, { label: 'First' }),
-      highlight('b', 2, 3, { label: 'Second' }),
-      highlight('c', 4, 4),
-    ]);
-    const merged = mergeHighlightRange(resolved, 0, 1);
-    expect([merged.start, merged.end, merged.label]).toEqual([0, 3, 'First\nSecond']);
-    expect(merged.absorbed.map(({ highlight: row }) => row.id)).toEqual(['a', 'b']);
-    expect(mergeHighlightRange(resolved, 4, 4).label).toBeNull();
   });
 
   test('joins the full text and exports Markdown quotes', () => {

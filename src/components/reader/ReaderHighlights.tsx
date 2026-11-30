@@ -14,15 +14,13 @@ import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { useHighlightKeyboardControl } from '@/hooks/audio/usePlaybackKeyboardControls';
-import { highlightsOverlapping, type ResolvedHighlight } from '@/lib/client/reader/bookmarks';
+import { highlightCoverage, type ResolvedHighlight, type HighlightRange } from '@/lib/client/reader/bookmarks';
 import { highlightBackground } from '@/lib/shared/reader-appearance';
 import { Button } from '@/components/ui';
 import { HighlighterIcon } from '@/components/icons/Icons';
 
 /** A text selection a reader resolved to whole sentences. */
-export type ReaderSelection = {
-  start: number;
-  end: number;
+export type ReaderSelection = HighlightRange & {
   /** The selection's bounds in the top-level viewport. */
   rect: { left: number; top: number; right: number; bottom: number };
   clear: () => void;
@@ -42,12 +40,16 @@ type ReaderHighlightsValue = {
   /** CSS declarations for the saved highlight paint. */
   declarations: string;
   selectionSink: SelectionSink;
+  toggleCurrentSentence: () => void;
+  currentHighlighted: boolean;
+  canHighlightCurrent: boolean;
 };
 
 const NO_HIGHLIGHTS: ReaderHighlightsValue = {
   highlights: [],
   declarations: '',
   selectionSink: { report: () => {}, addSource: () => () => {} },
+  toggleCurrentSentence: () => {}, currentHighlighted: false, canHighlightCurrent: false,
 };
 
 const ReaderHighlightsContext = createContext<ReaderHighlightsValue>(NO_HIGHLIGHTS);
@@ -72,7 +74,7 @@ export function ReaderHighlightsProvider({
   children: ReactNode;
 }) {
   const { highlights, highlightRange, unhighlightRange } = useDocumentBookmarks(documentId);
-  const { currentSentenceOrdinal } = useTTS();
+  const { currentSentenceOrdinal, playbackSegments } = useTTS();
   const appearance = useReaderAppearance().highlights;
   const declarations = `background-color: ${highlightBackground(appearance, 'mark')};`;
   const [selection, setSelection] = useState<ReaderSelection | null>(null);
@@ -87,55 +89,52 @@ export function ReaderHighlightsProvider({
     },
   }), []);
   // Only a selection entirely inside one highlight offers to remove it.
-  const coveringOf = useCallback((target: ReaderSelection) => (
-    highlights.find((entry) => entry.start <= target.start && entry.end >= target.end) ?? null
-  ), [highlights]);
-  const covering = selection ? coveringOf(selection) : null;
+  const coveringOf = useCallback((target: HighlightRange) => highlightCoverage(playbackSegments, highlights, target), [playbackSegments, highlights]);
+  const coverage = selection ? coveringOf(selection) : { covered: false, overlaps: false };
 
   // A selection that can't be taken yet (a save in flight, or saved
   // highlights still loading) stays selected to try again.
-  const apply = useCallback((target: ReaderSelection) => {
-    const accepted = coveringOf(target)
-      ? unhighlightRange(target.start, target.end)
-      : highlightRange(target.start, target.end);
+  const apply = useCallback((target: ReaderSelection, remove: boolean) => {
+    const accepted = (remove ? unhighlightRange : highlightRange)(target.start, target.end, target.startOffset, target.endOffset);
     if (!accepted) return;
     target.clear();
     setSelection(null);
-  }, [coveringOf, highlightRange, unhighlightRange]);
+  }, [highlightRange, unhighlightRange]);
 
   const toggleCurrentSentence = useCallback(() => {
     if (currentSentenceOrdinal === null) return;
-    if (highlightsOverlapping(highlights, currentSentenceOrdinal, currentSentenceOrdinal).length > 0) {
+    if (coveringOf({ start: currentSentenceOrdinal, end: currentSentenceOrdinal }).covered) {
       unhighlightRange(currentSentenceOrdinal, currentSentenceOrdinal);
     } else {
       highlightRange(currentSentenceOrdinal, currentSentenceOrdinal);
     }
-  }, [currentSentenceOrdinal, highlightRange, highlights, unhighlightRange]);
+  }, [currentSentenceOrdinal, highlightRange, coveringOf, unhighlightRange]);
 
   // The live selection, not the settled one: H can come before it settles.
   const onHighlightKey = useCallback(() => {
     for (const read of sourcesRef.current) {
       const live = read();
-      if (live) return apply(live);
+      if (live) return apply(live, coveringOf(live).covered);
     }
     toggleCurrentSentence();
-  }, [apply, toggleCurrentSentence]);
+  }, [apply, coveringOf, toggleCurrentSentence]);
 
   useHighlightKeyboardControl({
     enabled: enabled && playbackShortcuts,
     onHighlight: onHighlightKey,
   });
 
+  const currentHighlighted = currentSentenceOrdinal !== null && coveringOf({ start: currentSentenceOrdinal, end: currentSentenceOrdinal }).covered;
   const value = useMemo(
-    () => (enabled ? { highlights, declarations, selectionSink } : NO_HIGHLIGHTS),
-    [declarations, enabled, highlights, selectionSink],
+    () => (enabled ? { highlights, declarations, selectionSink, toggleCurrentSentence, currentHighlighted, canHighlightCurrent: currentSentenceOrdinal !== null } : NO_HIGHLIGHTS),
+    [declarations, enabled, highlights, selectionSink, toggleCurrentSentence, currentHighlighted, currentSentenceOrdinal],
   );
 
   return (
     <ReaderHighlightsContext.Provider value={value}>
       {children}
       {enabled && selection ? (
-        <SelectionAction selection={selection} removes={covering !== null} onActivate={() => apply(selection)} />
+        <SelectionAction selection={selection} coverage={coverage} onActivate={(remove) => apply(selection, remove)} />
       ) : null}
     </ReaderHighlightsContext.Provider>
   );
@@ -143,12 +142,12 @@ export function ReaderHighlightsProvider({
 
 function SelectionAction({
   selection,
-  removes,
+  coverage,
   onActivate,
 }: {
   selection: ReaderSelection;
-  removes: boolean;
-  onActivate: () => void;
+  coverage: { covered: boolean; overlaps: boolean };
+  onActivate: (remove: boolean) => void;
 }) {
   const { rect } = selection;
   // Above the selection, or below it when it reaches the top of the viewport.
@@ -159,17 +158,20 @@ function SelectionAction({
       className="fixed z-40"
       style={{ left, top: above ? rect.top - 8 : rect.bottom + 8, transform: `translate(-50%, ${above ? '-100%' : '0'})` }}
     >
-      <Button
+      {!coverage.covered ? <Button
         size="sm"
         variant="secondary"
         className="gap-1.5 shadow-md"
         // Keep the selection: a press here must not collapse it first.
         onPointerDown={(event) => event.preventDefault()}
-        onClick={onActivate}
+        onClick={() => onActivate(false)}
       >
         <HighlighterIcon aria-hidden="true" className="h-3.5 w-3.5" />
-        {removes ? 'Remove highlight' : 'Highlight'}
-      </Button>
+        Highlight
+      </Button> : null}
+      {coverage.overlaps ? <Button size="sm" variant="secondary" className="gap-1.5 shadow-md" onPointerDown={(event) => event.preventDefault()} onClick={() => onActivate(true)}>
+        <HighlighterIcon aria-hidden="true" className="h-3.5 w-3.5" />Remove highlighting
+      </Button> : null}
     </div>
   );
 }
@@ -181,7 +183,7 @@ function SelectionAction({
  */
 export function bindSelectionReporting(
   doc: Document,
-  resolve: (range: Range) => { start: number; end: number } | null,
+  resolve: (range: Range) => HighlightRange | null,
   sink: SelectionSink,
   offset?: () => { x: number; y: number },
 ): () => void {

@@ -17,13 +17,20 @@ vi.mock('@openreader/database', () => ({
     return state.db;
   },
 }));
+vi.mock('@openreader/database/run-in-transaction', () => ({
+  runInDbTransaction: async (fn: (conn: unknown) => Promise<unknown>) => {
+    state.sqlite.exec('BEGIN IMMEDIATE');
+    try { const result = await fn(state.db); state.sqlite.exec('COMMIT'); return result; }
+    catch (error) { state.sqlite.exec('ROLLBACK'); throw error; }
+  },
+}));
 vi.mock('@/lib/server/auth/auth', () => ({
   requireAuthContext: vi.fn(async () => ({ userId: state.userId })),
 }));
 vi.mock('@/lib/server/storage/s3', () => ({ isS3Configured: () => true }));
 vi.mock('@/lib/server/documents/delete-owned', () => ({ deleteOwnedDocument: vi.fn() }));
 
-import { GET as listBookmarks, POST as createBookmark } from '@/app/api/documents/[id]/bookmarks/route';
+import { GET as listBookmarks, POST as createBookmark, PATCH as editHighlights } from '@/app/api/documents/[id]/bookmarks/route';
 import {
   DELETE as deleteBookmark,
   PATCH as renameBookmark,
@@ -96,6 +103,33 @@ async function create(documentId: string, body: unknown) {
 }
 
 describe('document bookmarks API', () => {
+  test('atomically splits a highlight, preserves metadata, and rejects a stale retry', async () => {
+    const saved = await create(PDF_ID, { segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, startOffset: 0, endOffset: 20, label: 'Note', snippet: 'Original' });
+    const { bookmark } = await saved.json();
+    await create(PDF_ID, { segmentKey: 'elsewhere', segmentOrdinal: 2, snippet: 'Bookmark' });
+    const edit = { expected: [bookmark], replacements: [
+      { id: crypto.randomUUID(), sourceId: bookmark.id, segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, startOffset: 0, endOffset: 5, label: 'Note', snippet: 'First' },
+      { id: crypto.randomUUID(), sourceId: bookmark.id, segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, startOffset: 10, endOffset: 20, label: 'Note', snippet: 'Last' },
+    ] };
+    const request = () => new NextRequest(`http://localhost/api/documents/${PDF_ID}/bookmarks`, { method: 'PATCH', body: JSON.stringify(edit) });
+    const response = await editHighlights(request(), { params: Promise.resolve({ id: PDF_ID }) });
+    expect(response.status).toBe(200);
+    const { bookmarks } = await response.json();
+    expect(bookmarks).toHaveLength(3);
+    expect(bookmarks.filter((row: { endSegmentKey: string | null }) => row.endSegmentKey !== null).every((row: { createdAtMs: number; label: string }) => row.createdAtMs === bookmark.createdAtMs && row.label === 'Note')).toBe(true);
+    expect((await editHighlights(request(), { params: Promise.resolve({ id: PDF_ID }) })).status).toBe(409);
+    expect(state.sqlite.prepare('SELECT COUNT(*) AS count FROM user_document_bookmarks').get()).toMatchObject({ count: 3 });
+  });
+
+  test('a failed replacement rolls back deletions and cannot replace a bookmark', async () => {
+    const { bookmark } = await (await create(PDF_ID, { segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, snippet: 'Original' })).json();
+    const { bookmark: location } = await (await create(PDF_ID, { segmentKey: 'place', segmentOrdinal: 1, snippet: 'Location' })).json();
+    const response = await editHighlights(new NextRequest(`http://localhost/api/documents/${PDF_ID}/bookmarks`, { method: 'PATCH', body: JSON.stringify({
+      expected: [bookmark], replacements: [{ id: location.id, segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, snippet: 'Collision' }],
+    }) }), { params: Promise.resolve({ id: PDF_ID }) });
+    expect(response.status).toBe(500);
+    expect(state.sqlite.prepare('SELECT snippet FROM user_document_bookmarks ORDER BY snippet').all()).toEqual([{ snippet: 'Location' }, { snippet: 'Original' }]);
+  });
   beforeEach(() => {
     state.sqlite = createDatabase();
     state.db = drizzle(state.sqlite);

@@ -69,7 +69,7 @@ The settings button in the reader header opens **Reader Settings** for the curre
 | **Language** | The language the document is read in. **Automatic** uses the document's metadata or detected language. The available languages depend on the voice and provider. |
 | **Display** | PDF and EPUB only. **Show the pages / Show the book** turns the page layout on or off; off reads the text as flowing sentences. PDFs can show a single page, two pages or continuous scroll. EPUBs can use the app theme. |
 | **Typography** | Flowing text and EPUB. See [Typography](#typography). |
-| **Highlight appearance** | **Highlight segment** and **Highlight words** turn highlighting of the spoken passage and word on or off, and set their colors. See [Highlights](#highlights). |
+| **Highlight appearance** | **Narration highlighting** and **Highlight words** follow the spoken passage and word. These are separate from saved highlights. See [Highlights](#highlights). |
 | **Advanced** | What is read aloud and how. See [Advanced](#advanced). |
 | **PDF Layout** | PDF only. Shows the processing status, re-runs layout analysis, and **Show block overlay** draws the detected blocks over the page. |
 
@@ -87,7 +87,7 @@ The reading preview shows the result before you save. With **Default / publisher
 
 ### Highlights
 
-Choose a preset (**Theme**, **Amber**, **Ocean** or **Mint**), or set the segment and word colors and opacity separately. **Saved highlights** sets the color of the passages you highlight, yellow by default. You can turn off the segment highlight and keep the word highlight, or the other way round.
+Choose a preset (**Theme**, **Amber**, **Ocean** or **Mint**), or set **Narration color** and word color and opacity separately. **Saved highlights** sets the color of the passages you save, yellow by default. Narration highlighting follows your current reading position; it does not save an annotation. Each narration layer can be turned off independently.
 
 ### Advanced
 
@@ -109,7 +109,10 @@ A book you have changed keeps its own setting; everything else follows the defau
 ## Contents, bookmarks and highlights
 
 - **Contents** in the reader header lists the chapters or pages. Choose one to go there, or use **Find in book** to search the text and jump to a match.
-- **⋯ → Save bookmark** bookmarks the current sentence. **Bookmarks** lists your bookmarks so you can jump back, rename or delete them.
-- **Highlights**: select text and choose **Highlight**, or press **H** to highlight the sentence being read. A highlight covers every sentence the selection touches; one overlapping an existing highlight joins it. Select inside a highlight to remove it. **⋯ → View highlights** lists each highlight in full, jumps to it, and **Copy all as Markdown** copies them as quotes. Set the color under **Saved highlights** in the highlight settings.
+- **⋯ → Save bookmark** saves your current location without coloring the text. At a saved location the action becomes **Remove bookmark**. **View bookmarks** lists your saved locations so you can jump back, rename or delete them.
+- **Saved highlights**: select text and choose **Highlight** to save that passage. Overlapping highlights join together. Select part of a highlight and choose **Remove highlighting** to erase only that selection: removing its middle leaves two saved pieces. A mixed selection offers both actions. **⋯ → View highlights** lists the saved passages, jumps to them, and offers **Copy all as Markdown**. Deleting a row there removes that entire highlight.
+- **While listening**: **⋯ → Highlight current passage** saves the current passage without a text selection. **H** highlights the selection, or the current passage when nothing is selected; on an entirely highlighted range it removes only that range.
+
+Existing highlights keep their earlier full-sentence coverage. If a changed document cannot place a saved passage precisely, it remains saved and the Highlights panel reports it as unavailable rather than marking unrelated text.
 
 Your reading position, bookmarks, highlights and settings are saved to your account and follow you to other devices.

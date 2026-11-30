@@ -232,7 +232,7 @@ function BookmarksPanel({ documentId }: { documentId: string }) {
   if (bookmarks.length === 0) {
     return (
       <p className="px-2 py-4 text-xs leading-relaxed text-soft">
-        No bookmarks yet. Choose Save bookmark from the ⋯ menu to save the sentence being read.
+        No bookmarks yet. Choose Save bookmark from the ⋯ menu to save this location. Bookmarks do not color the text.
       </p>
     );
   }
@@ -364,7 +364,7 @@ function HighlightsPanel({ documentId, documentTitle }: { documentId: string; do
   else if (highlights.length === 0) {
     body = (
       <p className="px-2 py-4 text-xs leading-relaxed text-soft">
-        No highlights yet. Select text and choose Highlight, or press H to highlight the sentence being read.
+        No highlights yet. Select text and choose Highlight to save a passage. You can copy saved highlights as Markdown.
       </p>
     );
   } else {
@@ -402,6 +402,9 @@ function HighlightsPanel({ documentId, documentTitle }: { documentId: string; do
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">{body}</div>
+      {unplacedHighlights > 0 ? <p role="status" className="px-4 py-2 text-xs text-soft">
+        {unplacedHighlights} saved {unplacedHighlights === 1 ? 'highlight could' : 'highlights could'} not be located in this version of the text. They remain saved.
+      </p> : null}
       {highlights.length > 0 ? (
         <div className="border-t border-line-soft px-4 py-3">
           <Button size="sm" className="w-full" onClick={() => { void copyAll(); }}>

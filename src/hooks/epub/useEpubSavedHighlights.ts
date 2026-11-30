@@ -37,13 +37,15 @@ function selectionOrdinals(
   map: EpubRenderedTextMap,
   spans: readonly EpubSpineSpan[],
   range: Range,
-): { start: number; end: number } | null {
+): { start: number; end: number; startOffset: number; endOffset: number } | null {
   const first = mapIndexAt(map, range.startContainer, range.startOffset, 'start');
   const last = mapIndexAt(map, range.endContainer, range.endOffset, 'end');
   if (first < 0 || last < first) return null;
   const covered = spans.filter((span) => span.end > first && span.start <= last);
   if (covered.length === 0) return null;
-  return { start: covered[0].ordinal, end: covered[covered.length - 1].ordinal };
+  const start = covered[0], end = covered[covered.length - 1];
+  return { start: start.ordinal, end: end.ordinal,
+    startOffset: Math.max(0, first - start.start), endOffset: Math.min(end.end, last + 1) - end.start };
 }
 
 /**
@@ -73,14 +75,15 @@ export function useEpubSavedHighlights({
       for (const entry of highlights) {
         const covered = spans.filter((span) => span.ordinal >= entry.start && span.ordinal <= entry.end);
         if (covered.length === 0) continue;
-        const start = Math.min(...covered.map((span) => span.start));
-        const end = Math.min(map.chars.length, Math.max(...covered.map((span) => span.end)));
+        const first = covered[0], last = covered[covered.length - 1];
+        const start = first.start + (first.ordinal === entry.start ? entry.startOffset ?? 0 : 0);
+        const end = Math.min(map.chars.length, last.ordinal === entry.end ? last.start + (entry.endOffset ?? last.end - last.start) : last.end);
         const range = createRangeFromMappedOffsets(map, start, end);
         if (range) ranges.push(range);
       }
     }
     rangesByDocument.forEach((ranges, doc) => {
-      paintRangeHighlights(doc, SAVED_HIGHLIGHT, ranges, declarations, -1);
+      paintRangeHighlights(doc, SAVED_HIGHLIGHT, ranges, declarations, 1);
     });
   }, [declarations, highlights, renderedTextMapsRef, renderedTextRevision, spansBySpine]);
 
@@ -90,16 +93,18 @@ export function useEpubSavedHighlights({
     const unbinders = Array.from(documents, (doc) => bindSelectionReporting(
       doc,
       (range) => {
-        let start: number | null = null;
-        let end: number | null = null;
+        let selection: ReturnType<typeof selectionOrdinals> = null;
         for (const map of renderedTextMapsRef.current ?? []) {
           if (map.content.document !== doc) continue;
           const hit = selectionOrdinals(map, spansRef.current.get(map.spineIndex) ?? [], range);
           if (!hit) continue;
-          start = start === null ? hit.start : Math.min(start, hit.start);
-          end = end === null ? hit.end : Math.max(end, hit.end);
+          if (!selection) selection = hit;
+          else {
+            if (hit.start < selection.start) { selection.start = hit.start; selection.startOffset = hit.startOffset; }
+            if (hit.end > selection.end) { selection.end = hit.end; selection.endOffset = hit.endOffset; }
+          }
         }
-        return start === null || end === null ? null : { start, end };
+        return selection;
       },
       selectionSink,
       () => {

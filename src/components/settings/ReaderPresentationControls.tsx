@@ -30,7 +30,7 @@ export function ReaderPresentationControls({ readerType, value, onChange, overri
     </SettingRow>
   );
   if (highlights) return <>
-    {toggle('highlightSegment', 'Highlight segment', <HighlighterIcon />, 'Shade the segment being narrated: the passage read as one piece, often a paragraph or a few sentences.')}
+    {toggle('highlightSegment', 'Narration highlighting', <HighlighterIcon />, 'Follows the passage being read aloud. This does not save a highlight.')}
     {toggle('highlightWords', 'Highlight words', <TextCursorIcon />)}
   </>;
   return <>

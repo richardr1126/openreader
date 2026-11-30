@@ -1,7 +1,8 @@
 'use client';
 
 import { paintRangeHighlights } from '@/lib/client/highlight-range-painter';
-import { rangeForOrdinalsInUnit, type SeekCandidate } from '@/lib/client/reader/segment-hit';
+import { type SeekCandidate } from '@/lib/client/reader/segment-hit';
+import { rangeForHighlightInUnit } from '@/lib/client/reader/selection-range';
 import type { ResolvedHighlight } from '@/lib/client/reader/bookmarks';
 
 /** The highlight name every reader paints saved highlights under. */
@@ -33,10 +34,10 @@ export function paintSavedHighlights(
       const last = candidates[candidates.length - 1].ordinal;
       for (const entry of highlights) {
         if (entry.start > last || entry.end < first) continue;
-        const range = rangeForOrdinalsInUnit(unit.roots, candidates, entry.start, entry.end, language);
+        const range = rangeForHighlightInUnit(unit.roots, candidates, entry, language);
         if (range) ranges.push(range);
       }
     }
   }
-  paintRangeHighlights(doc, SAVED_HIGHLIGHT, ranges, declarations, -1);
+  paintRangeHighlights(doc, SAVED_HIGHLIGHT, ranges, declarations, 1);
 }

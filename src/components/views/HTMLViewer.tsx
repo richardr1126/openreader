@@ -21,10 +21,10 @@ import {
 import {
   indexSegmentsBySource,
   resolvePointInUnit,
-  resolveSelectionInUnits,
   segmentSourceKey,
 } from '@/lib/client/reader/segment-hit';
 import { paintSavedHighlights } from '@/lib/client/reader/saved-highlights';
+import { preciseSelectionInUnits } from '@/lib/client/reader/selection-range';
 import { bindSelectionReporting, useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { bindTapToSeek } from '@/lib/client/reader/tap-to-seek';
 import { buildPlanTextBlocks } from '@/lib/client/reader/plan-text-blocks';
@@ -281,7 +281,7 @@ export function HTMLViewer({
       if (!container.contains(range.commonAncestorContainer)) return null;
       const { segmentsByBlock: index, resolvedLanguage: language } = selectionStateRef.current;
       const units = Array.from(container.querySelectorAll<HTMLElement>('.openreader-html-block'));
-      return resolveSelectionInUnits(range, units, (unit) => [unit], (unit) => index.get(unit.id) ?? [], language);
+      return preciseSelectionInUnits(range, units, (unit) => [unit], (unit) => index.get(unit.id) ?? [], language);
     }, selectionSink);
   }, [selectionSink, selectionStateRef]);
 

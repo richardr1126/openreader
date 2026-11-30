@@ -1,10 +1,22 @@
-import { userDocumentBookmarks } from '@openreader/database/schema';
+import { documents, userDocumentBookmarks } from '@openreader/database/schema';
+import { runInDbTransaction } from '@openreader/database/run-in-transaction';
+import { and, eq } from 'drizzle-orm';
 import type { DocumentBookmark } from '@/types/bookmarks';
 import { parseReadingPositionInput } from '@/lib/shared/reading-position';
 
 export const BOOKMARK_LABEL_MAX_LENGTH = 200;
 export const BOOKMARK_SNIPPET_MAX_LENGTH = 500;
 export const MAX_BOOKMARKS_PER_DOCUMENT = 1000;
+
+/** Every mark writer shares this lock, including rename and whole-item delete. */
+export async function editBookmarksAtomically<T>(documentId: string, userId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  edit: (conn: any) => Promise<T>): Promise<T> {
+  return runInDbTransaction(async (conn) => {
+    await conn.update(documents).set({ id: documentId }).where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
+    return edit(conn);
+  });
+}
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

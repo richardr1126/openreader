@@ -11,7 +11,8 @@ import { usePDFResize } from '@/hooks/pdf/usePDFResize';
 import type { PdfDocumentState } from '@/app/(app)/pdf/[id]/usePdfDocument';
 import type { ParsedPdfBlock, ParsedPdfPage } from '@/types/parsed-pdf';
 import { pdfBlockSpans, resolvePdfBlockAtPoint } from '@/lib/client/pdf';
-import { indexSegmentsBySource, resolvePointInUnit, resolveSelectionInUnits } from '@/lib/client/reader/segment-hit';
+import { indexSegmentsBySource, resolvePointInUnit } from '@/lib/client/reader/segment-hit';
+import { preciseSelectionInUnits } from '@/lib/client/reader/selection-range';
 import { highlightsOverlapping } from '@/lib/client/reader/bookmarks';
 import { paintSavedHighlights } from '@/lib/client/reader/saved-highlights';
 import { bindSelectionReporting, useReaderHighlights } from '@/components/reader/ReaderHighlights';
@@ -202,7 +203,7 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
         });
         if (unit && !units.has(unit.sourceKey)) units.set(unit.sourceKey, unit.spans);
       }
-      return resolveSelectionInUnits(
+      return preciseSelectionInUnits(
         range,
         Array.from(units),
         ([, spans]) => spans,

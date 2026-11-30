@@ -23,9 +23,9 @@ test('favorites and reader appearance persist with independent book inheritance'
   await page.getByRole('button', { name: 'Customize', exact: true }).click();
   await expect(page.getByRole('group', { name: 'Custom colors', exact: true })).toBeHidden();
   await expect(page.getByRole('button', { name: 'About Font family', exact: true })).toHaveCount(0);
-  const segmentInfo = page.getByRole('button', { name: 'About Segment', exact: true });
+  const segmentInfo = page.getByRole('button', { name: 'About Narration highlighting', exact: true });
   await segmentInfo.hover();
-  const segmentTip = page.getByRole('tooltip').filter({ hasText: /^A segment is the passage narrated as one piece\./ });
+  const segmentTip = page.getByRole('tooltip').filter({ hasText: /^Follows the passage being read aloud\./ });
   await expect(segmentTip).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(segmentTip).toBeHidden();
@@ -77,9 +77,9 @@ test('favorites and reader appearance persist with independent book inheritance'
   });
   await page.getByRole('button', { name: 'Open settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
-  await settings.getByRole('button', { name: 'About Segment', exact: true }).click();
+  await settings.getByRole('button', { name: 'About Narration highlighting', exact: true }).click();
   await expect(segmentTip).toBeVisible();
-  await settings.getByRole('button', { name: 'About Segment', exact: true }).click();
+  await settings.getByRole('button', { name: 'About Narration highlighting', exact: true }).click();
   await expect(segmentTip).toBeHidden();
   const typographySection = settings.locator('section').filter({ has: page.getByRole('heading', { name: 'Typography', exact: true }) });
   const typographyHeight = (await typographySection.boundingBox())!.height;

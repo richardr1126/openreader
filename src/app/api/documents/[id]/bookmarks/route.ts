@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@openreader/database';
-import { documents, userDocumentBookmarks } from '@openreader/database/schema';
-import { runInDbTransaction } from '@openreader/database/run-in-transaction';
+import { userDocumentBookmarks } from '@openreader/database/schema';
 import { isHighlight, type HighlightEdit } from '@/types/bookmarks';
 import { resolveOwnedDocumentAccess } from '@/lib/server/documents/access';
 import { isValidDocumentId } from '@/lib/server/documents/blobstore';
 import {
   MAX_BOOKMARKS_PER_DOCUMENT,
+  editBookmarksAtomically,
   bookmarkSelection,
   parseBookmarkCreateBody,
   toDocumentBookmark,
@@ -42,10 +42,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       || new Set(body.replacements.map((row) => row?.id)).size !== body.replacements.length) {
       return NextResponse.json({ error: 'Invalid highlight replacements' }, { status: 400 });
     }
-    return await runInDbTransaction(async (conn) => {
-      // Updating the owning row serializes competing range edits on Postgres;
-      // SQLite's transaction owner already holds BEGIN IMMEDIATE.
-      await conn.update(documents).set({ id: documentId }).where(and(eq(documents.id, documentId), eq(documents.userId, scope.ownerUserId)));
+    return await editBookmarksAtomically(documentId, scope.ownerUserId, async (conn) => {
       const where = and(eq(userDocumentBookmarks.userId, scope.ownerUserId), eq(userDocumentBookmarks.documentId, documentId));
       const rows = (await conn.select(bookmarkSelection).from(userDocumentBookmarks).where(where)) as BookmarkRow[];
       const current = rows.map(toDocumentBookmark).filter(isHighlight);
@@ -129,13 +126,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const input = parsed.value;
 
+    return await editBookmarksAtomically(documentId, scope.ownerUserId, async (conn) => {
     const ownedBookmark = (id: string) => and(
       eq(userDocumentBookmarks.id, id),
       eq(userDocumentBookmarks.userId, scope.ownerUserId),
     );
 
     if (input.id) {
-      const [existing] = (await db
+      const [existing] = (await conn
         .select(bookmarkSelection)
         .from(userDocumentBookmarks)
         .where(ownedBookmark(input.id))
@@ -148,7 +146,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       }
     }
 
-    const [{ value: existingCount }] = await db
+    const [{ value: existingCount }] = await conn
       .select({ value: count() })
       .from(userDocumentBookmarks)
       .where(and(
@@ -161,7 +159,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
     const id = input.id ?? randomUUID();
     const now = nowTimestampMs();
-    await db
+    await conn
       .insert(userDocumentBookmarks)
       .values({
         id,
@@ -180,7 +178,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       })
       .onConflictDoNothing();
 
-    const [stored] = (await db
+    const [stored] = (await conn
       .select(bookmarkSelection)
       .from(userDocumentBookmarks)
       .where(ownedBookmark(id))
@@ -189,6 +187,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       return NextResponse.json({ error: 'Bookmark id already exists' }, { status: 409 });
     }
     return NextResponse.json({ bookmark: toDocumentBookmark(stored) }, { status: 201 });
+    });
   } catch (error) {
     serverLogger.error({
       event: 'documents.bookmarks.create.failed',

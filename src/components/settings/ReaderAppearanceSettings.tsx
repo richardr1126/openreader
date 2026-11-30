@@ -124,7 +124,7 @@ const APPEARANCE_ROWS: Record<string, { icon: ReactNode; info?: string }> = {
   'Reading width': { icon: <BookIcon />, info: 'Applies to flowing text and EPUB. PDF pages keep their own width.' },
   Alignment: { icon: <LinesGlyph widths={[100, 60, 100]} /> },
   Preset: { icon: <PaletteIcon />, info: 'Theme follows the app’s accent color; the others use fixed colors.' },
-  Segment: { icon: <HighlighterIcon />, info: 'A segment is the passage narrated as one piece. It is often a paragraph or a few sentences, not a single sentence.' },
+  'Narration color': { icon: <HighlighterIcon />, info: 'The color of the passage being read aloud. Saved highlights use their own color.' },
   Word: { icon: <TextCursorIcon /> },
   'Saved highlights': { icon: <HighlighterIcon />, info: 'Passages you highlight while reading.' },
 };
@@ -290,7 +290,7 @@ export function ReaderAppearanceSettings({ scope = 'global', showTypography = tr
       </Row>
       {(['segment', 'word', 'mark'] as const).map((layer) => {
         const colorKey = `${layer}Color` as const, opacityKey = `${layer}Opacity` as const;
-        const title = layer === 'segment' ? 'Segment' : layer === 'word' ? 'Word' : 'Saved highlights';
+        const title = layer === 'segment' ? 'Narration color' : layer === 'word' ? 'Word' : 'Saved highlights';
         const actions = <>
           {layer !== 'mark' && draft[colorKey] !== 'theme' && <button type="button" aria-label={`Use theme ${layer} color`} title="Use theme color"
             className="inline-flex h-5 w-5 items-center justify-center rounded text-faint hover:text-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
