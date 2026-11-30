@@ -21,6 +21,7 @@ import { HighlighterIcon } from '@/components/icons/Icons';
 
 /** A precise text selection resolved against the document plan. */
 export type ReaderSelection = HighlightRange & {
+  plan?: object;
   /** The selection's bounds in the top-level viewport. */
   rect: { left: number; top: number; right: number; bottom: number };
   clear: () => void;
@@ -43,6 +44,8 @@ type ReaderHighlightsValue = {
   toggleCurrentSentence: () => void;
   currentHighlighted: boolean;
   canHighlightCurrent: boolean;
+  unavailableIds: ReadonlySet<string>;
+  reportUnavailable: (source: object, ids: Iterable<string>) => void;
 };
 
 const NO_HIGHLIGHTS: ReaderHighlightsValue = {
@@ -50,6 +53,7 @@ const NO_HIGHLIGHTS: ReaderHighlightsValue = {
   declarations: '',
   selectionSink: { report: () => {}, addSource: () => () => {} },
   toggleCurrentSentence: () => {}, currentHighlighted: false, canHighlightCurrent: false,
+  unavailableIds: new Set(), reportUnavailable: () => {},
 };
 
 const ReaderHighlightsContext = createContext<ReaderHighlightsValue>(NO_HIGHLIGHTS);
@@ -78,16 +82,25 @@ export function ReaderHighlightsProvider({
   const appearance = useReaderAppearance().highlights;
   const declarations = `background-color: ${highlightBackground(appearance, 'mark')};`;
   const [selection, setSelection] = useState<ReaderSelection | null>(null);
+  const unavailableSources = useRef(new Map<object, string[]>());
+  const [unavailableIds, setUnavailableIds] = useState<ReadonlySet<string>>(new Set());
+  const reportUnavailable = useCallback((source: object, ids: Iterable<string>) => {
+    const next = Array.from(ids).sort();
+    if ((unavailableSources.current.get(source) ?? []).join('\n') === next.join('\n')) return;
+    if (next.length) unavailableSources.current.set(source, next);
+    else unavailableSources.current.delete(source);
+    setUnavailableIds(new Set(Array.from(unavailableSources.current.values()).flat()));
+  }, []);
   const { playbackShortcuts } = useConfig();
 
   const sourcesRef = useRef(new Set<() => ReaderSelection | null>());
   const selectionSink = useMemo<SelectionSink>(() => ({
-    report: setSelection,
+    report: (next) => setSelection(next ? { ...next, plan: playbackSegments } : null),
     addSource: (read) => {
       sourcesRef.current.add(read);
       return () => sourcesRef.current.delete(read);
     },
-  }), []);
+  }), [playbackSegments]);
   // Fully covered selections offer removal; mixed selections offer both edits.
   const coveringOf = useCallback((target: HighlightRange) => highlightCoverage(playbackSegments, highlights, target), [playbackSegments, highlights]);
   const coverage = useMemo(() => selection ? coveringOf(selection) : { covered: false, overlaps: false }, [selection, coveringOf]);
@@ -95,11 +108,12 @@ export function ReaderHighlightsProvider({
   // A selection that can't be taken yet (a save in flight, or saved
   // highlights still loading) stays selected to try again.
   const apply = useCallback((target: ReaderSelection, remove: boolean) => {
+    if (target.plan && target.plan !== playbackSegments) return;
     const accepted = (remove ? unhighlightRange : highlightRange)(target.start, target.end, target.startOffset, target.endOffset, target.sourceTexts);
     if (!accepted) return;
     target.clear();
     setSelection(null);
-  }, [highlightRange, unhighlightRange]);
+  }, [highlightRange, unhighlightRange, playbackSegments]);
 
   const toggleCurrentSentence = useCallback(() => {
     if (currentSentenceOrdinal === null) return;
@@ -127,14 +141,14 @@ export function ReaderHighlightsProvider({
   const currentHighlighted = useMemo(() => currentSentenceOrdinal !== null && coveringOf({ start: currentSentenceOrdinal, end: currentSentenceOrdinal }).covered,
     [currentSentenceOrdinal, coveringOf]);
   const value = useMemo(
-    () => (enabled ? { highlights, declarations, selectionSink, toggleCurrentSentence, currentHighlighted, canHighlightCurrent: currentSentenceOrdinal !== null } : NO_HIGHLIGHTS),
-    [declarations, enabled, highlights, selectionSink, toggleCurrentSentence, currentHighlighted, currentSentenceOrdinal],
+    () => (enabled ? { highlights, declarations, selectionSink, toggleCurrentSentence, currentHighlighted, canHighlightCurrent: currentSentenceOrdinal !== null, unavailableIds, reportUnavailable } : NO_HIGHLIGHTS),
+    [declarations, enabled, highlights, selectionSink, toggleCurrentSentence, currentHighlighted, currentSentenceOrdinal, unavailableIds, reportUnavailable],
   );
 
   return (
     <ReaderHighlightsContext.Provider value={value}>
       {children}
-      {enabled && selection ? (
+      {enabled && selection?.plan === playbackSegments ? (
         <SelectionAction selection={selection} coverage={coverage} onActivate={(remove) => apply(selection, remove)} />
       ) : null}
     </ReaderHighlightsContext.Provider>

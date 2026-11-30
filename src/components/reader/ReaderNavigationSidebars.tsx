@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useTTS } from '@/contexts/TTSContext';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { ReaderSidebarShell } from '@/components/reader/ReaderSidebarShell';
+import { useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { Button, IconButton, Input, SearchField } from '@/components/ui';
 import { PencilIcon, SearchIcon } from '@/components/icons/Icons';
 import { TrashIcon } from '@/components/doclist/window/finderIcons';
@@ -342,7 +343,10 @@ function BookmarkRow({
 
 function HighlightsPanel({ documentId, documentTitle }: { documentId: string; documentTitle: string }) {
   const { playbackSegments, skipToOrdinal } = useTTS();
-  const { highlights, unplacedHighlights, isLoading, isError, remove } = useDocumentBookmarks(documentId);
+  const { highlights: placed, unplacedHighlights: unplaced, isLoading, isError, remove } = useDocumentBookmarks(documentId);
+  const { unavailableIds } = useReaderHighlights();
+  const highlights = placed.filter((entry) => !unavailableIds.has(entry.highlight.id));
+  const unplacedHighlights = unplaced + placed.length - highlights.length;
 
   const copyAll = async () => {
     try {

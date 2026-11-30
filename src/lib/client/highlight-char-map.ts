@@ -28,11 +28,13 @@ import {
 export interface MappedChar<TPos> {
   char: string;
   pos: TPos;
+  endPos?: TPos;
 }
 
 const cloneMappedChar = <TPos>(char: string, source: MappedChar<TPos>): MappedChar<TPos> => ({
   char,
   pos: source.pos,
+  ...(source.endPos === undefined ? {} : { endPos: source.endPos }),
 });
 
 // Append by index, never by spreading: a long chapter has more characters than
@@ -70,7 +72,9 @@ const replaceMappedUrls = <TPos>(tokens: MappedChar<TPos>[]): MappedChar<TPos>[]
       for (let i = 0; i < replacement.length; i += 1) {
         const sourceIndex = Math.min(end - 1, start + Math.floor((i * originalLength) / replacement.length));
         const source = tokens[sourceIndex] ?? anchor;
-        replaced.push(cloneMappedChar(replacement[i], source));
+        const token = cloneMappedChar(replacement[i], source);
+        if (i === replacement.length - 1 && tokens[end - 1]?.endPos !== undefined) token.endPos = tokens[end - 1].endPos;
+        replaced.push(token);
       }
     }
     cursor = end;

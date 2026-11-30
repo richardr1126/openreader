@@ -8,6 +8,7 @@ import { resolveOwnedDocumentAccess } from '@/lib/server/documents/access';
 import { isValidDocumentId } from '@/lib/server/documents/blobstore';
 import {
   MAX_BOOKMARKS_PER_DOCUMENT,
+  BOOKMARK_LABEL_MAX_LENGTH,
   editBookmarksAtomically,
   bookmarkSelection,
   parseBookmarkCreateBody,
@@ -36,6 +37,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     if (!body || !Array.isArray(body.expected) || !Array.isArray(body.replacements)
       || body.expected.length > MAX_BOOKMARKS_PER_DOCUMENT || body.replacements.length > MAX_BOOKMARKS_PER_DOCUMENT) {
       return NextResponse.json({ error: 'Invalid highlight edit' }, { status: 400 });
+    }
+    if (body.replacements.some((row) => typeof row?.label === 'string' && row.label.length > BOOKMARK_LABEL_MAX_LENGTH)) {
+      return NextResponse.json({ error: 'Combined highlight names are too long' }, { status: 400 });
     }
     const parsed = body.replacements.map((row) => parseBookmarkCreateBody(row));
     if (parsed.some((row) => !row.ok || !row.value.id || row.value.endSegmentKey === null)

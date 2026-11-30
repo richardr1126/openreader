@@ -84,42 +84,27 @@ function PdfReader({
   const [maxPadPx, setMaxPadPx] = useState<number>(0);
   const [activeSidebar, setActiveSidebar] = useState<null | 'settings' | 'audiobook' | 'voice' | ReaderNavigationPanel>(null);
   const { sentenceBookmark } = useDocumentBookmarks(routeDocumentId);
-  const [containerHeight, setContainerHeight] = useState<string>('auto');
-
-  // Compute available height = viewport - (header height + tts bar height)
+  // Page height belongs to the shell's flex layout. Only the optional
+  // flowing-text margin needs a viewport-width measurement.
   useEffect(() => {
     const compute = () => {
-      const header = document.querySelector('[data-app-header]') as HTMLElement | null;
-      const ttsbar = document.querySelector('[data-app-ttsbar]') as HTMLElement | null;
-      const headerH = header ? header.getBoundingClientRect().height : 0;
-      const ttsH = ttsbar ? ttsbar.getBoundingClientRect().height : 0;
-      const vh = window.innerHeight;
-      const h = Math.max(0, vh - headerH - ttsH);
-      // Avoid locking the reader at 0px during transient startup layout states.
-      if (h > 0) {
-        setContainerHeight(`${h}px`);
-      }
-
       const vw = window.innerWidth;
       const minContent = Math.min(640, Math.max(320, vw - 32));
       setMaxPadPx(Math.max(0, Math.floor((vw - minContent) / 2)));
     };
     compute();
-    const settleT1 = window.setTimeout(compute, 0);
-    const settleT2 = window.setTimeout(compute, 120);
     window.addEventListener('resize', compute);
     return () => {
       window.removeEventListener('resize', compute);
-      window.clearTimeout(settleT1);
-      window.clearTimeout(settleT2);
     };
-  }, [rendererReady, activeSidebar]);
+  }, []);
 
   const sidePaddingPx = Math.round(maxPadPx * ((100 - padPct) / 100));
 
 
   return (
     <ReaderHighlightsProvider documentId={routeDocumentId} enabled={rendererReady}>
+      <div className="absolute inset-0 flex min-h-0 flex-col">
       <ReaderHeaderActions target={headerActions}>
         {rendererReady ? (
           <div className="flex items-center gap-2">
@@ -153,7 +138,7 @@ function PdfReader({
           </div>
         ) : null}
       </ReaderHeaderActions>
-      <div className="relative flex flex-col overflow-hidden" style={{ height: containerHeight }}>
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {rendererReady && payload.layoutUpdateAvailable ? (
           <PdfLayoutUpdateNotice documentId={routeDocumentId} onUpdate={restartBootstrap} />
         ) : null}
@@ -181,8 +166,8 @@ function PdfReader({
           documentId={routeDocumentId}
         />
       )}
-      {rendererReady ? (
-        <TTSPlayer isPlaybackReady={isPlaybackReady} documentTitle={currDocName || payload.document.name} onOpenVoicePanel={() => setActiveSidebar('voice')}
+      <div className="shrink-0" inert={!rendererReady}>
+        <TTSPlayer isPlaybackReady={rendererReady && isPlaybackReady} documentTitle={currDocName || payload.document.name} onOpenVoicePanel={() => setActiveSidebar('voice')}
           navigator={currDocPages ? (
             <ReaderPager
               unit="page"
@@ -200,7 +185,7 @@ function PdfReader({
             />
           ) : null}
         />
-      ) : null}
+      </div>
       <VoiceSidebar
         pdf
         isOpen={activeSidebar === 'voice'}
@@ -234,6 +219,7 @@ function PdfReader({
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}
       />
+      </div>
     </ReaderHighlightsProvider>
   );
 }

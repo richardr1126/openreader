@@ -191,7 +191,9 @@ export function useDocumentBookmarks(documentId: string) {
    */
   const highlightRange = useCallback((from: number, to: number, startOffset?: number, endOffset?: number, sourceTexts?: HighlightSourceText[]): boolean => {
     if (rangeBusy) return false;
-    const edit = editHighlightRanges(playbackSegments, rows, { start: from, end: to, startOffset, endOffset, sourceTexts }, 'add');
+    let edit;
+    try { edit = editHighlightRanges(playbackSegments, rows, { start: from, end: to, startOffset, endOffset, sourceTexts }, 'add'); }
+    catch (error) { toast.error(errorMessage(error, 'Unable to merge these highlights')); return false; }
     if (!edit) return false;
     mergeMutate(edit);
     return true;
@@ -200,7 +202,9 @@ export function useDocumentBookmarks(documentId: string) {
   /** Subtract only the selected text, retaining both surviving sides. */
   const unhighlightRange = useCallback((from: number, to: number, startOffset?: number, endOffset?: number, sourceTexts?: HighlightSourceText[]): boolean => {
     if (rangeBusy) return false;
-    const edit = editHighlightRanges(playbackSegments, rows, { start: from, end: to, startOffset, endOffset, sourceTexts }, 'remove');
+    let edit;
+    try { edit = editHighlightRanges(playbackSegments, rows, { start: from, end: to, startOffset, endOffset, sourceTexts }, 'remove'); }
+    catch (error) { toast.error(errorMessage(error, 'Unable to edit this highlight')); return false; }
     if (!edit) return false;
     mergeMutate(edit);
     return true;

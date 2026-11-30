@@ -14,6 +14,39 @@ import {
 } from '@/lib/client/reader/bookmarks';
 import type { DocumentBookmark } from '@/types/bookmarks';
 
+test('range edits translate whitespace coordinates between layout and flowing text', () => {
+  const plan = [segment(0, null, 'Alpha Beta.')];
+  const existing = bookmark({ segmentOrdinal: 0, endSegmentKey: 'key-0', endSegmentOrdinal: 0,
+    startOffset: 0, endOffset: 5, sourceTexts: [{ key: 'key-0', ordinal: 0, text: 'Alpha  Beta.' }] });
+  const edit = editHighlightRanges(plan, [existing], { start: 0, end: 0, startOffset: 6, endOffset: 10,
+    sourceTexts: [{ key: 'key-0', ordinal: 0, text: 'Alpha Beta.' }] }, 'add')!;
+  expect(edit.replacements.find((row) => row.id !== existing.id)?.snippet).toBe('Beta');
+});
+
+test('separate complete highlights cover their passages without the synthetic separator', () => {
+  const plan = [segment(0, null, 'One.'), segment(1, null, 'Two.')];
+  const marks = [bookmark({ endSegmentKey: 'key-0', endSegmentOrdinal: 0 }),
+    bookmark({ id: 'other', segmentKey: 'key-1', segmentOrdinal: 1, endSegmentKey: 'key-1', endSegmentOrdinal: 1 })];
+  expect(highlightCoverage(plan, resolveHighlights(plan, marks), { start: 0, end: 1 }).covered).toBe(true);
+});
+
+test('source snapshots follow a uniquely moved ordinal and full-passage actions retain whole endpoints', () => {
+  const plan = [{ ...segment(5, null, 'Alpha Beta.'), key: 'key-0' }];
+  const row = bookmark({ endSegmentKey: 'key-0', endSegmentOrdinal: 0, startOffset: 7, endOffset: 11,
+    sourceTexts: [{ key: 'key-0', ordinal: 0, text: 'Alpha  Beta.' }] });
+  expect(resolveHighlights(plan, [row])[0].sourceTexts?.[0].ordinal).toBe(5);
+  const whole = editHighlightRanges(plan, [], { start: 5, end: 5 }, 'add')!.replacements[0];
+  expect(whole.startOffset).toBeUndefined();
+  expect(whole.endOffset).toBeUndefined();
+});
+
+test('merging cannot silently truncate two individually valid names', () => {
+  const plan = [segment(0, null, 'Alpha Beta.')];
+  const marks = [bookmark({ label: 'a'.repeat(150), endSegmentKey: 'key-0', endSegmentOrdinal: 0, startOffset: 0, endOffset: 5 }),
+    bookmark({ id: 'other', label: 'b'.repeat(150), endSegmentKey: 'key-0', endSegmentOrdinal: 0, startOffset: 6, endOffset: 10 })];
+  expect(() => editHighlightRanges(plan, marks, { start: 0, end: 0, startOffset: 0, endOffset: 10 }, 'add')).toThrow('Shorten');
+});
+
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
 function segment(ordinal: number, locator: TTSSegmentLocator | null, text = `Sentence ${ordinal}.`): CanonicalTtsSegment {

@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { NextRequest } from 'next/server';
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { closeAppDatabase } from './helpers/close-app-database';
 
 const identity = vi.hoisted(() => ({ userId: 'annotation-transaction-' + crypto.randomUUID() }));
@@ -33,6 +33,8 @@ afterAll(async () => {
   sql.close();
 });
 
+beforeEach(() => { sql.prepare('DELETE FROM user_document_bookmarks WHERE user_id=?').run(identity.userId); });
+
 test('the real transaction adapter serializes edits of an empty highlight set', async () => {
   const results = await Promise.all([edit({ expected: [], replacements: [input()] }), edit({ expected: [], replacements: [input()] })]);
   expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
@@ -40,6 +42,8 @@ test('the real transaction adapter serializes edits of an empty highlight set', 
 });
 
 test('the real transaction rolls back a deletion and successful insertion before a later collision', async () => {
+  const { POST } = await import('@/app/api/documents/[id]/bookmarks/route');
+  expect((await POST(new NextRequest('http://localhost', { method: 'POST', body: JSON.stringify(input()) }), ctx)).status).toBe(201);
   const { GET } = await import('@/app/api/documents/[id]/bookmarks/route');
   const { bookmarks } = await (await GET(new NextRequest('http://localhost'), ctx)).json();
   const bookmarkId = crypto.randomUUID();

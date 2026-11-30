@@ -245,7 +245,7 @@ export function HTMLViewer({
 
   // Saved highlights paint after the sentence and word wraps above, which
   // split and rejoin the text nodes their ranges sit on.
-  const { highlights: savedHighlights, declarations: savedDeclarations, selectionSink } = useReaderHighlights();
+  const { highlights: savedHighlights, declarations: savedDeclarations, selectionSink, reportUnavailable } = useReaderHighlights();
   useLayoutEffect(() => {
     const container = contentRef.current;
     if (!container) return;
@@ -255,7 +255,7 @@ export function HTMLViewer({
         if (block && container.contains(block)) yield { roots: [block], candidates };
       }
     };
-    paintSavedHighlights(container.ownerDocument, units(), savedHighlights, savedDeclarations, resolvedLanguage);
+    reportUnavailable(container, paintSavedHighlights(container.ownerDocument, units(), savedHighlights, savedDeclarations, resolvedLanguage));
   }, [
     blocks,
     showImages,
@@ -270,7 +270,12 @@ export function HTMLViewer({
     segmentsByBlock,
     savedHighlights,
     savedDeclarations,
+    reportUnavailable,
   ]);
+  useEffect(() => {
+    const container = contentRef.current;
+    return () => { if (container) reportUnavailable(container, []); };
+  }, [reportUnavailable]);
 
   // A selection over the text offers to highlight the sentences it covers.
   const selectionStateRef = useLatestRef({ segmentsByBlock, resolvedLanguage });

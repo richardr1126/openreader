@@ -7,7 +7,7 @@ import { paintRangeHighlights } from '@/lib/client/highlight-range-painter';
 import type { EpubRenderedTextMap } from '@/lib/client/epub/epub-rendered-text-maps';
 import { indexEpubSegmentSpans } from '@/lib/client/epub/epub-segment-hit';
 import { SAVED_HIGHLIGHT } from '@/lib/client/reader/saved-highlights';
-import { mapAnnotationUnit, preciseSelectionInMaps, rangeForHighlightInUnit, type AnnotationUnitMap } from '@/lib/client/reader/selection-range';
+import { mapAnnotationUnit, preciseSelectionInMaps, rangeForHighlightInUnit, highlightSourceMismatch, type AnnotationUnitMap } from '@/lib/client/reader/selection-range';
 import { bindSelectionReporting, useReaderHighlights } from '@/components/reader/ReaderHighlights';
 
 /** Reuse the committed section documents and plan ownership. Annotation maps
@@ -16,7 +16,7 @@ export function useEpubSavedHighlights({
   renderedTextMapsRef, renderedTextRevision,
 }: { renderedTextMapsRef: RefObject<EpubRenderedTextMap[]>; renderedTextRevision: number }) {
   const { playbackSegments } = useTTS();
-  const { highlights, declarations, selectionSink } = useReaderHighlights();
+  const { highlights, declarations, selectionSink, reportUnavailable } = useReaderHighlights();
   const spansBySpine = useMemo(() => indexEpubSegmentSpans(playbackSegments), [playbackSegments]);
   const state = useLatestRef({ spansBySpine, segments: new Map(playbackSegments.map((segment) => [segment.ordinal, segment])) });
   const mapsFor = (doc: Document): AnnotationUnitMap[] => (renderedTextMapsRef.current ?? [])
@@ -24,7 +24,7 @@ export function useEpubSavedHighlights({
     .map((map) => mapAnnotationUnit([doc.body], (state.current.spansBySpine.get(map.spineIndex) ?? [])
       .flatMap((span) => {
         const segment = state.current.segments.get(span.ordinal);
-        return segment ? [{ key: segment.key, ordinal: segment.ordinal, text: segment.text }] : [];
+        return segment ? [{ key: segment.key, ordinal: segment.ordinal, text: segment.text, sourceOffset: span.start }] : [];
       })));
   const mapsForRef = useLatestRef(mapsFor);
 
@@ -32,16 +32,20 @@ export function useEpubSavedHighlights({
     const documents = new Set((renderedTextMapsRef.current ?? []).map((map) => map.content.document));
     for (const doc of documents) {
       const ranges: Range[] = [];
+      const unavailable = new Set<string>();
       for (const map of mapsForRef.current(doc)) {
         for (const entry of highlights) {
+          if (highlightSourceMismatch(map, entry)) unavailable.add(entry.highlight.id);
           const range = rangeForHighlightInUnit(map, { ...entry,
             startOffset: entry.highlight.startOffset ?? undefined, endOffset: entry.highlight.endOffset ?? undefined });
           if (range) ranges.push(range);
         }
       }
       paintRangeHighlights(doc, SAVED_HIGHLIGHT, ranges, declarations, 1);
+      reportUnavailable(doc, unavailable);
     }
-  }, [declarations, highlights, mapsForRef, renderedTextMapsRef, renderedTextRevision, spansBySpine]);
+    return () => { for (const doc of documents) reportUnavailable(doc, []); };
+  }, [declarations, highlights, mapsForRef, renderedTextMapsRef, renderedTextRevision, spansBySpine, reportUnavailable]);
 
   useEffect(() => {
     const documents = new Set((renderedTextMapsRef.current ?? []).map((map) => map.content.document));

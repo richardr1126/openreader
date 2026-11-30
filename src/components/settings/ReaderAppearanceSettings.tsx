@@ -292,10 +292,10 @@ export function ReaderAppearanceSettings({ scope = 'global', showTypography = tr
         const colorKey = `${layer}Color` as const, opacityKey = `${layer}Opacity` as const;
         const title = layer === 'segment' ? 'Narration color' : layer === 'word' ? 'Word' : 'Saved highlights';
         const actions = <>
-          {layer !== 'mark' && draft[colorKey] !== 'theme' && <button type="button" aria-label={`Use theme ${layer} color`} title="Use theme color"
+          {layer !== 'mark' && draft[colorKey] !== 'theme' && <button type="button" aria-label={`Use theme ${layer === 'segment' ? 'narration' : layer} color`} title="Use theme color"
             className="inline-flex h-5 w-5 items-center justify-center rounded text-faint hover:text-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
             onClick={() => change('highlightAppearance', { [colorKey]: 'theme' })}><PaletteIcon className="h-3 w-3" aria-hidden /></button>}
-          {resetField('highlightAppearance', [colorKey, opacityKey], layer === 'mark' ? 'Use global saved highlight color' : `Use global ${layer} highlight`)}
+          {resetField('highlightAppearance', [colorKey, opacityKey], layer === 'mark' ? 'Use global saved highlight color' : `Use global ${layer === 'segment' ? 'narration' : layer} highlight`)}
         </>;
         // The swatch sits left of the column so the opacity stepper lines up with the typography steppers.
         const color = <ColorPicker label={title} field="accent" value={draft[colorKey] === 'theme' ? '#ef4444' : draft[colorKey]}

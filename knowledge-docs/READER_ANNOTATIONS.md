@@ -9,7 +9,7 @@ and is a separate appearance layer. A bookmark does not paint text.
 A highlight stores stable segment keys plus ordinal hints for both endpoints.
 Migration 0030 adds nullable `start_offset` and `end_offset`: half-open UTF-16
 offsets into displayed endpoint text. Migration 0031 adds `source_texts`, sparse
-JSON source context only for segments changed by speech preprocessing (for
+JSON source context for precise endpoints and segments changed by speech preprocessing (for
 example a visible URL spoken as a domain). It lets painting, splitting and
 copying preserve selected source characters, rather than the generated speech
 replacement. Context is bounded and matched back to the canonical content key.

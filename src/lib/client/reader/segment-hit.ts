@@ -26,6 +26,7 @@ export type HitToken = {
 
 export type SeekCandidate = {
   key?: string;
+  sourceOffset?: number;
   ordinal: number;
   text: string;
 };
