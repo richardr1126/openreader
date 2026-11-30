@@ -279,9 +279,9 @@ export function HTMLViewer({
     if (!container) return;
     return bindSelectionReporting(container.ownerDocument, (range) => {
       if (!container.contains(range.commonAncestorContainer)) return null;
-      const { segmentsByBlock: index, resolvedLanguage: language } = selectionStateRef.current;
+      const { segmentsByBlock: index } = selectionStateRef.current;
       const units = Array.from(container.querySelectorAll<HTMLElement>('.openreader-html-block'));
-      return preciseSelectionInUnits(range, units, (unit) => [unit], (unit) => index.get(unit.id) ?? [], language);
+      return preciseSelectionInUnits(range, units, (unit) => [unit], (unit) => index.get(unit.id) ?? []);
     }, selectionSink);
   }, [selectionSink, selectionStateRef]);
 

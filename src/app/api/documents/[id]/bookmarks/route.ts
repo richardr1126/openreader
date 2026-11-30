@@ -49,6 +49,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       const comparable = (row: typeof current[number]) => JSON.stringify([
         row.id, row.documentId, row.segmentKey, row.segmentOrdinal, row.endSegmentKey, row.endSegmentOrdinal,
         row.startOffset ?? null, row.endOffset ?? null, row.label, row.snippet, row.createdAtMs, row.updatedAtMs,
+        row.sourceTexts ?? null,
       ]);
       const snapshot = (values: typeof current) => values.map(comparable).sort().join('\n');
       if (body.expected.some((row) => !row || typeof row !== 'object') || snapshot(current) !== snapshot(body.expected)) {
@@ -171,6 +172,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         endSegmentOrdinal: input.endSegmentOrdinal,
         startOffset: input.startOffset,
         endOffset: input.endOffset,
+        sourceTexts: input.sourceTexts,
         label: input.label,
         snippet: input.snippet,
         createdAt: now,

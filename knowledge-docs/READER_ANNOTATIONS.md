@@ -8,7 +8,12 @@ and is a separate appearance layer. A bookmark does not paint text.
 
 A highlight stores stable segment keys plus ordinal hints for both endpoints.
 Migration 0030 adds nullable `start_offset` and `end_offset`: half-open UTF-16
-offsets into the endpoint segment text. Both offsets are absent on bookmarks;
+offsets into displayed endpoint text. Migration 0031 adds `source_texts`, sparse
+JSON source context only for segments changed by speech preprocessing (for
+example a visible URL spoken as a domain). It lets painting, splitting and
+copying preserve selected source characters, rather than the generated speech
+replacement. Context is bounded and matched back to the canonical content key.
+Both offsets are absent on bookmarks;
 older highlights with null offsets retain their complete endpoint segments.
 The migration is additive for both SQLite and Postgres and changes no old rows.
 

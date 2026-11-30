@@ -1,53 +1,62 @@
 import { normalizeMappedChars } from '@/lib/client/highlight-char-map';
-import { type SeekCandidate } from './segment-hit';
+import type { HighlightSourceText } from '@/types/bookmarks';
+import type { SeekCandidate } from './segment-hit';
 import type { HighlightRange } from './bookmarks';
 
 type Position = { node: Text; offset: number };
+export type AnnotationUnitMap = Map<number, { candidate: SeekCandidate; text: string; characters: Position[] }>;
 
-/** Match characters, never proportions: saved annotations must not drift onto nearby text. */
-export function sentenceCharacters(roots: readonly Node[], candidate: SeekCandidate, candidates: readonly SeekCandidate[], language?: string): Position[] | null {
-  void language;
+/** Build once per rendered unit, retaining the original characters even when
+ * speech normalizes a URL, removes a bullet or joins a line-break hyphen. */
+export function mapAnnotationUnit(roots: readonly Node[], candidates: readonly SeekCandidate[]): AnnotationUnitMap {
   const raw: { char: string; pos: Position }[] = [];
   for (const root of roots) {
     const doc = root.ownerDocument!;
     const walker = doc.createTreeWalker(root, 4);
     let node = walker.nextNode() as Text | null;
     while (node) {
-      for (let offset = 0; offset < node.length; offset += 1) raw.push({ char: node.data[offset], pos: { node, offset } });
+      if (!node.parentElement?.closest('script,style')) {
+        for (let offset = 0; offset < node.length; offset += 1) raw.push({ char: node.data[offset], pos: { node, offset } });
+      }
       node = walker.nextNode() as Text | null;
     }
   }
-  const dense = (chars: typeof raw) => chars.filter((entry) => !/\s/u.test(entry.char));
-  let mapped: typeof raw | null = null;
-  for (const source of [dense(raw), dense(normalizeMappedChars(raw))]) {
-    const text = source.map((entry) => entry.char).join('');
-    let cursor = 0;
-    for (const segment of candidates) {
-      const wanted = segment.text.replace(/\s/gu, '');
-      const start = text.indexOf(wanted, cursor);
-      if (start < 0) break;
-      cursor = start + wanted.length;
-      if (segment.ordinal === candidate.ordinal) { mapped = source.slice(start, cursor); break; }
-    }
-    if (mapped) break;
+  const normalized = normalizeMappedChars(raw.map((entry, index) => ({ char: entry.char, pos: index })))
+    .filter((entry) => !/\s/u.test(entry.char));
+  const searchable = normalized.map((entry) => entry.char).join('');
+  const mapped: AnnotationUnitMap = new Map();
+  let cursor = 0;
+  for (const candidate of candidates) {
+    const wanted = normalizeMappedChars(Array.from({ length: candidate.text.length }, (_, i) => ({ char: candidate.text[i], pos: i })))
+      .map((entry) => entry.char).join('').replace(/\s/gu, '');
+    const start = searchable.indexOf(wanted, cursor);
+    // A missing preceding sentence makes repeated text ambiguous. Do not
+    // jump ahead and save an annotation on another occurrence.
+    if (start < 0 || !wanted) break;
+    cursor = start + wanted.length;
+    let a = normalized[start].pos;
+    let b = normalized[cursor]?.pos ?? raw.length;
+    while (a < b && /\s/u.test(raw[a].char)) a += 1;
+    while (b > a && /\s/u.test(raw[b - 1].char)) b -= 1;
+    const selected = raw.slice(a, b);
+    mapped.set(candidate.ordinal, { candidate, text: selected.map((entry) => entry.char).join(''), characters: selected.map((entry) => entry.pos) });
   }
-  if (!mapped || mapped.length === 0) return null;
-  let index = 0;
-  return Array.from({ length: candidate.text.length }, (_, offset) => {
-    if (/\s/u.test(candidate.text[offset])) return mapped[Math.min(index, mapped.length - 1)].pos;
-    return mapped[index++].pos;
-  });
+  return mapped;
 }
 
-export function rangeForHighlightInUnit(roots: readonly Node[], candidates: readonly SeekCandidate[], entry: HighlightRange, language?: string): Range | null {
-  const covered = candidates.filter((candidate) => candidate.ordinal >= entry.start && candidate.ordinal <= entry.end);
+export function rangeForHighlightInUnit(map: AnnotationUnitMap, entry: HighlightRange): Range | null {
+  const covered = Array.from(map.values()).filter(({ candidate }) => candidate.ordinal >= entry.start && candidate.ordinal <= entry.end);
   const first = covered[0], last = covered.at(-1);
   if (!first || !last) return null;
-  const start = sentenceCharacters(roots, first, candidates, language);
-  const end = first === last ? start : sentenceCharacters(roots, last, candidates, language);
-  const a = first.ordinal === entry.start ? entry.startOffset ?? 0 : 0;
-  const b = last.ordinal === entry.end ? entry.endOffset ?? last.text.length : last.text.length;
-  const left = start?.[a], right = end?.[b - 1];
+  // Source context disambiguates transformed text and guards against a later
+  // parser changing the displayed characters while leaving audio unchanged.
+  for (const unit of covered) {
+    const expected = entry.sourceTexts?.find((source) => source.key === unit.candidate.key && source.ordinal === unit.candidate.ordinal);
+    if (expected && expected.text !== unit.text) return null;
+  }
+  const a = first.candidate.ordinal === entry.start ? entry.startOffset ?? 0 : 0;
+  const b = last.candidate.ordinal === entry.end ? entry.endOffset ?? last.text.length : last.text.length;
+  const left = first.characters[a], right = last.characters[b - 1];
   if (!left || !right) return null;
   const range = left.node.ownerDocument.createRange();
   range.setStart(left.node, left.offset);
@@ -55,17 +64,13 @@ export function rangeForHighlightInUnit(roots: readonly Node[], candidates: read
   return range;
 }
 
-export function preciseSelectionInUnits<Unit>(range: Range, units: readonly Unit[], rootsFor: (unit: Unit) => readonly Node[], candidatesFor: (unit: Unit) => readonly SeekCandidate[], language?: string): HighlightRange | null {
+export function preciseSelectionInMaps(range: Range, maps: Iterable<AnnotationUnitMap>): HighlightRange | null {
   const hits: { ordinal: number; first: number; last: number }[] = [];
+  const sourceTexts: HighlightSourceText[] = [];
   const selectionStart = range.cloneRange(); selectionStart.collapse(true);
   const selectionEnd = range.cloneRange(); selectionEnd.collapse(false);
-  for (const unit of units) {
-    const roots = rootsFor(unit);
-    if (!roots.some((root) => range.intersectsNode(root))) continue;
-    const candidates = candidatesFor(unit);
-    for (const candidate of candidates) {
-      const characters = sentenceCharacters(roots, candidate, candidates, language);
-      if (!characters) continue;
+  for (const map of maps) {
+    for (const { candidate, characters, text } of map.values()) {
       let first = -1, last = -1;
       for (let offset = 0; offset < characters.length; offset += 1) {
         const point = characters[offset];
@@ -74,12 +79,20 @@ export function preciseSelectionInUnits<Unit>(range: Range, units: readonly Unit
           last = offset + 1;
         }
       }
-      while (first >= 0 && first < last && /\s/u.test(candidate.text[first])) first += 1;
-      while (last > first && /\s/u.test(candidate.text[last - 1])) last -= 1;
-      if (first >= 0 && last > first) hits.push({ ordinal: candidate.ordinal, first, last });
+      while (first >= 0 && first < last && /\s/u.test(text[first])) first += 1;
+      while (last > first && /\s/u.test(text[last - 1])) last -= 1;
+      if (first >= 0 && last > first) {
+        hits.push({ ordinal: candidate.ordinal, first, last });
+        if (candidate.key && text !== candidate.text) sourceTexts.push({ key: candidate.key, ordinal: candidate.ordinal, text });
+      }
     }
   }
   hits.sort((a, b) => a.ordinal - b.ordinal);
   const first = hits[0], last = hits.at(-1);
-  return first && last ? { start: first.ordinal, end: last.ordinal, startOffset: first.first, endOffset: last.last } : null;
+  return first && last ? { start: first.ordinal, end: last.ordinal, startOffset: first.first, endOffset: last.last, sourceTexts } : null;
+}
+
+export function preciseSelectionInUnits<Unit>(range: Range, units: readonly Unit[], rootsFor: (unit: Unit) => readonly Node[], candidatesFor: (unit: Unit) => readonly SeekCandidate[]): HighlightRange | null {
+  return preciseSelectionInMaps(range, units.filter((unit) => rootsFor(unit).some((root) => range.intersectsNode(root)))
+    .map((unit) => mapAnnotationUnit(rootsFor(unit), candidatesFor(unit))));
 }

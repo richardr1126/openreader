@@ -44,6 +44,7 @@ describe('transferUserDocuments', () => {
         end_segment_ordinal INTEGER,
         start_offset INTEGER,
         end_offset INTEGER,
+        source_texts TEXT,
         label TEXT,
         snippet TEXT NOT NULL DEFAULT '',
         created_at INTEGER NOT NULL DEFAULT 0,

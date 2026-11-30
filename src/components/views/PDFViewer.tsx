@@ -190,7 +190,7 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
     if (!container) return;
     return bindSelectionReporting(container.ownerDocument, (range) => {
       if (!container.contains(range.commonAncestorContainer)) return null;
-      const { segmentsByBlock: index, parsedDocument: parsed, resolvedLanguage: language } = tapStateRef.current;
+      const { segmentsByBlock: index, parsedDocument: parsed } = tapStateRef.current;
       if (!parsed) return null;
       const units = new Map<string, HTMLElement[]>();
       for (const span of container.querySelectorAll<HTMLElement>('.react-pdf__Page__textContent span')) {
@@ -208,7 +208,6 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
         Array.from(units),
         ([, spans]) => spans,
         ([key]) => index.get(key) ?? [],
-        language,
       );
     }, selectionSink);
   }, [selectionSink, tapStateRef]);

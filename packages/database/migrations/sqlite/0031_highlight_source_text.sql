@@ -1,0 +1,1 @@
+ALTER TABLE `user_document_bookmarks` ADD `source_texts` text;

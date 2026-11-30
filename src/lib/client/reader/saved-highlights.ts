@@ -2,7 +2,7 @@
 
 import { paintRangeHighlights } from '@/lib/client/highlight-range-painter';
 import { type SeekCandidate } from '@/lib/client/reader/segment-hit';
-import { rangeForHighlightInUnit } from '@/lib/client/reader/selection-range';
+import { rangeForHighlightInUnit, mapAnnotationUnit } from '@/lib/client/reader/selection-range';
 import type { ResolvedHighlight } from '@/lib/client/reader/bookmarks';
 
 /** The highlight name every reader paints saved highlights under. */
@@ -25,6 +25,7 @@ export function paintSavedHighlights(
   declarations: string,
   language?: string,
 ): void {
+  void language;
   const ranges: Range[] = [];
   if (highlights.length > 0) {
     for (const unit of units) {
@@ -32,9 +33,11 @@ export function paintSavedHighlights(
       if (candidates.length === 0 || unit.roots.length === 0) continue;
       const first = candidates[0].ordinal;
       const last = candidates[candidates.length - 1].ordinal;
+      const map = mapAnnotationUnit(unit.roots, candidates);
       for (const entry of highlights) {
         if (entry.start > last || entry.end < first) continue;
-        const range = rangeForHighlightInUnit(unit.roots, candidates, entry, language);
+        const range = rangeForHighlightInUnit(map, { ...entry,
+          startOffset: entry.highlight.startOffset ?? undefined, endOffset: entry.highlight.endOffset ?? undefined });
         if (range) ranges.push(range);
       }
     }

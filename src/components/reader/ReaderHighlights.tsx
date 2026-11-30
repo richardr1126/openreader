@@ -90,12 +90,12 @@ export function ReaderHighlightsProvider({
   }), []);
   // Only a selection entirely inside one highlight offers to remove it.
   const coveringOf = useCallback((target: HighlightRange) => highlightCoverage(playbackSegments, highlights, target), [playbackSegments, highlights]);
-  const coverage = selection ? coveringOf(selection) : { covered: false, overlaps: false };
+  const coverage = useMemo(() => selection ? coveringOf(selection) : { covered: false, overlaps: false }, [selection, coveringOf]);
 
   // A selection that can't be taken yet (a save in flight, or saved
   // highlights still loading) stays selected to try again.
   const apply = useCallback((target: ReaderSelection, remove: boolean) => {
-    const accepted = (remove ? unhighlightRange : highlightRange)(target.start, target.end, target.startOffset, target.endOffset);
+    const accepted = (remove ? unhighlightRange : highlightRange)(target.start, target.end, target.startOffset, target.endOffset, target.sourceTexts);
     if (!accepted) return;
     target.clear();
     setSelection(null);
@@ -124,7 +124,8 @@ export function ReaderHighlightsProvider({
     onHighlight: onHighlightKey,
   });
 
-  const currentHighlighted = currentSentenceOrdinal !== null && coveringOf({ start: currentSentenceOrdinal, end: currentSentenceOrdinal }).covered;
+  const currentHighlighted = useMemo(() => currentSentenceOrdinal !== null && coveringOf({ start: currentSentenceOrdinal, end: currentSentenceOrdinal }).covered,
+    [currentSentenceOrdinal, coveringOf]);
   const value = useMemo(
     () => (enabled ? { highlights, declarations, selectionSink, toggleCurrentSentence, currentHighlighted, canHighlightCurrent: currentSentenceOrdinal !== null } : NO_HIGHLIGHTS),
     [declarations, enabled, highlights, selectionSink, toggleCurrentSentence, currentHighlighted, currentSentenceOrdinal],

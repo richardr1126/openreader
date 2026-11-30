@@ -19,7 +19,7 @@ import {
   editHighlightRanges,
   resolveHighlights,
 } from '@/lib/client/reader/bookmarks';
-import { isHighlight, type CreateDocumentBookmarkInput, type DocumentBookmark, type HighlightEdit } from '@/types/bookmarks';
+import { isHighlight, type CreateDocumentBookmarkInput, type DocumentBookmark, type HighlightEdit, type HighlightSourceText } from '@/types/bookmarks';
 
 function isHighlightInput(input: CreateDocumentBookmarkInput): boolean {
   return input.endSegmentOrdinal !== undefined;
@@ -189,18 +189,18 @@ export function useDocumentBookmarks(documentId: string) {
    * existing highlights merges with them into one. False when it can't be
    * taken yet, so the caller keeps the reader's selection.
    */
-  const highlightRange = useCallback((from: number, to: number, startOffset?: number, endOffset?: number): boolean => {
+  const highlightRange = useCallback((from: number, to: number, startOffset?: number, endOffset?: number, sourceTexts?: HighlightSourceText[]): boolean => {
     if (rangeBusy) return false;
-    const edit = editHighlightRanges(playbackSegments, rows, { start: from, end: to, startOffset, endOffset }, 'add');
+    const edit = editHighlightRanges(playbackSegments, rows, { start: from, end: to, startOffset, endOffset, sourceTexts }, 'add');
     if (!edit) return false;
     mergeMutate(edit);
     return true;
   }, [rows, mergeMutate, playbackSegments, rangeBusy]);
 
   /** Subtract only the selected text, retaining both surviving sides. */
-  const unhighlightRange = useCallback((from: number, to: number, startOffset?: number, endOffset?: number): boolean => {
+  const unhighlightRange = useCallback((from: number, to: number, startOffset?: number, endOffset?: number, sourceTexts?: HighlightSourceText[]): boolean => {
     if (rangeBusy) return false;
-    const edit = editHighlightRanges(playbackSegments, rows, { start: from, end: to, startOffset, endOffset }, 'remove');
+    const edit = editHighlightRanges(playbackSegments, rows, { start: from, end: to, startOffset, endOffset, sourceTexts }, 'remove');
     if (!edit) return false;
     mergeMutate(edit);
     return true;

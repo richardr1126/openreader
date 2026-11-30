@@ -25,6 +25,7 @@ export type HitToken = {
 };
 
 export type SeekCandidate = {
+  key?: string;
   ordinal: number;
   text: string;
 };
@@ -56,7 +57,7 @@ export function indexSegmentsBySource(segments: readonly LocatedSegment[]): Map<
   const index = new Map<string, SeekCandidate[]>();
   for (const segment of segments) {
     const key = segmentSourceKey(segment);
-    const candidate = { ordinal: segment.ordinal, text: segment.text };
+    const candidate = { key: (segment as LocatedSegment & { key?: string }).key, ordinal: segment.ordinal, text: segment.text };
     const list = index.get(key);
     if (list) list.push(candidate);
     else index.set(key, [candidate]);

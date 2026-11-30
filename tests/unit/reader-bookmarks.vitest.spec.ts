@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { CanonicalTtsSegment } from '@openreader/tts/segment-plan';
+import { normalizeSourceText, type CanonicalTtsSegment } from '@openreader/tts/segment-plan';
 import type { TTSSegmentLocator } from '@openreader/tts/types';
 import {
   bookmarkInputForSegment,
@@ -132,6 +132,29 @@ describe('highlights', () => {
     expect(edit.replacements[0]).toMatchObject({ startOffset: 0, endOffset: 8 });
     expect(highlightText(plan, { start: 0, end: 0, startOffset: 0, endOffset: 8 })).toBe('Sentence');
     expect(highlightCoverage(plan, resolveHighlights(plan, rows), { start: 0, end: 0 })).toEqual({ covered: false, overlaps: true });
+  });
+
+  test('source text preserves URL selections independently of speech normalization', () => {
+    const text = 'Visit https://example.org/path today.';
+    const sourcePlan = [segment(0, null, normalizeSourceText(text))];
+    const sourceTexts = [{ key: sourcePlan[0].key, ordinal: 0, text }];
+    const startOffset = text.indexOf('https:');
+    const endOffset = text.indexOf(' today');
+    const edit = editHighlightRanges(sourcePlan, [], { start: 0, end: 0, startOffset, endOffset, sourceTexts }, 'add')!;
+    const row = bookmark({ ...edit.replacements[0], endSegmentKey: sourcePlan[0].key, endSegmentOrdinal: 0 });
+    const placed = resolveHighlights(sourcePlan, [row]);
+    expect(highlightText(sourcePlan, placed[0])).toBe('https://example.org/path');
+  });
+
+  test('coverage orders adjacent character ranges and edits preserve unavailable highlights', () => {
+    const rows = [highlight('later', 0, 0, { startOffset: 5, endOffset: 10 }), highlight('earlier', 0, 0, { startOffset: 0, endOffset: 5 })];
+    expect(highlightCoverage(plan, resolveHighlights(plan, rows), { start: 0, end: 0, startOffset: 0, endOffset: 10 }).covered).toBe(true);
+    const missing = highlight('missing', 0, 0, { endSegmentKey: 'gone' });
+    for (const mode of ['add', 'remove'] as const) {
+      const edit = editHighlightRanges(plan, [...rows, missing], { start: 0, end: 0, startOffset: 2, endOffset: 4 }, mode)!;
+      expect(edit.expected).toContainEqual(missing);
+      expect(edit.replacements.some((row) => row.id === missing.id && row.endSegmentKey === 'gone')).toBe(true);
+    }
   });
 
   test('resolves highlights by key in reading order and skips bookmarks', () => {

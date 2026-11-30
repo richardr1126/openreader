@@ -41,7 +41,7 @@ const PDF_ID = 'a'.repeat(64);
 const EPUB_ID = 'b'.repeat(64);
 const OTHER_USERS_ID = 'c'.repeat(64);
 
-const migrations = ['0021_ios_parity', '0029_highlights', '0030_precise_highlights'].map((name) => readFileSync(
+const migrations = ['0021_ios_parity', '0029_highlights', '0030_precise_highlights', '0031_highlight_source_text'].map((name) => readFileSync(
   join(process.cwd(), `packages/database/migrations/sqlite/${name}.sql`),
   'utf8',
 ));

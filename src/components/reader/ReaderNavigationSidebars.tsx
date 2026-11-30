@@ -361,7 +361,9 @@ function HighlightsPanel({ documentId, documentTitle }: { documentId: string; do
   let body: ReactNode;
   if (isLoading) body = <p className="px-2 py-4 text-xs text-soft">Loading highlights…</p>;
   else if (isError && highlights.length === 0) body = <p className="px-2 py-4 text-xs text-soft">Highlights could not be loaded.</p>;
-  else if (highlights.length === 0) {
+  else if (highlights.length === 0 && unplacedHighlights > 0) {
+    body = <p className="px-2 py-4 text-xs text-soft">Saved highlights are unavailable in this version of the text.</p>;
+  } else if (highlights.length === 0) {
     body = (
       <p className="px-2 py-4 text-xs leading-relaxed text-soft">
         No highlights yet. Select text and choose Highlight to save a passage. You can copy saved highlights as Markdown.

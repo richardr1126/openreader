@@ -5,6 +5,8 @@
  * Both ends resolve through `resolveReadingPositionOrdinal`. A highlight is a
  * row with an end; a bookmark has none.
  */
+export type HighlightSourceText = { key: string; ordinal: number; text: string };
+
 export type DocumentBookmark = {
   id: string;
   documentId: string;
@@ -16,6 +18,8 @@ export type DocumentBookmark = {
   /** Half-open UTF-16 offsets in endpoint text; null means the full endpoint. */
   startOffset?: number | null;
   endOffset?: number | null;
+  /** Display text only where speech preprocessing changed a segment. */
+  sourceTexts?: HighlightSourceText[] | null;
   /** Optional user-given name; null shows the snippet instead. */
   label: string | null;
   /** The bookmarked sentence or the start of the highlight, for list display. */
@@ -34,6 +38,7 @@ export type CreateDocumentBookmarkInput = {
   endSegmentOrdinal?: number;
   startOffset?: number;
   endOffset?: number;
+  sourceTexts?: HighlightSourceText[];
   label?: string | null;
   snippet: string;
 };

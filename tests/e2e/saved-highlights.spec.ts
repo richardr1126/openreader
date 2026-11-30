@@ -22,10 +22,27 @@ async function selectPassage(page: Page, surface: Locator, text: string) {
           range.setStart(node, at - cursor); range.setEnd(node, at - cursor + 1);
           const rect = range.getBoundingClientRect();
           const frame = doc.defaultView?.frameElement?.getBoundingClientRect();
-          // PDF.js's selection font includes extra descent below the printed
-          // glyph. Aim within its upper half, where the visible text lies.
-          const pdf = element.classList.contains('react-pdf__Page__textContent');
-          return { x: (trailing ? rect.right : rect.left) + (frame?.left ?? 0), y: rect.top + rect.height * (pdf ? 0.25 : 0.5) + (frame?.top ?? 0) };
+          const caretDoc = doc as Document & {
+            caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+            caretRangeFromPoint?: (x: number, y: number) => Range | null;
+          };
+          // The PDF text layer uses a selection font whose box need not have
+          // its glyph at the midpoint. Ask the browser where the native caret
+          // actually lands, then drive that point with the mouse.
+          for (const yPart of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+            for (const xPart of trailing ? [0.8, 0.95, 0.6] : [0.2, 0.05, 0.4]) {
+              const x = rect.left + rect.width * xPart, y = rect.top + rect.height * yPart;
+              const hit = doc.elementFromPoint(x, y);
+              if (!hit || (hit !== node.parentElement && !node.parentElement?.contains(hit))) continue;
+              const position = caretDoc.caretPositionFromPoint?.(x, y);
+              const fallback = position ? null : caretDoc.caretRangeFromPoint?.(x, y);
+              if ((position?.offsetNode ?? fallback?.startContainer) === node
+                && (position?.offset ?? fallback?.startOffset) === at - cursor + (trailing ? 1 : 0)) {
+                return { x: x + (frame?.left ?? 0), y: y + (frame?.top ?? 0) };
+              }
+            }
+          }
+          throw new Error(`No selectable caret at the passage ${trailing ? 'end' : 'start'}`);
         }
         cursor += node.length;
       }
@@ -41,6 +58,7 @@ async function selectPassage(page: Page, surface: Locator, text: string) {
 }
 
 const cases = [
+  { file: 'highlight-source.txt', title: 'highlight-source.txt', surface: 'html', passage: 'https://example.org/path', cut: 'example', left: 'https://', right: '.org/path' },
   { file: 'sample.md', title: 'sample.md', surface: 'html', passage: 'test document with basic', cut: 'document', left: 'test', right: 'with basic' },
   { file: 'french-sample.txt', title: 'french-sample.txt', surface: 'html', passage: 'fenêtres tombait sur le jardin.', cut: 'tombait', left: 'fenêtres', right: 'sur le jardin.' },
   { file: 'sample.pdf', title: 'sample.pdf', surface: 'pdf', passage: 'chapter one text used', cut: 'one text', left: 'chapter', right: 'used' },
@@ -84,5 +102,10 @@ for (const fixture of cases) {
     await expect(list.getByRole('listitem')).toHaveCount(2);
     await expect(list.getByRole('button', { name: fixture.left, exact: true })).toBeVisible();
     await expect(list.getByRole('button', { name: fixture.right, exact: true })).toBeVisible();
+    await expect.poll(() => surface.evaluate((element) => {
+      const view = element.ownerDocument.defaultView as Window & { CSS: typeof CSS & { highlights?: HighlightRegistry } };
+      return Array.from(view.CSS.highlights?.get('openreader-saved-highlight') ?? [])
+        .map((range) => (range as Range).toString().trim()).filter(Boolean).sort();
+    })).toEqual([fixture.left, fixture.right].sort());
   });
 }

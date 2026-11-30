@@ -1,5 +1,5 @@
-import { isHighlight, type CreateDocumentBookmarkInput, type DocumentBookmark, type HighlightEdit } from '@/types/bookmarks';
-import type { CanonicalTtsSegment } from '@openreader/tts/segment-plan';
+import { isHighlight, type CreateDocumentBookmarkInput, type DocumentBookmark, type HighlightEdit, type HighlightSourceText } from '@/types/bookmarks';
+import { normalizeSegmentIdentityText, type CanonicalTtsSegment } from '@openreader/tts/segment-plan';
 
 export const BOOKMARK_SNIPPET_DISPLAY_LENGTH = 200;
 
@@ -41,9 +41,23 @@ export type ResolvedHighlight = {
   end: number;
   startOffset?: number;
   endOffset?: number;
+  sourceTexts?: HighlightSourceText[];
 };
 
-export type HighlightRange = Pick<ResolvedHighlight, 'start' | 'end' | 'startOffset' | 'endOffset'>;
+export type HighlightRange = Pick<ResolvedHighlight, 'start' | 'end' | 'startOffset' | 'endOffset' | 'sourceTexts'>;
+
+export function annotationPlan(plan: readonly PlanSegment[], sources: readonly HighlightSourceText[] = []): readonly PlanSegment[] {
+  if (sources.length === 0) return plan;
+  const counts = new Map<string, number>();
+  for (const segment of plan) counts.set(segment.key, (counts.get(segment.key) ?? 0) + 1);
+  return plan.map((segment) => {
+    const matching = sources.filter((source) => source.key === segment.key);
+    const source = matching.findLast((source) => source.ordinal === segment.ordinal)
+      ?? (counts.get(segment.key) === 1 && matching.length === 1 ? matching[0] : undefined);
+    return source && normalizeSegmentIdentityText(source.text) === normalizeSegmentIdentityText(segment.text)
+      ? { ...segment, text: source.text } : segment;
+  });
+}
 
 /**
  * Place each highlight in the plan by the keys of its first and last
@@ -65,16 +79,19 @@ export function resolveHighlights(
   const resolved: ResolvedHighlight[] = [];
   for (const highlight of bookmarks) {
     if (!isHighlight(highlight) || highlight.endSegmentKey === null) continue;
-    const first = locate(highlight.segmentKey, highlight.segmentOrdinal);
-    const last = locate(highlight.endSegmentKey, highlight.endSegmentOrdinal!);
+    const sourcePlan = annotationPlan(plan, highlight.sourceTexts ?? []);
+    const firstLocation = locate(highlight.segmentKey, highlight.segmentOrdinal);
+    const lastLocation = locate(highlight.endSegmentKey, highlight.endSegmentOrdinal!);
+    const first = sourcePlan.find((segment) => segment.ordinal === firstLocation?.ordinal);
+    const last = sourcePlan.find((segment) => segment.ordinal === lastLocation?.ordinal);
     if (!first || !last || first.ordinal > last.ordinal) continue;
     const startOffset = highlight.startOffset ?? 0;
     const endOffset = highlight.endOffset ?? last.text.length;
     if (!validOffset(first.text, startOffset) || !validOffset(last.text, endOffset)
       || (first.ordinal === last.ordinal && startOffset >= endOffset)) continue;
-    resolved.push({ highlight, start: first.ordinal, end: last.ordinal, startOffset, endOffset });
+    resolved.push({ highlight, start: first.ordinal, end: last.ordinal, startOffset, endOffset, sourceTexts: highlight.sourceTexts ?? undefined });
   }
-  return resolved.sort((a, b) => a.start - b.start || a.end - b.end);
+  return resolved.sort((a, b) => a.start - b.start || (a.startOffset ?? 0) - (b.startOffset ?? 0) || a.end - b.end || (a.endOffset ?? 0) - (b.endOffset ?? 0));
 }
 
 function validOffset(text: string, offset: number): boolean {
@@ -110,6 +127,7 @@ function coordinates(plan: readonly PlanSegment[]) {
 }
 
 export function highlightCoverage(plan: readonly PlanSegment[], highlights: readonly ResolvedHighlight[], target: HighlightRange) {
+  plan = annotationPlan(plan, [...highlights.flatMap((entry) => entry.sourceTexts ?? []), ...target.sourceTexts ?? []]);
   const { bounds } = coordinates(plan);
   const selected = bounds(target);
   if (!selected) return { covered: false, overlaps: false };
@@ -129,6 +147,8 @@ export function editHighlightRanges(
   plan: readonly PlanSegment[], rows: readonly DocumentBookmark[], target: HighlightRange, mode: 'add' | 'remove',
 ): HighlightEdit | null {
   const expected = rows.filter(isHighlight);
+  const canonical = plan;
+  plan = annotationPlan(plan, [...expected.flatMap((row) => row.sourceTexts ?? []), ...target.sourceTexts ?? []]);
   const placed = resolveHighlights(plan, expected);
   const { bounds, range } = coordinates(plan);
   const selection = bounds(target);
@@ -142,6 +162,8 @@ export function editHighlightRanges(
       segmentKey: first.key, segmentOrdinal: first.ordinal,
       endSegmentKey: last.key, endSegmentOrdinal: last.ordinal,
       startOffset: entry.startOffset ?? 0, endOffset: entry.endOffset ?? last.text.length,
+      sourceTexts: plan.filter((segment) => segment.ordinal >= entry.start && segment.ordinal <= entry.end
+        && segment.text !== canonical.find((item) => item.ordinal === segment.ordinal)?.text).map((segment) => ({ key: segment.key, ordinal: segment.ordinal, text: segment.text })),
       label: source?.label ?? null, snippet: truncateBookmarkSnippet(highlightText(plan, entry)),
     };
   };
@@ -180,6 +202,7 @@ export function editHighlightRanges(
       id: row.id, segmentKey: row.segmentKey, segmentOrdinal: row.segmentOrdinal,
       endSegmentKey: row.endSegmentKey!, endSegmentOrdinal: row.endSegmentOrdinal!,
       ...(row.startOffset == null ? {} : { startOffset: row.startOffset, endOffset: row.endOffset! }),
+      sourceTexts: row.sourceTexts ?? undefined,
       label: row.label, snippet: row.snippet,
     })), ...added],
   };
@@ -196,6 +219,7 @@ export function highlightsOverlapping(
 
 /** The full text of a highlight's sentences, joined as they are read. */
 export function highlightText(plan: readonly PlanSegment[], entry: HighlightRange): string {
+  plan = annotationPlan(plan, entry.sourceTexts ?? []);
   return plan
     .filter((segment) => segment.ordinal >= entry.start && segment.ordinal <= entry.end)
     .map((segment) => segment.text.slice(segment.ordinal === entry.start ? entry.startOffset ?? 0 : 0,

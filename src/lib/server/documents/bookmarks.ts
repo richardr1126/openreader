@@ -1,7 +1,7 @@
 import { documents, userDocumentBookmarks } from '@openreader/database/schema';
 import { runInDbTransaction } from '@openreader/database/run-in-transaction';
 import { and, eq } from 'drizzle-orm';
-import type { DocumentBookmark } from '@/types/bookmarks';
+import type { DocumentBookmark, HighlightSourceText } from '@/types/bookmarks';
 import { parseReadingPositionInput } from '@/lib/shared/reading-position';
 
 export const BOOKMARK_LABEL_MAX_LENGTH = 200;
@@ -13,7 +13,8 @@ export async function editBookmarksAtomically<T>(documentId: string, userId: str
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   edit: (conn: any) => Promise<T>): Promise<T> {
   return runInDbTransaction(async (conn) => {
-    await conn.update(documents).set({ id: documentId }).where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
+    const owned = await conn.update(documents).set({ id: documentId }).where(and(eq(documents.id, documentId), eq(documents.userId, userId))).returning({ id: documents.id });
+    if (owned.length === 0) throw new Error('Document is no longer available to this reader');
     return edit(conn);
   });
 }
@@ -29,6 +30,7 @@ export type BookmarkRow = {
   endSegmentOrdinal: number | null;
   startOffset: number | null;
   endOffset: number | null;
+  sourceTexts: string | null;
   label: string | null;
   snippet: string;
   createdAt: number | null;
@@ -45,6 +47,7 @@ export const bookmarkSelection = {
   endSegmentOrdinal: userDocumentBookmarks.endSegmentOrdinal,
   startOffset: userDocumentBookmarks.startOffset,
   endOffset: userDocumentBookmarks.endOffset,
+  sourceTexts: userDocumentBookmarks.sourceTexts,
   label: userDocumentBookmarks.label,
   snippet: userDocumentBookmarks.snippet,
   createdAt: userDocumentBookmarks.createdAt,
@@ -59,6 +62,7 @@ export type ParsedBookmarkCreate = {
   endSegmentOrdinal: number | null;
   startOffset: number | null;
   endOffset: number | null;
+  sourceTexts: string | null;
   label: string | null;
   snippet: string;
 };
@@ -112,6 +116,14 @@ export function parseBookmarkCreateBody(body: unknown): ParseResult<ParsedBookma
   const label = normalizeBookmarkLabel(record.label);
   const startOffset = record.startOffset ?? null;
   const endOffset = record.endOffset ?? null;
+  const sourceTexts = record.sourceTexts ?? null;
+  if (sourceTexts !== null && (end.endSegmentKey === null || !Array.isArray(sourceTexts) || sourceTexts.length > 1000
+    || sourceTexts.some((source) => !source || typeof source !== 'object' || typeof source.key !== 'string'
+      || !source.key || source.key.length > 1000 || !Number.isSafeInteger(source.ordinal) || source.ordinal < 0
+      || typeof source.text !== 'string' || source.text.length > 100_000)
+    || JSON.stringify(sourceTexts).length > 1_000_000)) {
+    return { ok: false, error: 'Invalid highlight source text' };
+  }
   if ((startOffset === null) !== (endOffset === null)
     || (startOffset !== null && (!Number.isSafeInteger(startOffset) || (startOffset as number) < 0
       || !Number.isSafeInteger(endOffset) || (endOffset as number) < 0 || end.endSegmentKey === null
@@ -125,7 +137,8 @@ export function parseBookmarkCreateBody(body: unknown): ParseResult<ParsedBookma
 
   return {
     ok: true,
-    value: { id, ...position, ...end, startOffset: startOffset as number | null, endOffset: endOffset as number | null, label: label ?? null, snippet },
+    value: { id, ...position, ...end, startOffset: startOffset as number | null, endOffset: endOffset as number | null,
+      sourceTexts: sourceTexts === null ? null : JSON.stringify((sourceTexts as HighlightSourceText[]).map(({ key, ordinal, text }) => ({ key, ordinal, text }))), label: label ?? null, snippet },
   };
 }
 
@@ -140,6 +153,7 @@ export function toDocumentBookmark(row: BookmarkRow): DocumentBookmark {
     endSegmentOrdinal: row.endSegmentOrdinal === null ? null : Number(row.endSegmentOrdinal),
     startOffset: row.startOffset ?? null,
     endOffset: row.endOffset ?? null,
+    sourceTexts: row.sourceTexts ? JSON.parse(row.sourceTexts) as HighlightSourceText[] : null,
     label: row.label ?? null,
     snippet: row.snippet ?? '',
     createdAtMs: Number(row.createdAt ?? 0),
