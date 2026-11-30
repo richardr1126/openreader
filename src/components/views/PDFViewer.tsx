@@ -183,8 +183,9 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
 
   const { highlights: savedHighlights, declarations: savedDeclarations, selectionSink } = useReaderHighlights();
 
-  // A selection on the text layer offers to highlight the sentences it covers,
-  // resolved within each parsed block it crosses.
+  // Resolve selected characters within their parsed source blocks. PDF.js
+  // selection-font boxes can extend beyond a block, so a span's midpoint is
+  // not a reliable way to decide which source owns the selection.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -192,22 +193,15 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
       if (!container.contains(range.commonAncestorContainer)) return null;
       const { segmentsByBlock: index, parsedDocument: parsed } = tapStateRef.current;
       if (!parsed) return null;
-      const units = new Map<string, HTMLElement[]>();
-      for (const span of container.querySelectorAll<HTMLElement>('.react-pdf__Page__textContent span')) {
-        if (!range.intersectsNode(span)) continue;
-        const rect = span.getBoundingClientRect();
-        const unit = resolvePdfBlockAtPoint(container, parsed, {
-          clientX: (rect.left + rect.right) / 2,
-          clientY: (rect.top + rect.bottom) / 2,
-          target: span,
-        });
-        if (unit && !units.has(unit.sourceKey)) units.set(unit.sourceKey, unit.spans);
-      }
+      const units = Array.from(index.keys()).flatMap((key) => {
+        const spans = pdfBlockSpans(container, parsed, key);
+        return spans?.some((span) => range.intersectsNode(span)) ? [{ key, spans }] : [];
+      });
       return preciseSelectionInUnits(
         range,
-        Array.from(units),
-        ([, spans]) => spans,
-        ([key]) => index.get(key) ?? [],
+        units,
+        ({ spans }) => spans,
+        ({ key }) => index.get(key) ?? [],
       );
     }, selectionSink);
   }, [selectionSink, tapStateRef]);
@@ -297,6 +291,10 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
   const failedSurfaceKeyRef = useRef<string | null>(null);
   const activeLayoutKeyRef = useLatestRef(layoutKey);
   const activeCanvasLayoutKeyRef = useLatestRef(canvasLayoutKey);
+  // React-PDF rebuilds its text layer when these callbacks change. Revealing
+  // the ready reader changes the shell's error handler, which must not tear
+  // down text a user has just started selecting.
+  const surfaceCallbacksRef = useLatestRef({ onReady, onError });
 
   const commitSurfacePart = useCallback((
     key: string | null,
@@ -308,15 +306,15 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
     committedSurfacePartsRef.current.set(key, parts);
     if (!parts.has('canvas') || !parts.has('text') || !parts.has('highlight')) return;
     readySurfaceKeyRef.current = key;
-    onReady?.();
-  }, [activeSurfaceKeyRef, onReady]);
+    surfaceCallbacksRef.current.onReady?.();
+  }, [activeSurfaceKeyRef, surfaceCallbacksRef]);
 
   const reportSurfaceCommitError = useCallback((error: Error) => {
     const key = activeSurfaceKeyRef.current;
     if (!key || readySurfaceKeyRef.current || failedSurfaceKeyRef.current === key) return;
     failedSurfaceKeyRef.current = key;
-    onError?.(error);
-  }, [activeSurfaceKeyRef, onError]);
+    surfaceCallbacksRef.current.onError?.(error);
+  }, [activeSurfaceKeyRef, surfaceCallbacksRef]);
 
   // Saved highlights paint on the text layer once it is ready for this layout;
   // narration paints with overlays, so these ranges stay valid until it rebuilds.

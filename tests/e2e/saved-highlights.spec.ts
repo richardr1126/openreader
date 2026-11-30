@@ -5,8 +5,21 @@ import { uploadLibraryFiles } from './support/upload';
 
 /** Read glyph geometry, then select with the mouse exactly as in the visible journey. */
 async function selectPassage(page: Page, surface: Locator, text: string) {
-  const points = await surface.evaluate((element, selected) => {
+  const points = await surface.evaluate(async (element, selected) => {
     const doc = element.ownerDocument;
+    await doc.fonts.ready;
+    // Coordinate-driven mouse actions need the same stable-layout guarantee
+    // as Playwright's locator actions. PDF fonts and the fit-to-page resize
+    // can finish after the first text layer becomes visible.
+    let previous = '';
+    let stable = 0;
+    while (stable < 2) {
+      await new Promise<void>((resolve) => doc.defaultView!.requestAnimationFrame(() => resolve()));
+      const rect = element.getBoundingClientRect();
+      const current = `${rect.x}:${rect.y}:${rect.width}:${rect.height}`;
+      stable = current === previous ? stable + 1 : 0;
+      previous = current;
+    }
     const walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     const nodes: Text[] = [];
     let node: Node | null;

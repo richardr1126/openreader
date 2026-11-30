@@ -19,7 +19,7 @@ import { highlightBackground } from '@/lib/shared/reader-appearance';
 import { Button } from '@/components/ui';
 import { HighlighterIcon } from '@/components/icons/Icons';
 
-/** A text selection a reader resolved to whole sentences. */
+/** A precise text selection resolved against the document plan. */
 export type ReaderSelection = HighlightRange & {
   /** The selection's bounds in the top-level viewport. */
   rect: { left: number; top: number; right: number; bottom: number };
@@ -60,9 +60,9 @@ export function useReaderHighlights(): ReaderHighlightsValue {
 
 /**
  * Saved highlights for one open document. Readers paint `highlights` and
- * report the sentences a selection covers; this owns the Highlight button
+ * report the text a selection covers; this owns the Highlight button
  * over a selection and the H shortcut, which highlights the selection or, with
- * none, toggles the sentence being read.
+ * none, toggles the passage being read.
  */
 export function ReaderHighlightsProvider({
   documentId,
@@ -88,7 +88,7 @@ export function ReaderHighlightsProvider({
       return () => sourcesRef.current.delete(read);
     },
   }), []);
-  // Only a selection entirely inside one highlight offers to remove it.
+  // Fully covered selections offer removal; mixed selections offer both edits.
   const coveringOf = useCallback((target: HighlightRange) => highlightCoverage(playbackSegments, highlights, target), [playbackSegments, highlights]);
   const coverage = useMemo(() => selection ? coveringOf(selection) : { covered: false, overlaps: false }, [selection, coveringOf]);
 
@@ -179,7 +179,7 @@ function SelectionAction({
 
 /**
  * Report the selection in `doc` to `sink` through `resolve`, which maps it to
- * whole sentences or null. `offset` moves a frame document's rects into the
+ * precise plan ranges or null. `offset` moves a frame document's rects into the
  * top viewport. Returns the unbind.
  */
 export function bindSelectionReporting(
