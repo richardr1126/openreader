@@ -221,12 +221,18 @@ export function bindSelectionReporting(
     timer = setTimeout(update, 120);
   };
   doc.addEventListener('selectionchange', schedule);
+  doc.addEventListener('pointerup', schedule);
   doc.addEventListener('scroll', schedule, true);
   view.addEventListener('resize', schedule);
+  // The ready reader replaces its disabled selection sink after paint. A
+  // selection made during that handoff must still offer its action even if
+  // its selectionchange event preceded this binding.
+  schedule();
   return () => {
     if (timer !== null) clearTimeout(timer);
     removeSource();
     doc.removeEventListener('selectionchange', schedule);
+    doc.removeEventListener('pointerup', schedule);
     doc.removeEventListener('scroll', schedule, true);
     view.removeEventListener('resize', schedule);
     if (reported) report(null);
