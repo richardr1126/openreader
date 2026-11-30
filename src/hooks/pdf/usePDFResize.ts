@@ -16,9 +16,13 @@ export function usePDFResize(
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    // Measure before the first paint; the observer below is debounced.
-    setContainerWidth(container.clientWidth);
-    setContainerHeight(container.clientHeight);
+    // Match ResizeObserver's content box before the first paint. clientWidth
+    // includes padding; mixing the two sizes caused a delayed scale change
+    // that rebuilt the text layer just after the reader became selectable.
+    const style = getComputedStyle(container);
+    const padding = (value: string) => Number.parseFloat(value) || 0;
+    setContainerWidth(container.clientWidth - padding(style.paddingLeft) - padding(style.paddingRight));
+    setContainerHeight(container.clientHeight - padding(style.paddingTop) - padding(style.paddingBottom));
 
     const debouncedResize = debounce((width: unknown) => {
       setContainerWidth(Number(width));
