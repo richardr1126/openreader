@@ -9,6 +9,25 @@ product bug to root-cause, not a test to retry or loosen (CI runs with
 `failOnFlakyTests`). Entries name tests and helpers rather than line numbers,
 which drift. Remove an entry once its fix lands.
 
+## Local WebKit page and interaction stalls
+
+- **First logged:** 2026-11-30, while validating reader annotations.
+- **Reproduces on `main`:** at `8ffcd472`, the unchanged keyboard,
+  signed-out-visit and reader-appearance journeys produced 11 failures and
+  2 passes, including bootstrap, with `pnpm exec playwright test
+  tests/e2e/keyboard-accessibility.spec.ts tests/e2e/signed-out-visit.spec.ts
+  tests/e2e/reader-appearance.spec.ts --project=webkit --repeat-each=3`.
+- **Failure modes:** clicking Close changelog stalls waiting for a stable
+  element before a reader opens; guest navigation stays on sign-in; page
+  navigation and reader opening time out. The feature-branch full matrix also
+  saw `browserContext.newPage` report that its target had closed. The app's
+  unauthenticated session endpoint still returned HTTP 200 in about 30 ms.
+- **Environment:** macOS 27, existing Chromium/WebKit matrix and 50% workers.
+  Native computer use reported the Mac locked during the failures. Its relation
+  to the WebKit stalls is unconfirmed; native inspection requires an unlock.
+- **Status:** open. Local WebKit validation is limited until this reproducer
+  can run normally. No test assertions, retries or browser projects were changed.
+
 ## WebKit playback journey
 
 - **Test:** `tests/e2e/playback-controls.spec.ts`, "anonymous user controls
