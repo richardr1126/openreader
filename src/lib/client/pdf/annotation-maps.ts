@@ -28,7 +28,8 @@ export function pdfFragmentCharacters(text: string, visible?: readonly Annotatio
   const matches = letters?.map((entry) => entry.char).join('') === wanted;
   let cursor = 0;
   return Array.from({ length: text.length }, (_, offset) => ({ char: text[offset],
-    pos: /\s/u.test(text[offset]) ? null : matches ? letters![cursor++].pos : null }));
+    pos: /\s/u.test(text[offset]) ? null : matches ? letters![cursor++].pos : null,
+    unavailable: visible !== undefined && !matches }));
 }
 
 export function pdfAnnotationMaps(container: HTMLElement, index: ReturnType<typeof indexPdfAnnotationFragments>, candidates: ReadonlyMap<string, SeekCandidate[]>): AnnotationUnitMap[] {

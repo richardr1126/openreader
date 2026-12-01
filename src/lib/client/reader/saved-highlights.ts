@@ -2,7 +2,7 @@
 
 import { paintRangeHighlights } from '@/lib/client/highlight-range-painter';
 import { type SeekCandidate } from '@/lib/client/reader/segment-hit';
-import { rangeForHighlightInUnit, mapAnnotationUnit, highlightSourceMismatch } from '@/lib/client/reader/selection-range';
+import { rangesForHighlightInUnit, mapAnnotationUnit, highlightUnavailableInUnit, type AnnotationUnitMap } from '@/lib/client/reader/selection-range';
 import type { ResolvedHighlight } from '@/lib/client/reader/bookmarks';
 
 /** The highlight name every reader paints saved highlights under. */
@@ -13,6 +13,23 @@ export type HighlightUnit = {
   roots: readonly Node[];
   candidates: readonly SeekCandidate[];
 };
+
+/** A failed visible fragment makes the entire saved mark unavailable in this
+ * document, including any earlier fragment that mapped successfully. */
+export function savedHighlightRanges(maps: Iterable<AnnotationUnitMap>, highlights: readonly ResolvedHighlight[]) {
+  const units = Array.from(maps);
+  const ranges: Range[] = [];
+  const unavailable = new Set<string>();
+  for (const entry of highlights) {
+    if (units.some((map) => highlightUnavailableInUnit(map, entry))) {
+      unavailable.add(entry.highlight.id);
+      continue;
+    }
+    for (const map of units) ranges.push(...rangesForHighlightInUnit(map, { ...entry,
+      startOffset: entry.highlight.startOffset ?? undefined, endOffset: entry.highlight.endOffset ?? undefined }));
+  }
+  return { ranges, unavailable };
+}
 
 /**
  * Paint saved highlights in `doc` across the given rendered units, below the
@@ -26,8 +43,7 @@ export function paintSavedHighlights(
   language?: string,
 ): Set<string> {
   void language;
-  const ranges: Range[] = [];
-  const unavailable = new Set<string>();
+  const maps: AnnotationUnitMap[] = [];
   if (highlights.length > 0) {
     for (const unit of units) {
       const { candidates } = unit;
@@ -36,15 +52,10 @@ export function paintSavedHighlights(
       const last = candidates[candidates.length - 1].ordinal;
       const overlapping = highlights.filter((entry) => entry.start <= last && entry.end >= first);
       if (!overlapping.length) continue;
-      const map = mapAnnotationUnit(unit.roots, candidates);
-      for (const entry of overlapping) {
-        if (highlightSourceMismatch(map, entry)) unavailable.add(entry.highlight.id);
-        const range = rangeForHighlightInUnit(map, { ...entry,
-          startOffset: entry.highlight.startOffset ?? undefined, endOffset: entry.highlight.endOffset ?? undefined });
-        if (range) ranges.push(range);
-      }
+      maps.push(mapAnnotationUnit(unit.roots, candidates));
     }
   }
+  const { ranges, unavailable } = savedHighlightRanges(maps, highlights);
   paintRangeHighlights(doc, SAVED_HIGHLIGHT, ranges, declarations, 1);
   return unavailable;
 }

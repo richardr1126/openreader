@@ -13,8 +13,8 @@ import type { ParsedPdfBlock, ParsedPdfPage } from '@/types/parsed-pdf';
 import { resolvePdfBlockAtPoint } from '@/lib/client/pdf';
 import { indexPdfAnnotationFragments, pdfAnnotationMaps } from '@/lib/client/pdf/annotation-maps';
 import { indexSegmentsBySource, resolvePointInUnit } from '@/lib/client/reader/segment-hit';
-import { preciseSelectionInMaps, rangeForHighlightInUnit, highlightSourceMismatch, type AnnotationUnitMap } from '@/lib/client/reader/selection-range';
-import { SAVED_HIGHLIGHT } from '@/lib/client/reader/saved-highlights';
+import { preciseSelectionInMaps, type AnnotationUnitMap } from '@/lib/client/reader/selection-range';
+import { SAVED_HIGHLIGHT, savedHighlightRanges } from '@/lib/client/reader/saved-highlights';
 import { paintRangeHighlights } from '@/lib/client/highlight-range-painter';
 import { bindSelectionReporting, useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { bindTapToSeek } from '@/lib/client/reader/tap-to-seek';
@@ -325,13 +325,7 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
     const container = containerRef.current;
     if (!container || !parsedDocument) return;
     if (isPageRendering || textLayerReadyLayoutKey !== layoutKey) return;
-    const ranges: Range[] = [];
-    const unavailable = new Set<string>();
-    if (savedHighlights.length) for (const map of getAnnotationMaps()) for (const entry of savedHighlights) {
-      if (highlightSourceMismatch(map, entry)) unavailable.add(entry.highlight.id);
-      const range = rangeForHighlightInUnit(map, { ...entry, startOffset: entry.highlight.startOffset ?? undefined, endOffset: entry.highlight.endOffset ?? undefined });
-      if (range) ranges.push(range);
-    }
+    const { ranges, unavailable } = savedHighlightRanges(savedHighlights.length ? getAnnotationMaps() : [], savedHighlights);
     paintRangeHighlights(container.ownerDocument, SAVED_HIGHLIGHT, ranges, savedDeclarations, 1);
     reportUnavailable(container, unavailable);
   }, [

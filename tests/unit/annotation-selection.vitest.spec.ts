@@ -1,19 +1,26 @@
 import { expect, test } from 'vitest';
-import { mapAnnotationCharacters, rangeForHighlightInUnit, preciseSelectionInMaps, highlightSourceMismatch, type AnnotationCharacter } from '@/lib/client/reader/selection-range';
+import { mapAnnotationCharacters, rangesForHighlightInUnit, preciseSelectionInMaps, highlightUnavailableInUnit, type AnnotationCharacter } from '@/lib/client/reader/selection-range';
 import { pdfFragmentCharacters, indexPdfAnnotationFragments, pdfAnnotationMaps } from '@/lib/client/pdf/annotation-maps';
 import type { ParsedPdfDocument } from '@/types/parsed-pdf';
+import { savedHighlightRanges } from '@/lib/client/reader/saved-highlights';
+import { resolveHighlights } from '@/lib/client/reader/bookmarks';
+import type { DocumentBookmark } from '@/types/bookmarks';
 
-function textSurface(text: string) {
-  const node = { data: text } as Text;
+function textSurface(parts: string | string[]) {
+  const strings = typeof parts === 'string' ? [parts] : parts;
+  const text = strings.join('');
+  const nodes = strings.map((data) => ({ data }) as Text);
+  const index = (node: Text, offset: number) => strings.slice(0, nodes.indexOf(node)).join('').length + offset;
   function range(a = 0, b = text.length): Range {
-    return { setStart: (_: Text, offset: number) => { a = offset; }, setEnd: (_: Text, offset: number) => { b = offset; },
+    return { setStart: (node: Text, offset: number) => { a = index(node, offset); }, setEnd: (node: Text, offset: number) => { b = index(node, offset); },
       cloneRange: () => range(a, b), collapse: (start: boolean) => { if (start) b = a; else a = b; },
-      comparePoint: (_: Text, offset: number) => offset < a ? -1 : offset > b ? 1 : 0,
+      comparePoint: (node: Text, offset: number) => index(node, offset) < a ? -1 : index(node, offset) > b ? 1 : 0,
       toString: () => text.slice(a, b) } as unknown as Range;
   }
-  Object.assign(node, { ownerDocument: { createRange: () => range() } });
-  const raw: AnnotationCharacter[] = Array.from({ length: text.length }, (_, offset) => ({ char: text[offset], pos: { node, offset } }));
-  return { raw, range };
+  const doc = { createRange: () => range() };
+  for (const node of nodes) Object.assign(node, { ownerDocument: doc });
+  const raw: AnnotationCharacter[] = nodes.flatMap((node) => Array.from({ length: node.data.length }, (_, offset) => ({ char: node.data[offset], pos: { node, offset } })));
+  return { raw, range, nodes };
 }
 
 test('the source extent excludes trailing decorations and retains a complete rewritten URL', () => {
@@ -27,7 +34,7 @@ test('the source extent excludes trailing decorations and retains a complete rew
 test('an EPUB source offset disambiguates an omitted identical earlier passage', () => {
   const surface = textSurface('Go north. Go north.');
   const map = mapAnnotationCharacters(surface.raw, [{ key: 'later', ordinal: 4, text: 'Go north.', sourceOffset: 10 }]);
-  expect(rangeForHighlightInUnit(map, { start: 4, end: 4 })?.toString()).toBe('Go north.');
+  expect(rangesForHighlightInUnit(map, { start: 4, end: 4 }).map(String)).toEqual(['Go north.']);
   expect(map.get(4)?.characters[0]?.offset).toBe(10);
 });
 
@@ -36,7 +43,7 @@ test('PDF missing text-node whitespace retains parsed display offsets and exact 
   const map = mapAnnotationCharacters(pdfFragmentCharacters('Alpha Beta.', surface.raw), [{ key: 'a', ordinal: 0, text: 'Alpha Beta.' }]);
   const selected = preciseSelectionInMaps(surface.range(5, 9), [map]);
   expect(selected).toMatchObject({ startOffset: 6, endOffset: 10 });
-  expect(rangeForHighlightInUnit(map, selected!)?.toString()).toBe('Beta');
+  expect(rangesForHighlightInUnit(map, selected!).map(String)).toEqual(['Beta']);
 });
 
 test('a visible continuation maps into the full passage without requiring the preceding page DOM', () => {
@@ -45,8 +52,45 @@ test('a visible continuation maps into the full passage without requiring the pr
   const map = mapAnnotationCharacters(raw, [{ key: 'river', ordinal: 3, text: 'The river runs north.' }]);
   const selected = preciseSelectionInMaps(surface.range(), [map]);
   expect(selected).toMatchObject({ start: 3, end: 3, startOffset: 10, endOffset: 21 });
-  expect(rangeForHighlightInUnit(map, { start: 3, end: 3 })?.toString()).toBe('runs north.');
-  expect(highlightSourceMismatch(map, { start: 3, end: 3, sourceTexts: [{ key: 'river', ordinal: 3, text: 'The river  runs north.' }] })).toBe(true);
+  expect(rangesForHighlightInUnit(map, { start: 3, end: 3 }).map(String)).toEqual(['runs north.']);
+  expect(highlightUnavailableInUnit(map, { start: 3, end: 3 })).toBe(false);
+  expect(highlightUnavailableInUnit(map, { start: 3, end: 3, sourceTexts: [{ key: 'river', ordinal: 3, text: 'The river  runs north.' }] })).toBe(true);
+});
+
+test('saved PDF paint excludes unrelated nodes between separately owned runs', () => {
+  const surface = textSurface(['Alpha', 'Sidebar', 'Beta.']);
+  const owned = surface.raw.filter((entry) => entry.pos!.node !== surface.nodes[1]);
+  const map = mapAnnotationCharacters(owned, [{ key: 'a', ordinal: 0, text: 'AlphaBeta.' }]);
+  expect(rangesForHighlightInUnit(map, { start: 0, end: 0 }).map(String)).toEqual(['Alpha', 'Beta.']);
+});
+
+test('adjacent PDF spans remain one saved range', () => {
+  const surface = textSurface(['Alpha', 'Beta.']);
+  const map = mapAnnotationCharacters(surface.raw, [{ key: 'a', ordinal: 0, text: 'AlphaBeta.' }]);
+  expect(rangesForHighlightInUnit(map, { start: 0, end: 0 }).map(String)).toEqual(['AlphaBeta.']);
+});
+
+test('a failed visible PDF mapping is unavailable while an unmounted fragment is not', () => {
+  const surface = textSurface('Changed.');
+  const candidate = { key: 'a', ordinal: 0, text: 'Original.' };
+  const failed = mapAnnotationCharacters(pdfFragmentCharacters(candidate.text, surface.raw), [candidate]);
+  const hidden = mapAnnotationCharacters(pdfFragmentCharacters(candidate.text), [candidate]);
+  expect(highlightUnavailableInUnit(failed, { start: 0, end: 0 })).toBe(true);
+  expect(highlightUnavailableInUnit(hidden, { start: 0, end: 0 })).toBe(false);
+  expect(rangesForHighlightInUnit(failed, { start: 0, end: 0 })).toEqual([]);
+});
+
+test('a missing candidate and every ambiguous later candidate make overlapping highlights unavailable', () => {
+  const surface = textSurface('Alpha. Beta.');
+  const candidates = [{ key: 'a', ordinal: 0, text: 'Alpha.' }, { key: 'missing', ordinal: 1, text: 'Missing.' }, { key: 'b', ordinal: 2, text: 'Beta.' }];
+  const map = mapAnnotationCharacters(surface.raw, candidates);
+  const mark: DocumentBookmark = { id: 'saved', documentId: 'doc', segmentKey: 'a', segmentOrdinal: 0,
+    endSegmentKey: 'b', endSegmentOrdinal: 2, label: null, snippet: 'Alpha. Missing. Beta.', createdAtMs: 1, updatedAtMs: 1 };
+  const highlights = resolveHighlights(candidates, [mark]);
+  expect(highlightUnavailableInUnit(map, { start: 2, end: 2 })).toBe(true);
+  expect(savedHighlightRanges([map], highlights)).toEqual({ ranges: [], unavailable: new Set(['saved']) });
+  const first = mapAnnotationCharacters(surface.raw, candidates.slice(0, 1));
+  expect(savedHighlightRanges([first, map], highlights)).toEqual({ ranges: [], unavailable: new Set(['saved']) });
 });
 
 test('a PDF span belonging to one block retains characters whose font boxes extend outside its bounds', () => {

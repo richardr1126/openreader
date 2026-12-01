@@ -103,6 +103,18 @@ async function create(documentId: string, body: unknown) {
 }
 
 describe('document bookmarks API', () => {
+  test('rejects replacement IDs that collide after case and whitespace normalization without changing saved marks', async () => {
+    const { bookmark } = await (await create(PDF_ID, { segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, snippet: 'Original' })).json();
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const replacement = { id, segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, snippet: 'Replacement' };
+    const response = await editHighlights(jsonRequest(`/api/documents/${PDF_ID}/bookmarks`, 'PATCH', {
+      expected: [bookmark], replacements: [replacement, { ...replacement, id: ` ${id.toUpperCase()} ` }],
+    }), docParams(PDF_ID));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'Invalid highlight replacements' });
+    expect(state.sqlite.prepare('SELECT id, snippet FROM user_document_bookmarks').all()).toEqual([{ id: bookmark.id, snippet: 'Original' }]);
+  });
+
   test('atomically splits a highlight, preserves metadata, and rejects a stale retry', async () => {
     const saved = await create(PDF_ID, { segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, startOffset: 0, endOffset: 20, label: 'Note', snippet: 'Original' });
     const { bookmark } = await saved.json();

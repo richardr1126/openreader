@@ -43,7 +43,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     }
     const parsed = body.replacements.map((row) => parseBookmarkCreateBody(row));
     if (parsed.some((row) => !row.ok || !row.value.id || row.value.endSegmentKey === null)
-      || new Set(body.replacements.map((row) => row?.id)).size !== body.replacements.length) {
+      || new Set(parsed.map((row) => row.ok ? row.value.id : null)).size !== parsed.length) {
       return NextResponse.json({ error: 'Invalid highlight replacements' }, { status: 400 });
     }
     return await editBookmarksAtomically(documentId, scope.ownerUserId, async (conn) => {
@@ -82,6 +82,10 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       return NextResponse.json({ bookmarks: stored.map(toDocumentBookmark) });
     });
   } catch (error) {
+    serverLogger.error({
+      event: 'documents.highlights.edit.failed',
+      error: errorToLog(error),
+    }, 'Failed to save document highlights');
     return errorResponse(error, {
       apiErrorMessage: 'Failed to save highlights',
       normalize: { code: 'DOCUMENTS_HIGHLIGHTS_EDIT_FAILED', errorClass: 'db' },

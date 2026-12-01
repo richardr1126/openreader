@@ -6,8 +6,8 @@ import { useLatestRef } from '@/hooks/useLatestRef';
 import { paintRangeHighlights } from '@/lib/client/highlight-range-painter';
 import type { EpubRenderedTextMap } from '@/lib/client/epub/epub-rendered-text-maps';
 import { indexEpubSegmentSpans } from '@/lib/client/epub/epub-segment-hit';
-import { SAVED_HIGHLIGHT } from '@/lib/client/reader/saved-highlights';
-import { mapAnnotationUnit, preciseSelectionInMaps, rangeForHighlightInUnit, highlightSourceMismatch, type AnnotationUnitMap } from '@/lib/client/reader/selection-range';
+import { SAVED_HIGHLIGHT, savedHighlightRanges } from '@/lib/client/reader/saved-highlights';
+import { mapAnnotationUnit, preciseSelectionInMaps, type AnnotationUnitMap } from '@/lib/client/reader/selection-range';
 import { bindSelectionReporting, useReaderHighlights } from '@/components/reader/ReaderHighlights';
 
 /** Reuse the committed section documents and plan ownership. Annotation maps
@@ -18,7 +18,8 @@ export function useEpubSavedHighlights({
   const { playbackSegments } = useTTS();
   const { highlights, declarations, selectionSink, reportUnavailable } = useReaderHighlights();
   const spansBySpine = useMemo(() => indexEpubSegmentSpans(playbackSegments), [playbackSegments]);
-  const state = useLatestRef({ spansBySpine, segments: new Map(playbackSegments.map((segment) => [segment.ordinal, segment])) });
+  const segments = useMemo(() => new Map(playbackSegments.map((segment) => [segment.ordinal, segment])), [playbackSegments]);
+  const state = useLatestRef({ spansBySpine, segments });
   const mapsFor = (doc: Document): AnnotationUnitMap[] => (renderedTextMapsRef.current ?? [])
     .filter((map) => map.content.document === doc && doc.body)
     .map((map) => mapAnnotationUnit([doc.body], (state.current.spansBySpine.get(map.spineIndex) ?? [])
@@ -31,16 +32,7 @@ export function useEpubSavedHighlights({
   useEffect(() => {
     const documents = new Set((renderedTextMapsRef.current ?? []).map((map) => map.content.document));
     for (const doc of documents) {
-      const ranges: Range[] = [];
-      const unavailable = new Set<string>();
-      for (const map of mapsForRef.current(doc)) {
-        for (const entry of highlights) {
-          if (highlightSourceMismatch(map, entry)) unavailable.add(entry.highlight.id);
-          const range = rangeForHighlightInUnit(map, { ...entry,
-            startOffset: entry.highlight.startOffset ?? undefined, endOffset: entry.highlight.endOffset ?? undefined });
-          if (range) ranges.push(range);
-        }
-      }
+      const { ranges, unavailable } = savedHighlightRanges(mapsForRef.current(doc), highlights);
       paintRangeHighlights(doc, SAVED_HIGHLIGHT, ranges, declarations, 1);
       reportUnavailable(doc, unavailable);
     }
