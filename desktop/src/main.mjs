@@ -94,7 +94,10 @@ function showAppPage(pathname) {
   mainWindow.focus();
   const url = `${runtime.baseUrl}${pathname}`;
   // A menu or inbox page replaces an approval the owner had not finished.
-  if (!isApprovalUrl(url)) activeApproval = null;
+  if (!isApprovalUrl(url)) {
+    activeApproval = null;
+    pendingHandoff = null;
+  }
   void mainWindow.loadURL(url);
 }
 
