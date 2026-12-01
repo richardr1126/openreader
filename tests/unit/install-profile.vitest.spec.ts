@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 vi.mock('@/components/icons/Icons', () => {
   const icon = () => null;
   return {
-    DatabaseIcon: icon, InfoIcon: icon, LockIcon: icon, MicrophoneIcon: icon, PaletteIcon: icon,
+    DatabaseIcon: icon, InfoIcon: icon, LinkIcon: icon, LockIcon: icon, MicrophoneIcon: icon, PaletteIcon: icon,
     ServerStackIcon: icon, SlidersIcon: icon, SparkleIcon: icon, UserIcon: icon, UsersIcon: icon, WrenchIcon: icon,
   };
 });
@@ -68,17 +68,17 @@ describe('computeLocation derivation', () => {
 describe('settings sections by install profile', () => {
   test('server keeps the General and Admin grouping', () => {
     expect(groups('server')).toEqual([
-      { label: 'General', sections: ['api:Model & Voice', 'customize:Customize', 'account:Account', 'storage:Storage', 'about:About'] },
+      { label: 'General', sections: ['api:Model & Voice', 'customize:Customize', 'account:Account', 'connected-apps:Connected apps', 'storage:Storage', 'about:About'] },
       { label: 'Admin', sections: ['users:Users', 'access:Access', 'providers:Providers', 'features:Features', 'limits:Limits', 'maintenance:Maintenance'] },
     ]);
     expect(groups('server', false)).toEqual([
-      { label: 'General', sections: ['api:Model & Voice', 'customize:Customize', 'account:Account', 'storage:Storage', 'about:About'] },
+      { label: 'General', sections: ['api:Model & Voice', 'customize:Customize', 'account:Account', 'connected-apps:Connected apps', 'storage:Storage', 'about:About'] },
     ]);
   });
 
   test('desktop hides Users, Access and Limits and regroups the rest under General, Advanced and About', () => {
     expect(groups('desktop')).toEqual([
-      { label: 'General', sections: ['customize:Customize', 'api:Model & Voice', 'providers:Providers', 'storage:Library and storage', 'account:Profile'] },
+      { label: 'General', sections: ['customize:Customize', 'api:Model & Voice', 'providers:Providers', 'storage:Library and storage', 'account:Profile', 'connected-apps:Connected apps'] },
       { label: 'Advanced', sections: ['features:Features', 'maintenance:Maintenance'] },
       { label: 'About', sections: ['about:About'] },
     ]);
@@ -86,7 +86,7 @@ describe('settings sections by install profile', () => {
 
   test('admin-only sections stay admin-only on every profile', () => {
     const desktopNonAdmin = groups('desktop', false).flatMap((group) => group.sections);
-    expect(desktopNonAdmin).toEqual(['customize:Customize', 'api:Model & Voice', 'storage:Library and storage', 'account:Profile', 'about:About']);
+    expect(desktopNonAdmin).toEqual(['customize:Customize', 'api:Model & Voice', 'storage:Library and storage', 'account:Profile', 'connected-apps:Connected apps', 'about:About']);
   });
 
   test('respects the per-user provider tab flag', () => {

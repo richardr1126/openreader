@@ -22,6 +22,7 @@ import { useAuthSession } from '@/hooks/useAuthSession';
 import { normalizeVersion } from '@/lib/shared/changelog';
 import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { AccountSettingsPanel } from './AccountSettingsPanel';
+import { ConnectedAppsSettingsPanel } from './ConnectedAppsSettingsPanel';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
 import { CustomizeSettingsPanel } from './CustomizeSettingsPanel';
 import { ProviderSettingsPanel } from './ProviderSettingsPanel';
@@ -182,6 +183,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                   {runtimeConfig.enableTtsProvidersTab && activeSection === 'api' ? <ProviderSettingsPanel active /> : null}
                   {activeSection === 'customize' ? <CustomizeSettingsPanel /> : null}
                   {activeSection === 'account' ? <AccountSettingsPanel /> : null}
+                  {activeSection === 'connected-apps' ? <ConnectedAppsSettingsPanel /> : null}
                   {activeSection === 'storage' ? <StorageSettingsPanel /> : null}
                   {activeSection === 'about' ? <AboutSettingsPanel /> : null}
                   {isAdmin && activeSection === 'users' ? <AdminUsersPanel /> : null}

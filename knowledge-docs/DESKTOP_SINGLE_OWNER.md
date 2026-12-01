@@ -161,7 +161,7 @@ type SettingsSection = {
 
 Everything else stays: Customize, Model & Voice, Providers (with reader choices
 and generation settings), Library and storage, Features (documents, Gutenberg),
-Maintenance/System check, Acknowledgements and the tip link.
+Maintenance/System check, Connected apps, Acknowledgements and the tip link.
 
 The Account section becomes a small **Profile** section: display name and Export My Data. Delete account stays hidden: removing the only owner leaves nothing to sign in as.
 
@@ -169,8 +169,8 @@ The Account section becomes a small **Profile** section: display name and Export
 
 - **Settings layout.** On desktop, Admin and General merge into one sidebar
   (there is only one person, so the "Admin" label means nothing): *General*
-  (Customize, Model & Voice, Providers, Library and storage, Profile),
-  *Advanced* (Features, Maintenance), *About* (Acknowledgements, Support). The
+  (Customize, Model & Voice, Providers, Library and storage, Profile,
+  Connected apps), *Advanced* (Features, Maintenance), *About* (Acknowledgements, Support). The
   layout lives in `src/components/settings/settings-sections.ts`. Section ids stay
   the same, so links and tests keep working; only grouping and labels change by
   profile.
@@ -192,7 +192,20 @@ The preload bridge is a capability, not a mode. The UI shows a native action
 only when `window.openreaderDesktop?.revealPath` (and similar) exists. A desktop
 owner who opens the loopback URL in an ordinary browser has no session there
 (the cookie lives only in the Electron window) and lands on sign-in, which
-offers no way in. That is intended.
+offers no way in. That is intended for the app itself.
+
+Connected apps are the exception: their approval starts in the system browser.
+On desktop, an app's OAuth sign-in page and the signed-out device page show
+**Open OpenReader Desktop**, an `openreader://oauth/authorize?…` or
+`openreader://oauth/device?user_code=…` link. The shell (`desktop/src/handoff.mjs`)
+maps it to the authorize endpoint (dropping Better Auth's signing parameters and
+the `login`/`select_account` prompts the owner cannot answer) or the device
+page, and loads it in the signed-in window. Nothing else is accepted, and the
+owner still chooses Allow or Deny on the consent screen. When the decision
+redirects to the app's loopback address or callback scheme, the system opens it
+and the window returns to Settings → Connected apps. A device link without a
+code opens the code-entry page. The link is presentation:
+`installProfile` only decides which button the page shows.
 
 ## Local voices (model download UX)
 
@@ -319,7 +332,7 @@ Implemented (web app):
   email; Compute hides per-user limits (max upload size stays, under
   "Uploads"); Account becomes Profile (display name and data export); there is no user
   menu. Desktop groups: General (Appearance,
-  Model & Voice, Providers, Library and storage, Profile), Advanced (Instance,
+  Model & Voice, Providers, Library and storage, Profile, Connected apps), Advanced (Instance,
   Compute, Maintenance), About. The per-user tab (`api`, "Model & Voice") holds
   provider, model, default voice and model speed; the shared providers
   (`providers`, "Providers") sit beside it in General.

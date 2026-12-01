@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
+import { handoffLinksInArgv, handoffPath, PROTOCOL } from './handoff.mjs';
 import { buildMenu } from './menu.mjs';
 import { DOCUMENT_EXTENSIONS, DocumentInbox, documentPathsInArgv } from './open-documents.mjs';
 import { exchangeLaunchToken, startRuntime } from './runtime.mjs';
@@ -91,7 +92,43 @@ function showAppPage(pathname) {
   if (!runtime || !mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
-  void mainWindow.loadURL(`${runtime.baseUrl}${pathname}`);
+  const url = `${runtime.baseUrl}${pathname}`;
+  // A menu or inbox page replaces an approval the owner had not finished.
+  if (!isApprovalUrl(url)) {
+    activeApproval = null;
+    pendingHandoff = null;
+  }
+  void mainWindow.loadURL(url);
+}
+
+// A connected app's approval handed over from the system browser (handoff.mjs).
+// It waits for the runtime when it arrives during launch.
+let pendingHandoff = null;
+// The approval the owner is deciding. Signing in again resumes it, and once the
+// decision sends the browser on to the app the window returns to Connected apps.
+let activeApproval = null;
+// The owner session exists once launch has signed in.
+let signedIn = false;
+
+function openHandoff(link) {
+  const pathname = handoffPath(link);
+  if (!pathname) return;
+  activeApproval = pathname;
+  if (runtime && mainWindow && signedIn && !reauthenticating) showAppPage(pathname);
+  else pendingHandoff = pathname;
+}
+
+/** Whether a window URL is still part of an approval: authorize, consent or device. */
+function isApprovalUrl(url) {
+  const { pathname } = new URL(url);
+  return pathname.startsWith('/oauth/') || pathname.startsWith('/api/auth/oauth2/');
+}
+
+/** The page to open after signing in: the approval being decided, or the library. */
+function takeStartPath() {
+  const pathname = pendingHandoff ?? activeApproval ?? '/app';
+  pendingHandoff = null;
+  return pathname;
 }
 
 const inbox = new DocumentInbox({
@@ -155,9 +192,19 @@ function registerBridge() {
   });
 }
 
-function openExternally(url) {
+// Schemes an approval's redirect never opens, even though apps may register
+// their own (myapp://callback).
+const UNSAFE_REDIRECT_SCHEMES = new Set(['file:', 'javascript:', 'data:', 'blob:', 'about:', 'vbscript:', `${PROTOCOL}:`]);
+
+/**
+ * Opens a page outside the app origin in the system: web and mail links, plus
+ * the app's own callback scheme when an approval redirects to it.
+ */
+function openExternally(url, { approvalRedirect = false } = {}) {
   try {
-    if (['https:', 'http:', 'mailto:'].includes(new URL(url).protocol)) void shell.openExternal(url);
+    const { protocol } = new URL(url);
+    if (['https:', 'http:', 'mailto:'].includes(protocol)
+      || (approvalRedirect && !UNSAFE_REDIRECT_SCHEMES.has(protocol))) void shell.openExternal(url);
   } catch {
     // Not a URL.
   }
@@ -193,27 +240,43 @@ let reauthenticating = null;
 /** An expired or revoked session lands on /signin: sign in again and reopen the app. */
 function reauthenticate() {
   reauthenticating ??= signInOwner()
-    .then(() => mainWindow?.loadURL(`${runtime.baseUrl}/app`))
+    .then(() => mainWindow?.loadURL(`${runtime.baseUrl}${takeStartPath()}`))
     .catch((error) => fail('OpenReader Desktop could not sign in.', error))
     .finally(() => {
       reauthenticating = null;
+      // An approval that arrived while signing in again.
+      if (pendingHandoff) showAppPage(takeStartPath());
     });
 }
 
 function guardNavigation(contents) {
+  // Leaving the approval inside the app abandons it, so a later external link
+  // from the window does not jump to Connected apps.
+  const leaveAbandonedApproval = (url) => {
+    if (activeApproval && contents === mainWindow?.webContents && isAppUrl(url) && !isApprovalUrl(url) && !isSignInUrl(url)) {
+      activeApproval = null;
+    }
+  };
   const onNavigate = (event, url) => {
+    leaveAbandonedApproval(url);
     if (isSignInUrl(url)) {
       event.preventDefault();
       reauthenticate();
     } else if (!isAppUrl(url) && !url.startsWith('file:')) {
       event.preventDefault();
-      openExternally(url);
+      const deciding = activeApproval !== null && contents === mainWindow?.webContents;
+      openExternally(url, { approvalRedirect: deciding });
+      if (deciding) {
+        activeApproval = null;
+        showAppPage('/app/settings?section=connected-apps');
+      }
     }
   };
   contents.on('will-navigate', (event) => onNavigate(event, event.url));
   contents.on('will-redirect', (event) => onNavigate(event, event.url));
   // Client-side router navigations change the URL without a page load.
   contents.on('did-navigate-in-page', (_event, url) => {
+    leaveAbandonedApproval(url);
     if (isSignInUrl(url)) reauthenticate();
   });
   contents.setWindowOpenHandler(({ url }) => {
@@ -291,11 +354,12 @@ async function launch() {
       },
     });
     await signInOwner();
+    signedIn = true;
   } catch (error) {
     fail('OpenReader Desktop could not start.', error);
     return;
   }
-  if (mainWindow) await mainWindow.loadURL(`${runtime.baseUrl}/app`);
+  if (mainWindow) await mainWindow.loadURL(`${runtime.baseUrl}${takeStartPath()}`);
   updates.start();
 }
 
@@ -310,8 +374,18 @@ if (!app.requestSingleInstanceLock()) {
   });
   openDocuments(documentPathsInArgv(process.argv.slice(1)));
 
+  // Approval links: macOS sends an event, Windows and Linux a command line.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    openHandoff(url);
+  });
+  handoffLinksInArgv(process.argv.slice(1)).forEach(openHandoff);
+  // A development run would take the links from the installed app.
+  if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL);
+
   app.on('second-instance', (_event, argv) => {
     openDocuments(documentPathsInArgv(argv.slice(1)));
+    handoffLinksInArgv(argv.slice(1)).forEach(openHandoff);
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();

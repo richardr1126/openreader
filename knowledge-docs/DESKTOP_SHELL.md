@@ -71,8 +71,15 @@ import, so the smoke test runs the shell's own startup and sign-in code.
   `IMPORT_LIBRARY_DIRS`, and `RUNTIME_SEED_JSON` with one provider, `kokoro`
   (`kokoro-local`), so a fresh install has a voice (see "Local voices" in
   `knowledge-docs/DESKTOP_SINGLE_OWNER.md`). No new variables.
-- **Ports.** The app, worker, NATS, NATS monitor and SeaweedFS S3 ports are
-  chosen free on 127.0.0.1 at each launch.
+- **Ports.** The app keeps its port across launches in `<userData>/app-port`
+  (`appPort()`): the stored port is reused unless another program holds it, and
+  then a free one is chosen and stored. OAuth compares the issuer and token
+  audience exactly with `BASE_URL`, so a stable port keeps connected apps
+  (Settings → Connected apps) working after a restart; it also keeps the
+  window's `localStorage`, which is per origin, port included (cookies are not
+  port-scoped). When the port has to move, connected apps need the new address from Connected apps. The worker,
+  NATS, NATS monitor and SeaweedFS S3 ports are chosen free on 127.0.0.1 at each
+  launch, never the app's.
 - **Data.** The working directory and `PWD` are the userData directory, so the
   bootstrap and worker put SQLite, SeaweedFS, JetStream and models in
   `<userData>/docstore`, as they would beside a checkout. The deployed worker
@@ -108,7 +115,16 @@ import, so the smoke test runs the shell's own startup and sign-in code.
 - A navigation, redirect or client-side route change to `/signin` repeats the
   exchange and reloads `/app`.
 - Pages outside the app origin open in the system browser (`http`, `https` and
-  `mailto` only); new windows on the app origin are allowed.
+  `mailto` only); new windows on the app origin are allowed. The one exception
+  is an approval's redirect, which may use the app's own callback scheme
+  (`myapp://callback`); `file`, `javascript`, `data` and similar never open.
+- The app registers the `openreader://` scheme (electron-builder `protocols`
+  and `setAsDefaultProtocolClient` when packaged). macOS delivers links through
+  `open-url`, Windows and Linux on the command line (first launch or
+  `second-instance`). `handoff.mjs` accepts only connected-app approval links
+  (DESKTOP_SINGLE_OWNER.md); one that arrives during launch or re-sign-in opens
+  once the owner is signed in, and an approval interrupted by re-sign-in
+  resumes. Opening another page abandons it.
 - The renderer runs with context isolation and the sandbox and no Node.js
   integration.
 - There is no system title bar. The window uses `titleBarStyle: 'hidden'` with

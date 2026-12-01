@@ -34,7 +34,7 @@ additionally requests a rotating refresh token. Guests cannot approve OAuth acce
 
 OAuth tokens work only on `/api/v1`, for this instance's exact resource URL. They
 cannot administer the instance, change provider credentials or manage accounts.
-Disconnect an app in **Settings → Account → Connected apps** to revoke its access
+Disconnect an app in **Settings → Connected apps** to revoke its access
 immediately. Third-party requests share the user's existing compute limits.
 
 `GET /api/v1/me` returns the session's ID, guest flag, scopes and `computeLimits`.

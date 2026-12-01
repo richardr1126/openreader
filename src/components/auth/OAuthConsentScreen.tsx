@@ -89,6 +89,8 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   }
 
   const signIn = device ? `/signin?returnTo=${encodeURIComponent(`/oauth/device?user_code=${encodeURIComponent(code)}`)}` : `/signin?${query}`;
+  // Desktop signs its owner in only inside the app window (desktop/src/handoff.mjs).
+  const continueIn = device && installProfile === 'desktop' ? `openreader://oauth/device?${new URLSearchParams({ user_code: code })}` : null;
 
   async function switchAccount() {
     setError(null);
@@ -122,8 +124,10 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
     </div>
   </div>}>
         {isPending ? <LoadingSpinner className="mx-auto h-6 w-6 text-soft" /> : !accountReady ? <>
-          <p className="text-sm text-soft">Guest sessions can’t approve access.</p>
-          <ButtonLink href={signIn} variant="primary" className="w-full">Sign in</ButtonLink>
+          {continueIn ? <ButtonLink href={continueIn} variant="primary" className="w-full">Open OpenReader Desktop</ButtonLink> : <>
+            <p className="text-sm text-soft">Guest sessions can’t approve access.</p>
+            <ButtonLink href={signIn} variant="primary" className="w-full">Sign in</ButtonLink>
+          </>}
         </> : finished ? <p role="status" className="text-sm text-soft">{finished.detail}</p> : <>
           {device && !info && <form className="flex items-end gap-2" onSubmit={event => { event.preventDefault(); setCheckedCode(code.trim()); setAttempt(count => count + 1); }}>
             <Field label="Code shown on your device" className="flex-1"><Input aria-label="Code shown on your device" className="font-mono" value={code} onChange={event => setCode(event.target.value)} autoComplete="off" autoFocus={!linkedCode} maxLength={64} disabled={loading} /></Field>
@@ -149,7 +153,7 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
                 </li>)}
               </ul>
             </div>
-            <p className="text-xs leading-relaxed text-soft">It can’t see your provider keys or administer this instance. Disconnect it anytime in Settings → Account → Connected apps.</p>
+            <p className="text-xs leading-relaxed text-soft">It can’t see your provider keys or administer this instance. Disconnect it anytime in Settings → Connected apps.</p>
             {installProfile !== 'desktop' && session?.user && <div className="flex items-center justify-between gap-3 border-t border-line pt-4 text-sm">
               <span className="min-w-0 text-soft">Signed in as <span className="wrap-break-word font-medium text-foreground">{session.user.name || session.user.email}</span>
                 {session.user.name && session.user.email && <span className="block break-all text-xs">{session.user.email}</span>}</span>

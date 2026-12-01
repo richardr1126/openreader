@@ -1,7 +1,8 @@
 // Starts and stops the bundled OpenReader runtime: the bootstrap supervisor,
 // which runs SeaweedFS, NATS, the embedded worker and the standalone Next.js app
-// exactly as the Docker image does. Every listener binds 127.0.0.1 on a port
-// chosen free at launch, and all data lives under the given data directory.
+// exactly as the Docker image does. Every listener binds 127.0.0.1. The app keeps
+// its port across launches (see appPort); the internal services take a port
+// chosen free at launch. All data lives under the given data directory.
 // Plain Node.js, no Electron, so scripts/smoke.mjs runs the same code in CI.
 
 import { spawn } from 'node:child_process';
@@ -65,6 +66,49 @@ function freePort() {
   });
 }
 
+function isPortFree(port) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.unref();
+    server.once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
+}
+
+/**
+ * The app's port, kept in <dataDir>/app-port. OAuth compares the issuer and
+ * token audience exactly with BASE_URL, and browser storage is per origin, so a
+ * new port would disconnect every connected app and empty the window's
+ * localStorage. The stored port is reused unless something else still holds it
+ * after a short wait; then a free one is chosen and stored instead. The wait
+ * covers a previous run that quit without stopping its runtime: bootstrap can
+ * keep the port for about four seconds while it shuts down.
+ */
+export async function appPort(dataDir, {
+  isFree = isPortFree,
+  pickFree = freePort,
+  waitMs = 6000,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  const file = path.join(dataDir, 'app-port');
+  let stored;
+  try {
+    stored = Number.parseInt(fs.readFileSync(file, 'utf8').trim(), 10);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  if (Number.isInteger(stored) && stored > 0 && stored <= 65535) {
+    for (let waited = 0; ; waited += 250) {
+      if (await isFree(stored)) return stored;
+      if (waited >= waitMs) break;
+      await sleep(250);
+    }
+  }
+  const port = await pickFree();
+  fs.writeFileSync(file, `${port}\n`);
+  return port;
+}
+
 /** The app's AUTH_SECRET: generated once, kept in userData readable only by the user. */
 function authSecret(dataDir) {
   const file = path.join(dataDir, 'auth-secret');
@@ -122,10 +166,19 @@ export async function startRuntime({ root, dataDir, logDir, onExit }) {
   fs.mkdirSync(library, { recursive: true });
   const log = openLog(logDir);
 
-  const [appPort, workerPort, natsPort, natsMonitorPort, s3Port] = await Promise.all(
-    Array.from({ length: 5 }, freePort),
+  const port = await appPort(dataDir);
+  // The services' ports are only probed, not held, so the system may offer the
+  // app's port again; skip it.
+  const servicePort = async () => {
+    for (;;) {
+      const candidate = await freePort();
+      if (candidate !== port) return candidate;
+    }
+  };
+  const [workerPort, natsPort, natsMonitorPort, s3Port] = await Promise.all(
+    Array.from({ length: 4 }, servicePort),
   );
-  const baseUrl = `http://127.0.0.1:${appPort}`;
+  const baseUrl = `http://127.0.0.1:${port}`;
   // A fresh owner sign-in secret per launch. It exists only in this process and
   // the app's environment (knowledge-docs/DESKTOP_SINGLE_OWNER.md).
   const launchToken = randomBytes(32).toString('base64url');
@@ -146,7 +199,7 @@ export async function startRuntime({ root, dataDir, logDir, onExit }) {
     DESKTOP_LAUNCH_TOKEN: launchToken,
     BASE_URL: baseUrl,
     HOSTNAME: '127.0.0.1',
-    PORT: String(appPort),
+    PORT: String(port),
     USE_EMBEDDED_WEED_MINI: 'true',
     WEED_MINI_PORT: String(s3Port),
     EMBEDDED_NATS_PORT: String(natsPort),

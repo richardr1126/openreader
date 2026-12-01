@@ -37,7 +37,7 @@ export function ReaderSharingControl({ apps, sharing, onSharingChange }: {
               ))}
             </ul>
             <p className="text-xs text-muted">
-              Change which apps have access in <Link href="/app/settings?section=account" className="text-accent underline-offset-2 hover:underline">Connected apps</Link>.
+              Change which apps have access in <Link href="/app/settings?section=connected-apps" className="text-accent underline-offset-2 hover:underline">Connected apps</Link>.
             </p>
           </PopoverSurface>
         </>

@@ -7,6 +7,7 @@ const source = (relativePath: string) => readFileSync(resolve(root, relativePath
 
 const sectionFiles = [
   'AccountSettingsPanel.tsx',
+  'ConnectedAppsSettingsPanel.tsx',
   'CustomizeSettingsPanel.tsx',
   'ProviderSettingsPanel.tsx',
 ];

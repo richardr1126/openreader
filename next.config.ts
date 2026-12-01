@@ -68,6 +68,8 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     '/*': [
       './docstore/**/*',
+      // A local desktop package run leaves app bundles here; the app needs none of it.
+      './desktop/**/*',
       './node_modules/onnxruntime-node/**/*',
       './node_modules/@huggingface/tokenizers/**/*',
     ],

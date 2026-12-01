@@ -70,7 +70,7 @@ used, and either the domain that controls the client ID or an **Unverified app**
 warning. See [Connected Apps](../guide/connected-apps) for what users see. Guests cannot approve access. Apps share the user's existing compute
 limits and cannot change provider credentials or administer the instance.
 
-Users disconnect apps in **Settings → Account → Connected apps**. Disconnect takes
+Users disconnect apps in **Settings → Connected apps**. Disconnect takes
 effect immediately, including for already-issued access tokens. Signing out of
 the browser does not disconnect apps with offline access.
 

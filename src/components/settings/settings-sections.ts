@@ -1,9 +1,9 @@
 import type { ComponentType, SVGProps } from 'react';
-import { DatabaseIcon, InfoIcon, LockIcon, MicrophoneIcon, PaletteIcon, ServerStackIcon, SlidersIcon,
+import { DatabaseIcon, InfoIcon, LinkIcon, LockIcon, MicrophoneIcon, PaletteIcon, ServerStackIcon, SlidersIcon,
   SparkleIcon, UserIcon, UsersIcon, WrenchIcon } from '@/components/icons/Icons';
 import type { InstallProfile } from '@/lib/shared/install-profile';
 
-export type SettingsSectionId = 'api' | 'customize' | 'account' | 'storage' | 'about' | 'users' | 'access' | 'providers' | 'features' | 'limits' | 'maintenance';
+export type SettingsSectionId = 'api' | 'customize' | 'account' | 'connected-apps' | 'storage' | 'about' | 'users' | 'access' | 'providers' | 'features' | 'limits' | 'maintenance';
 
 export type SettingsSection = {
   id: SettingsSectionId;
@@ -22,6 +22,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'api', label: 'Model & Voice', shortLabel: 'Voice', icon: MicrophoneIcon, group: 'general' },
   { id: 'customize', label: 'Customize', shortLabel: 'Customize', icon: PaletteIcon, group: 'general' },
   { id: 'account', label: 'Account', shortLabel: 'Account', icon: UserIcon, group: 'general' },
+  { id: 'connected-apps', label: 'Connected apps', shortLabel: 'Apps', icon: LinkIcon, group: 'general' },
   { id: 'storage', label: 'Storage', shortLabel: 'Storage', icon: DatabaseIcon, group: 'general' },
   { id: 'about', label: 'About', shortLabel: 'About', icon: InfoIcon, group: 'general' },
   { id: 'users', label: 'Users', shortLabel: 'Users', icon: UsersIcon, group: 'admin', profiles: ['server'] },
@@ -41,11 +42,11 @@ type NavLayout = ReadonlyArray<{ label: string; ids: readonly SettingsSectionId[
  */
 const NAV_LAYOUTS: Record<InstallProfile, NavLayout> = {
   server: [
-    { label: 'General', ids: ['api', 'customize', 'account', 'storage', 'about'] },
+    { label: 'General', ids: ['api', 'customize', 'account', 'connected-apps', 'storage', 'about'] },
     { label: 'Admin', ids: ['users', 'access', 'providers', 'features', 'limits', 'maintenance'] },
   ],
   desktop: [
-    { label: 'General', ids: ['customize', 'api', 'providers', 'storage', 'account'] },
+    { label: 'General', ids: ['customize', 'api', 'providers', 'storage', 'account', 'connected-apps'] },
     { label: 'Advanced', ids: ['features', 'maintenance'] },
     { label: 'About', ids: ['about'] },
   ],

@@ -528,7 +528,7 @@ export const IOS_POLICY: PolicyDocument = {
 
 // OpenReader Desktop runs the whole stack on the owner's computer, so its policy
 // is about the network rather than an operator.
-const DESKTOP_PRIVACY_POLICY_EFFECTIVE_DATE = 'October 26, 2026';
+const DESKTOP_PRIVACY_POLICY_EFFECTIVE_DATE = 'November 30, 2026';
 
 /* Claim audit (desktop/)
    Code-verified: runtime binds 127.0.0.1 only; Vercel Analytics, cookie banner and Resend
@@ -536,7 +536,9 @@ const DESKTOP_PRIVACY_POLICY_EFFECTIVE_DATE = 'October 26, 2026';
    updates via electron-updater from GitHub Releases, toggle in Settings → Instance; model
    downloads from Hugging Face (Kokoro, Whisper alignment, PP-DocLayoutV3) and Kokoro's
    pronunciation data from raw.githubusercontent.com; Gutendex default gutendex.com; external
-   links open in the system browser. Update this page when the shell or runtime gains an endpoint.
+   links open in the system browser; OAuth and MCP (/api/mcp) serve apps the owner approves on this
+   computer, with reader context only for shared documents, revoked by Disconnect in Settings →
+   Connected apps. Update this page when the shell or runtime gains an endpoint.
 */
 export const DESKTOP_POLICY: PolicyDocument = {
   title: 'OpenReader Desktop keeps your library on your computer.',
@@ -607,7 +609,7 @@ export const DESKTOP_POLICY: PolicyDocument = {
     {
       id: 'network',
       title: 'When the app uses the network',
-      summary: 'Updates, model downloads, the book catalog, and speech services you add. Text goes only to a speech service you choose.',
+      summary: 'Updates, model downloads, the book catalog, and the speech services and apps you connect. Each one gets only what you send or allow it.',
       body: (
         <>
           <p>
@@ -644,6 +646,12 @@ export const DESKTOP_POLICY: PolicyDocument = {
               provider&apos;s own policy applies. Personal cloned voices also send their private reference sample and
               any transcript when generating narration through Fish Audio or OpenRouter. Saved samples stay in your
               app data folder until you remove the voice. The built-in voices send nothing.
+            </li>
+            <li>
+              <strong>Connected apps:</strong> apps and AI assistants you approve on this computer get the access
+              you granted them, such as reading your documents or, if you share it, seeing what you are reading.
+              Their own policy covers what they do with it, and many send what they read to their own online
+              service. Disconnecting an app in Settings → Connected apps stops its access.
             </li>
           </ul>
           <p>Links to other websites open in your default browser, under that browser&apos;s settings.</p>
