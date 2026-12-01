@@ -101,13 +101,21 @@ let pendingHandoff = null;
 // Set while the window shows a handed-over consent screen, so the window returns
 // to Connected apps once the decision sends the browser on to the app.
 let approvingHandoff = false;
+// The owner session exists once launch has signed in.
+let signedIn = false;
 
 function openHandoff(link) {
   const pathname = handoffPath(link);
   if (!pathname) return;
   approvingHandoff = true;
-  if (runtime && mainWindow && !reauthenticating) showAppPage(pathname);
+  if (runtime && mainWindow && signedIn && !reauthenticating) showAppPage(pathname);
   else pendingHandoff = pathname;
+}
+
+/** Whether a window URL is still part of an approval: authorize, consent or device. */
+function isApprovalUrl(url) {
+  const { pathname } = new URL(url);
+  return pathname.startsWith('/oauth/') || pathname.startsWith('/api/auth/oauth2/');
 }
 
 /** The page to open after signing in: a waiting approval, or the library. */
@@ -220,11 +228,21 @@ function reauthenticate() {
     .catch((error) => fail('OpenReader Desktop could not sign in.', error))
     .finally(() => {
       reauthenticating = null;
+      // An approval that arrived while signing in again.
+      if (pendingHandoff) showAppPage(takeStartPath());
     });
 }
 
 function guardNavigation(contents) {
+  // Leaving the approval inside the app abandons it, so a later external link
+  // from the window does not jump to Connected apps.
+  const leaveAbandonedApproval = (url) => {
+    if (approvingHandoff && contents === mainWindow?.webContents && isAppUrl(url) && !isApprovalUrl(url)) {
+      approvingHandoff = false;
+    }
+  };
   const onNavigate = (event, url) => {
+    leaveAbandonedApproval(url);
     if (isSignInUrl(url)) {
       event.preventDefault();
       reauthenticate();
@@ -241,6 +259,7 @@ function guardNavigation(contents) {
   contents.on('will-redirect', (event) => onNavigate(event, event.url));
   // Client-side router navigations change the URL without a page load.
   contents.on('did-navigate-in-page', (_event, url) => {
+    leaveAbandonedApproval(url);
     if (isSignInUrl(url)) reauthenticate();
   });
   contents.setWindowOpenHandler(({ url }) => {
@@ -318,6 +337,7 @@ async function launch() {
       },
     });
     await signInOwner();
+    signedIn = true;
   } catch (error) {
     fail('OpenReader Desktop could not start.', error);
     return;
