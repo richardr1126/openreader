@@ -161,7 +161,7 @@ type SettingsSection = {
 
 Everything else stays: Customize, Model & Voice, Providers (with reader choices
 and generation settings), Library and storage, Features (documents, Gutenberg),
-Maintenance/System check, Acknowledgements and the tip link.
+Maintenance/System check, Connected apps, Acknowledgements and the tip link.
 
 The Account section becomes a small **Profile** section: display name and Export My Data. Delete account stays hidden: removing the only owner leaves nothing to sign in as.
 
@@ -169,8 +169,8 @@ The Account section becomes a small **Profile** section: display name and Export
 
 - **Settings layout.** On desktop, Admin and General merge into one sidebar
   (there is only one person, so the "Admin" label means nothing): *General*
-  (Customize, Model & Voice, Providers, Library and storage, Profile),
-  *Advanced* (Features, Maintenance), *About* (Acknowledgements, Support). The
+  (Customize, Model & Voice, Providers, Library and storage, Profile,
+  Connected apps), *Advanced* (Features, Maintenance), *About* (Acknowledgements, Support). The
   layout lives in `src/components/settings/settings-sections.ts`. Section ids stay
   the same, so links and tests keep working; only grouping and labels change by
   profile.
@@ -319,7 +319,7 @@ Implemented (web app):
   email; Compute hides per-user limits (max upload size stays, under
   "Uploads"); Account becomes Profile (display name and data export); there is no user
   menu. Desktop groups: General (Appearance,
-  Model & Voice, Providers, Library and storage, Profile), Advanced (Instance,
+  Model & Voice, Providers, Library and storage, Profile, Connected apps), Advanced (Instance,
   Compute, Maintenance), About. The per-user tab (`api`, "Model & Voice") holds
   provider, model, default voice and model speed; the shared providers
   (`providers`, "Providers") sit beside it in General.

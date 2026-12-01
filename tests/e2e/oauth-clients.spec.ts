@@ -2,6 +2,19 @@ import { createHash, randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { declineOptionalCookies } from './support/onboarding';
 
+test('shows the MCP address and client setup in Connected apps', async ({ page }) => {
+  await page.goto('/app/settings');
+  await page.getByRole('button', { name: 'Connected apps', exact: true }).first().click();
+  const address = page.getByRole('region', { name: 'MCP address', exact: true });
+  // The address comes from BASE_URL, which the Playwright stack sets.
+  await expect(address.getByText('http://localhost:3003/api/mcp', { exact: true })).toBeVisible();
+  await expect(address.getByText(/Only apps on this computer can reach this address/)).toBeVisible();
+  await address.getByRole('button', { name: 'Copy MCP address', exact: true }).click();
+  await expect(address.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
+  const setup = page.getByRole('region', { name: 'Quick setup', exact: true });
+  await expect(setup.getByText('claude mcp add --transport http openreader http://localhost:3003/api/mcp', { exact: true })).toBeVisible();
+});
+
 test('connects scoped apps with PKCE and device approval, then revokes their access', async ({ page, playwright, request }, testInfo) => {
   // The native client has its own transport, independent of browser cookies.
   const discovery = await request.get('/.well-known/oauth-protected-resource/api/v1');
@@ -68,8 +81,8 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   } finally { await external.dispose(); }
 
   async function disconnect() {
-    await page.goto('/app/settings?section=account');
-    const apps = page.getByRole('region', { name: 'Connected apps', exact: true });
+    await page.goto('/app/settings?section=connected-apps');
+    const apps = page.getByRole('region', { name: 'Approved apps', exact: true });
     const app = apps.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
     await expect(app.getByText('http://127.0.0.1:43210', { exact: true })).toBeVisible();
     await expect(app.getByText('Read your documents, folders, voices and audiobooks', { exact: true })).toBeVisible();

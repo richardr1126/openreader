@@ -174,7 +174,7 @@ Access tokens last 15 minutes. A client that asks for `offline_access` refreshes
 without another sign-in. You need to approve the client again when:
 
 - it has not refreshed its token for 30 days, or it never asked for `offline_access`;
-- you disconnect it in **Settings → Account → Connected apps**;
+- you disconnect it in **Settings → Connected apps**;
 - it asks for a scope you did not approve;
 - the instance's `BASE_URL` changes, or `AUTH_SECRET` is replaced.
 

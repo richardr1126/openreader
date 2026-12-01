@@ -198,7 +198,7 @@ Known risks:
   channel. Publishing answers 409 `READER_SHARING_OFF` once the last such app
   is disconnected, and the view stops.
 - The default is the synced preference `readerSharing`: `ask` (until the
-  user answers), `share` or `private`, also set under Connected apps. While it
+  user answers), `share` or `private`, also set under Settings → Connected apps. While it
   is `ask`, `readReaderContext` and `commandReader` call the worker's
   `POST /v1/reader-presence/{userKey}/approval`, which fans the question out
   to every open page over the stream (`approval` event) and waits up to 60

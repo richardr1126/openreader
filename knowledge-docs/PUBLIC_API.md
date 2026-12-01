@@ -32,8 +32,10 @@ Phase 6, the Chrome extension, is still planned.
 Out of scope: live playback streaming (external clients use audiobooks, or
 `webUrl` to open the reader), changes to reader routes or playback invariants,
 personal access tokens (they can be added later on the same scope and principal
-handling), the desktop app as an API target (its ports change each launch), and
-moving user, session or authorization logic into the worker.
+handling), and moving user, session or authorization logic into the worker.
+The desktop app is an API target for apps on the same computer: it keeps its
+port, and so its `BASE_URL`, across launches (`DESKTOP_SHELL.md`). Exposing it
+publicly through a tunnel is out of scope.
 
 ## Ownership
 
@@ -263,8 +265,16 @@ the requested scopes, the signed-in account with Switch account, and either the
 verified CIMD domain or **Unverified app**. Verified CIMD clients may show a logo
 fetched live through `/api/oauth/client-logo` (same-origin HTTPS, PNG, JPEG or
 WebP by signature, 256 KB, nothing stored). Guests and inactive, deleting or
-unverified users cannot approve. **Connected apps** under Settings → Account
-disconnects one app, including approved but unexchanged device codes.
+unverified users cannot approve.
+
+**Settings → Connected apps** (`connected-apps`, every profile) shows the MCP
+address, quick setup for Claude Code and JSON configs, the approved apps, and the
+reader sharing default. The address is `BASE_URL/api/mcp` from the server's
+`BASE_URL`, never `window.location`, since OAuth compares the issuer exactly. A
+loopback address carries a one-line note that only apps on the same computer can
+reach it; guests see the address and that approving needs a registered account.
+Disconnect removes one app, including approved but unexchanged device codes.
+`installProfile` takes no part in the tab.
 
 **Limits.** Apps share the user's compute, storage and file limits, and the
 consent screen says so when an app asks to generate audio. Limits key on the

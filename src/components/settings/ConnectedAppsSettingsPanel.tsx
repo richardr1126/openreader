@@ -1,11 +1,13 @@
 'use client';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { requestJson } from '@/lib/client/api/http';
 import { AppAvatar } from '@/components/auth/AppAvatar';
-import { CheckIcon } from '@/components/icons/Icons';
+import { CheckIcon, ExternalLinkIcon } from '@/components/icons/Icons';
 import { Badge, Button, SegmentedControl } from '@/components/ui';
 import { useConfig } from '@/contexts/ConfigContext';
+import { useAuthConfig } from '@/contexts/AuthRateLimitContext';
 import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import toast from 'react-hot-toast';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
@@ -14,11 +16,74 @@ const SHARING_OPTIONS: Array<{ value: ReaderSharingDefault; label: string }> = [
   { value: 'ask', label: 'Ask' }, { value: 'share', label: 'Share' }, { value: 'private', label: 'Private' },
 ];
 const READER_SCOPES = ['reader:read', 'reader:control'];
+const MCP_DOCS_URL = 'https://docs.openreader.richardr.dev/reference/mcp#connect-a-client';
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return <Button variant="secondary" size="sm" className="shrink-0" aria-label={copied ? 'Copied' : label}
+    onClick={() => { navigator.clipboard.writeText(text).then(() => setCopied(true), () => toast.error('Could not copy')); }}>
+    {copied ? 'Copied' : 'Copy'}
+  </Button>;
+}
+
+function Snippet({ title, text }: { title: string; text: string }) {
+  return <div className="py-3 first:pt-0 last:pb-0">
+    <div className="flex items-center justify-between gap-3">
+      <h4 className="text-sm font-medium">{title}</h4>
+      <CopyButton text={text} label={`Copy ${title}`} />
+    </div>
+    <pre className="mt-2 overflow-x-auto rounded-md bg-surface-sunken p-2.5 text-xs"><code>{text}</code></pre>
+  </div>;
+}
+
+/**
+ * The MCP address comes from the server's BASE_URL, never window.location:
+ * OAuth compares the issuer exactly, so an address reached through another
+ * hostname or proxy would fail.
+ */
+function McpAddress({ baseUrl, canApprove }: { baseUrl: string; canApprove: boolean }) {
+  const address = `${baseUrl.replace(/\/$/, '')}/api/mcp`;
+  const loopback = LOOPBACK_HOSTS.has(new URL(address).hostname);
+  const json = JSON.stringify({ mcpServers: { openreader: { url: address } } }, null, 2);
+  return <>
+    <section aria-labelledby="mcp-address-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
+      <h3 id="mcp-address-heading" className="text-sm font-semibold">MCP address</h3>
+      <div className="mt-3 flex items-center gap-2">
+        <code className="min-w-0 flex-1 break-all rounded-md bg-surface-sunken px-2.5 py-1.5 text-sm">{address}</code>
+        <CopyButton text={address} label="Copy MCP address" />
+      </div>
+      {loopback && <p className="mt-2 text-xs text-soft">Only apps on this computer can reach this address. Hosted connectors need a public HTTPS address.</p>}
+      {!canApprove && <p className="mt-2 text-xs text-soft">Approving an app needs a registered account.</p>}
+    </section>
+    {canApprove && <section aria-labelledby="mcp-setup-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h3 id="mcp-setup-heading" className="text-sm font-semibold">Quick setup</h3>
+        <a href={MCP_DOCS_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-accent underline-offset-2 hover:underline">
+          Other clients<ExternalLinkIcon className="h-3 w-3" aria-hidden />
+        </a>
+      </div>
+      <div className="mt-3 divide-y divide-line">
+        <Snippet title="Claude Code" text={`claude mcp add --transport http openreader ${address}`} />
+        <Snippet title="JSON config" text={json} />
+        {!loopback && <div className="py-3 last:pb-0">
+          <h4 className="text-sm font-medium">Connectors</h4>
+          <p className="mt-1 text-xs text-soft">In claude.ai, Claude Desktop or another assistant with connectors, add a custom connector with the MCP address.</p>
+        </div>}
+      </div>
+    </section>}
+  </>;
+}
 
 /** The default for books the user has not set one by one with the reader's eye switch. */
 function ReaderSharingDefaultRow() {
   const { readerSharing, updateConfigKey } = useConfig();
-  return <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line-soft p-3">
+  return <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-background p-4 sm:p-5">
     <div className="min-w-0">
       <div className="text-sm font-medium">Share books with apps</div>
       <p className="text-xs text-soft">Each book&apos;s eye switch in the reader overrides this.</p>
@@ -29,7 +94,7 @@ function ReaderSharingDefaultRow() {
 }
 
 type App = { id: string; name: string; verifiedDomain: string | null; logoUrl: string | null; redirectDestinations: string[]; scopes: string[]; createdAt: number };
-export function ConnectedAppsPanel() {
+function ApprovedApps() {
   const { data: session } = useAuthSession();
   const client = useQueryClient();
   const key = ['connected-apps', session?.user.id];
@@ -37,11 +102,9 @@ export function ConnectedAppsPanel() {
     queryFn: ({ signal }) => requestJson<{ data: App[] }>('/api/user/connected-apps', { signal }, 'Unable to load connected apps') });
   const disconnect = useMutation({ mutationFn: (id: string) => requestJson(`/api/user/connected-apps/${encodeURIComponent(id)}`, { method: 'DELETE' }, 'Unable to disconnect app'),
     onSuccess: () => client.invalidateQueries({ queryKey: key }) });
-  if (!session?.user || session.user.isAnonymous) return null;
-  return <section aria-labelledby="connected-apps-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
-    <h3 id="connected-apps-heading" className="text-sm font-semibold">Connected apps</h3>
+  return <><section aria-labelledby="approved-apps-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
+    <h3 id="approved-apps-heading" className="text-sm font-semibold">Approved apps</h3>
     <p className="mt-1 text-xs text-soft">Apps you approved share your compute limits. Disconnecting stops their access immediately.</p>
-    {query.data?.data.some(app => app.scopes.some(scope => READER_SCOPES.includes(scope))) && <ReaderSharingDefaultRow />}
     {query.isPending ? <p role="status" className="mt-4 text-sm text-soft">Loading connected apps…</p>
       : query.isError ? <p role="alert" className="mt-4 text-sm text-danger">Unable to load connected apps.</p>
         : !query.data?.data.length ? <p className="mt-4 text-sm text-soft">No connected apps.</p>
@@ -68,5 +131,17 @@ export function ConnectedAppsPanel() {
             </li>;
           })}</ul>}
     {disconnect.isError && <p role="alert" className="mt-3 text-sm text-danger">Unable to disconnect app. Try again.</p>}
-  </section>;
+  </section>
+  {query.data?.data.some(app => app.scopes.some(scope => READER_SCOPES.includes(scope))) && <ReaderSharingDefaultRow />}
+  </>;
+}
+
+export function ConnectedAppsSettingsPanel() {
+  const { data: session } = useAuthSession();
+  const { baseUrl } = useAuthConfig();
+  const canApprove = !!session?.user && !session.user.isAnonymous;
+  return <div className="space-y-2">
+    {baseUrl && <McpAddress baseUrl={baseUrl} canApprove={canApprove} />}
+    {canApprove && <ApprovedApps />}
+  </div>;
 }

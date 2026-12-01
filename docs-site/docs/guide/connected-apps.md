@@ -9,11 +9,13 @@ You need a registered account. Guests cannot approve apps.
 
 ## Connect an assistant
 
-1. In the assistant, add a remote MCP server with your instance's address followed by `/api/mcp`, such as `https://reader.example/api/mcp`.
-2. Your browser opens. Sign in if you are asked to.
+1. Open **Settings → Connected apps** and copy the MCP address, or the ready-made setup for Claude Code or a JSON config file.
+2. In the assistant, add a remote MCP server with that address. Your browser opens; sign in if you are asked to.
 3. Check the app's name, whether it is verified, and what it asks to do. Then choose **Allow access**.
 
 Setup differs between assistants; see [MCP](../reference/mcp#connect-a-client). Other apps start the same approval from their own sign-in button.
+
+In the desktop app the address starts with `http://127.0.0.1`, so only assistants on the same computer can use it. Hosted connectors, such as claude.ai's, connect from their own servers and need a public HTTPS address. The address stays the same across restarts unless its port is taken by another program when the app starts; then apps reconnect once.
 
 Some apps show you a code instead of opening a browser. Enter it on your instance's device page, or follow the link the app gives you, and make sure the code matches. Only allow a code shown by a device you are using, never one someone sent you.
 
@@ -43,4 +45,4 @@ When an app can see your reader, an eye button appears in the reader's header. I
 
 ## Disconnect an app
 
-Go to **Settings → Account → Connected apps** and choose **Disconnect**. It takes effect immediately, and your reader stops sharing with that app.
+Go to **Settings → Connected apps** and choose **Disconnect**. It takes effect immediately, and your reader stops sharing with that app.
