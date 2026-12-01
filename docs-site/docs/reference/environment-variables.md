@@ -76,6 +76,15 @@ Only for the official instance at `openreader.richardr.dev`. Exactly `true` show
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `IMPORT_LIBRARY_DIRS` | `docstore/library` | Folders for [Server Library Import](../configure/server-library-import), separated by commas or semicolons, and also colons except on Windows. |
+| `CONTEXT_DEV_API_KEY` | unset | Use [Context.dev](https://docs.context.dev/scrape/markdown) to turn imported web pages into Markdown. See below. |
+
+### `CONTEXT_DEV_API_KEY`
+
+Unset, web pages are converted on the server, as before. When it is set, OpenReader still fetches every link itself first. Only after that fetch confirms an HTML page does it send the page's final public URL, without its `#fragment`, to Context.dev. Nothing else is sent: no cookies, no request headers, no page content. Linked PDF, EPUB, DOCX, Markdown and text files never go to Context.dev. Neither does a page whose submitted or final URL contains a username, a password or a query string, because query strings often carry access tokens.
+
+Successful provider results may use Context.dev credits, and the extra request can take up to seven seconds. If Context.dev fails, times out or returns unusable output, the import falls back to the built-in converter. When Context.dev returns usable Markdown but no title, author or language, those are taken from the page OpenReader already fetched.
+
+With Docker Compose, set the key in the `environment` section of the `openreader` service.
 
 ## Compute Worker and Model Configuration
 
