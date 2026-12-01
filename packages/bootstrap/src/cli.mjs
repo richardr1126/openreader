@@ -226,7 +226,7 @@ async function main() {
     runtimeEnv.SQLITE_DB_PATH,
     path.join(workspaceRoot, 'docstore', 'sqlite3.db'),
   );
-  const startupConfig = evaluateStartupConfig(runtimeEnv, { hasNatsBinary: hasNatsBinary() });
+  const startupConfig = evaluateStartupConfig(runtimeEnv, { hasNatsBinary: hasNatsBinary(), embeddedStorage: useEmbeddedWeed });
   if (startupConfig.errors.length > 0) {
     console.error(formatConfigProblems(startupConfig));
     process.exit(1);

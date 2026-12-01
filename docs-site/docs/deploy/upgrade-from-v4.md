@@ -95,7 +95,7 @@ docker run --name openreader \
 - Off localhost, add `-e COMPUTE_WORKER_PUBLIC_URL=http://<your-host>:8081` (or your HTTPS worker URL).
 - Keep any `API_BASE` / `API_KEY` lines you had. They only seed a shared provider on first boot.
 - Remove `-e ADMIN_EMAILS=...`. It does nothing in v5.
-- Remove `-e S3_ENDPOINT=...`. Embedded storage needs no endpoint in v5.
+- Remove `-e S3_ENDPOINT=...`. Embedded storage needs no endpoint in v5. With external S3 storage, rename it to `-e S3_INTERNAL_ENDPOINT=...` instead.
 
 </TabItem>
 <TabItem value="compose" label="Docker Compose">

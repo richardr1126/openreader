@@ -42,7 +42,9 @@ function isLocalOnlyHost(hostname) {
  * errors   - startup cannot continue
  * warnings - startup continues, but a feature will probably not work
  */
-export function evaluateStartupConfig(env, { hasNatsBinary = true } = {}) {
+// embeddedStorage is whether startup actually runs embedded storage: without a
+// `weed` binary an unset USE_EMBEDDED_WEED_MINI falls back to external storage.
+export function evaluateStartupConfig(env, { hasNatsBinary = true, embeddedStorage = isEmbeddedStorage(env) } = {}) {
   const errors = [];
   const warnings = [];
   const externalWorker = !isBlank(env.COMPUTE_WORKER_URL);
@@ -95,7 +97,6 @@ export function evaluateStartupConfig(env, { hasNatsBinary = true } = {}) {
   }
 
   if (!isBlank(env.S3_ENDPOINT)) {
-    const embeddedStorage = isEmbeddedStorage(env);
     if (!embeddedStorage && isBlank(env.S3_INTERNAL_ENDPOINT)) {
       errors.push({ message: 'S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.', fix: RENAMED_S3_ENDPOINT_FIX });
     } else {

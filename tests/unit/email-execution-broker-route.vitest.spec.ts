@@ -97,6 +97,14 @@ describe('email execution broker route', () => {
     }));
   });
 
+  test('accepts the largest envelope the worker queues', async () => {
+    const expiresAt = Date.now() + 60_000;
+    mocks.decryptSecret.mockReturnValue(JSON.stringify(envelope(expiresAt)));
+    // The worker's job schema allows 32,768 characters of ciphertext.
+    const response = await POST(request({ ...payload(expiresAt), envelopeCiphertext: 'x'.repeat(32_768) }));
+    expect(response.status).toBe(200);
+  });
+
   test('rejects an oversized body before decrypting it', async () => {
     const expiresAt = Date.now() + 60_000;
     mocks.decryptSecret.mockReturnValue(JSON.stringify(envelope(expiresAt)));

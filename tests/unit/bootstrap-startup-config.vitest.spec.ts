@@ -134,6 +134,12 @@ describe('startup configuration preflight', () => {
     expect(evaluateStartupConfig({ ...external, S3_INTERNAL_ENDPOINT: 'https://s3.example.com' }).errors).toEqual([]);
   });
 
+  test('treats a missing weed binary as external storage for a v4 S3_ENDPOINT', () => {
+    const fallback = { ...validEnv, S3_ENDPOINT: 'https://s3.example.com' };
+    expect(messages(evaluateStartupConfig(fallback, { embeddedStorage: false }).errors))
+      .toEqual(['S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.']);
+  });
+
   test('only warns about a v4 S3_ENDPOINT with embedded storage', () => {
     const result = evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://192.168.0.20:8333' });
     expect(result.errors).toEqual([]);
