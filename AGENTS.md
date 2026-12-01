@@ -266,6 +266,9 @@ caused conflicts, high CPU, misleading failures, and overheating.
   reader (`/api/v1/reader`, `/api/v1/reader/commands`). Live reader state lives
   only in the worker's memory-only NATS KV, never in SQL; `src/lib/server/reader/presence.ts`
   owns it. See `knowledge-docs/READER_AGENT_CONTEXT.md`.
+- Chapters come from the worker-extracted outline (EPUB nav/NCX, PDF bookmarks,
+  Markdown headings), stored as a sidecar beside each plan. They serve the reader,
+  `GET /documents/{id}/chapters`, MCP `docs chapters` and audiobook titles.
 - Audiobooks are listed with `GET /documents/{id}/audiobooks`, stopped with
   `POST .../{audiobookId}/cancel`, and deleted (request and file, never the cached
   segment audio) with `DELETE .../{audiobookId}`.

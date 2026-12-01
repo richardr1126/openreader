@@ -73,3 +73,13 @@ table in the same change.
 - **Reading position:** progress and bookmarks store only the playback segment
   cursor (`segment_key`, `segment_ordinal`). Migration `0021_ios_parity`
   rewrote older positions once, so no runtime position-token parsing remains.
+- **Client IDs:** browser code creates IDs with `createClientId`
+  (`src/lib/client/id.ts`), never `crypto.randomUUID` directly. The browser
+  only provides `randomUUID` on HTTPS or localhost, so a self-hosted instance
+  opened at a plain-HTTP LAN address would fail; the helper falls back to
+  `crypto.getRandomValues`.
+- **Chapters:** `deriveChapters` in `packages/tts/src/chapters.ts` is the one
+  owner of chapter titles and ranges for the reader contents, the v1/MCP
+  chapters listing and audiobook chapter names. It lives in `@openreader/tts`
+  because the worker image only contains `packages/`; worker code must never
+  import from the app's `src/`.
