@@ -92,7 +92,10 @@ function showAppPage(pathname) {
   if (!runtime || !mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
-  void mainWindow.loadURL(`${runtime.baseUrl}${pathname}`);
+  const url = `${runtime.baseUrl}${pathname}`;
+  // A menu or inbox page replaces an approval the owner had not finished.
+  if (!isApprovalUrl(url)) approvingHandoff = false;
+  void mainWindow.loadURL(url);
 }
 
 // A connected app's approval handed over from the system browser (handoff.mjs).
@@ -121,6 +124,7 @@ function isApprovalUrl(url) {
 /** The page to open after signing in: a waiting approval, or the library. */
 function takeStartPath() {
   const pathname = pendingHandoff ?? '/app';
+  if (!pendingHandoff) approvingHandoff = false;
   pendingHandoff = null;
   return pathname;
 }
