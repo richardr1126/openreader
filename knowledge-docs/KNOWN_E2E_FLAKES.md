@@ -60,7 +60,8 @@ follow-up.
      stale tab's audiobook export shows Idle instead of "The document's page
      layout changed since this tab opened it." The lookup returned `idle` with
      no operation. Seen about 1 in 3 to 6 runs on
-     `feat/opt-in-layout-updates`; not yet checked on `main`. Unconfirmed
+     `feat/opt-in-layout-updates`, and on `main`: 1 of 4 runs failed at
+     `f20073c2` in `playback-chromium` (`--repeat-each=4`). Unconfirmed
      cause: under load, the redo parse is still running when the stale tab
      looks, so the old layout is still current.
 - **Chromium too:** mode 2 also fails in `playback-chromium`, on the TXT
