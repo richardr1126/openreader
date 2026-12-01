@@ -457,7 +457,7 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
     const useBlockGeometryOnly = !pdfWordHighlightEnabled;
 
     try {
-      const didCommitHighlight = highlightPattern(
+      highlightPattern(
         renderedPagePart.text,
         containerRef as RefObject<HTMLDivElement>,
         {
@@ -472,12 +472,8 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
       );
       if (seq !== sentenceHighlightSeqRef.current) return;
       if (activeSurfaceKeyRef.current !== surfaceKey) return;
-      if (!didCommitHighlight) {
-        reportSurfaceCommitError(
-          new Error('The selected worker-plan segment did not map to the rendered PDF surface.'),
-        );
-        return;
-      }
+      // A segment the page cannot place stays unhighlighted rather than keeping
+      // the document closed: the saved position would reopen on it every time.
       commitSurfacePart(surfaceKey, 'highlight');
     } catch (error) {
       if (seq !== sentenceHighlightSeqRef.current) return;
