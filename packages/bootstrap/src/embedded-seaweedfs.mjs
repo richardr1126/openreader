@@ -91,27 +91,6 @@ export function resolveWeedMiniAdvertiseHost(
   return bind;
 }
 
-export function parseS3Endpoint(endpoint) {
-  let url;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    throw new Error(`Invalid S3_ENDPOINT: ${endpoint}`);
-  }
-
-  if (!url.hostname) throw new Error(`Invalid S3_ENDPOINT host: ${endpoint}`);
-  const port = Number.parseInt(url.port || '8333', 10);
-  if (!Number.isFinite(port) || port < 1 || port > 65535) {
-    throw new Error(`Invalid S3_ENDPOINT port: ${endpoint}`);
-  }
-
-  return {
-    hostname: url.hostname,
-    port,
-    normalized: `${url.protocol}//${url.hostname}:${port}`,
-  };
-}
-
 export async function waitForEndpoint(url, timeoutSeconds, serviceName = 'service', fetchImpl = fetch) {
   const deadline = Date.now() + Math.max(1, timeoutSeconds) * 1000;
   while (Date.now() < deadline) {

@@ -1,3 +1,5 @@
+import { isEmbeddedStorage, RENAMED_S3_ENDPOINT_FIX } from '@openreader/runtime-config/storage-transport';
+
 const KNOWN_EXAMPLE_VALUES = [
   ['AUTH_SECRET', 'local-openreader-auth-secret-change-me', 'Changing AUTH_SECRET later makes saved provider API keys undecryptable until they are saved again in Settings → Admin → Providers.'],
   ['COMPUTE_CREDENTIAL_BROKER_TOKEN', 'local-credential-broker-token', 'It authorizes the worker to read provider credentials from the app.'],
@@ -90,6 +92,20 @@ export function evaluateStartupConfig(env, { hasNatsBinary = true } = {}) {
       message: 'ADMIN_EMAILS is set but no longer used in v5.',
       fix: 'Existing administrators keep their access. Grant more in Settings → Admin → Users. On a fresh install use BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD once.',
     });
+  }
+
+  if (!isBlank(env.S3_ENDPOINT)) {
+    const embeddedStorage = isEmbeddedStorage(env);
+    if (!embeddedStorage && isBlank(env.S3_INTERNAL_ENDPOINT)) {
+      errors.push({ message: 'S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.', fix: RENAMED_S3_ENDPOINT_FIX });
+    } else {
+      warnings.push({
+        message: 'S3_ENDPOINT is set but no longer read.',
+        fix: embeddedStorage
+          ? 'Remove it. Embedded storage needs no endpoint: the app reaches it on loopback and browsers go through the app.'
+          : 'Remove it. S3_INTERNAL_ENDPOINT and S3_PUBLIC_ENDPOINT replace it.',
+      });
+    }
   }
 
   const appIsLocal = baseUrl ? isLoopbackHost(baseUrl.hostname) : true;

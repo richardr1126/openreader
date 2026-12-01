@@ -128,6 +128,18 @@ describe('startup configuration preflight', () => {
     }, { hasNatsBinary: false }).errors).toEqual([]);
   });
 
+  test('stops on a v4 S3_ENDPOINT that external storage would otherwise lose', () => {
+    const external = { ...validEnv, USE_EMBEDDED_WEED_MINI: 'false', S3_ENDPOINT: 'https://s3.example.com' };
+    expect(messages(evaluateStartupConfig(external).errors)).toEqual(['S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.']);
+    expect(evaluateStartupConfig({ ...external, S3_INTERNAL_ENDPOINT: 'https://s3.example.com' }).errors).toEqual([]);
+  });
+
+  test('only warns about a v4 S3_ENDPOINT with embedded storage', () => {
+    const result = evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://192.168.0.20:8333' });
+    expect(result.errors).toEqual([]);
+    expect(messages(result.warnings)).toEqual(['S3_ENDPOINT is set but no longer read.']);
+  });
+
   test('warns that ADMIN_EMAILS is ignored', () => {
     expect(messages(evaluateStartupConfig({ ...validEnv, ADMIN_EMAILS: 'me@example.com' }).warnings))
       .toEqual(['ADMIN_EMAILS is set but no longer used in v5.']);
@@ -229,6 +241,7 @@ describe('v4 upgrade detection', () => {
     expect(notice).toContain('cannot be reversed');
     expect(notice).toContain('audiobooks');
     expect(notice).toContain('ADMIN_EMAILS');
+    expect(notice).toContain('S3_INTERNAL_ENDPOINT');
     expect(notice).toContain('8081');
     expect(notice).toContain('COMPUTE_WORKER_PUBLIC_URL');
     expect(notice).toContain('/deploy/upgrade-from-v4');

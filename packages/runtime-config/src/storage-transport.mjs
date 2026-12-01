@@ -26,6 +26,9 @@ function endpoint(value, name, { requireHttps = false } = {}) {
   return parsed.toString().replace(/\/$/, '');
 }
 
+/** v4's S3_ENDPOINT, which v5 split into internal and public endpoints, is not read. */
+export const RENAMED_S3_ENDPOINT_FIX = 'S3_ENDPOINT is no longer read: rename it to S3_INTERNAL_ENDPOINT, and set S3_PUBLIC_ENDPOINT to the HTTPS address browsers use for presigned transfers.';
+
 export function isEmbeddedStorage(env = process.env) {
   return bool(env.USE_EMBEDDED_WEED_MINI, true);
 }
@@ -38,10 +41,8 @@ export function resolveStorageTransport(env = process.env, options = {}) {
     throw new Error('S3_BROWSER_TRANSPORT must be one of: auto, proxy, presigned.');
   }
 
-  const internalEndpoint = endpoint(
-    (env.S3_INTERNAL_ENDPOINT || env.S3_ENDPOINT || '').trim(),
-    env.S3_INTERNAL_ENDPOINT ? 'S3_INTERNAL_ENDPOINT' : 'S3_ENDPOINT',
-  );
+  const internalEndpoint = endpoint(env.S3_INTERNAL_ENDPOINT?.trim(), 'S3_INTERNAL_ENDPOINT');
+  if (!internalEndpoint && env.S3_ENDPOINT?.trim()) throw new Error(RENAMED_S3_ENDPOINT_FIX);
   const explicitPublicEndpoint = endpoint(env.S3_PUBLIC_ENDPOINT?.trim(), 'S3_PUBLIC_ENDPOINT', { requireHttps: true });
 
   let mode = configured;
@@ -59,20 +60,13 @@ export function resolveStorageTransport(env = process.env, options = {}) {
     throw new Error('S3_BROWSER_TRANSPORT=proxy is not supported on Vercel/cloud request-duration hosting. Use presigned with S3_PUBLIC_ENDPOINT.');
   }
 
-  const publicEndpoint = mode === 'presigned'
-    ? explicitPublicEndpoint || endpoint(env.S3_ENDPOINT?.trim(), 'S3_ENDPOINT', { requireHttps: true })
-    : undefined;
+  const publicEndpoint = mode === 'presigned' ? explicitPublicEndpoint : undefined;
   if (mode === 'presigned' && !publicEndpoint) {
-    throw new Error('S3_BROWSER_TRANSPORT=presigned requires S3_PUBLIC_ENDPOINT (or deprecated S3_ENDPOINT).');
+    throw new Error('S3_BROWSER_TRANSPORT=presigned requires S3_PUBLIC_ENDPOINT.');
   }
   if (!internalEndpoint) {
-    throw new Error('S3_INTERNAL_ENDPOINT is required for server and compute-worker S3 operations (S3_ENDPOINT is a deprecated compatibility alias).');
+    throw new Error('S3_INTERNAL_ENDPOINT is required for server and compute-worker S3 operations.');
   }
 
-  return {
-    mode,
-    internalEndpoint,
-    publicEndpoint,
-    usesDeprecatedEndpoint: Boolean(env.S3_ENDPOINT?.trim()),
-  };
+  return { mode, internalEndpoint, publicEndpoint };
 }
