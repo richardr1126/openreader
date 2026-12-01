@@ -29,7 +29,7 @@ export async function readApiJson(request: NextRequest, maxBytes = 3 * 1024 * 10
  * The size limit every worker-to-app broker route applies before parsing. It
  * must fit the largest body the worker accepts for a job it then sends back:
  * an email envelope's ciphertext may be 32,768 characters
- * (packages/compute-worker/src/api/schemas.ts).
+ * (emailDeliveryOperationCreateSchema in the worker's API schemas).
  */
 export const BROKER_JSON_MAX_BYTES = 64 * 1024;
 
