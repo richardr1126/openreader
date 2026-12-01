@@ -171,6 +171,15 @@ describe('reader presence store', () => {
     await expect(store.read(USER)).resolves.toMatchObject({ readerId: 'reader-two' });
   });
 
+  test('a hidden tab reports a failed renewal instead of letting its entry lapse', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await store.publish(USER, presence());
+    const { kv } = await fake.bucket() as unknown as { kv: { update: () => Promise<number> } };
+    kv.update = async () => { throw new Error('connection closed'); };
+    await expect(store.publish(USER, presence({ background: true }))).rejects.toThrow('connection closed');
+  });
+
   test('a closing reader view removes only its own entry', async () => {
     const fake = fakeBucket();
     const store = createReaderPresenceStore({ bucket: fake.bucket });

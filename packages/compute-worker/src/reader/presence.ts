@@ -203,8 +203,10 @@ export function createReaderPresenceStore(input: {
         if (live) await kv.update(userKey, value, entry.revision);
         else await kv.create(userKey, value);
       } catch (error) {
-        // Another view wrote first; its newer state stands.
-        if (await read(userKey)) return;
+        // Another view wrote first; its newer state stands. Any other failure is real.
+        const after = await kv.get(userKey);
+        const conflicted = live ? after?.revision !== entry.revision : after?.operation === 'PUT';
+        if (conflicted) return;
         throw error;
       }
     },
