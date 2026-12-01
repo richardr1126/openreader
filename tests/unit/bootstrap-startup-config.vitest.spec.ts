@@ -140,10 +140,17 @@ describe('startup configuration preflight', () => {
       .toEqual(['S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.']);
   });
 
-  test('only warns about a v4 S3_ENDPOINT with embedded storage', () => {
+  test('only warns about a v4 S3_ENDPOINT that names embedded storage', () => {
     const result = evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://192.168.0.20:8333' });
     expect(result.errors).toEqual([]);
     expect(messages(result.warnings)).toEqual(['S3_ENDPOINT is set but no longer read.']);
+  });
+
+  test('stops before embedded storage replaces the store a v4 S3_ENDPOINT names', () => {
+    const elsewhere = { ...validEnv, S3_ENDPOINT: 'https://s3.example.com' };
+    expect(messages(evaluateStartupConfig(elsewhere).errors))
+      .toEqual(['S3_ENDPOINT points at a store other than embedded storage (port 8333).']);
+    expect(evaluateStartupConfig({ ...elsewhere, S3_ENDPOINT: 'http://localhost:9000', WEED_MINI_PORT: '9000' }).errors).toEqual([]);
   });
 
   test('warns that ADMIN_EMAILS is ignored', () => {
