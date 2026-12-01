@@ -269,15 +269,6 @@ export function editHighlightRanges(
   };
 }
 
-/** The highlights covering any sentence in `[from, to]`. */
-export function highlightsOverlapping(
-  highlights: readonly ResolvedHighlight[],
-  from: number,
-  to: number,
-): ResolvedHighlight[] {
-  return highlights.filter((entry) => entry.start <= to && entry.end >= from);
-}
-
 /** The full text of a highlight's sentences, joined as they are read. */
 export function highlightText(plan: readonly PlanSegment[], entry: HighlightRange): string {
   plan = annotationPlan(plan, entry.sourceTexts ?? []);

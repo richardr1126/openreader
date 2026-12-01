@@ -1,5 +1,5 @@
 import { documentPreviewPresignUrl } from '@/lib/client/api/documents';
-import { evictCachedBlobPrefix, getCachedBlob, matchCachedBlob, previewBlobCacheKey } from '@/lib/client/cache/blob-cache';
+import { getCachedBlob, matchCachedBlob, previewBlobCacheKey } from '@/lib/client/cache/blob-cache';
 
 const inMemoryPreviewUrlCache = new Map<string, string>();
 const inFlightPreviewPrime = new Map<string, Promise<string | null>>();
@@ -103,9 +103,4 @@ export async function primeDocumentPreviewCache(
   } finally {
     inFlightPreviewPrime.delete(primeKey);
   }
-}
-
-export async function clearAllDocumentPreviewCaches(): Promise<void> {
-  clearInMemoryDocumentPreviewCache();
-  await evictCachedBlobPrefix('/openreader-cache/previews/');
 }

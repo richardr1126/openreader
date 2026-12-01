@@ -22,7 +22,7 @@ vi.mock('@/lib/server/auth/auth', () => ({
   requireAuthContext: vi.fn(async () => ({ userId: state.userId })),
 }));
 
-import { GET as getProgress, PUT as putProgress } from '@/app/api/user/state/progress/route';
+import { PUT as putProgress } from '@/app/api/user/state/progress/route';
 
 const migration = readFileSync(
   join(process.cwd(), 'packages/database/migrations/sqlite/0021_ios_parity.sql'),
@@ -176,20 +176,11 @@ describe('progress route', () => {
     expect(put.status).toBe(200);
     expect(await put.json()).toMatchObject({ applied: true });
 
-    const got = await (await getProgress(request('GET', undefined, `?documentId=${DOC('b')}`))).json();
-    expect(got.progress).toMatchObject({
-      documentId: DOC('b'),
-      segmentKey: 'v7:abc',
-      segmentOrdinal: 12,
-      progress: 0.25,
-      clientUpdatedAtMs: 1_000,
-    });
-    expect(got.progress).not.toHaveProperty('readerType');
+    expect(storedRows(state.sqlite)[DOC('b')]).toEqual({ segmentKey: 'v7:abc', segmentOrdinal: 12, progress: 0.25 });
   });
 
   test('returns a converted row as a keyless ordinal and ignores stale writes', async () => {
-    const got = await (await getProgress(request('GET', undefined, `?documentId=${DOC('a')}`))).json();
-    expect(got.progress).toMatchObject({ segmentKey: null, segmentOrdinal: 3 });
+    expect(storedRows(state.sqlite)[DOC('a')]).toMatchObject({ segmentKey: null, segmentOrdinal: 3 });
 
     const stale = await (await putProgress(request('PUT', {
       documentId: DOC('a'), segmentKey: 'v7:x', segmentOrdinal: 0, clientUpdatedAtMs: 50,

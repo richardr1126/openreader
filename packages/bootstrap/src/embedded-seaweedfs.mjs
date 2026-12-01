@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   CreateBucketCommand,
@@ -113,24 +112,6 @@ export function parseS3Endpoint(endpoint) {
   };
 }
 
-export function loopbackS3Endpoint(endpoint) {
-  const parsed = parseS3Endpoint(endpoint);
-  const url = new URL(parsed.normalized);
-  return `${url.protocol}//127.0.0.1:${parsed.port}`;
-}
-
-export function parseUrlHost(urlValue, fieldName) {
-  let url;
-  try {
-    url = new URL(urlValue);
-  } catch {
-    throw new Error(`Invalid ${fieldName}: ${urlValue}`);
-  }
-
-  if (!url.hostname) throw new Error(`Invalid ${fieldName} host: ${urlValue}`);
-  return url.hostname;
-}
-
 export async function waitForEndpoint(url, timeoutSeconds, serviceName = 'service', fetchImpl = fetch) {
   const deadline = Date.now() + Math.max(1, timeoutSeconds) * 1000;
   while (Date.now() < deadline) {
@@ -147,16 +128,6 @@ export async function waitForEndpoint(url, timeoutSeconds, serviceName = 'servic
     await delay(1000);
   }
   throw new Error(`${serviceName} did not become ready at ${url} within ${timeoutSeconds}s.`);
-}
-
-export function isRunningInDocker() {
-  if (process.platform !== 'linux') return false;
-  if (fs.existsSync('/.dockerenv')) return true;
-  try {
-    return /(docker|containerd|kubepods|podman)/i.test(fs.readFileSync('/proc/1/cgroup', 'utf8'));
-  } catch {
-    return false;
-  }
 }
 
 // weed mini runs a master, filer, volume server and admin server behind its S3

@@ -334,24 +334,6 @@ export function RefreshIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-export function DotsVerticalIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={props.className}
-      width={props.width || "1.5em"}
-      height={props.height || "1.5em"}
-      {...props}
-    >
-      <circle cx="12" cy="5" r="1.5" />
-      <circle cx="12" cy="12" r="1.5" />
-      <circle cx="12" cy="19" r="1.5" />
-    </svg>
-  );
-}
-
 export function DotsHorizontalIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg
@@ -869,15 +851,6 @@ export function GlobeIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-export function ShieldIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <OutlineIcon {...props}>
-      <path d="M12 3l7.5 3v5.25c0 4.6-3.2 8.4-7.5 9.75-4.3-1.35-7.5-5.15-7.5-9.75V6L12 3z" />
-      <path d="M9 12l2 2 4-4" />
-    </OutlineIcon>
-  );
-}
-
 export function LockIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <OutlineIcon {...props}>
@@ -955,15 +928,6 @@ export function MoonIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-export function MonitorIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <OutlineIcon {...props}>
-      <rect x="3" y="4" width="18" height="12.5" rx="2" />
-      <path d="M8.5 20.5h7M12 16.5v4" />
-    </OutlineIcon>
-  );
-}
-
 export function EnvelopeOpenIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <OutlineIcon {...props}>
@@ -1033,14 +997,6 @@ export function KeyboardIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-export function LanguageIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <OutlineIcon {...props}>
-      <path d="M3.5 5.5h9M8 3.5v2M10.5 5.5c-.75 3.5-3 6.25-6.5 7.75M5.75 8.25c1.25 2 3 3.5 5.25 4.5M12.5 20.5l3.75-9 3.75 9M13.75 17.5h5" />
-    </OutlineIcon>
-  );
-}
-
 export function EyeIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <OutlineIcon {...props}>
@@ -1056,16 +1012,6 @@ export function ImageIcon(props: React.SVGProps<SVGSVGElement>) {
       <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
       <circle cx="9" cy="9.5" r="1.5" />
       <path d="m20.5 15.5-4.5-4.5-8.5 8.5" />
-    </OutlineIcon>
-  );
-}
-
-export function ScissorsIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <OutlineIcon {...props}>
-      <circle cx="6" cy="6.5" r="2.5" />
-      <circle cx="6" cy="17.5" r="2.5" />
-      <path d="M8.1 7.9 20 18M8.1 16.1 20 6M13.5 12h.01" />
     </OutlineIcon>
   );
 }

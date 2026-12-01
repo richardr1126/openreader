@@ -1,7 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, eq } from 'drizzle-orm';
-import { db } from '@openreader/database';
-import { documentSettings } from '@openreader/database/schema';
 import { resolveOwnedDocumentAccess } from '@/lib/server/documents/access';
 import { mergeDocumentSettings, preserveDocumentAppearance } from '@/lib/shared/document-settings';
 import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings } from '@/types/document-settings';
@@ -27,49 +24,6 @@ function parseStored(value: unknown): DocumentSettings {
     }
   }
   return mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, value);
-}
-
-export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await ctx.params;
-    const documentId = (id || '').trim().toLowerCase();
-    if (!documentId) {
-      return NextResponse.json({ error: 'Invalid document id' }, { status: 400 });
-    }
-
-    const scope = await resolveOwnedDocumentAccess(req, documentId);
-    if (scope instanceof Response) return scope;
-
-    const rows = await db
-      .select({
-        dataJson: documentSettings.dataJson,
-        clientUpdatedAtMs: documentSettings.clientUpdatedAtMs,
-      })
-      .from(documentSettings)
-      .where(and(
-        eq(documentSettings.documentId, documentId),
-        eq(documentSettings.userId, scope.ownerUserId),
-      ))
-      .limit(1);
-
-    const row = rows[0];
-    const settings = parseStored(row?.dataJson);
-
-    return NextResponse.json({
-      settings,
-      clientUpdatedAtMs: Number(row?.clientUpdatedAtMs ?? 0),
-      hasStoredSettings: Boolean(row),
-    });
-  } catch (error) {
-    serverLogger.error({
-      event: 'documents.settings.load.failed',
-      error: errorToLog(error),
-    }, 'Failed to load document settings');
-    return errorResponse(error, {
-      apiErrorMessage: 'Failed to load document settings',
-      normalize: { code: 'DOCUMENTS_SETTINGS_LOAD_FAILED', errorClass: 'db' },
-    });
-  }
 }
 
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {

@@ -84,21 +84,6 @@ export async function postChangelogVersionCheck(
   return (await res.json()) as ChangelogVersionCheckResponse;
 }
 
-export async function getDocumentProgress(
-  documentId: string,
-  options?: { signal?: AbortSignal },
-): Promise<DocumentProgressRecord | null> {
-  const res = await fetch(`/api/user/state/progress?documentId=${encodeURIComponent(documentId)}`, {
-    signal: options?.signal,
-  });
-  if (!res.ok) {
-    const data = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(data?.error || 'Failed to load document progress');
-  }
-  const data = (await res.json()) as ProgressResponse;
-  return data.progress ?? null;
-}
-
 export async function putDocumentProgress(
   payload: DocumentProgressPayload & { signal?: AbortSignal },
 ): Promise<DocumentProgressRecord | null> {

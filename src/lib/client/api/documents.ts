@@ -155,27 +155,6 @@ export async function listDocuments(options?: { ids?: string[]; signal?: AbortSi
   return documents;
 }
 
-export async function getDocumentMetadata(id: string, options?: { signal?: AbortSignal }): Promise<BaseDocument | null> {
-  const response = await fetch(`/api/v1/documents/${encodeURIComponent(id)}`, { signal: options?.signal });
-  if (response.status === 404) return null;
-  if (!response.ok) throw await parseApiError(response, 'Failed to read document');
-  return await response.json() as DocumentResource;
-}
-
-export async function markDocumentOpened(
-  id: string,
-  options?: { signal?: AbortSignal },
-): Promise<{ documentId: string; recentlyOpenedAt: number }> {
-  const res = await fetch(`/api/documents/${encodeURIComponent(id)}/opened`, {
-    method: 'PUT',
-    signal: options?.signal,
-  });
-  if (!res.ok) {
-    throw await parseApiError(res, 'Failed to update recently opened state');
-  }
-  return (await res.json()) as { documentId: string; recentlyOpenedAt: number };
-}
-
 /** The PDF layout snapshot a layout redo returns. */
 export type PdfLayoutRedoSnapshot = {
   parseStatus?: string;
@@ -218,20 +197,6 @@ type DocumentSettingsResponse = {
   clientUpdatedAtMs: number;
   hasStoredSettings?: boolean;
 };
-
-export async function getDocumentSettings(
-  id: string,
-  options?: { signal?: AbortSignal },
-): Promise<DocumentSettingsResponse> {
-  const res = await fetch(`/api/documents/${encodeURIComponent(id)}/settings`, {
-    signal: options?.signal,
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw await parseApiError(res, 'Failed to load document settings');
-  }
-  return (await res.json()) as DocumentSettingsResponse;
-}
 
 export async function putDocumentSettings(
   id: string,

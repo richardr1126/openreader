@@ -1,7 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react';
-import { cn } from './cn';
 import { variants } from './variants';
-import { motionSurface } from './tokens';
 
 export type SurfaceTone = 'default' | 'solid' | 'sunken' | 'transparent';
 export type SurfaceElevation = 'none' | '1' | '2' | '3';
@@ -53,24 +51,5 @@ export function Surface({
     <div className={surfaceStyles({ tone, elevation, radius, className })} {...props}>
       {children}
     </div>
-  );
-}
-
-export function Card({
-  children,
-  className,
-  interactive = false,
-  ...props
-}: HTMLAttributes<HTMLDivElement> & {
-  children: ReactNode;
-  interactive?: boolean;
-}) {
-  return (
-    <Surface
-      className={cn('px-3 py-2', interactive && motionSurface, className)}
-      {...props}
-    >
-      {children}
-    </Surface>
   );
 }

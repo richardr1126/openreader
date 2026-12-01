@@ -397,13 +397,6 @@ export async function copyObjectKeyToDocument(
   );
 }
 
-export async function deleteDocumentBlob(id: string, namespace: string | null): Promise<void> {
-  const cfg = getS3Config();
-  const client = getS3InternalClient();
-  const key = documentKey(id, namespace);
-  await client.send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key }));
-}
-
 export async function deleteTempDocumentUpload(token: string, userId: string, namespace: string | null): Promise<void> {
   const cfg = getS3Config();
   const client = getS3InternalClient();

@@ -47,39 +47,6 @@ function normalizeClientUpdatedAtMs(value: unknown): number {
   return normalized;
 }
 
-export async function GET(req: NextRequest) {
-  try {
-    const scope = await resolveUserStateScope(req);
-    if (scope instanceof Response) return scope;
-
-    const documentId = (new URL(req.url).searchParams.get('documentId') || '').trim().toLowerCase();
-    if (!isValidDocumentId(documentId)) {
-      return NextResponse.json({ error: 'Invalid documentId' }, { status: 400 });
-    }
-
-    const rows = (await db
-      .select(progressSelection)
-      .from(userDocumentProgress)
-      .where(and(
-        eq(userDocumentProgress.userId, scope.ownerUserId),
-        eq(userDocumentProgress.documentId, documentId),
-      ))
-      .limit(1)) as ProgressRow[];
-
-    const row = rows[0];
-    return NextResponse.json({ progress: row ? toProgressRecord(row) : null });
-  } catch (error) {
-    serverLogger.error({
-      event: 'user.progress.load.failed',
-      error: errorToLog(error),
-    }, 'Failed to load user progress');
-    return errorResponse(error, {
-      apiErrorMessage: 'Failed to load user progress',
-      normalize: { code: 'USER_PROGRESS_LOAD_FAILED', errorClass: 'db' },
-    });
-  }
-}
-
 export async function PUT(req: NextRequest) {
   try {
     const scope = await resolveUserStateScope(req);

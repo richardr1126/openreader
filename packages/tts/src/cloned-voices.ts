@@ -1,5 +1,3 @@
-/** Private reference media is stored separately from preferences and queued jobs. */
-export const CLONED_VOICE_PREFIX = 'clone:';
 export const CLONED_VOICE_MAX_BYTES = 768_044;
 export const CLONED_VOICE_MAX_JSON_BYTES = 1_040_000;
 export interface ClonedVoice {
