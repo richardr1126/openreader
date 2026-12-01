@@ -37,9 +37,9 @@ export function mapAnnotationCharacters(raw: readonly AnnotationCharacter[], can
       .map((entry) => entry.char).join('').replace(/\s/gu, '');
     const start = candidate.sourceOffset === undefined ? searchable.indexOf(wanted, cursor)
       : normalized.findIndex((entry) => entry.coordinate === candidate.sourceOffset);
-    // A missing preceding sentence makes repeated text ambiguous. Do not
-    // jump ahead and save an annotation on another occurrence.
-    if (failed || start < 0 || !wanted || searchable.slice(start, start + wanted.length) !== wanted) {
+    // A missing preceding sentence makes unanchored repeated text ambiguous.
+    // An explicit source coordinate can still independently match later text.
+    if ((failed && candidate.sourceOffset === undefined) || start < 0 || !wanted || searchable.slice(start, start + wanted.length) !== wanted) {
       failed = true;
       mapped.set(candidate.ordinal, { candidate, text: candidate.text, characters: [], unavailable: true });
       continue;

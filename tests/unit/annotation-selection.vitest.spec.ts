@@ -38,6 +38,19 @@ test('an EPUB source offset disambiguates an omitted identical earlier passage',
   expect(map.get(4)?.characters[0]?.offset).toBe(10);
 });
 
+test('a failed EPUB passage leaves a later independently anchored passage selectable', () => {
+  const surface = textSurface('Alpha. Changed. Beta.');
+  const map = mapAnnotationCharacters(surface.raw, [
+    { key: 'a', ordinal: 0, text: 'Alpha.', sourceOffset: 0 },
+    { key: 'missing', ordinal: 1, text: 'Missing.', sourceOffset: 7 },
+    { key: 'b', ordinal: 2, text: 'Beta.', sourceOffset: 16 },
+  ]);
+  expect(highlightUnavailableInUnit(map, { start: 1, end: 1 })).toBe(true);
+  expect(highlightUnavailableInUnit(map, { start: 2, end: 2 })).toBe(false);
+  expect(rangesForHighlightInUnit(map, { start: 2, end: 2 }).map(String)).toEqual(['Beta.']);
+  expect(preciseSelectionInMaps(surface.range(16, 21), [map])).toMatchObject({ start: 2, end: 2, startOffset: 0, endOffset: 5 });
+});
+
 test('PDF missing text-node whitespace retains parsed display offsets and exact selected words', () => {
   const surface = textSurface('AlphaBeta.');
   const map = mapAnnotationCharacters(pdfFragmentCharacters('Alpha Beta.', surface.raw), [{ key: 'a', ordinal: 0, text: 'Alpha Beta.' }]);
