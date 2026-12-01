@@ -140,17 +140,19 @@ describe('startup configuration preflight', () => {
       .toEqual(['S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.']);
   });
 
-  test('only warns about a v4 S3_ENDPOINT that names embedded storage', () => {
-    const result = evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://192.168.0.20:8333' });
+  test('only warns about a v4 S3_ENDPOINT that is the embedded store on loopback', () => {
+    const result = evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://localhost:8333' });
     expect(result.errors).toEqual([]);
     expect(messages(result.warnings)).toEqual(['S3_ENDPOINT is set but no longer read.']);
+    expect(evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://127.0.0.1:9000', WEED_MINI_PORT: '9000' }).errors).toEqual([]);
   });
 
-  test('stops before embedded storage replaces the store a v4 S3_ENDPOINT names', () => {
-    const elsewhere = { ...validEnv, S3_ENDPOINT: 'https://s3.example.com' };
-    expect(messages(evaluateStartupConfig(elsewhere).errors))
-      .toEqual(['S3_ENDPOINT points at a store other than embedded storage (port 8333).']);
-    expect(evaluateStartupConfig({ ...elsewhere, S3_ENDPOINT: 'http://localhost:9000', WEED_MINI_PORT: '9000' }).errors).toEqual([]);
+  test('stops before embedded storage could replace the store a v4 S3_ENDPOINT names', () => {
+    const unclear = 'S3_ENDPOINT is set and embedded storage is on, so it is unclear which store holds your documents.';
+    for (const endpoint of ['https://s3.example.com', 'http://storage.example.com:8333', 'http://192.168.0.20:8333']) {
+      expect(messages(evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: endpoint }).errors)).toEqual([unclear]);
+    }
+    expect(evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://192.168.0.20:8333', S3_INTERNAL_ENDPOINT: 'http://192.168.0.20:8333' }).errors).toEqual([]);
   });
 
   test('warns that ADMIN_EMAILS is ignored', () => {

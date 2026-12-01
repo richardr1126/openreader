@@ -97,17 +97,19 @@ export function evaluateStartupConfig(env, { hasNatsBinary = true, embeddedStora
   }
 
   if (!isBlank(env.S3_ENDPOINT)) {
-    // v4 pointed S3_ENDPOINT at the embedded store (often on a LAN address); any
-    // other port is another store, whose documents embedded storage would not have.
+    // Only a loopback address on the embedded port is certainly the embedded
+    // store. v4's LAN address for it looks the same as a remote store, whose
+    // documents embedded storage would not have, so that needs a choice.
     const legacy = parseUrl(env.S3_ENDPOINT.trim());
     const embeddedPort = (env.WEED_MINI_PORT || '8333').trim();
-    const otherStore = embeddedStorage && legacy?.port !== embeddedPort;
+    const otherStore = embeddedStorage
+      && !(legacy && isLoopbackHost(legacy.hostname) && legacy.port === embeddedPort);
     if (isBlank(env.S3_INTERNAL_ENDPOINT) && !embeddedStorage) {
       errors.push({ message: 'S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.', fix: RENAMED_S3_ENDPOINT_FIX });
     } else if (isBlank(env.S3_INTERNAL_ENDPOINT) && otherStore) {
       errors.push({
-        message: `S3_ENDPOINT points at a store other than embedded storage (port ${embeddedPort}).`,
-        fix: `To keep using that store, set USE_EMBEDDED_WEED_MINI=false. ${RENAMED_S3_ENDPOINT_FIX} To use embedded storage instead, remove S3_ENDPOINT.`,
+        message: 'S3_ENDPOINT is set and embedded storage is on, so it is unclear which store holds your documents.',
+        fix: `If S3_ENDPOINT is this server's embedded storage, remove it. If it is another store, set USE_EMBEDDED_WEED_MINI=false. ${RENAMED_S3_ENDPOINT_FIX}`,
       });
     } else {
       warnings.push({
