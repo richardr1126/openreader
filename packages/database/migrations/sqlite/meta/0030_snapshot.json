@@ -1438,6 +1438,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "source_texts": {
+          "name": "source_texts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "label": {
           "name": "label",
           "type": "text",

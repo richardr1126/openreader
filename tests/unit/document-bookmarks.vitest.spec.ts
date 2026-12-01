@@ -41,13 +41,13 @@ const PDF_ID = 'a'.repeat(64);
 const EPUB_ID = 'b'.repeat(64);
 const OTHER_USERS_ID = 'c'.repeat(64);
 
-const migrations = ['0021_ios_parity', '0029_highlights', '0030_precise_highlights', '0031_highlight_source_text'].map((name) => readFileSync(
+const migrations = ['0021_ios_parity', '0029_highlights', '0030_precise_highlights'].map((name) => readFileSync(
   join(process.cwd(), `packages/database/migrations/sqlite/${name}.sql`),
   'utf8',
 ));
 
 /** The pre-migration shape of the tables the ios_parity and highlights migrations touch. */
-function createDatabase() {
+function createDatabase(includePreciseHighlights = true) {
   const sqlite = new Database(':memory:');
   sqlite.exec(`
     CREATE TABLE user (id text PRIMARY KEY NOT NULL);
@@ -76,7 +76,7 @@ function createDatabase() {
       PRIMARY KEY (user_id, document_id)
     );
   `);
-  for (const migration of migrations) sqlite.exec(migration);
+  for (const migration of includePreciseHighlights ? migrations : migrations.slice(0, -1)) sqlite.exec(migration);
   sqlite.exec(`
     INSERT INTO user (id) VALUES ('reader'), ('someone-else');
     INSERT INTO documents (id, user_id, name, type, size, last_modified, file_path, author, language)
@@ -103,6 +103,27 @@ async function create(documentId: string, body: unknown) {
 }
 
 describe('document bookmarks API', () => {
+  test('migration 0030 preserves existing bookmarks and whole-passage highlights from 0029', () => {
+    const legacy = createDatabase(false);
+    try {
+      legacy.prepare(`INSERT INTO user_document_bookmarks
+        (id, user_id, document_id, segment_key, segment_ordinal, end_segment_key, end_segment_ordinal, label, snippet, created_at, updated_at)
+        VALUES (?, 'reader', ?, 'k', 0, ?, ?, 'Keep this', 'Original text', 123, 456)`)
+        .run('bookmark', PDF_ID, null, null);
+      legacy.prepare(`INSERT INTO user_document_bookmarks
+        (id, user_id, document_id, segment_key, segment_ordinal, end_segment_key, end_segment_ordinal, label, snippet, created_at, updated_at)
+        VALUES (?, 'reader', ?, 'k', 0, ?, ?, 'Keep this', 'Original text', 123, 456)`)
+        .run('highlight', PDF_ID, 'last', 3);
+      const before = legacy.prepare('SELECT * FROM user_document_bookmarks ORDER BY id').all();
+      legacy.exec(migrations.at(-1)!);
+      expect(legacy.prepare('SELECT * FROM user_document_bookmarks ORDER BY id').all()).toEqual(
+        before.map((row) => ({ ...row as object, start_offset: null, end_offset: null, source_texts: null })),
+      );
+    } finally {
+      legacy.close();
+    }
+  });
+
   test('rejects replacement IDs that collide after case and whitespace normalization without changing saved marks', async () => {
     const { bookmark } = await (await create(PDF_ID, { segmentKey: 'k', segmentOrdinal: 0, endSegmentKey: 'k', endSegmentOrdinal: 0, snippet: 'Original' })).json();
     const id = '0f8fad5b-d9cb-469f-a165-70867728950e';

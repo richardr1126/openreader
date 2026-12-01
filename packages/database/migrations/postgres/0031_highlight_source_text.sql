@@ -1,1 +1,0 @@
-ALTER TABLE "user_document_bookmarks" ADD COLUMN "source_texts" text;

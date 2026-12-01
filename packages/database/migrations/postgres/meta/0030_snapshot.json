@@ -1555,6 +1555,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "source_texts": {
+          "name": "source_texts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "label": {
           "name": "label",
           "type": "text",
