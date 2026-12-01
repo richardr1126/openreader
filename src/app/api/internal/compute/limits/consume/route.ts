@@ -6,6 +6,7 @@ import {
   parseTtsSynthesisConsumeRequest,
   type TtsSynthesisConsumeResponse,
 } from '@openreader/runtime-config/compute-limit-broker';
+import { readBrokerJson } from '@/lib/server/api/body';
 import { authenticateCredentialBrokerRequest } from '@/lib/server/compute-worker/credential-broker-auth';
 import { getRuntimeConfig } from '@/lib/server/admin/settings';
 import {
@@ -22,7 +23,6 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, private',
   Pragma: 'no-cache',
 };
-const MAX_REQUEST_BYTES = 2_048;
 
 function escapeSqlLike(value: string): string {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`);
@@ -37,15 +37,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (auth === 'unconfigured') return error(503, 'BROKER_UNAVAILABLE');
   if (auth !== 'authorized') return error(401, 'BROKER_UNAUTHORIZED');
 
-  const rawBody = await request.text();
-  if (Buffer.byteLength(rawBody, 'utf8') > MAX_REQUEST_BYTES) return error(400, 'REQUEST_INVALID');
-  let raw: unknown;
-  try {
-    raw = JSON.parse(rawBody) as unknown;
-  } catch {
-    return error(400, 'REQUEST_INVALID');
-  }
-  const parsed = parseTtsSynthesisConsumeRequest(raw);
+  const parsed = parseTtsSynthesisConsumeRequest(await readBrokerJson(request));
   if (!parsed) return error(400, 'REQUEST_INVALID');
 
   const nowMs = Date.now();

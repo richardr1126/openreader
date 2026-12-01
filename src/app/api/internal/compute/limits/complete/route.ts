@@ -3,6 +3,7 @@ import { and, eq, gt, isNull, lte } from 'drizzle-orm';
 import { db } from '@openreader/database';
 import { computeLimitAdmissions } from '@openreader/database/schema';
 import { COMPUTE_ADMISSION_ACTION_HEADER, COMPUTE_ADMISSION_FINISHED_AT_HEADER, isComputeTerminalAdmissionAction, parseComputeAdmissionTerminalRequest } from '@openreader/runtime-config/compute-limit-broker';
+import { readBrokerJson } from '@/lib/server/api/body';
 import { authenticateCredentialBrokerRequest } from '@/lib/server/compute-worker/credential-broker-auth';
 import { advanceAudiobooksAfterOperation } from '@/lib/server/audiobooks/audiobooks';
 import { finishComputeAdmission } from '@/lib/server/compute-limits/admission';
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const auth = authenticateCredentialBrokerRequest(request.headers.get('authorization'));
   if (auth === 'unconfigured') return error(503, 'BROKER_UNAVAILABLE');
   if (auth !== 'authorized') return error(401, 'BROKER_UNAUTHORIZED');
-  const parsed = parseComputeAdmissionTerminalRequest(await request.json().catch(() => null));
+  const parsed = parseComputeAdmissionTerminalRequest(await readBrokerJson(request));
   if (!parsed) return error(400, 'REQUEST_INVALID');
   const admissionAction = request.headers.get(COMPUTE_ADMISSION_ACTION_HEADER);
   if (admissionAction !== null && !isComputeTerminalAdmissionAction(admissionAction)) return error(400, 'REQUEST_INVALID');

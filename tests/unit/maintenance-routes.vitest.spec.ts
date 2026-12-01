@@ -9,6 +9,7 @@ vi.mock('@/lib/server/tasks/maintenance-control', () => ({ executeMaintenanceSte
 
 import { GET } from '@/app/api/admin/maintenance/events/route';
 import { POST } from '@/app/api/internal/compute/maintenance/route';
+import { BROKER_JSON_MAX_BYTES } from '@/lib/server/api/body';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -45,5 +46,13 @@ describe('maintenance authentication and progress', () => {
     mocks.step.mockResolvedValue({ ok: true });
     expect((await POST(request('Bearer test-maintenance-broker'))).status).toBe(200);
     expect(mocks.step).toHaveBeenCalledWith({ action: 'finalize-user', userId: 'target' });
+  });
+  test('database steps reject an oversized body before running', async () => {
+    const response = await POST(new NextRequest('http://localhost/api/internal/compute/maintenance', {
+      method: 'POST', headers: { authorization: 'Bearer test-maintenance-broker', 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'finalize-user', userId: 'target', padding: 'x'.repeat(BROKER_JSON_MAX_BYTES) }),
+    }));
+    expect(response.status).toBe(400);
+    expect(mocks.step).not.toHaveBeenCalled();
   });
 });
