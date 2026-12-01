@@ -11,7 +11,7 @@ which drift. Remove an entry once its fix lands.
 
 **Follow-up agreed for reader annotations PR #253:** resolve these failures in
 a separate E2E stability PR using the
-[plan in Browser Testing](BROWSER_TESTING.md#e2e-stability-follow-up).
+[plan in prs/e2e-stability.md](prs/e2e-stability.md).
 Reproduction on `main` establishes that a failure predates that change; it does
 not make the failure acceptable. Verify the browser/display-sleep leads first,
 then root-cause each remaining case. Remove this file and update its references
