@@ -71,8 +71,15 @@ import, so the smoke test runs the shell's own startup and sign-in code.
   `IMPORT_LIBRARY_DIRS`, and `RUNTIME_SEED_JSON` with one provider, `kokoro`
   (`kokoro-local`), so a fresh install has a voice (see "Local voices" in
   `knowledge-docs/DESKTOP_SINGLE_OWNER.md`). No new variables.
-- **Ports.** The app, worker, NATS, NATS monitor and SeaweedFS S3 ports are
-  chosen free on 127.0.0.1 at each launch.
+- **Ports.** The app keeps its port across launches in `<userData>/app-port`
+  (`appPort()`): the stored port is reused unless another program holds it, and
+  then a free one is chosen and stored. OAuth compares the issuer and token
+  audience exactly with `BASE_URL`, so a stable port keeps connected apps
+  (Settings → Connected apps) working after a restart; it also keeps the
+  window's `localStorage`, which is per origin, port included (cookies are not
+  port-scoped). When the port has to move, apps reconnect once. The worker,
+  NATS, NATS monitor and SeaweedFS S3 ports are chosen free on 127.0.0.1 at each
+  launch, never the app's.
 - **Data.** The working directory and `PWD` are the userData directory, so the
   bootstrap and worker put SQLite, SeaweedFS, JetStream and models in
   `<userData>/docstore`, as they would beside a checkout. The deployed worker

@@ -29,9 +29,9 @@ a `WWW-Authenticate` challenge pointing to protected-resource metadata. Signing
 keys are available at the discovered `jwks_uri`; private keys stay on the server.
 
 `BASE_URL` must be the address clients reach the instance at: it is compared
-exactly against the issuer and token audience. Changing it, or a desktop app
-starting on a different port, changes both, so clients must rediscover the
-instance and reconnect. Keep `AUTH_SECRET` stable: it protects existing account
+exactly against the issuer and token audience. Changing it changes both, so
+clients must rediscover the instance and reconnect. The desktop app keeps its
+port across restarts and moves only when another program has taken it. Keep `AUTH_SECRET` stable: it protects existing account
 data, signing keys and authorization requests. No separate OAuth secret is needed.
 
 ## Register a client
@@ -150,7 +150,7 @@ receive scoped tokens, never browser sessions.
 
 ## Disconnect and failures
 
-In **Settings → Account → Connected apps**, Disconnect deletes that user's
+In **Settings → Connected apps**, Disconnect deletes that user's
 consent, refresh credentials and approved pending device codes for the app.
 Already-issued JWTs stop working immediately because every API request checks
 the current grant, account and client. Reconnecting creates a new grant; it does
