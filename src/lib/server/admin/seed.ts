@@ -18,18 +18,17 @@ import type { TtsProviderId } from '@openreader/tts/provider-catalog';
 /**
  * Idempotent boot-time seeding for the admin layer. Safe to call multiple times.
  *
- * v4 behavior:
  *  1) Optional JSON seed from RUNTIME_SEED_JSON_PATH or RUNTIME_SEED_JSON
  *     - runtimeConfig: strict validation against RUNTIME_CONFIG_SCHEMA
  *     - providers: optional shared providers seed list
  *     - accountEmail: optional Resend delivery configuration
  *     - gutendex: optional Project Gutenberg catalog server and API key
- *  2) Legacy provider fallback: if providers were not supplied in JSON and
+ *  2) First-provider env seed: if providers were not supplied in JSON and
  *     no provider rows exist, seed default-openai from API_KEY/API_BASE and
  *     use API_MODEL_NAME for its default model when provided.
- *  3) Legacy anonymous-session fallback: USE_ANONYMOUS_AUTH_SESSIONS=true seeds
- *     allowAnonymousSessions once so pre-toggle deployments keep guest access.
- *  4) Legacy row cleanup for historical defaultTtsProvider/defaultTtsModel rows.
+ *  3) USE_ANONYMOUS_AUTH_SESSIONS=true seeds allowAnonymousSessions once,
+ *     only when no row exists.
+ *  4) Cleanup of historical defaultTtsProvider/defaultTtsModel rows.
  */
 
 const RUNTIME_SEED_JSON = 'RUNTIME_SEED_JSON';
