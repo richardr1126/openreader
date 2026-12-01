@@ -207,7 +207,7 @@ Rules:
 - reject a missing or malformed bearer token before reading provider data;
 - require one normalized provider reference;
 - read the body through `readBrokerJson` (`src/lib/server/api/body.ts`), the one
-  16 KiB limit every broker route applies before parsing;
+  64 KiB limit every broker route applies before parsing;
 - do not accept SQL identifiers, arbitrary filters, encrypted values, or API
   keys from the worker;
 - do not use user-controlled provider defaults that were not already captured
