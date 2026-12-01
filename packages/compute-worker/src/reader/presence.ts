@@ -116,8 +116,13 @@ function isUndelivered(error: unknown): boolean {
   return error instanceof NoRespondersError || error instanceof TimeoutError || error instanceof RequestError;
 }
 
-/** Serves one subject's requests, replying `ok` only for what the page received. */
-function serve(subscription: Subscription, handle: (data: unknown) => Promise<boolean>) {
+/**
+ * Serves one subject's requests, replying `ok` only for what the page received.
+ * `fanOut` subjects reach every page, and a request takes the first reply, so
+ * a page that could not deliver stays silent there rather than outvote one
+ * that did; with no page able to, the request times out as undelivered.
+ */
+function serve(subscription: Subscription, handle: (data: unknown) => Promise<boolean>, fanOut = false) {
   void (async () => {
     for await (const message of subscription) {
       // One bad message is rejected; the feed keeps serving the next.
@@ -127,7 +132,7 @@ function serve(subscription: Subscription, handle: (data: unknown) => Promise<bo
       } catch {
         delivered = false;
       }
-      message.respond(delivered ? 'ok' : 'rejected');
+      if (delivered || !fanOut) message.respond(delivered ? 'ok' : 'rejected');
     }
   })().catch(() => subscription.unsubscribe());
 }
@@ -185,11 +190,23 @@ export function createReaderPresenceStore(input: {
     /** One entry per user: the tab the user last looked at, which hidden tabs keep only while it is theirs. */
     async publish(userKey: string, { background, ...presence }: ReaderPresenceInput): Promise<void> {
       const { kv } = await bucket();
-      if (background) {
-        const current = await read(userKey);
-        if (current && current.readerId !== presence.readerId) return;
+      const value = JSON.stringify({ ...presence, updatedAt: now() });
+      if (!background) {
+        await kv.put(userKey, value);
+        return;
       }
-      await kv.put(userKey, JSON.stringify({ ...presence, updatedAt: now() }));
+      // Conditional on what was read, so a tab in front publishing meanwhile keeps the entry.
+      const entry = await kv.get(userKey);
+      const live = entry && entry.operation === 'PUT';
+      if (live && decode(entry.value)?.readerId !== presence.readerId) return;
+      try {
+        if (live) await kv.update(userKey, value, entry.revision);
+        else await kv.create(userKey, value);
+      } catch (error) {
+        // Another view wrote first; its newer state stands.
+        if (await read(userKey)) return;
+        throw error;
+      }
     },
 
     /** Without a reader ID (sharing withdrawn), every view's entry goes. */
@@ -226,7 +243,7 @@ export function createReaderPresenceStore(input: {
       serve(approvals, async (data) => {
         const parsed = readerApprovalRequestSchema.safeParse(data);
         return parsed.success && handlers.onApproval(parsed.data);
-      });
+      }, true);
       void (async () => {
         for await (const _ of answered) handlers.onAnswered();
       })().catch(() => undefined);

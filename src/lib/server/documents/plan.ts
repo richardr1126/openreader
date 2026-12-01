@@ -16,7 +16,8 @@ export async function readDocumentPlan(caller: AudiobookCaller, documentId: stri
   if ('error' in parsed) throw new ApiRequestError(503, 'PROVIDER_UNAVAILABLE', parsed.error, 5_000);
   const planningInput = await buildTtsPlaybackPlanningInput(parsed, scope);
   const runtimeConfig = await getResolvedRuntimeConfig();
-  const operation = await createAdmittedPlaybackPlanOperation({ parsed, scope, planningInput, policy: runtimeConfig.computeLimitPolicies });
+  // A failed plan stays failed here: reading search or contents must not restart it. Opening the reader retries.
+  const operation = await createAdmittedPlaybackPlanOperation({ parsed, scope, planningInput, policy: runtimeConfig.computeLimitPolicies, retryFailed: false });
   if (operation.status === 'queued' || operation.status === 'running') {
     throw new ApiRequestError(409, 'DOCUMENT_PREPARING', 'This document is still being prepared for reading. Try again shortly.', 3_000);
   }

@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { NoRespondersError } from '@nats-io/transport-node';
+import { NoRespondersError, TimeoutError } from '@nats-io/transport-node';
 import { afterEach, describe, expect, test } from 'vitest';
 import { registerReaderPresenceRoutes } from '../../src/api/routes/reader-presence';
 import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
@@ -28,6 +28,14 @@ function fakeBucket() {
   const kv = {
     get: async (key: string) => entries.get(key) ?? null,
     put,
+    create: async (key: string, data: string) => {
+      if (entries.has(key)) throw new Error('wrong last sequence');
+      return put(key, data);
+    },
+    update: async (key: string, data: string, previous: number) => {
+      if (entries.get(key)?.revision !== previous) throw new Error('wrong last sequence');
+      return put(key, data);
+    },
     purge: async (key: string, options?: { previousSeq?: number }) => {
       const current = entries.get(key);
       if (options?.previousSeq !== undefined && current?.revision !== options.previousSeq) throw new Error('wrong last sequence');
@@ -52,16 +60,17 @@ function fakeBucket() {
     },
   };
 
-  const subscribers = new Set<{ subject: string; push: () => void }>();
+  type Message = { json: () => unknown; respond: (reply: string) => void };
+  const subscribers = new Set<{ subject: string; push: (message: Message) => void }>();
   const nc = {
     subscribe: (subject: string, options?: { max?: number }) => {
-      let pending = 0;
+      const pending: Message[] = [];
       let wake: (() => void) | null = null;
       let done = false;
       let received = 0;
       let resolveClosed!: () => void;
       const closed = new Promise<void>((resolve) => { resolveClosed = resolve; });
-      const subscriber = { subject, push: () => { pending += 1; wake?.(); } };
+      const subscriber = { subject, push: (message: Message) => { pending.push(message); wake?.(); } };
       subscribers.add(subscriber);
       const unsubscribe = () => { done = true; subscribers.delete(subscriber); resolveClosed(); wake?.(); };
       return {
@@ -69,24 +78,35 @@ function fakeBucket() {
         closed,
         async *[Symbol.asyncIterator]() {
           while (!done) {
-            if (pending > 0) {
-              pending -= 1;
+            const next = pending.shift();
+            if (next) {
               received += 1;
-              yield {};
+              yield next;
               if (options?.max && received >= options.max) unsubscribe();
             } else await new Promise<void>((resolve) => { wake = resolve; });
           }
         },
       };
     },
-    publish: (subject: string) => { for (const subscriber of subscribers) if (subscriber.subject === subject) subscriber.push(); },
+    publish: (subject: string) => {
+      for (const subscriber of subscribers) if (subscriber.subject === subject) subscriber.push({ json: () => null, respond: () => undefined });
+    },
     flush: async () => undefined,
-    request: async (subject: string, data: string) => {
+    request: async (subject: string, data: string, options?: { timeout?: number }) => {
       const command = JSON.parse(data) as ReaderCommand;
       requests.push({ subject, command });
-      const reply = responder?.(subject, command) ?? new NoRespondersError(subject);
-      if (reply instanceof Error) throw reply;
-      return { string: () => reply };
+      const listening = [...subscribers].filter(subscriber => subscriber.subject === subject);
+      if (!listening.length) {
+        const reply = responder?.(subject, command) ?? new NoRespondersError(subject);
+        if (reply instanceof Error) throw reply;
+        return { string: () => reply };
+      }
+      // Like NATS: every subscriber gets the request and the first reply wins.
+      return new Promise<{ string: () => string }>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new TimeoutError()), options?.timeout ?? 1_000);
+        const respond = (reply: string) => { clearTimeout(timer); resolve({ string: () => reply }); };
+        for (const subscriber of listening) subscriber.push({ json: () => JSON.parse(data), respond });
+      });
     },
   };
 
@@ -146,6 +166,21 @@ describe('reader presence store', () => {
     clock = 3;
     await store.publish(USER, presence({ background: true }));
     await expect(store.read(USER)).resolves.toMatchObject({ readerId: 'reader-two', updatedAt: 2 });
+  });
+
+  test('a hidden tab never overwrites a tab in front that published after its read', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    await store.publish(USER, presence());
+    const { kv } = await fake.bucket() as unknown as { kv: { get: (key: string) => Promise<unknown> } };
+    const get = kv.get;
+    kv.get = async (key) => {
+      const entry = await get(key);
+      await fake.put(USER, JSON.stringify({ ...presence({ readerId: 'reader-two' }), updatedAt: 1 }));
+      return entry;
+    };
+    await store.publish(USER, presence({ background: true }));
+    await expect(store.read(USER)).resolves.toMatchObject({ readerId: 'reader-two' });
   });
 
   test('a closing reader view removes only its own entry', async () => {
@@ -236,6 +271,46 @@ describe('reader sharing approval', () => {
       return 'ok';
     });
     await expect(store.askApproval(USER, approval)).resolves.toEqual({ delivered: true, answered: true });
+  });
+
+  test('a page that cannot show the question does not outvote one that can', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    const shown: string[] = [];
+    const page = (readerId: string, canShow: boolean) => store.subscribe(USER, readerId, {
+      onCommand: async () => false,
+      onApproval: async () => {
+        // The failing page answers first, so a first-reply-wins rule would drop the question.
+        if (!canShow) return false;
+        await new Promise(resolve => setTimeout(resolve, 5));
+        shown.push(readerId);
+        setTimeout(() => void store.answered(USER), 0);
+        return true;
+      },
+      onAnswered: () => undefined,
+    });
+    const pages = await Promise.all([page('reader-cannot', false), page('reader-can', true)]);
+    try {
+      await expect(store.askApproval(USER, approval)).resolves.toEqual({ delivered: true, answered: true });
+      expect(shown).toEqual(['reader-can']);
+    } finally {
+      pages.forEach(entry => entry.unsubscribe());
+    }
+  });
+
+  test('with no page able to show the question, it is undelivered', async () => {
+    const fake = fakeBucket();
+    const store = createReaderPresenceStore({ bucket: fake.bucket });
+    const sub = await store.subscribe(USER, 'reader-cannot', {
+      onCommand: async () => false,
+      onApproval: async () => false,
+      onAnswered: () => undefined,
+    });
+    try {
+      await expect(store.askApproval(USER, approval)).resolves.toEqual({ delivered: false, answered: false });
+    } finally {
+      sub.unsubscribe();
+    }
   });
 
   test('stops waiting when the user does not answer in time', async () => {

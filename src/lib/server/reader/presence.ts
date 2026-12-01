@@ -72,20 +72,38 @@ async function appName(principal: ApiPrincipal): Promise<string> {
 }
 
 /**
- * The sharing default an app's reader call goes by. Until the user has chosen,
- * the call asks them on every open page and waits for the answer; nothing is
- * shared meanwhile, and a call that times out leaves the question for the next.
+ * Asks the user, on every open page, whether to share their reader with this
+ * app, and returns their answer. Nothing is shared meanwhile; a call the user
+ * does not answer in time, or that no page could show, fails with
+ * `READER_NEEDS_APPROVAL` and leaves the question for the next call.
  */
-export async function readerSharingFor(principal: ApiPrincipal): Promise<ReaderSharingDefault> {
-  const current = await readerSharingDefault(principal.userId);
-  if (current !== 'ask' || !isComputeWorkerAvailable()) return current;
-  const { delivered } = await getComputeWorkerClient().askReaderApproval(readerUserKey(principal.userId),
-    { id: randomBytes(12).toString('base64url'), appName: await appName(principal) });
-  const answer = await readerSharingDefault(principal.userId);
-  if (answer !== 'ask') return answer;
+async function askReaderSharing(principal: ApiPrincipal): Promise<ReaderSharingDefault> {
+  let delivered = false;
+  if (isComputeWorkerAvailable()) {
+    ({ delivered } = await getComputeWorkerClient().askReaderApproval(readerUserKey(principal.userId),
+      { id: randomBytes(12).toString('base64url'), appName: await appName(principal) }));
+    const answer = await readerSharingDefault(principal.userId);
+    if (answer !== 'ask') return answer;
+  }
   throw new ApiRequestError(409, 'READER_NEEDS_APPROVAL', delivered
     ? 'OpenReader asked the user whether to share their reader with this app, and they have not answered yet. Ask them to choose there, then try again.'
     : 'The user has not chosen whether to share their reader with connected apps. Ask them to open OpenReader, then try again: OpenReader asks them there. They can also choose under Settings, Connected apps.');
+}
+
+/**
+ * Evaluates a reader call under the user's sharing default. While the default
+ * is still `ask`, a book the user shared one by one is enough; the user is
+ * asked only when the call reaches nothing shared.
+ */
+async function underSharingDefault<T>(
+  principal: ApiPrincipal,
+  evaluate: (fallback: ReaderSharingDefault) => Promise<T>,
+  reachedShared: (value: T) => boolean,
+): Promise<T> {
+  const current = await readerSharingDefault(principal.userId);
+  const first = await evaluate(current);
+  if (current !== 'ask' || reachedShared(first)) return first;
+  return evaluate(await askReaderSharing(principal));
 }
 
 function sharedWithApps(dataJson: unknown, fallback: ReaderSharingDefault): boolean {
@@ -129,12 +147,18 @@ export async function readLiveReader(userId: string): Promise<ReaderPresence | n
 
 /** The open reader view's state when one is sharing, else the last-opened document's saved position. */
 export async function readReaderContext(principal: ApiPrincipal): Promise<ReaderContext | null> {
-  const fallback = await readerSharingFor(principal);
   const live = await readLiveReader(principal.userId);
+  const found = await underSharingDefault(principal, async fallback => ({ fallback, context: await sharedContext(principal.userId, live, fallback) }),
+    ({ context }) => context !== null);
+  if (!found.context && found.fallback === 'private') throw new ApiRequestError(403, 'READER_NOT_SHARED', 'The user keeps their books from connected apps.');
+  return found.context;
+}
+
+async function sharedContext(userId: string, live: ReaderPresence | null, fallback: ReaderSharingDefault): Promise<ReaderContext | null> {
   // A tab away from any book publishes only when the user shares by default.
   const open = live?.documentId === null && fallback === 'share' ? 'library' : null;
   if (live?.documentId) {
-    const found = await sharedDocument(principal.userId, live.documentId, fallback);
+    const found = await sharedDocument(userId, live.documentId, fallback);
     if (found?.shared) {
       const document = { id: found.id, name: found.name, type: found.type };
       return { source: 'live', open: 'reader', document, segmentKey: live.segmentKey, segmentOrdinal: live.segmentOrdinal, page: live.page,
@@ -142,11 +166,8 @@ export async function readReaderContext(principal: ApiPrincipal): Promise<Reader
         webUrl: readerPositionUrl(document, live.segmentKey, live.page) };
     }
   }
-  const row = await lastSharedOpened(principal.userId, fallback);
-  if (!row) {
-    if (fallback === 'private') throw new ApiRequestError(403, 'READER_NOT_SHARED', 'The user keeps their books from connected apps.');
-    return null;
-  }
+  const row = await lastSharedOpened(userId, fallback);
+  if (!row) return null;
   const document = { id: row.id, name: row.name, type: row.type as DocumentType };
   return { source: 'saved', open, document, segmentKey: row.segmentKey ?? null, segmentOrdinal: row.segmentOrdinal ?? null, page: null,
     sentence: null, selection: null, playback: null, progress: row.progress ?? null, updatedAt: row.updatedAt ?? null,
@@ -190,12 +211,12 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
   if (input.type === 'play' && !principal.scopes.includes('audio:generate')) {
     throw new ApiRequestError(403, 'INSUFFICIENT_SCOPE', 'Playing needs the audio:generate scope.');
   }
-  const fallback = await readerSharingFor(principal);
   let webUrl: string | null = null;
   let command: ReaderCommand;
   const id = randomBytes(12).toString('base64url');
   if (input.type === 'goto') {
-    const document = await sharedDocument(principal.userId, input.documentId, fallback);
+    const document = await underSharingDefault(principal, fallback => sharedDocument(principal.userId, input.documentId, fallback),
+      found => found === null || found.shared);
     if (!document) throw new ApiRequestError(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
     if (!document.shared) throw new ApiRequestError(403, 'DOCUMENT_NOT_SHARED', 'The user keeps this document from connected apps.');
     webUrl = readerPositionUrl(document, input.segmentKey, input.page);
@@ -205,7 +226,9 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
     // Only the reader showing a shared document plays or pauses; the worker
     // refuses the command if that view has moved to another document since.
     const live = await readLiveReader(principal.userId);
-    if (!live?.documentId || !(await sharedDocument(principal.userId, live.documentId, fallback))?.shared) return { outcome: 'not_open', webUrl };
+    const shared = await underSharingDefault(principal,
+      async fallback => Boolean(live?.documentId && (await sharedDocument(principal.userId, live.documentId, fallback))?.shared), Boolean);
+    if (!live?.documentId || !shared) return { outcome: 'not_open', webUrl };
     command = { id, type: input.type, documentId: live.documentId };
   }
   if (!isComputeWorkerAvailable()) return { outcome: 'not_open', webUrl };

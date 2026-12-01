@@ -262,8 +262,9 @@ caused conflicts, high CPU, misleading failures, and overheating.
   (`openreader`, `openreader_docs`, `openreader_audio`, `openreader_reader`,
   `openreader_control`), plus `openreader_delete`, the only destructive one. It never shipped in a release
   before this shape, so no older tool names need keeping.
-- Connected apps with `reader:read` or `reader:control` see and steer the open
-  reader (`/api/v1/reader`, `/api/v1/reader/commands`). Live reader state lives
+- Connected apps with `reader:read` see the open reader (`/api/v1/reader`), and
+  with `reader:control` move, play or pause it (`/api/v1/reader/commands`; play
+  also needs `audio:generate`). Live reader state lives
   only in the worker's memory-only NATS KV, never in SQL; `src/lib/server/reader/presence.ts`
   owns it. See `knowledge-docs/READER_AGENT_CONTEXT.md`.
 - Chapters come from the worker-extracted outline (EPUB nav/NCX, PDF bookmarks,

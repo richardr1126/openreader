@@ -7,8 +7,9 @@ the sixth authentication boundary (OAuth). Nothing assumes a particular agent
 service or protocol beyond OAuth 2.1 for v1 and MCP for `/api/mcp`.
 
 This extends `PUBLIC_API.md`, which keeps live playback streaming out of
-scope. Audio still never streams through v1 or MCP. Apps read reader
-context and send a few commands; the browser keeps playing audio itself.
+scope. Live reader playback still never streams through v1 or MCP (only
+`POST /speech` returns audio). Apps read reader context and send a few
+commands; the browser keeps playing audio itself.
 
 ## Decisions (owner, 2026-11-25)
 

@@ -105,6 +105,8 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
   const { readerId, apps, appsGone, setCommandHandler } = useReaderApps();
   // The server refused this document because it was made private on another device.
   const [withheldId, setWithheldId] = useState<string | null>(null);
+  // Bumped when the user shares the book again, so a refusal already on its way cannot undo that.
+  const shareGeneration = useRef(0);
   const withheld = Boolean(documentId) && withheldId === documentId;
 
   const sharing = active && shared && !withheld && apps.length > 0 && Boolean(documentId);
@@ -141,6 +143,7 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
     if (!current) return;
     // A hidden idle tab stays reachable but never takes over from the tab the user is looking at.
     const background = document.visibilityState !== 'visible' && current.playback !== 'playing';
+    const generation = shareGeneration.current;
     const response = await fetch('/api/reader/presence', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -150,7 +153,9 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
     }).catch(() => null);
     if (response?.status === 409) {
       const code = await response.json().then((body: { error?: { code?: string } }) => body.error?.code, () => undefined);
-      if (code === 'DOCUMENT_NOT_SHARED') setWithheldId(current.documentId);
+      if (code === 'DOCUMENT_NOT_SHARED') {
+        if (generation === shareGeneration.current) setWithheldId(current.documentId);
+      }
       // The last app with a reader scope was disconnected.
       else appsGone();
     }
@@ -224,6 +229,9 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
   }, [apply, controllable, publish, setCommandHandler]);
 
   /** Turning sharing back on here clears a refusal from another device's setting. */
-  const clearWithheld = useCallback(() => setWithheldId(null), []);
+  const clearWithheld = useCallback(() => {
+    shareGeneration.current += 1;
+    setWithheldId(null);
+  }, []);
   return { apps, sharing, withheld, clearWithheld, sharingAvailable: active && apps.length > 0 };
 }

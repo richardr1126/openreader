@@ -107,7 +107,7 @@ status reads advance it. With `documents:read` alone, reads never start
 audiobook work; the one exception is searching a document never opened before,
 which prepares its reading plan first and counts toward compute limits. No scope
 grants admin, provider configuration, account management or worker access, and
-audio never streams through v1 or MCP. All
+live reader playback never streams through v1 or MCP. All
 library operations remain limited to the approving user's resources.
 
 ## Authorization code with PKCE

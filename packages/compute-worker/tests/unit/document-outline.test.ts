@@ -21,7 +21,7 @@ async function epub(navigation: 'nav' | 'ncx') {
   zip.file('OPS/Text/one.xhtml', '<html><body><h1>First</h1><p>One.</p></body></html>');
   zip.file('OPS/Text/two.xhtml', '<html><body><p>Two.</p></body></html>');
   zip.file(`OPS/Navigation/${navigation}.xml`, navigation === 'nav'
-    ? '<html><body><nav epub:type="landmarks"><a href="../Text/one.xhtml">Wrong</a></nav><nav epub:type="toc"><ol><li><a href="../Text/one.xhtml#x">First &amp; best</a><ol><li><a href="../Text/two.xhtml">Second</a></li></ol></li></ol></nav></body></html>'
+    ? '<html><body><nav epub:type="landmarks"><a href="../Text/one.xhtml">Wrong</a></nav><nav epub:type="toc"><ol><li><a href="../Text/one.xhtml#x">First &amp; best</a><ol><li><a href="../Text/two.xhtml">Second</a></li></ol></li><li><a href="#notes">Notes</a></li></ol></nav></body></html>'
     : '<ncx><navMap><navPoint><navLabel><text>First &amp; best</text></navLabel><content src="../Text/one.xhtml#x"/><navPoint><navLabel><text>Second</text></navLabel><content src="../Text/two.xhtml"/></navPoint></navPoint></navMap></ncx>');
   return zip.generateAsync({ type: 'nodebuffer' });
 }
@@ -32,6 +32,8 @@ test.each(['nav', 'ncx'] as const)('EPUB %s names spine resources with resolved 
   expect(outline).toEqual([
     { title: 'First & best', depth: 0, target: { readerType: 'epub', href: 'OPS/Text/one.xhtml#x' } },
     { title: 'Second', depth: 1, target: { readerType: 'epub', href: 'OPS/Text/two.xhtml' } },
+    // A bare fragment points into the nav document itself.
+    ...kind === 'nav' ? [{ title: 'Notes', depth: 0, target: { readerType: 'epub', href: 'OPS/Navigation/nav.xml#notes' } }] : [],
   ]);
   expect(deriveChapters(items.map((item, ordinal) => ({ ordinal, text: item.text,
     ownerLocator: { readerType: 'epub' as const, spineHref: item.href, spineIndex: item.index, charOffset: 0 },

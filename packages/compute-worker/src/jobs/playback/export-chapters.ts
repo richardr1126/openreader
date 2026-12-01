@@ -3,7 +3,7 @@ import { normalizeLocator } from '@openreader/tts/segments';
 import type { TTSSegmentLocator } from '@openreader/tts/types';
 import { isPdfLocator, isStableEpubLocator } from '@openreader/tts/types';
 import type { TtsPlaybackSegmentInput } from './plan';
-import { deriveChapters, type OutlineEntry } from '@openreader/tts/chapters';
+import { deriveChapters, type OutlineEntry, type ReaderChapter } from '@openreader/tts/chapters';
 
 /**
  * One export chapter: a contiguous run of plan segments sharing a locator
@@ -46,14 +46,17 @@ export function groupExportChapters(segments: TtsPlaybackSegmentInput[], outline
   // Export groups keep their released boundaries (one per PDF page, EPUB
   // resource or HTML block), so a titled chapter can span several groups.
   // Those get the page or part number, so the list and markers stay distinct.
+  const spans = new Map<ReaderChapter, number>();
+  for (const owner of owners) spans.set(owner, (spans.get(owner) ?? 0) + 1);
+  const parts = new Map<ReaderChapter, number>();
   chapters.forEach((chapter, index) => {
-    const owner = owners[index];
-    const span = owners.filter(candidate => candidate === owner).length;
-    if (span === 1) {
+    const owner = owners[index]!;
+    if (spans.get(owner) === 1) {
       chapter.title = owner.title;
       return;
     }
-    const part = owners.slice(0, index + 1).filter(candidate => candidate === owner).length;
+    const part = (parts.get(owner) ?? 0) + 1;
+    parts.set(owner, part);
     chapter.title = chapter.page !== null ? `${owner.title}, page ${chapter.page}` : `${owner.title}, part ${part}`;
   });
   return chapters;

@@ -102,6 +102,11 @@ function resolveHref(opfDir: string, href: string): string {
   return path.posix.normalize(joined);
 }
 
+/** A nav link is relative to the nav document itself, so a bare `#id` stays on it. */
+function resolveNavHref(navPath: string, href: string): string {
+  return href.startsWith('#') ? `${navPath}${href}` : resolveHref(path.posix.dirname(navPath), href);
+}
+
 /**
  * Parse an EPUB (raw bytes) and return each spine item's plain body text in
  * spine order. Mirrors epub.js: spine order comes from `<spine><itemref>`,
@@ -156,7 +161,7 @@ export async function extractEpubSpine(bytes: Buffer | Uint8Array | ArrayBuffer)
           const label = Array.from(node.children).find(child => child.localName.toLowerCase() === 'navlabel');
           const href = content?.getAttribute('src');
           const title = label?.textContent?.trim();
-          if (href && title) outline.push({ title, depth, target: { readerType: 'epub', href: resolveHref(path.posix.dirname(navPath), href) } });
+          if (href && title) outline.push({ title, depth, target: { readerType: 'epub', href: resolveNavHref(navPath, href) } });
           visit(Array.from(node.children).filter(child => child.localName.toLowerCase() === 'navpoint'), depth + 1);
         }
       };
@@ -172,7 +177,7 @@ export async function extractEpubSpine(bytes: Buffer | Uint8Array | ArrayBuffer)
         for (let parent = anchor.parentElement; parent && parent !== nav; parent = parent.parentElement) {
           if (parent.localName === 'ol' || parent.localName === 'ul') depth += 1;
         }
-        if (href && title) outline.push({ title, depth: Math.max(0, depth), target: { readerType: 'epub', href: resolveHref(path.posix.dirname(navPath), href) } });
+        if (href && title) outline.push({ title, depth: Math.max(0, depth), target: { readerType: 'epub', href: resolveNavHref(navPath, href) } });
       }
     }
   };

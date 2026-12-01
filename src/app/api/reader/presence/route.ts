@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readApiJson } from '@/lib/server/api/body';
 import { apiCatchResponse, apiErrorResponse } from '@/lib/server/api/responses';
 import { requireAuthContext } from '@/lib/server/auth/auth';
 import { getComputeWorkerClient, isComputeWorkerInvalidRequestError } from '@/lib/server/compute-worker/client';
@@ -36,17 +37,9 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   return withUser(request, 'reader.presence.publish_failed', async (userId) => {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return apiErrorResponse(413, 'REQUEST_TOO_LARGE', 'Reader state is too large.');
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid reader state.');
-    }
+    const record = await readApiJson(request, MAX_BODY_BYTES);
     // The worker validates every field; the sharing check below needs these two first.
-    const record = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
-    if (!record || (typeof record.documentId !== 'string' && record.documentId !== null) || typeof record.readerId !== 'string') {
+    if ((typeof record.documentId !== 'string' && record.documentId !== null) || typeof record.readerId !== 'string') {
       return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid reader state.');
     }
     const body = record as ReaderPresenceInput;
