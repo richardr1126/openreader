@@ -72,6 +72,7 @@ Normative architecture and history:
 - `knowledge-docs/PUBLIC_API.md`
 - `knowledge-docs/CLEANUP_FINDINGS.md`
 - `knowledge-docs/READER_AGENT_CONTEXT.md`
+- `knowledge-docs/VITEST_ISSUES.md`: tests that do not yet prove behavior, for the Vitest refactor
 - `knowledge-docs/prs/`: one file per in-flight PR (see Collaboration Preferences)
 
 ## Playback Invariants
