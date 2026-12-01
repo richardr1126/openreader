@@ -128,6 +128,33 @@ describe('startup configuration preflight', () => {
     }, { hasNatsBinary: false }).errors).toEqual([]);
   });
 
+  test('stops on a v4 S3_ENDPOINT that external storage would otherwise lose', () => {
+    const external = { ...validEnv, USE_EMBEDDED_WEED_MINI: 'false', S3_ENDPOINT: 'https://s3.example.com' };
+    expect(messages(evaluateStartupConfig(external).errors)).toEqual(['S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.']);
+    expect(evaluateStartupConfig({ ...external, S3_INTERNAL_ENDPOINT: 'https://s3.example.com' }).errors).toEqual([]);
+  });
+
+  test('treats a missing weed binary as external storage for a v4 S3_ENDPOINT', () => {
+    const fallback = { ...validEnv, S3_ENDPOINT: 'https://s3.example.com' };
+    expect(messages(evaluateStartupConfig(fallback, { embeddedStorage: false }).errors))
+      .toEqual(['S3_ENDPOINT is set but S3_INTERNAL_ENDPOINT is not.']);
+  });
+
+  test('only warns about a v4 S3_ENDPOINT that is the embedded store on loopback', () => {
+    const result = evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://localhost:8333' });
+    expect(result.errors).toEqual([]);
+    expect(messages(result.warnings)).toEqual(['S3_ENDPOINT is set but no longer read.']);
+    expect(evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://127.0.0.1:9000', WEED_MINI_PORT: '9000' }).errors).toEqual([]);
+  });
+
+  test('stops before embedded storage could replace the store a v4 S3_ENDPOINT names', () => {
+    const unclear = 'S3_ENDPOINT is set and embedded storage is on, so it is unclear which store holds your documents.';
+    for (const endpoint of ['https://s3.example.com', 'http://storage.example.com:8333', 'http://192.168.0.20:8333']) {
+      expect(messages(evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: endpoint }).errors)).toEqual([unclear]);
+    }
+    expect(evaluateStartupConfig({ ...validEnv, S3_ENDPOINT: 'http://192.168.0.20:8333', S3_INTERNAL_ENDPOINT: 'http://192.168.0.20:8333' }).errors).toEqual([]);
+  });
+
   test('warns that ADMIN_EMAILS is ignored', () => {
     expect(messages(evaluateStartupConfig({ ...validEnv, ADMIN_EMAILS: 'me@example.com' }).warnings))
       .toEqual(['ADMIN_EMAILS is set but no longer used in v5.']);
@@ -229,6 +256,7 @@ describe('v4 upgrade detection', () => {
     expect(notice).toContain('cannot be reversed');
     expect(notice).toContain('audiobooks');
     expect(notice).toContain('ADMIN_EMAILS');
+    expect(notice).toContain('S3_INTERNAL_ENDPOINT');
     expect(notice).toContain('8081');
     expect(notice).toContain('COMPUTE_WORKER_PUBLIC_URL');
     expect(notice).toContain('/deploy/upgrade-from-v4');

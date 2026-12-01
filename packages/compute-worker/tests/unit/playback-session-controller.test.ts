@@ -8,7 +8,6 @@ import type {
 } from '../../src/api/playback/session-read-model';
 import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
 import type { TtsPlaybackStorage } from '../../src/playback/storage';
-import { resolveTtsPlaybackSessionInstanceId } from '../../src/playback/storage';
 import { registerPlaybackSessionRoutes } from '../../src/api/routes/playback/sessions';
 
 function playbackSession(overrides: Partial<PlaybackSessionRow> = {}): PlaybackSessionRow {
@@ -75,7 +74,7 @@ function createFixture(
   ) => {
     if ((session.generationRunId ?? null) !== expectedGenerationRunId) return false;
     if (expectedSessionInstanceId !== undefined
-      && resolveTtsPlaybackSessionInstanceId(session) !== expectedSessionInstanceId) return false;
+      && session.sessionInstanceId !== expectedSessionInstanceId) return false;
     session = { ...session, ...patch };
     return true;
   });
@@ -86,7 +85,7 @@ function createFixture(
         if (next.expiresAt <= session.expiresAt) {
           return (next.generationRunId ?? null) === (session.generationRunId ?? null);
         }
-        session = { ...next, sessionInstanceId: resolveTtsPlaybackSessionInstanceId(next) };
+        session = next;
         return true;
       },
       patchSession,
@@ -201,7 +200,7 @@ describe('playback session continuation controller', () => {
       const resumed = await app.inject({ method: 'PUT', url: '/v1/tts-playback/sessions/session-1/cursor',
         payload: {
           ordinal: 12, playbackActive: true,
-          sessionInstanceId: resolveTtsPlaybackSessionInstanceId(fixture.currentSession()),
+          sessionInstanceId: fixture.currentSession().sessionInstanceId,
         } });
       expect(resumed.statusCode).toBe(409);
       expect(fixture.currentSession()).toMatchObject({ status: 'canceled', playbackActive: false });

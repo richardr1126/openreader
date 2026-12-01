@@ -1,5 +1,4 @@
 import { buildTtsPlaybackCanonicalSessionId } from '@openreader/tts/playback-scope';
-import { resolveTtsPlaybackSessionInstanceId } from '../../../playback/storage';
 import { hashOpKey } from '../../../infrastructure/nats-adapters';
 import type { WorkerOperationRequest } from '../../../operations/contracts';
 import {
@@ -79,7 +78,7 @@ export function registerPlaybackSessionRoutes(
     if (!session || session.generationRunId !== parsed.data.generationRunId) {
       return reply.code(409).send({ error: 'Playback preparation was superseded' });
     }
-    return { sessionId: session.sessionId, sessionInstanceId: resolveTtsPlaybackSessionInstanceId(session) };
+    return { sessionId: session.sessionId, sessionInstanceId: session.sessionInstanceId };
   });
 
   app.post('/v1/tts-playback/sessions/resolve', {
@@ -269,7 +268,7 @@ export function registerPlaybackSessionRoutes(
       return { error: 'Playback session not found' };
     }
     const now = Date.now();
-    const sessionInstanceId = resolveTtsPlaybackSessionInstanceId(session);
+    const { sessionInstanceId } = session;
     if (parsed.data.sessionInstanceId !== sessionInstanceId) {
       return reply.code(409).send({ error: 'Playback session was replaced' });
     }
@@ -288,14 +287,14 @@ export function registerPlaybackSessionRoutes(
       updatedAt: now,
     }, sessionInstanceId);
     const nextSession = await readModel.readSession(sessionId);
-    if (!nextSession || resolveTtsPlaybackSessionInstanceId(nextSession) !== sessionInstanceId) {
+    if (!nextSession || nextSession.sessionInstanceId !== sessionInstanceId) {
       return reply.code(409).send({ error: 'Playback session was replaced' });
     }
     if (nextSession.playbackActive !== false) {
       await controller.enqueueContinuationIfNeeded(nextSession, now, 'cursor');
     }
     const currentSession = await readModel.readSession(sessionId);
-    if (!currentSession || resolveTtsPlaybackSessionInstanceId(currentSession) !== sessionInstanceId) {
+    if (!currentSession || currentSession.sessionInstanceId !== sessionInstanceId) {
       return reply.code(409).send({ error: 'Playback session was replaced' });
     }
     return {

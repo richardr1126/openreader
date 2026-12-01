@@ -10,6 +10,7 @@ import {
 } from '@/lib/server/admin/resolve-credentials';
 import { authenticateCredentialBrokerRequest } from '@/lib/server/compute-worker/credential-broker-auth';
 import { hashForLog, serverLogger } from '@/lib/server/logger';
+import { readBrokerJson } from '@/lib/server/api/body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,18 +19,9 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, private',
   Pragma: 'no-cache',
 };
-const MAX_REQUEST_BYTES = 1_024;
 
 function brokerError(status: number, error: TtsCredentialBrokerErrorCode): NextResponse {
   return NextResponse.json({ error }, { status, headers: NO_STORE_HEADERS });
-}
-
-function parseJson(rawBody: string): unknown {
-  try {
-    return JSON.parse(rawBody) as unknown;
-  } catch {
-    return null;
-  }
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -37,15 +29,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (auth === 'unconfigured') return brokerError(503, 'BROKER_UNAVAILABLE');
   if (auth !== 'authorized') return brokerError(401, 'BROKER_UNAUTHORIZED');
 
-  const declaredLength = Number.parseInt(request.headers.get('content-length') ?? '', 10);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
-    return brokerError(400, 'PROVIDER_REF_INVALID');
-  }
-  const rawBody = await request.text();
-  if (Buffer.byteLength(rawBody, 'utf8') > MAX_REQUEST_BYTES) {
-    return brokerError(400, 'PROVIDER_REF_INVALID');
-  }
-  const parsed = parseTtsCredentialBrokerRequest(parseJson(rawBody));
+  const parsed = parseTtsCredentialBrokerRequest(await readBrokerJson(request));
   if (!parsed) return brokerError(400, 'PROVIDER_REF_INVALID');
 
   try {

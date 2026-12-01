@@ -1,8 +1,6 @@
 /** Listening-time targets, shared by the player and the generation controller. */
 export const PLAYBACK_START_BUFFER_WALL_MS = 10_000;
 export const PLAYBACK_RECOVERY_BUFFER_WALL_MS = 20_000;
-export const PLAYBACK_REFILL_WALL_MS = 45_000;
-export const PLAYBACK_AHEAD_WALL_MS = 60_000;
 export const PLAYBACK_PROGRESS_TIMEOUT_MS = 120_000;
 
 export type PlaybackBufferSegment = { ordinal: number; durationMs: number; generated: boolean; audioState?: string };

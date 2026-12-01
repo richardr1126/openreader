@@ -4,7 +4,6 @@ import {
   isStableEpubLocator,
   type TTSSegmentLocator,
 } from './types';
-import type { TTSLocation } from './types';
 
 /**
  * Validate and shape a locator for persistence. EPUB locators MUST carry the
@@ -61,10 +60,6 @@ export function normalizeLocator(locator: TTSSegmentLocator | undefined): TTSSeg
     return normalized;
   }
   return null;
-}
-
-export function normalizeTtsLocationKey(location: TTSLocation): string {
-  return typeof location === 'number' ? `num:${location}` : `str:${location}`;
 }
 
 /**

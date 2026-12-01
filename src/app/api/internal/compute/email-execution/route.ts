@@ -3,6 +3,7 @@ import { decryptSecret } from '@/lib/server/crypto/secrets';
 import { getAccountEmailSettings } from '@/lib/server/admin/email-settings';
 import { authenticateCredentialBrokerRequest } from '@/lib/server/compute-worker/credential-broker-auth';
 import type { EmailDeliveryEnvelope } from '@/lib/server/email/delivery';
+import { readBrokerJson } from '@/lib/server/api/body';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,13 +17,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const auth = authenticateCredentialBrokerRequest(request.headers.get('authorization'));
   if (auth === 'unconfigured') return error(503, 'EMAIL_BROKER_UNAVAILABLE');
   if (auth !== 'authorized') return error(401, 'BROKER_UNAUTHORIZED');
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json() as Record<string, unknown>;
-  } catch {
-    return error(400, 'EMAIL_ENVELOPE_INVALID');
-  }
-  if (typeof body.deliveryId !== 'string' || typeof body.envelopeCiphertext !== 'string'
+  const body = await readBrokerJson(request);
+  if (!body || typeof body.deliveryId !== 'string' || typeof body.envelopeCiphertext !== 'string'
     || typeof body.envelopeIv !== 'string' || typeof body.expiresAt !== 'number') {
     return error(400, 'EMAIL_ENVELOPE_INVALID');
   }

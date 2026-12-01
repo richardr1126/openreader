@@ -9,6 +9,7 @@ import { createPlaybackSessionReadModel } from '../../src/api/playback/session-r
 
 const session: TtsPlaybackSessionState = {
   schemaVersion: 1,
+  sessionInstanceId: 'instance-1',
   sessionId: 'session-1',
   userId: 'user-1',
   storageUserId: 'storage-1',

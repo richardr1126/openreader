@@ -10,6 +10,7 @@ vi.mock('@/lib/server/crypto/secrets', () => ({ decryptSecret: mocks.decryptSecr
 vi.mock('@/lib/server/admin/email-settings', () => ({ getAccountEmailSettings: mocks.getAccountEmailSettings }));
 
 import { POST } from '@/app/api/internal/compute/email-execution/route';
+import { BROKER_JSON_MAX_BYTES } from '@/lib/server/api/body';
 
 const TOKEN = 'email-broker-test-token';
 const deliveryId = '54f60fb9-e895-4c1c-9968-9d27ebbd9c31';
@@ -94,5 +95,21 @@ describe('email execution broker route', () => {
       deliveryId,
       to: 'reader@example.com',
     }));
+  });
+
+  test('accepts the largest envelope the worker queues', async () => {
+    const expiresAt = Date.now() + 60_000;
+    mocks.decryptSecret.mockReturnValue(JSON.stringify(envelope(expiresAt)));
+    // The worker's job schema allows 32,768 characters of ciphertext.
+    const response = await POST(request({ ...payload(expiresAt), envelopeCiphertext: 'x'.repeat(32_768) }));
+    expect(response.status).toBe(200);
+  });
+
+  test('rejects an oversized body before decrypting it', async () => {
+    const expiresAt = Date.now() + 60_000;
+    mocks.decryptSecret.mockReturnValue(JSON.stringify(envelope(expiresAt)));
+    const response = await POST(request({ ...payload(expiresAt), padding: 'x'.repeat(BROKER_JSON_MAX_BYTES) }));
+    expect(response.status).toBe(400);
+    expect(mocks.decryptSecret).not.toHaveBeenCalled();
   });
 });

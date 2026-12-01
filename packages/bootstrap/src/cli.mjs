@@ -30,7 +30,6 @@ function applyStorageTransportEnv(env, options = {}) {
   env.S3_INTERNAL_ENDPOINT = resolved.internalEndpoint;
   if (resolved.publicEndpoint) env.S3_PUBLIC_ENDPOINT = resolved.publicEndpoint;
   env.S3_BROWSER_TRANSPORT = resolved.mode;
-  return resolved;
 }
 
 function findWorkspaceRoot(startDir = process.cwd()) {
@@ -227,7 +226,7 @@ async function main() {
     runtimeEnv.SQLITE_DB_PATH,
     path.join(workspaceRoot, 'docstore', 'sqlite3.db'),
   );
-  const startupConfig = evaluateStartupConfig(runtimeEnv, { hasNatsBinary: hasNatsBinary() });
+  const startupConfig = evaluateStartupConfig(runtimeEnv, { hasNatsBinary: hasNatsBinary(), embeddedStorage: useEmbeddedWeed });
   if (startupConfig.errors.length > 0) {
     console.error(formatConfigProblems(startupConfig));
     process.exit(1);
@@ -334,7 +333,7 @@ async function main() {
       runtimeEnv.S3_BUCKET = withDefault(runtimeEnv.S3_BUCKET, 'openreader-documents');
       runtimeEnv.S3_REGION = withDefault(runtimeEnv.S3_REGION, 'us-east-1');
       runtimeEnv.S3_INTERNAL_ENDPOINT = withDefault(
-        runtimeEnv.S3_INTERNAL_ENDPOINT || runtimeEnv.S3_ENDPOINT,
+        runtimeEnv.S3_INTERNAL_ENDPOINT,
         `http://127.0.0.1:${runtimeEnv.WEED_MINI_PORT}`,
       );
       runtimeEnv.S3_FORCE_PATH_STYLE = withDefault(runtimeEnv.S3_FORCE_PATH_STYLE, 'true');
@@ -419,10 +418,7 @@ async function main() {
       console.log(`Embedded SeaweedFS is ready at ${runtimeEnv.S3_INTERNAL_ENDPOINT}`);
     }
 
-    const storageTransport = applyStorageTransportEnv(runtimeEnv, { embedded: useEmbeddedWeed });
-    if (storageTransport.usesDeprecatedEndpoint) {
-      console.warn('S3_ENDPOINT is deprecated; configure S3_INTERNAL_ENDPOINT and S3_PUBLIC_ENDPOINT. S3_ENDPOINT will be removed in OpenReader 5.0.');
-    }
+    applyStorageTransportEnv(runtimeEnv, { embedded: useEmbeddedWeed });
 
     if (!useEmbeddedWeed && resolveBooleanEnv(runtimeEnv, 'S3_AUTO_CREATE_BUCKET', false)) {
       if (!hasS3Config(runtimeEnv)) {

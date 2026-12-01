@@ -31,7 +31,7 @@ export interface TtsPlaybackSessionState {
   generationRunId?: string | null;
   generationDelivery?: { opId: string; attempt: number };
   /** Stable identity for one canonical-session incarnation; unlike expiresAt it never rolls. */
-  sessionInstanceId?: string;
+  sessionInstanceId: string;
   generationSatisfiedFromOrdinal?: number | null;
   generationSatisfiedThroughOrdinal?: number | null;
   planning?: unknown;
@@ -185,8 +185,7 @@ function isResettableSessionStatus(status: TtsPlaybackSessionStatus): boolean {
 }
 
 interface TtsPlaybackCursorRecord {
-  sessionInstanceId?: string;
-  sessionExpiresAt?: number;
+  sessionInstanceId: string;
   cursorOrdinal: number;
   cursorUpdatedAt: number | null;
 }
@@ -197,25 +196,17 @@ interface TtsPlaybackCacheEpochRecord {
 }
 
 interface TtsPlaybackActivityRecord {
-  sessionInstanceId?: string;
-  sessionExpiresAt?: number;
+  sessionInstanceId: string;
   playbackActive: boolean;
   updatedAt: number;
 }
 
-export function resolveTtsPlaybackSessionInstanceId(session: TtsPlaybackSessionState): string {
-  return session.sessionInstanceId
-    ?? `legacy:${session.expiresAt}:${session.generationRunId ?? 'initial'}`;
-}
-
+/** A cursor or activity sidecar applies only to the session incarnation that wrote it. */
 function sidecarMatchesSession(
-  sidecar: { sessionInstanceId?: string; sessionExpiresAt?: number },
+  sidecar: { sessionInstanceId: string },
   session: TtsPlaybackSessionState,
 ): boolean {
-  if (sidecar.sessionInstanceId) {
-    return sidecar.sessionInstanceId === resolveTtsPlaybackSessionInstanceId(session);
-  }
-  return sidecar.sessionExpiresAt === undefined || sidecar.sessionExpiresAt === session.expiresAt;
+  return sidecar.sessionInstanceId === session.sessionInstanceId;
 }
 
 export function createTtsPlaybackKvStore(input: {
@@ -239,7 +230,7 @@ export function createTtsPlaybackKvStore(input: {
       if (!isKvPut(entry)) return false;
       const current = sessionCodec.decode(entry.value);
       if (expectedSessionInstanceId !== undefined
-        && resolveTtsPlaybackSessionInstanceId(current) !== expectedSessionInstanceId) return false;
+        && current.sessionInstanceId !== expectedSessionInstanceId) return false;
       if (
         expectedGenerationRunId !== undefined
         && (current.generationRunId ?? null) !== expectedGenerationRunId
@@ -284,7 +275,6 @@ export function createTtsPlaybackKvStore(input: {
       for (const entry of entries) {
         if (!isKvPut(entry)) continue;
         const session = sessionCodec.decode(entry.value);
-        session.sessionInstanceId = resolveTtsPlaybackSessionInstanceId(session);
         if (scope && !sessionMatchesScope(session, scope)) continue;
         sessions.push(session);
       }
@@ -317,7 +307,6 @@ export function createTtsPlaybackKvStore(input: {
       const entry = await kv.get(sessionKvKey(sessionId));
       if (!isKvPut(entry)) return null;
       const session = sessionCodec.decode(entry.value);
-      session.sessionInstanceId = resolveTtsPlaybackSessionInstanceId(session);
       // The cursor is authoritative on its own key; overlay it on top of the
       // record's last-known snapshot so callers see the live playhead.
       const cursorEntry = await kv.get(cursorKvKey(sessionId));
@@ -341,10 +330,7 @@ export function createTtsPlaybackKvStore(input: {
     async putSessionIfNewer(state) {
       const kv = await input.getKv();
       const key = sessionKvKey(state.sessionId);
-      const nextState: TtsPlaybackSessionState = {
-        ...state,
-        sessionInstanceId: resolveTtsPlaybackSessionInstanceId(state),
-      };
+      const nextState = state;
       let accepted = false;
       // The canonical session id is reused across starts. The Next control
       // plane assigns later starts a later expiry, giving overlapping requests
@@ -376,13 +362,11 @@ export function createTtsPlaybackKvStore(input: {
       if (!accepted) throw new Error(`Unable to create playback session ${state.sessionId} after repeated conflicts`);
       await kv.put(cursorKvKey(state.sessionId), cursorCodec.encode({
         sessionInstanceId: nextState.sessionInstanceId,
-        sessionExpiresAt: state.expiresAt,
         cursorOrdinal: Math.max(0, Math.floor(state.cursorOrdinal)),
         cursorUpdatedAt: state.cursorUpdatedAt,
       }));
       await kv.put(activityKvKey(state.sessionId), activityCodec.encode({
         sessionInstanceId: nextState.sessionInstanceId,
-        sessionExpiresAt: state.expiresAt,
         playbackActive: state.playbackActive !== false,
         updatedAt: state.updatedAt,
       }));
@@ -394,12 +378,11 @@ export function createTtsPlaybackKvStore(input: {
       const sessionEntry = await kv.get(sessionKvKey(sessionId));
       if (!isKvPut(sessionEntry)) return;
       const currentSession = sessionCodec.decode(sessionEntry.value);
-      const sessionInstanceId = resolveTtsPlaybackSessionInstanceId(currentSession);
+      const { sessionInstanceId } = currentSession;
       if (expectedSessionInstanceId !== undefined && sessionInstanceId !== expectedSessionInstanceId) return;
       if (patch.playbackActive !== undefined) {
         await kv.put(activityKvKey(sessionId), activityCodec.encode({
           sessionInstanceId,
-          sessionExpiresAt: currentSession.expiresAt,
           playbackActive: patch.playbackActive,
           updatedAt: patch.updatedAt ?? Date.now(),
         }));
@@ -409,7 +392,6 @@ export function createTtsPlaybackKvStore(input: {
       if (patch.cursorOrdinal !== undefined && patch.cursorUpdatedAt !== undefined) {
         await kv.put(cursorKvKey(sessionId), cursorCodec.encode({
           sessionInstanceId,
-          sessionExpiresAt: currentSession.expiresAt,
           cursorOrdinal: Math.max(0, Math.floor(patch.cursorOrdinal)),
           cursorUpdatedAt: patch.cursorUpdatedAt,
         }));
@@ -418,7 +400,6 @@ export function createTtsPlaybackKvStore(input: {
       delete recordPatch.cursorOrdinal;
       delete recordPatch.cursorUpdatedAt;
       delete recordPatch.playbackActive;
-      if (!currentSession.sessionInstanceId) recordPatch.sessionInstanceId = sessionInstanceId;
       // A bare `updatedAt` bump (the per-second cursor POST) doesn't justify
       // rewriting the record — the cursor key already carries a fresh timestamp.
       const meaningful = Object.keys(recordPatch).filter((field) => field !== 'updatedAt');
@@ -451,14 +432,13 @@ export function createTtsPlaybackKvStore(input: {
       const sessionEntry = await kv.get(sessionKvKey(sessionId));
       if (!isKvPut(sessionEntry)) return false;
       const session = sessionCodec.decode(sessionEntry.value);
-      if (resolveTtsPlaybackSessionInstanceId(session) !== expectedSessionInstanceId) return false;
+      if (session.sessionInstanceId !== expectedSessionInstanceId) return false;
       // Pure last-write-wins put on the cursor's own key. There is no CAS or
       // shared session rewrite. Stamp the captured instance id, rather than
       // re-reading it after the request begins, so a replacement racing this
       // put can only leave a sidecar that the successor ignores.
       await kv.put(cursorKvKey(sessionId), cursorCodec.encode({
         sessionInstanceId: expectedSessionInstanceId,
-        sessionExpiresAt: session.expiresAt,
         cursorOrdinal: Math.max(0, Math.floor(ordinal)),
         cursorUpdatedAt: updatedAt,
       }));
@@ -508,7 +488,7 @@ export function createTtsPlaybackKvStore(input: {
         invalidate();
         return stop;
       }
-      const expectedSessionInstanceId = resolveTtsPlaybackSessionInstanceId(current);
+      const expectedSessionInstanceId = current.sessionInstanceId;
       scheduleExpiryInvalidation(current.expiresAt);
       void (async () => {
         try {
@@ -517,7 +497,7 @@ export function createTtsPlaybackKvStore(input: {
             if (entry.key === sessionKvKey(sessionId)) {
               const session = sessionCodec.decode(entry.value);
               if (
-                resolveTtsPlaybackSessionInstanceId(session) !== expectedSessionInstanceId
+                session.sessionInstanceId !== expectedSessionInstanceId
                 || (session.status !== 'queued' && session.status !== 'running')
                 || (session.generationRunId ?? null) !== expectedGenerationRunId
                 || Date.now() > session.expiresAt

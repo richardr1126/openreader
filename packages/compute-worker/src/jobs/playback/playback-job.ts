@@ -4,7 +4,6 @@ import {
   DEFAULT_TTS_PLAYBACK_AHEAD_WINDOW,
   generationFloorForCursor,
 } from '../../playback/generation-window';
-import { resolveTtsPlaybackSessionInstanceId } from '../../playback/storage';
 import type { JobHandlerContext } from '../context';
 import { createModelDownloadProgressReporter } from '../model-download-progress';
 import { toErrorMessage } from '../../infrastructure/errors';
@@ -69,7 +68,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
     const kvSession = await playbackStorage.sessions.getSession(parsed.sessionId);
     if (!kvSession) throw new Error('TTS playback session no longer exists');
     const generationRunId = parsed.generationRunId ?? null;
-    const sessionInstanceId = resolveTtsPlaybackSessionInstanceId(kvSession);
+    const { sessionInstanceId } = kvSession;
     const delivery = hooks?.opId && hooks.attempt !== undefined ? { opId: hooks.opId, attempt: hooks.attempt } : undefined;
     if ((kvSession.generationRunId ?? null) !== generationRunId) {
       return {

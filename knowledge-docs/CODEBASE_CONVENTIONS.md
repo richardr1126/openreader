@@ -44,14 +44,12 @@ changes, and cover complex logic with tests before moving it.
 
 Every retained compatibility path has an owner, a reason and a removal
 condition. Words such as `legacy` or `deprecated` are not reasons to delete
-something on their own. Reviewed 2026-11-28; v5.0.0 shipped 2026-09-17.
+something on their own. Reviewed 2026-11-30; v5.0.0 shipped 2026-09-17.
 
 | Path | Reason | Removal condition | State |
 |---|---|---|---|
 | v4 storage decommission (`runV4Decommission`), frozen migration history and versioned docs | Migrates v4 object layouts and preserves released documentation | Kept permanently as migration history | Keep |
-| `S3_ENDPOINT` alias and warning (`src/lib/server/storage/s3.ts`) | Lets v4 deployments move to explicit internal/public endpoints | The warning says "removed in OpenReader 5.0" | **Overdue**: owner to decide alongside the v4 upgrade guide |
-| `API_BASE` / `API_KEY` / `API_MODEL_NAME` provider seed (`src/lib/server/admin/seed.ts`) | Gives env-only v4 installs their first shared provider row | Planned for 5.0 once v4 upgrades are expected to have provider rows | **Overdue**: owner to decide alongside the v4 upgrade guide |
-| Browser `openreader-db` IndexedDB deletion (`src/app/providers.tsx`) | Cleans up clients from before server-backed state | After v4.4.0 | **Overdue** |
+| `S3_ENDPOINT` startup message (`packages/bootstrap/src/preflight.mjs`, `RENAMED_S3_ENDPOINT_FIX` in `packages/runtime-config/src/storage-transport.mjs`, v4 upgrade notice) | The variable is no longer read. A v4 install that still sets it gets a warning with embedded storage, and a startup error with the rename fix with external storage, instead of silently falling back to the AWS default endpoint | The upgrade floor no longer includes v4 | Keep |
 | Safari PDF.js legacy build (`src/lib/client/pdf.ts`) | Safari 18 and earlier need the legacy build | Supported Safari baseline drops 18 and standard-build PDF E2E passes on the oldest supported Safari | Keep |
 | Provider preference normalization (`src/lib/server/user/preferences-normalize.ts`) | Converts stored built-in/sentinel selections to shared providers | A migration rewrites those values and the oldest supported snapshot no longer has them | Keep |
 | Legacy filesystem claim cleanup (`src/lib/server/user/legacy-fs-claim-cleanup.ts`) | Claims can still meet pre-server-storage filesystem records | The upgrade floor excludes filesystem-backed user data | Keep |
@@ -60,6 +58,12 @@ something on their own. Reviewed 2026-11-28; v5.0.0 shipped 2026-09-17.
 
 When a condition is met, remove the path as described above and update this
 table in the same change.
+
+Not compatibility paths, so not listed: the `API_BASE` / `API_KEY` /
+`API_MODEL_NAME` first-provider seed (`src/lib/server/admin/seed.ts`) is a
+documented way to configure a fresh install; the misaki `isTitleCaseWord` helper
+is part of a model port; `WORKER_OPERATION_COMPUTE_ACTION` exists for its
+compile-time `satisfies` check.
 
 ## Settled ownership
 
