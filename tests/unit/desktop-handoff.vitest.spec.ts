@@ -24,6 +24,7 @@ describe('desktop approval links', () => {
 
   test('open a device approval with only its code', () => {
     expect(handoffPath('openreader://oauth/device?user_code=ABCD-EFGH&next=/admin')).toBe('/oauth/device?user_code=ABCD-EFGH');
+    expect(handoffPath('openreader://oauth/device?user_code=')).toBe('/oauth/device');
   });
 
   test('open nothing else', () => {

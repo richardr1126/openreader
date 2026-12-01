@@ -17,7 +17,7 @@ Setup differs between assistants; see [MCP](../reference/mcp#connect-a-client). 
 
 In the desktop app, the browser shows **Open OpenReader Desktop** instead of a sign-in form. Choose it, then allow the app in the OpenReader window. The same applies to device codes.
 
-In the desktop app the address starts with `http://127.0.0.1`, so only assistants on the same computer can use it. Hosted connectors, such as claude.ai's, connect from their own servers and need a public HTTPS address. The address stays the same across restarts unless its port is taken by another program when the app starts; then apps reconnect once.
+In the desktop app the address starts with `http://127.0.0.1`, so only assistants on the same computer can use it. Hosted connectors, such as claude.ai's, connect from their own servers and need a public HTTPS address. The address stays the same across restarts unless its port is taken by another program when the app starts. Then copy the new address from **Connected apps** into each app's settings and connect again.
 
 Some apps show you a code instead of opening a browser. Enter it on your instance's device page, or follow the link the app gives you, and make sure the code matches. Only allow a code shown by a device you are using, never one someone sent you.
 

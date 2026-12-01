@@ -202,8 +202,9 @@ maps it to the authorize endpoint (dropping Better Auth's signing parameters and
 the `login`/`select_account` prompts the owner cannot answer) or the device
 page, and loads it in the signed-in window. Nothing else is accepted, and the
 owner still chooses Allow or Deny on the consent screen. When the decision
-redirects to the app's loopback address, that opens in the system browser and
-the window returns to Settings → Connected apps. The link is presentation:
+redirects to the app's loopback address or callback scheme, the system opens it
+and the window returns to Settings → Connected apps. A device link without a
+code opens the code-entry page. The link is presentation:
 `installProfile` only decides which button the page shows.
 
 ## Local voices (model download UX)

@@ -94,23 +94,23 @@ function showAppPage(pathname) {
   mainWindow.focus();
   const url = `${runtime.baseUrl}${pathname}`;
   // A menu or inbox page replaces an approval the owner had not finished.
-  if (!isApprovalUrl(url)) approvingHandoff = false;
+  if (!isApprovalUrl(url)) activeApproval = null;
   void mainWindow.loadURL(url);
 }
 
 // A connected app's approval handed over from the system browser (handoff.mjs).
 // It waits for the runtime when it arrives during launch.
 let pendingHandoff = null;
-// Set while the window shows a handed-over consent screen, so the window returns
-// to Connected apps once the decision sends the browser on to the app.
-let approvingHandoff = false;
+// The approval the owner is deciding. Signing in again resumes it, and once the
+// decision sends the browser on to the app the window returns to Connected apps.
+let activeApproval = null;
 // The owner session exists once launch has signed in.
 let signedIn = false;
 
 function openHandoff(link) {
   const pathname = handoffPath(link);
   if (!pathname) return;
-  approvingHandoff = true;
+  activeApproval = pathname;
   if (runtime && mainWindow && signedIn && !reauthenticating) showAppPage(pathname);
   else pendingHandoff = pathname;
 }
@@ -121,10 +121,9 @@ function isApprovalUrl(url) {
   return pathname.startsWith('/oauth/') || pathname.startsWith('/api/auth/oauth2/');
 }
 
-/** The page to open after signing in: a waiting approval, or the library. */
+/** The page to open after signing in: the approval being decided, or the library. */
 function takeStartPath() {
-  const pathname = pendingHandoff ?? '/app';
-  if (!pendingHandoff) approvingHandoff = false;
+  const pathname = pendingHandoff ?? activeApproval ?? '/app';
   pendingHandoff = null;
   return pathname;
 }
@@ -190,9 +189,19 @@ function registerBridge() {
   });
 }
 
-function openExternally(url) {
+// Schemes an approval's redirect never opens, even though apps may register
+// their own (myapp://callback).
+const UNSAFE_REDIRECT_SCHEMES = new Set(['file:', 'javascript:', 'data:', 'blob:', 'about:', 'vbscript:', `${PROTOCOL}:`]);
+
+/**
+ * Opens a page outside the app origin in the system: web and mail links, plus
+ * the app's own callback scheme when an approval redirects to it.
+ */
+function openExternally(url, { approvalRedirect = false } = {}) {
   try {
-    if (['https:', 'http:', 'mailto:'].includes(new URL(url).protocol)) void shell.openExternal(url);
+    const { protocol } = new URL(url);
+    if (['https:', 'http:', 'mailto:'].includes(protocol)
+      || (approvalRedirect && !UNSAFE_REDIRECT_SCHEMES.has(protocol))) void shell.openExternal(url);
   } catch {
     // Not a URL.
   }
@@ -241,8 +250,8 @@ function guardNavigation(contents) {
   // Leaving the approval inside the app abandons it, so a later external link
   // from the window does not jump to Connected apps.
   const leaveAbandonedApproval = (url) => {
-    if (approvingHandoff && contents === mainWindow?.webContents && isAppUrl(url) && !isApprovalUrl(url)) {
-      approvingHandoff = false;
+    if (activeApproval && contents === mainWindow?.webContents && isAppUrl(url) && !isApprovalUrl(url) && !isSignInUrl(url)) {
+      activeApproval = null;
     }
   };
   const onNavigate = (event, url) => {
@@ -252,9 +261,10 @@ function guardNavigation(contents) {
       reauthenticate();
     } else if (!isAppUrl(url) && !url.startsWith('file:')) {
       event.preventDefault();
-      openExternally(url);
-      if (approvingHandoff && contents === mainWindow?.webContents) {
-        approvingHandoff = false;
+      const deciding = activeApproval !== null && contents === mainWindow?.webContents;
+      openExternally(url, { approvalRedirect: deciding });
+      if (deciding) {
+        activeApproval = null;
         showAppPage('/app/settings?section=connected-apps');
       }
     }
