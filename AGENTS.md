@@ -70,7 +70,6 @@ Normative architecture and history:
 - `knowledge-docs/DESKTOP_SINGLE_OWNER.md`
 - `knowledge-docs/DESKTOP_SHELL.md`
 - `knowledge-docs/PUBLIC_API.md`
-- `knowledge-docs/CLEANUP_FINDINGS.md`
 - `knowledge-docs/READER_AGENT_CONTEXT.md`
 - `knowledge-docs/VITEST_ISSUES.md`: tests that do not yet prove behavior, for the Vitest refactor
 - `knowledge-docs/prs/`: one file per in-progress or planned PR (see Collaboration Preferences)
