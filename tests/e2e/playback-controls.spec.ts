@@ -82,7 +82,7 @@ async function setHighlightMode(page: Page, sentence: boolean, words: boolean) {
   await page.getByRole('button', { name: 'Open settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(settings).toBeInViewport({ ratio: 1 });
-  for (const [name, enabled] of [['Highlight segment', sentence], ['Highlight words', words]] as const) {
+  for (const [name, enabled] of [['Narration highlighting', sentence], ['Highlight words', words]] as const) {
     const toggle = settings.getByRole('switch', { name, exact: true });
     await expect(toggle).toBeEnabled();
     if (await toggle.getAttribute('aria-checked') !== String(enabled)) await toggle.click();

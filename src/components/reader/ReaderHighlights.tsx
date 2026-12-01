@@ -14,15 +14,14 @@ import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { useHighlightKeyboardControl } from '@/hooks/audio/usePlaybackKeyboardControls';
-import { highlightsOverlapping, type ResolvedHighlight } from '@/lib/client/reader/bookmarks';
+import { highlightCoverage, type ResolvedHighlight, type HighlightRange } from '@/lib/client/reader/bookmarks';
 import { highlightBackground } from '@/lib/shared/reader-appearance';
 import { Button } from '@/components/ui';
 import { HighlighterIcon } from '@/components/icons/Icons';
 
-/** A text selection a reader resolved to whole sentences. */
-export type ReaderSelection = {
-  start: number;
-  end: number;
+/** A precise text selection resolved against the document plan. */
+export type ReaderSelection = HighlightRange & {
+  plan?: object;
   /** The selection's bounds in the top-level viewport. */
   rect: { left: number; top: number; right: number; bottom: number };
   clear: () => void;
@@ -42,12 +41,19 @@ type ReaderHighlightsValue = {
   /** CSS declarations for the saved highlight paint. */
   declarations: string;
   selectionSink: SelectionSink;
+  toggleCurrentSentence: () => void;
+  currentHighlighted: boolean;
+  canHighlightCurrent: boolean;
+  unavailableIds: ReadonlySet<string>;
+  reportUnavailable: (source: object, ids: Iterable<string>) => void;
 };
 
 const NO_HIGHLIGHTS: ReaderHighlightsValue = {
   highlights: [],
   declarations: '',
   selectionSink: { report: () => {}, addSource: () => () => {} },
+  toggleCurrentSentence: () => {}, currentHighlighted: false, canHighlightCurrent: false,
+  unavailableIds: new Set(), reportUnavailable: () => {},
 };
 
 const ReaderHighlightsContext = createContext<ReaderHighlightsValue>(NO_HIGHLIGHTS);
@@ -58,9 +64,9 @@ export function useReaderHighlights(): ReaderHighlightsValue {
 
 /**
  * Saved highlights for one open document. Readers paint `highlights` and
- * report the sentences a selection covers; this owns the Highlight button
+ * report the text a selection covers; this owns the Highlight button
  * over a selection and the H shortcut, which highlights the selection or, with
- * none, toggles the sentence being read.
+ * none, toggles the passage being read.
  */
 export function ReaderHighlightsProvider({
   documentId,
@@ -72,70 +78,78 @@ export function ReaderHighlightsProvider({
   children: ReactNode;
 }) {
   const { highlights, highlightRange, unhighlightRange } = useDocumentBookmarks(documentId);
-  const { currentSentenceOrdinal } = useTTS();
+  const { currentSentenceOrdinal, playbackSegments } = useTTS();
   const appearance = useReaderAppearance().highlights;
   const declarations = `background-color: ${highlightBackground(appearance, 'mark')};`;
   const [selection, setSelection] = useState<ReaderSelection | null>(null);
+  const unavailableSources = useRef(new Map<object, string[]>());
+  const [unavailableIds, setUnavailableIds] = useState<ReadonlySet<string>>(new Set());
+  const reportUnavailable = useCallback((source: object, ids: Iterable<string>) => {
+    const next = Array.from(ids).sort();
+    if ((unavailableSources.current.get(source) ?? []).join('\n') === next.join('\n')) return;
+    if (next.length) unavailableSources.current.set(source, next);
+    else unavailableSources.current.delete(source);
+    setUnavailableIds(new Set(Array.from(unavailableSources.current.values()).flat()));
+  }, []);
   const { playbackShortcuts } = useConfig();
 
   const sourcesRef = useRef(new Set<() => ReaderSelection | null>());
   const selectionSink = useMemo<SelectionSink>(() => ({
-    report: setSelection,
+    report: (next) => setSelection(next ? { ...next, plan: playbackSegments } : null),
     addSource: (read) => {
       sourcesRef.current.add(read);
       return () => sourcesRef.current.delete(read);
     },
-  }), []);
-  // Only a selection entirely inside one highlight offers to remove it.
-  const coveringOf = useCallback((target: ReaderSelection) => (
-    highlights.find((entry) => entry.start <= target.start && entry.end >= target.end) ?? null
-  ), [highlights]);
-  const covering = selection ? coveringOf(selection) : null;
+  }), [playbackSegments]);
+  // Fully covered selections offer removal; mixed selections offer both edits.
+  const coveringOf = useCallback((target: HighlightRange) => highlightCoverage(playbackSegments, highlights, target), [playbackSegments, highlights]);
+  const coverage = useMemo(() => selection ? coveringOf(selection) : { covered: false, overlaps: false }, [selection, coveringOf]);
 
   // A selection that can't be taken yet (a save in flight, or saved
   // highlights still loading) stays selected to try again.
-  const apply = useCallback((target: ReaderSelection) => {
-    const accepted = coveringOf(target)
-      ? unhighlightRange(target.start, target.end)
-      : highlightRange(target.start, target.end);
+  const apply = useCallback((target: ReaderSelection, remove: boolean) => {
+    if (target.plan && target.plan !== playbackSegments) return;
+    const accepted = (remove ? unhighlightRange : highlightRange)(target.start, target.end, target.startOffset, target.endOffset, target.sourceTexts);
     if (!accepted) return;
     target.clear();
     setSelection(null);
-  }, [coveringOf, highlightRange, unhighlightRange]);
+  }, [highlightRange, unhighlightRange, playbackSegments]);
 
   const toggleCurrentSentence = useCallback(() => {
     if (currentSentenceOrdinal === null) return;
-    if (highlightsOverlapping(highlights, currentSentenceOrdinal, currentSentenceOrdinal).length > 0) {
+    if (coveringOf({ start: currentSentenceOrdinal, end: currentSentenceOrdinal }).covered) {
       unhighlightRange(currentSentenceOrdinal, currentSentenceOrdinal);
     } else {
       highlightRange(currentSentenceOrdinal, currentSentenceOrdinal);
     }
-  }, [currentSentenceOrdinal, highlightRange, highlights, unhighlightRange]);
+  }, [currentSentenceOrdinal, highlightRange, coveringOf, unhighlightRange]);
 
   // The live selection, not the settled one: H can come before it settles.
   const onHighlightKey = useCallback(() => {
     for (const read of sourcesRef.current) {
       const live = read();
-      if (live) return apply(live);
+      if (live) return apply(live, coveringOf(live).covered);
     }
     toggleCurrentSentence();
-  }, [apply, toggleCurrentSentence]);
+  }, [apply, coveringOf, toggleCurrentSentence]);
 
   useHighlightKeyboardControl({
     enabled: enabled && playbackShortcuts,
     onHighlight: onHighlightKey,
   });
 
+  const currentHighlighted = useMemo(() => currentSentenceOrdinal !== null && coveringOf({ start: currentSentenceOrdinal, end: currentSentenceOrdinal }).covered,
+    [currentSentenceOrdinal, coveringOf]);
   const value = useMemo(
-    () => (enabled ? { highlights, declarations, selectionSink } : NO_HIGHLIGHTS),
-    [declarations, enabled, highlights, selectionSink],
+    () => (enabled ? { highlights, declarations, selectionSink, toggleCurrentSentence, currentHighlighted, canHighlightCurrent: currentSentenceOrdinal !== null, unavailableIds, reportUnavailable } : NO_HIGHLIGHTS),
+    [declarations, enabled, highlights, selectionSink, toggleCurrentSentence, currentHighlighted, currentSentenceOrdinal, unavailableIds, reportUnavailable],
   );
 
   return (
     <ReaderHighlightsContext.Provider value={value}>
       {children}
-      {enabled && selection ? (
-        <SelectionAction selection={selection} removes={covering !== null} onActivate={() => apply(selection)} />
+      {enabled && selection?.plan === playbackSegments ? (
+        <SelectionAction selection={selection} coverage={coverage} onActivate={(remove) => apply(selection, remove)} />
       ) : null}
     </ReaderHighlightsContext.Provider>
   );
@@ -143,12 +157,12 @@ export function ReaderHighlightsProvider({
 
 function SelectionAction({
   selection,
-  removes,
+  coverage,
   onActivate,
 }: {
   selection: ReaderSelection;
-  removes: boolean;
-  onActivate: () => void;
+  coverage: { covered: boolean; overlaps: boolean };
+  onActivate: (remove: boolean) => void;
 }) {
   const { rect } = selection;
   // Above the selection, or below it when it reaches the top of the viewport.
@@ -159,29 +173,32 @@ function SelectionAction({
       className="fixed z-40"
       style={{ left, top: above ? rect.top - 8 : rect.bottom + 8, transform: `translate(-50%, ${above ? '-100%' : '0'})` }}
     >
-      <Button
+      {!coverage.covered ? <Button
         size="sm"
         variant="secondary"
         className="gap-1.5 shadow-md"
         // Keep the selection: a press here must not collapse it first.
         onPointerDown={(event) => event.preventDefault()}
-        onClick={onActivate}
+        onClick={() => onActivate(false)}
       >
         <HighlighterIcon aria-hidden="true" className="h-3.5 w-3.5" />
-        {removes ? 'Remove highlight' : 'Highlight'}
-      </Button>
+        Highlight
+      </Button> : null}
+      {coverage.overlaps ? <Button size="sm" variant="secondary" className="gap-1.5 shadow-md" onPointerDown={(event) => event.preventDefault()} onClick={() => onActivate(true)}>
+        <HighlighterIcon aria-hidden="true" className="h-3.5 w-3.5" />Remove highlighting
+      </Button> : null}
     </div>
   );
 }
 
 /**
  * Report the selection in `doc` to `sink` through `resolve`, which maps it to
- * whole sentences or null. `offset` moves a frame document's rects into the
+ * precise plan ranges or null. `offset` moves a frame document's rects into the
  * top viewport. Returns the unbind.
  */
 export function bindSelectionReporting(
   doc: Document,
-  resolve: (range: Range) => { start: number; end: number } | null,
+  resolve: (range: Range) => HighlightRange | null,
   sink: SelectionSink,
   offset?: () => { x: number; y: number },
 ): () => void {
@@ -218,12 +235,18 @@ export function bindSelectionReporting(
     timer = setTimeout(update, 120);
   };
   doc.addEventListener('selectionchange', schedule);
+  doc.addEventListener('pointerup', schedule);
   doc.addEventListener('scroll', schedule, true);
   view.addEventListener('resize', schedule);
+  // The ready reader replaces its disabled selection sink after paint. A
+  // selection made during that handoff must still offer its action even if
+  // its selectionchange event preceded this binding.
+  schedule();
   return () => {
     if (timer !== null) clearTimeout(timer);
     removeSource();
     doc.removeEventListener('selectionchange', schedule);
+    doc.removeEventListener('pointerup', schedule);
     doc.removeEventListener('scroll', schedule, true);
     view.removeEventListener('resize', schedule);
     if (reported) report(null);

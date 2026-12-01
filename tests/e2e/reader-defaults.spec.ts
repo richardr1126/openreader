@@ -22,7 +22,7 @@ test('reader defaults inherit independently and speech saves preserve book displ
   await page.getByRole('radio', { name: 'EPUB', exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Show the book', exact: true })).toBeChecked();
 
-  await page.getByRole('switch', { name: 'Highlight segment', exact: true }).click();
+  await page.getByRole('switch', { name: 'Narration highlighting', exact: true }).click();
   await save(page);
   await page.getByRole('button', { name: 'Model & Voice', exact: true }).click();
   await page.getByRole('button', { name: 'Advanced', exact: true }).click();
@@ -37,7 +37,7 @@ test('reader defaults inherit independently and speech saves preserve book displ
   await expect(page.getByRole('region', { name: 'Document text', exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Open settings', exact: true }).click();
   const pages = page.getByRole('switch', { name: 'Show the pages', exact: true });
-  const segment = page.getByRole('switch', { name: 'Highlight segment', exact: true });
+  const segment = page.getByRole('switch', { name: 'Narration highlighting', exact: true });
   await expect(pages).not.toBeChecked();
   await expect(segment).not.toBeChecked();
   await pages.click();
@@ -71,7 +71,7 @@ test('reader defaults inherit independently and speech saves preserve book displ
   await save(page, true);
   await expect(page.getByRole('button', { name: 'Max segment length', exact: true })).toHaveText('600 characters');
   await page.getByRole('button', { name: 'Use app default for show the pages', exact: true }).click();
-  await page.getByRole('button', { name: 'Use app default for highlight segment', exact: true }).click();
+  await page.getByRole('button', { name: 'Use app default for narration highlighting', exact: true }).click();
   await expect(pages).not.toBeChecked();
   await expect(segment).not.toBeChecked();
   await save(page);

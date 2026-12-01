@@ -226,6 +226,6 @@ describe('EPUB independent highlight layers', () => {
     expect(epub.clear.mock.calls.map((args) => (args as unknown[])[1]))
       .not.toContain('openreader-epub-word');
     highlights.highlightWordIndex(alignment, 2, segment);
-    expect(epub.paint).toHaveBeenLastCalledWith(range, 'openreader-epub-word', expect.any(String), 1);
+    expect(epub.paint).toHaveBeenLastCalledWith(range, 'openreader-epub-word', expect.any(String), 2);
   });
 });

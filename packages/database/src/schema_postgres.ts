@@ -213,6 +213,9 @@ export const userDocumentBookmarks = pgTable('user_document_bookmarks', {
   // Set only on a highlight: the last sentence it covers, positioned the same way.
   endSegmentKey: text('end_segment_key'),
   endSegmentOrdinal: integer('end_segment_ordinal'),
+  startOffset: integer('start_offset'),
+  endOffset: integer('end_offset'),
+  sourceTexts: text('source_texts'),
   label: text('label'),
   snippet: text('snippet').notNull().default(''),
   createdAt: bigint('created_at', { mode: 'number' }).notNull().default(PG_NOW_MS),

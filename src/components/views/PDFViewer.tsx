@@ -10,10 +10,12 @@ import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { usePDFResize } from '@/hooks/pdf/usePDFResize';
 import type { PdfDocumentState } from '@/app/(app)/pdf/[id]/usePdfDocument';
 import type { ParsedPdfBlock, ParsedPdfPage } from '@/types/parsed-pdf';
-import { pdfBlockSpans, resolvePdfBlockAtPoint } from '@/lib/client/pdf';
-import { indexSegmentsBySource, resolvePointInUnit, resolveSelectionInUnits } from '@/lib/client/reader/segment-hit';
-import { highlightsOverlapping } from '@/lib/client/reader/bookmarks';
-import { paintSavedHighlights } from '@/lib/client/reader/saved-highlights';
+import { resolvePdfBlockAtPoint } from '@/lib/client/pdf';
+import { indexPdfAnnotationFragments, pdfAnnotationMaps } from '@/lib/client/pdf/annotation-maps';
+import { indexSegmentsBySource, resolvePointInUnit } from '@/lib/client/reader/segment-hit';
+import { preciseSelectionInMaps, type AnnotationUnitMap } from '@/lib/client/reader/selection-range';
+import { SAVED_HIGHLIGHT, savedHighlightRanges } from '@/lib/client/reader/saved-highlights';
+import { paintRangeHighlights } from '@/lib/client/highlight-range-painter';
 import { bindSelectionReporting, useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { bindTapToSeek } from '@/lib/client/reader/tap-to-seek';
 import { useLatestRef } from '@/hooks/useLatestRef';
@@ -162,6 +164,19 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
   // Tap a sentence to play from it. Parsed blocks are plan source units, so a
   // tap resolves within the block's own sentences on the rendered text layer.
   const segmentsByBlock = useMemo(() => indexSegmentsBySource(playbackSegments), [playbackSegments]);
+  const annotationIndex = useMemo(() => parsedDocument ? indexPdfAnnotationFragments(parsedDocument) : new Map(), [parsedDocument]);
+  const annotationCache = useRef<{ nodes: Node[]; index: typeof annotationIndex; candidates: typeof segmentsByBlock; maps: AnnotationUnitMap[] } | null>(null);
+  const getAnnotationMaps = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return [];
+    const nodes = Array.from(container.querySelectorAll('.react-pdf__Page__textContent')).flatMap((layer) => Array.from(layer.childNodes));
+    const cached = annotationCache.current;
+    if (cached && cached.index === annotationIndex && cached.candidates === segmentsByBlock && nodes.length === cached.nodes.length && nodes.every((node, i) => node === cached.nodes[i])) return cached.maps;
+    const maps = pdfAnnotationMaps(container, annotationIndex, segmentsByBlock);
+    annotationCache.current = { nodes, index: annotationIndex, candidates: segmentsByBlock, maps };
+    return maps;
+  }, [annotationIndex, segmentsByBlock]);
+  const annotationMapsRef = useLatestRef(getAnnotationMaps);
   const tapStateRef = useLatestRef({ segmentsByBlock, parsedDocument, resolvedLanguage, skipToOrdinal });
   useEffect(() => {
     const container = containerRef.current;
@@ -180,37 +195,19 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
     });
   }, [tapStateRef]);
 
-  const { highlights: savedHighlights, declarations: savedDeclarations, selectionSink } = useReaderHighlights();
+  const { highlights: savedHighlights, declarations: savedDeclarations, selectionSink, reportUnavailable } = useReaderHighlights();
 
-  // A selection on the text layer offers to highlight the sentences it covers,
-  // resolved within each parsed block it crosses.
+  // Resolve selected characters within their parsed source blocks. PDF.js
+  // selection-font boxes can extend beyond a block, so a span's midpoint is
+  // not a reliable way to decide which source owns the selection.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     return bindSelectionReporting(container.ownerDocument, (range) => {
       if (!container.contains(range.commonAncestorContainer)) return null;
-      const { segmentsByBlock: index, parsedDocument: parsed, resolvedLanguage: language } = tapStateRef.current;
-      if (!parsed) return null;
-      const units = new Map<string, HTMLElement[]>();
-      for (const span of container.querySelectorAll<HTMLElement>('.react-pdf__Page__textContent span')) {
-        if (!range.intersectsNode(span)) continue;
-        const rect = span.getBoundingClientRect();
-        const unit = resolvePdfBlockAtPoint(container, parsed, {
-          clientX: (rect.left + rect.right) / 2,
-          clientY: (rect.top + rect.bottom) / 2,
-          target: span,
-        });
-        if (unit && !units.has(unit.sourceKey)) units.set(unit.sourceKey, unit.spans);
-      }
-      return resolveSelectionInUnits(
-        range,
-        Array.from(units),
-        ([, spans]) => spans,
-        ([key]) => index.get(key) ?? [],
-        language,
-      );
+      return preciseSelectionInMaps(range, annotationMapsRef.current());
     }, selectionSink);
-  }, [selectionSink, tapStateRef]);
+  }, [selectionSink, annotationMapsRef]);
 
   // IMPORTANT:
   // - pdf.js may transfer/detach ArrayBuffers when sending them to its worker, so we must clone.
@@ -297,6 +294,10 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
   const failedSurfaceKeyRef = useRef<string | null>(null);
   const activeLayoutKeyRef = useLatestRef(layoutKey);
   const activeCanvasLayoutKeyRef = useLatestRef(canvasLayoutKey);
+  // React-PDF rebuilds its text layer when these callbacks change. Revealing
+  // the ready reader changes the shell's error handler, which must not tear
+  // down text a user has just started selecting.
+  const surfaceCallbacksRef = useLatestRef({ onReady, onError });
 
   const commitSurfacePart = useCallback((
     key: string | null,
@@ -308,15 +309,15 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
     committedSurfacePartsRef.current.set(key, parts);
     if (!parts.has('canvas') || !parts.has('text') || !parts.has('highlight')) return;
     readySurfaceKeyRef.current = key;
-    onReady?.();
-  }, [activeSurfaceKeyRef, onReady]);
+    surfaceCallbacksRef.current.onReady?.();
+  }, [activeSurfaceKeyRef, surfaceCallbacksRef]);
 
   const reportSurfaceCommitError = useCallback((error: Error) => {
     const key = activeSurfaceKeyRef.current;
     if (!key || readySurfaceKeyRef.current || failedSurfaceKeyRef.current === key) return;
     failedSurfaceKeyRef.current = key;
-    onError?.(error);
-  }, [activeSurfaceKeyRef, onError]);
+    surfaceCallbacksRef.current.onError?.(error);
+  }, [activeSurfaceKeyRef, surfaceCallbacksRef]);
 
   // Saved highlights paint on the text layer once it is ready for this layout;
   // narration paints with overlays, so these ranges stay valid until it rebuilds.
@@ -324,17 +325,9 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
     const container = containerRef.current;
     if (!container || !parsedDocument) return;
     if (isPageRendering || textLayerReadyLayoutKey !== layoutKey) return;
-    const units = function* () {
-      for (const [key, candidates] of segmentsByBlock) {
-        if (candidates.length === 0) continue;
-        const first = candidates[0].ordinal;
-        const last = candidates[candidates.length - 1].ordinal;
-        if (highlightsOverlapping(savedHighlights, first, last).length === 0) continue;
-        const spans = pdfBlockSpans(container, parsedDocument, key);
-        if (spans) yield { roots: spans, candidates };
-      }
-    };
-    paintSavedHighlights(container.ownerDocument, units(), savedHighlights, savedDeclarations, resolvedLanguage);
+    const { ranges, unavailable } = savedHighlightRanges(savedHighlights.length ? getAnnotationMaps() : [], savedHighlights);
+    paintRangeHighlights(container.ownerDocument, SAVED_HIGHLIGHT, ranges, savedDeclarations, 1);
+    reportUnavailable(container, unavailable);
   }, [
     isPageRendering,
     layoutKey,
@@ -344,7 +337,13 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
     savedHighlights,
     segmentsByBlock,
     textLayerReadyLayoutKey,
+    getAnnotationMaps,
+    reportUnavailable,
   ]);
+  useEffect(() => {
+    const container = containerRef.current;
+    return () => { if (container) reportUnavailable(container, []); };
+  }, [reportUnavailable]);
 
   // Track page turns so we can keep the previous canvas visible until the new one paints.
   const lastRenderedCanvasLayoutKeyRef = useRef<string>('');

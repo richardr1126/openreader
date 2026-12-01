@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useTTS } from '@/contexts/TTSContext';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { ReaderSidebarShell } from '@/components/reader/ReaderSidebarShell';
+import { useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { Button, IconButton, Input, SearchField } from '@/components/ui';
 import { PencilIcon, SearchIcon } from '@/components/icons/Icons';
 import { TrashIcon } from '@/components/doclist/window/finderIcons';
@@ -232,7 +233,7 @@ function BookmarksPanel({ documentId }: { documentId: string }) {
   if (bookmarks.length === 0) {
     return (
       <p className="px-2 py-4 text-xs leading-relaxed text-soft">
-        No bookmarks yet. Choose Save bookmark from the ⋯ menu to save the sentence being read.
+        No bookmarks yet. Choose Save bookmark from the ⋯ menu to save this location. Bookmarks do not color the text.
       </p>
     );
   }
@@ -342,7 +343,10 @@ function BookmarkRow({
 
 function HighlightsPanel({ documentId, documentTitle }: { documentId: string; documentTitle: string }) {
   const { playbackSegments, skipToOrdinal } = useTTS();
-  const { highlights, unplacedHighlights, isLoading, isError, remove } = useDocumentBookmarks(documentId);
+  const { highlights: placed, unplacedHighlights: unplaced, isLoading, isError, remove } = useDocumentBookmarks(documentId);
+  const { unavailableIds } = useReaderHighlights();
+  const highlights = placed.filter((entry) => !unavailableIds.has(entry.highlight.id));
+  const unplacedHighlights = unplaced + placed.length - highlights.length;
 
   const copyAll = async () => {
     try {
@@ -361,10 +365,12 @@ function HighlightsPanel({ documentId, documentTitle }: { documentId: string; do
   let body: ReactNode;
   if (isLoading) body = <p className="px-2 py-4 text-xs text-soft">Loading highlights…</p>;
   else if (isError && highlights.length === 0) body = <p className="px-2 py-4 text-xs text-soft">Highlights could not be loaded.</p>;
-  else if (highlights.length === 0) {
+  else if (highlights.length === 0 && unplacedHighlights > 0) {
+    body = <p className="px-2 py-4 text-xs text-soft">Saved highlights are unavailable in this version of the text.</p>;
+  } else if (highlights.length === 0) {
     body = (
       <p className="px-2 py-4 text-xs leading-relaxed text-soft">
-        No highlights yet. Select text and choose Highlight, or press H to highlight the sentence being read.
+        No highlights yet. Select text and choose Highlight to save a passage. You can copy saved highlights as Markdown.
       </p>
     );
   } else {
@@ -402,6 +408,9 @@ function HighlightsPanel({ documentId, documentTitle }: { documentId: string; do
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">{body}</div>
+      {unplacedHighlights > 0 ? <p role="status" className="px-4 py-2 text-xs text-soft">
+        {unplacedHighlights} saved {unplacedHighlights === 1 ? 'highlight could' : 'highlights could'} not be located in this version of the text. They remain saved.
+      </p> : null}
       {highlights.length > 0 ? (
         <div className="border-t border-line-soft px-4 py-3">
           <Button size="sm" className="w-full" onClick={() => { void copyAll(); }}>

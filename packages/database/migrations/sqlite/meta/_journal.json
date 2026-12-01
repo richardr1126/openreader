@@ -211,6 +211,13 @@
       "when": 1795589908072,
       "tag": "0029_highlights",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1795978826938,
+      "tag": "0030_precise_highlights",
+      "breakpoints": true
     }
   ]
 }

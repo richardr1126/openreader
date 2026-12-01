@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { getDocumentPreviewStatus } from '@/lib/client/api/documents';
+import { useLatestRef } from '@/hooks/useLatestRef';
 import type { ReaderType } from '@/types/user-state';
 
 /** Seconds a hardware/OS skip moves when the request carries no offset. */
@@ -71,10 +72,7 @@ function setHandler(action: MediaSessionAction, handler: MediaSessionActionHandl
  * playback clock never re-registers them.
  */
 export function useMediaSession(input: MediaSessionInput) {
-  const latestRef = useRef(input);
-  useEffect(() => {
-    latestRef.current = input;
-  });
+  const latestRef = useLatestRef(input);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return undefined;
@@ -104,7 +102,7 @@ export function useMediaSession(input: MediaSessionInput) {
       navigator.mediaSession.metadata = null;
       navigator.mediaSession.playbackState = 'none';
     };
-  }, []);
+  }, [latestRef]);
 
   const { title, artworkUrl } = input;
   useEffect(() => {
@@ -140,7 +138,7 @@ export function useMediaSession(input: MediaSessionInput) {
     } catch {
       // A transiently inconsistent clock must not break the player.
     }
-  }, [durationSec, isPlaying, playbackRate, positionSecond]);
+  }, [durationSec, isPlaying, latestRef, playbackRate, positionSecond]);
 }
 
 /**

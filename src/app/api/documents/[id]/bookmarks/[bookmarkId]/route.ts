@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
-import { db } from '@openreader/database';
 import { userDocumentBookmarks } from '@openreader/database/schema';
 import { resolveOwnedDocumentAccess } from '@/lib/server/documents/access';
 import { isValidDocumentId } from '@/lib/server/documents/blobstore';
 import {
   bookmarkSelection,
   isValidBookmarkId,
+  editBookmarksAtomically,
   normalizeBookmarkLabel,
   toDocumentBookmark,
   type BookmarkRow,
@@ -32,7 +32,7 @@ async function resolveTarget(req: NextRequest, ctx: RouteContext) {
   const scope = await resolveOwnedDocumentAccess(req, documentId);
   if (scope instanceof Response) return scope;
   return {
-    bookmarkId,
+    bookmarkId, documentId, userId: scope.ownerUserId,
     where: and(
       eq(userDocumentBookmarks.id, bookmarkId),
       eq(userDocumentBookmarks.userId, scope.ownerUserId),
@@ -53,13 +53,15 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       return NextResponse.json({ error: 'Invalid label' }, { status: 400 });
     }
 
-    const [updated] = (await db
+    return await editBookmarksAtomically(target.documentId, target.userId, async (conn) => {
+    const [updated] = (await conn
       .update(userDocumentBookmarks)
       .set({ label, updatedAt: nowTimestampMs() })
       .where(target.where)
       .returning(bookmarkSelection)) as BookmarkRow[];
     if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json({ bookmark: toDocumentBookmark(updated) });
+    });
   } catch (error) {
     serverLogger.error({
       event: 'documents.bookmarks.update.failed',
@@ -78,11 +80,13 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
     const target = await resolveTarget(req, ctx);
     if (target instanceof Response) return target;
 
-    const removed = await db
+    return await editBookmarksAtomically(target.documentId, target.userId, async (conn) => {
+    const removed = await conn
       .delete(userDocumentBookmarks)
       .where(target.where)
       .returning({ id: userDocumentBookmarks.id });
     return NextResponse.json({ deleted: removed.length > 0 });
+    });
   } catch (error) {
     serverLogger.error({
       event: 'documents.bookmarks.delete.failed',

@@ -21,10 +21,10 @@ import {
 import {
   indexSegmentsBySource,
   resolvePointInUnit,
-  resolveSelectionInUnits,
   segmentSourceKey,
 } from '@/lib/client/reader/segment-hit';
 import { paintSavedHighlights } from '@/lib/client/reader/saved-highlights';
+import { preciseSelectionInUnits } from '@/lib/client/reader/selection-range';
 import { bindSelectionReporting, useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { bindTapToSeek } from '@/lib/client/reader/tap-to-seek';
 import { buildPlanTextBlocks } from '@/lib/client/reader/plan-text-blocks';
@@ -245,7 +245,7 @@ export function HTMLViewer({
 
   // Saved highlights paint after the sentence and word wraps above, which
   // split and rejoin the text nodes their ranges sit on.
-  const { highlights: savedHighlights, declarations: savedDeclarations, selectionSink } = useReaderHighlights();
+  const { highlights: savedHighlights, declarations: savedDeclarations, selectionSink, reportUnavailable } = useReaderHighlights();
   useLayoutEffect(() => {
     const container = contentRef.current;
     if (!container) return;
@@ -255,7 +255,7 @@ export function HTMLViewer({
         if (block && container.contains(block)) yield { roots: [block], candidates };
       }
     };
-    paintSavedHighlights(container.ownerDocument, units(), savedHighlights, savedDeclarations, resolvedLanguage);
+    reportUnavailable(container, paintSavedHighlights(container.ownerDocument, units(), savedHighlights, savedDeclarations, resolvedLanguage));
   }, [
     blocks,
     showImages,
@@ -270,7 +270,12 @@ export function HTMLViewer({
     segmentsByBlock,
     savedHighlights,
     savedDeclarations,
+    reportUnavailable,
   ]);
+  useEffect(() => {
+    const container = contentRef.current;
+    return () => { if (container) reportUnavailable(container, []); };
+  }, [reportUnavailable]);
 
   // A selection over the text offers to highlight the sentences it covers.
   const selectionStateRef = useLatestRef({ segmentsByBlock, resolvedLanguage });
@@ -279,9 +284,9 @@ export function HTMLViewer({
     if (!container) return;
     return bindSelectionReporting(container.ownerDocument, (range) => {
       if (!container.contains(range.commonAncestorContainer)) return null;
-      const { segmentsByBlock: index, resolvedLanguage: language } = selectionStateRef.current;
+      const { segmentsByBlock: index } = selectionStateRef.current;
       const units = Array.from(container.querySelectorAll<HTMLElement>('.openreader-html-block'));
-      return resolveSelectionInUnits(range, units, (unit) => [unit], (unit) => index.get(unit.id) ?? [], language);
+      return preciseSelectionInUnits(range, units, (unit) => [unit], (unit) => index.get(unit.id) ?? []);
     }, selectionSink);
   }, [selectionSink, selectionStateRef]);
 

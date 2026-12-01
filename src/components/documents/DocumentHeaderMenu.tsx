@@ -14,6 +14,7 @@ import {
   ZoomIcon,
 } from '@/components/icons/Icons';
 import { UserMenu } from '@/components/auth/UserMenu';
+import { useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { ZoomControl, type ZoomSetting } from '@/components/documents/ZoomControl';
 import {
   PopoverRoot,
@@ -101,6 +102,7 @@ export function DocumentHeaderMenu({
   showAudiobookExport,
   reader,
 }: DocumentHeaderMenuProps) {
+  const savedHighlights = useReaderHighlights();
   const disabled = !onOpenSettings;
   const showExport = showAudiobookExport && (onOpenAudiobook || disabled);
 
@@ -170,6 +172,10 @@ export function DocumentHeaderMenu({
                     <PanelRow onClick={() => { reader.onViewHighlights(); close(); }}>
                       <HighlighterIcon aria-hidden="true" className="h-4 w-4" />
                       View highlights
+                    </PanelRow>
+                    <PanelRow disabled={!savedHighlights.canHighlightCurrent} onClick={() => { savedHighlights.toggleCurrentSentence(); close(); }}>
+                      <HighlighterIcon aria-hidden="true" className="h-4 w-4" />
+                      {savedHighlights.currentHighlighted ? 'Remove highlighting from current passage' : 'Highlight current passage'}
                     </PanelRow>
                   </div>
                   <div className="flex items-center justify-between gap-2 border-t border-line-soft py-1 pl-3 pr-1.5 text-xs text-foreground">

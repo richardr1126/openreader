@@ -179,7 +179,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
     positionSec: playbackTimeSec,
     durationSec: playbackDurationSec,
     playbackRate: audioSpeed,
-    togglePlay,
+    togglePlay: () => { if (isPlaying || (playbackReady && hasReadableContent)) togglePlay(); },
     skipForward,
     skipBackward,
     seekTo: seekPlaybackTo,

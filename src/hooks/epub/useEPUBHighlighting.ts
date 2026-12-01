@@ -202,7 +202,7 @@ export function useEPUBHighlighting({
       word.range,
       EPUB_WORD_HIGHLIGHT,
       `background-color: ${highlightBackground({ ...DEFAULT_HIGHLIGHT_APPEARANCE, wordColor, wordOpacity }, 'word', resolvePrimaryHighlightColor(), 0.4)};`,
-      1,
+      2,
     )) {
       activeWordHighlightRef.current = { key, wordIndex };
       return;
