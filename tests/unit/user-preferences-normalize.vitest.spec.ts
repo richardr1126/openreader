@@ -126,3 +126,12 @@ describe('sanitizePreferencesPatch — inherit-by-default provider model', () =>
     });
   });
 });
+
+test('the reader sharing default keeps only its three states', () => {
+  for (const readerSharing of ['ask', 'share', 'private']) {
+    expect(sanitizePreferencesPatch({ readerSharing }, makeContext(), { fillMissingProvider: false }).patch.readerSharing).toBe(readerSharing);
+  }
+  for (const readerSharing of [true, 'on', null]) {
+    expect(sanitizePreferencesPatch({ readerSharing }, makeContext(), { fillMissingProvider: false }).patch).not.toHaveProperty('readerSharing');
+  }
+});

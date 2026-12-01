@@ -18,14 +18,12 @@ import { useFeatureFlag } from '@/contexts/RuntimeConfigContext';
 import { mergeDocumentSettings } from '@/lib/shared/document-settings';
 import { DEFAULT_DOCUMENT_SETTINGS } from '@/types/document-settings';
 import { useEpubDocument } from './useEpubDocument';
-import { epubTocOutline, findEpubTocTitle } from '@/lib/client/epub/toc-titles';
 import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { PlanTextReader } from '@/components/views/HTMLViewer';
 import { ReaderPager, ReaderPosition, ReadingProgress } from '@/components/reader/ReaderNavigator';
 import { ReaderHighlightsProvider } from '@/components/reader/ReaderHighlights';
 import { ReaderNavigationSidebars, isReaderNavigationPanel, type ReaderNavigationPanel } from '@/components/reader/ReaderNavigationSidebars';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
-import type { TtsExportChapterProgress } from '@/types/tts-export';
 
 export default function EPUBPage() {
   const { id } = useParams();
@@ -53,14 +51,7 @@ function EpubReader({
     isPlaybackReady,
     failPlacement,
     metadataLanguage,
-    toc,
   } = epubState;
-  const resolveChapterTitle = useCallback(
-    (chapter: TtsExportChapterProgress) => (
-      chapter.spineHref ? findEpubTocTitle(toc, chapter.spineHref) : null
-    ),
-    [toc],
-  );
   const { sentences } = useTTS();
   const documentSettings = mergeDocumentSettings(
     DEFAULT_DOCUMENT_SETTINGS,
@@ -193,7 +184,6 @@ function EpubReader({
           onChangeVoice={() => setActiveSidebar('voice')}
           documentType="epub"
           documentId={routeDocumentId || ''}
-          resolveChapterTitle={resolveChapterTitle}
         />
       )}
       <TTSPlayer isPlaybackReady={isPlaybackReady} hasReadableContent={sentences.length > 0} documentTitle={currDocName || payload.document.name} onOpenVoicePanel={() => setActiveSidebar('voice')}
@@ -215,7 +205,7 @@ function EpubReader({
       <ReaderNavigationSidebars
         open={rendererReady ? navigationPanel : null}
         onClose={() => setActiveSidebar(null)}
-        outline={navigationPanel === 'contents' ? epubTocOutline(toc) : []}
+        outline={payload.plan.outline ?? []}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}
       />

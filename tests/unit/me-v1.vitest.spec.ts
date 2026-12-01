@@ -16,7 +16,7 @@ beforeEach(() => {
 test('returns identity, scopes and the binding usage limit without exposing bucket keys', async () => {
   const response = await GET(new NextRequest('http://localhost/api/v1/me'));
   expect(response.headers.get('cache-control')).toBe('private, no-store');
-  expect(await response.json()).toEqual({ id: 'alice', isAnonymous: false, scopes: ['documents:read', 'documents:write', 'audio:generate'],
+  expect(await response.json()).toEqual({ id: 'alice', isAnonymous: false, scopes: ['documents:read', 'documents:write', 'audio:generate', 'reader:read', 'reader:control'],
     computeLimits: { allowed: true, currentCount: 95, limit: 100, remainingChars: 5, resetTimeMs: 2000, userType: 'authenticated', enabled: true } });
   expect(state.device).not.toHaveBeenCalled();
 });

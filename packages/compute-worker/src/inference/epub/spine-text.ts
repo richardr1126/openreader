@@ -2,6 +2,7 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import { XMLParser } from 'fast-xml-parser';
 import { DOMParser } from 'linkedom';
+import type { OutlineEntry } from '@openreader/tts/chapters';
 
 /**
  * One spine item's worker-extracted plain text. `index` is the 0-based spine
@@ -101,12 +102,17 @@ function resolveHref(opfDir: string, href: string): string {
   return path.posix.normalize(joined);
 }
 
+/** A nav link is relative to the nav document itself, so a bare `#id` stays on it. */
+function resolveNavHref(navPath: string, href: string): string {
+  return href.startsWith('#') ? `${navPath}${href}` : resolveHref(path.posix.dirname(navPath), href);
+}
+
 /**
  * Parse an EPUB (raw bytes) and return each spine item's plain body text in
  * spine order. Mirrors epub.js: spine order comes from `<spine><itemref>`,
  * hrefs from the manifest, and text from `body.textContent`.
  */
-export async function extractEpubSpine(bytes: Buffer | Uint8Array | ArrayBuffer): Promise<EpubSpineItemText[]> {
+export async function extractEpubSpine(bytes: Buffer | Uint8Array | ArrayBuffer): Promise<{ items: EpubSpineItemText[]; outline: OutlineEntry[] }> {
   const zip = await JSZip.loadAsync(bytes instanceof ArrayBuffer ? Buffer.from(bytes) : bytes);
 
   const containerFile = zip.file('META-INF/container.xml');
@@ -137,6 +143,47 @@ export async function extractEpubSpine(bytes: Buffer | Uint8Array | ArrayBuffer)
 
   const itemrefs = asArray((pkg.spine as Record<string, unknown> | undefined)?.itemref as never) as Array<Record<string, unknown>>;
 
+  const outline: OutlineEntry[] = [];
+  const navItem = manifestItems.find(item => String(item['@_properties'] ?? '').split(/\s+/).includes('nav'));
+  const ncxId = (pkg.spine as Record<string, unknown> | undefined)?.['@_toc'];
+  const ncxItem = manifestItems.find(item => item['@_id'] === ncxId)
+    ?? manifestItems.find(item => item['@_media-type'] === 'application/x-dtbncx+xml');
+  const navigation = async (item: Record<string, unknown> | undefined, ncx: boolean) => {
+    if (typeof item?.['@_href'] !== 'string') return;
+    const navPath = resolveHref(opfDirSegment, item['@_href']);
+    const file = zip.file(navPath) ?? zip.file(decodeURI(navPath));
+    if (!file) return;
+    const doc = new DOMParser().parseFromString(await file.async('string'), ncx ? 'text/xml' : 'text/html') as unknown as Document;
+    if (ncx) {
+      const visit = (nodes: Iterable<Element>, depth: number) => {
+        for (const node of nodes) {
+          const content = Array.from(node.children).find(child => child.localName.toLowerCase() === 'content');
+          const label = Array.from(node.children).find(child => child.localName.toLowerCase() === 'navlabel');
+          const href = content?.getAttribute('src');
+          const title = label?.textContent?.trim();
+          if (href && title) outline.push({ title, depth, target: { readerType: 'epub', href: resolveNavHref(navPath, href) } });
+          visit(Array.from(node.children).filter(child => child.localName.toLowerCase() === 'navpoint'), depth + 1);
+        }
+      };
+      const map = doc.querySelector('navMap, navmap');
+      if (map) visit(Array.from(map.children).filter(child => child.localName.toLowerCase() === 'navpoint') as unknown as Element[], 0);
+    } else {
+      const nav = Array.from(doc.querySelectorAll('nav')).find(node =>
+        (node.getAttribute('epub:type') ?? node.getAttribute('role') ?? '').split(/\s+/).some(type => type === 'toc' || type === 'doc-toc'));
+      for (const anchor of Array.from(nav?.querySelectorAll('a[href]') ?? [])) {
+        const href = anchor.getAttribute('href');
+        const title = anchor.textContent?.trim();
+        let depth = -1;
+        for (let parent = anchor.parentElement; parent && parent !== nav; parent = parent.parentElement) {
+          if (parent.localName === 'ol' || parent.localName === 'ul') depth += 1;
+        }
+        if (href && title) outline.push({ title, depth: Math.max(0, depth), target: { readerType: 'epub', href: resolveNavHref(navPath, href) } });
+      }
+    }
+  };
+  await navigation(navItem, false);
+  if (!outline.length) await navigation(ncxItem, true);
+
   const out: EpubSpineItemText[] = [];
   for (let index = 0; index < itemrefs.length; index += 1) {
     const idref = itemrefs[index]['@_idref'];
@@ -153,5 +200,5 @@ export async function extractEpubSpine(bytes: Buffer | Uint8Array | ArrayBuffer)
     const blocks = bodyEl ? extractBlocks(bodyEl) : [];
     out.push({ index, href, text, blocks: blocks.length ? blocks : (text.trim() ? [text] : []) });
   }
-  return out;
+  return { items: out, outline };
 }

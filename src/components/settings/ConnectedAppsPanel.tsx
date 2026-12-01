@@ -4,8 +4,29 @@ import { useAuthSession } from '@/hooks/useAuthSession';
 import { requestJson } from '@/lib/client/api/http';
 import { AppAvatar } from '@/components/auth/AppAvatar';
 import { CheckIcon } from '@/components/icons/Icons';
-import { Badge, Button } from '@/components/ui';
+import { Badge, Button, SegmentedControl } from '@/components/ui';
+import { useConfig } from '@/contexts/ConfigContext';
+import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
+import toast from 'react-hot-toast';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
+
+const SHARING_OPTIONS: Array<{ value: ReaderSharingDefault; label: string }> = [
+  { value: 'ask', label: 'Ask' }, { value: 'share', label: 'Share' }, { value: 'private', label: 'Private' },
+];
+const READER_SCOPES = ['reader:read', 'reader:control'];
+
+/** The default for books the user has not set one by one with the reader's eye switch. */
+function ReaderSharingDefaultRow() {
+  const { readerSharing, updateConfigKey } = useConfig();
+  return <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line-soft p-3">
+    <div className="min-w-0">
+      <div className="text-sm font-medium">Share books with apps</div>
+      <p className="text-xs text-soft">Each book&apos;s eye switch in the reader overrides this.</p>
+    </div>
+    <SegmentedControl ariaLabel="Share books with apps" value={readerSharing} options={SHARING_OPTIONS} className="grid-cols-3"
+      onChange={value => { void updateConfigKey('readerSharing', value).catch(() => toast.error('Could not save sharing')); }} />
+  </div>;
+}
 
 type App = { id: string; name: string; verifiedDomain: string | null; logoUrl: string | null; redirectDestinations: string[]; scopes: string[]; createdAt: number };
 export function ConnectedAppsPanel() {
@@ -20,6 +41,7 @@ export function ConnectedAppsPanel() {
   return <section aria-labelledby="connected-apps-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
     <h3 id="connected-apps-heading" className="text-sm font-semibold">Connected apps</h3>
     <p className="mt-1 text-xs text-soft">Apps you approved share your compute limits. Disconnecting stops their access immediately.</p>
+    {query.data?.data.some(app => app.scopes.some(scope => READER_SCOPES.includes(scope))) && <ReaderSharingDefaultRow />}
     {query.isPending ? <p role="status" className="mt-4 text-sm text-soft">Loading connected apps…</p>
       : query.isError ? <p role="alert" className="mt-4 text-sm text-danger">Unable to load connected apps.</p>
         : !query.data?.data.length ? <p className="mt-4 text-sm text-soft">No connected apps.</p>

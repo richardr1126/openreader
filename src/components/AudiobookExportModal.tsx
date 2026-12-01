@@ -38,7 +38,6 @@ interface AudiobookExportModalProps {
   documentType: 'epub' | 'pdf' | 'html';
   documentId: string;
   /** Reader-provided chapter label (for example an EPUB TOC entry). */
-  resolveChapterTitle?: (chapter: TtsExportChapterProgress) => string | null;
 }
 
 type ExportFormat = 'mp3' | 'm4b';
@@ -145,7 +144,6 @@ export function AudiobookExportModal({
   setIsOpen,
   documentType,
   documentId,
-  resolveChapterTitle,
   onChangeVoice,
 }: AudiobookExportModalProps) {
   const {
@@ -255,10 +253,7 @@ export function AudiobookExportModal({
   const activeChapter = isGenerating
     ? chapters.find((chapter) => !chapterIsFinished(chapter)) ?? null
     : null;
-  const titleFor = useCallback(
-    (chapter: TtsExportChapterProgress) => resolveChapterTitle?.(chapter) || chapter.title,
-    [resolveChapterTitle],
-  );
+
 
   const statusMessage = isBuilding
     ? artifactPhase === 'transcoding' ? `Encoding ${exportFormat.toUpperCase()}`
@@ -332,7 +327,7 @@ export function AudiobookExportModal({
         operationType="audiobook"
         operationLabel={operationLabel}
         onClick={() => setIsOpen(true)}
-        currentChapter={activeChapter ? titleFor(activeChapter) : `Preparing ${exportFormat.toUpperCase()}`}
+        currentChapter={activeChapter ? activeChapter.title : `Preparing ${exportFormat.toUpperCase()}`}
         statusMessage={statusMessage}
       />
 
@@ -423,7 +418,7 @@ export function AudiobookExportModal({
                   estimatedTimeRemaining={isGenerating ? estimatedTimeRemaining || undefined : undefined}
                   operationType="audiobook"
                   operationLabel={operationLabel}
-                  currentChapter={activeChapter ? titleFor(activeChapter) : undefined}
+                  currentChapter={activeChapter ? activeChapter.title : undefined}
                   statusMessage={statusMessage}
                 />
               )}
@@ -501,7 +496,7 @@ export function AudiobookExportModal({
                   <ChapterRow
                     key={chapter.index}
                     chapter={chapter}
-                    title={titleFor(chapter)}
+                    title={chapter.title}
                     active={chapter.index === activeChapter?.index}
                     download={chapterDownloads[chapter.index]}
                     onDownload={() => void downloadChapter(chapter.index)}

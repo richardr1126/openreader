@@ -58,6 +58,7 @@ import {
   normalizeS3Prefix,
 } from '../infrastructure/storage';
 import { createTtsPlaybackStorage } from '../playback/storage';
+import { createReaderPresenceStore, readerPresenceBucket } from '../reader/presence';
 import { buildTtsPlaybackOperationKey, ttsPlaybackSubjectFromOperationKey } from '../operations/keys';
 import { createJobHandlers } from '../jobs/handlers';
 import { createWorkerLoopController, type QueuedJob } from '../jobs/worker-loop';
@@ -478,6 +479,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
       acquireProviderCapacity: (input) => providerCapacity.acquire(input),
       synthesisTimeoutMs: ttsPlaybackSegmentTimeoutMs,
     },
+    readerPresence: options.routeDeps ? undefined : createReaderPresenceStore({ bucket: readerPresenceBucket(ensureConnected, natsReplicas) }),
   });
 
   const jobHandlers = createJobHandlers({

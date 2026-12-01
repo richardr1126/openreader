@@ -37,6 +37,12 @@ import type {
   TtsVoicePreviewRequest,
   ComputeOperation,
   TtsPlaybackCachedVariants,
+  ReaderApprovalRequest,
+  ReaderApprovalResult,
+  ReaderCommand,
+  ReaderCommandResult,
+  ReaderPresence,
+  ReaderPresenceInput,
 } from './protocol';
 import { WORKER_STORAGE_TIMEOUT_MS } from './protocol';
 
@@ -77,6 +83,11 @@ export function isComputeWorkerUnavailableError(error: unknown): boolean {
 
 export function isComputeWorkerEndpointMissingError(error: unknown): boolean {
   return error instanceof WorkerHttpError && error.status === 404;
+}
+
+/** The worker's schema rejected the request body or parameters. */
+export function isComputeWorkerInvalidRequestError(error: unknown): boolean {
+  return error instanceof WorkerHttpError && error.status === 400;
 }
 
 /** The worker refused because the request conflicts with work in progress. */
@@ -460,6 +471,54 @@ export class ComputeWorkerClient {
       },
       cache: 'no-store',
       signal: input?.signal,
+    });
+  }
+
+  async publishReaderPresence(userKey: string, presence: ReaderPresenceInput): Promise<void> {
+    await this.requestJson('PUT', `/v1/reader-presence/${userKey}`, presence);
+  }
+
+  async getReaderPresence(userKey: string): Promise<ReaderPresence | null> {
+    try {
+      return await this.requestJson('GET', `/v1/reader-presence/${userKey}`);
+    } catch (error) {
+      if (error instanceof WorkerHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /** Without a reader ID, the user's entry goes whichever view wrote it. */
+  async removeReaderPresence(userKey: string, readerId: string | null): Promise<void> {
+    const suffix = readerId !== null ? `?readerId=${encodeURIComponent(readerId)}` : '';
+    await this.requestJson('DELETE', `/v1/reader-presence/${userKey}${suffix}`);
+  }
+
+  /** Null when no reader view is open and sharing. */
+  async sendReaderCommand(userKey: string, command: ReaderCommand): Promise<ReaderCommandResult | null> {
+    try {
+      return await this.requestJson('POST', `/v1/reader-presence/${userKey}/commands`, command, { signal: AbortSignal.timeout(15_000) });
+    } catch (error) {
+      if (error instanceof WorkerHttpError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  /** Asks the user's open pages whether to share their reader, waiting up to a minute for an answer. */
+  async askReaderApproval(userKey: string, request: ReaderApprovalRequest): Promise<ReaderApprovalResult> {
+    return this.requestJson('POST', `/v1/reader-presence/${userKey}/approval`, request, { signal: AbortSignal.timeout(75_000) });
+  }
+
+  /** The user answered: waiting calls go on, and the question closes on every page. */
+  async readerSharingAnswered(userKey: string): Promise<void> {
+    await this.requestJson('POST', `/v1/reader-presence/${userKey}/answered`);
+  }
+
+  openReaderCommands(userKey: string, readerId: string, signal?: AbortSignal): Promise<Response> {
+    return fetch(`${this.baseUrl}/v1/reader-presence/${userKey}/readers/${encodeURIComponent(readerId)}/commands`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${this.token}`, Accept: 'text/event-stream' },
+      cache: 'no-store',
+      signal,
     });
   }
 

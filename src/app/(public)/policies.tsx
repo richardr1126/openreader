@@ -127,6 +127,19 @@ export async function getWebPolicy(): Promise<PolicyDocument> {
               Removing the saved voice deletes its sample; already generated narration remains cached.
             </li>
             <li>
+              <strong>Connected apps:</strong> when you approve an app or AI assistant to use your account through
+              OAuth, OpenReader stores the approval, the access you granted, and its tokens. If you grant reader
+              access, nothing is shared until the app first asks and you choose to share; your answer becomes your
+              default, which you can change in Connected apps and override for each document. An open reader then
+              shares its live state while that app stays connected: the document open, the sentence and PDF page shown,
+              text you select there, and whether it is playing. Another OpenReader page shares only that OpenReader is
+              open. That state exists so the
+              app can answer about what you are reading and, with reader control, move or play the reader for you. It
+              is kept only in memory by the compute service&apos;s message queue, for a few minutes, under a hashed
+              account key, and is never written to disk or the database. You can turn sharing off for any document, which also keeps it out
+              of what the app sees when no reader is open.
+            </li>
+            <li>
               <strong>Security and operations data:</strong> request metadata, error and service logs, durable job and
               operation state and pseudonymous compute-limit counters. Account-creation counters and authentication
               sessions store separately labelled keyed IP hashes, with IPv6 grouped by /64, rather than raw IPs.
@@ -149,6 +162,7 @@ export async function getWebPolicy(): Promise<PolicyDocument> {
             <ul>
               <li>Authenticate accounts, verify email addresses, recover passwords, and protect sessions.</li>
               <li>Store, display, organize, search, and export documents and reading state.</li>
+              <li>Give connected apps you approve the access you granted, including what you are reading if you allow it.</li>
               <li>Parse files, create previews, generate and align speech, stream audio, and assemble exports.</li>
               <li>Enforce operator-configured usage limits, prevent abuse, diagnose failures, and secure the service.</li>
               <li>Measure aggregate product usage and improve the service when optional analytics is accepted.</li>
@@ -204,6 +218,8 @@ export async function getWebPolicy(): Promise<PolicyDocument> {
             <p>
               OpenReader does not sell personal information or use document contents for advertising. Data is
               disclosed to service providers only as needed to run the deployment or complete a feature you request.
+              Apps you connect receive only the access you approved, and you can disconnect one at any time in your
+              account settings, which stops its access and its view of your reader.
               An operator may also disclose information when required by law or necessary to protect users, the
               service, or others.
             </p>

@@ -1,6 +1,7 @@
 import type { CanonicalTtsSegment } from '@openreader/tts/segment-plan';
 import { normalizeLocator } from '@openreader/tts/locator';
 import type { TTSSegmentLocator } from '@/types/client';
+import type { OutlineEntry } from '@openreader/tts/chapters';
 
 /**
  * One entry of the worker-persisted canonical plan artifact. The plan is the
@@ -25,6 +26,7 @@ export type TtsPlaybackPlan = {
   startOrdinal?: number;
   plannedCount?: number;
   segments: TtsPlaybackPlanSegment[];
+  outline?: OutlineEntry[];
 };
 
 /** Server-authoritative identity of one playback plan. */
@@ -89,6 +91,7 @@ export function normalizePlaybackPlan(value: unknown): TtsPlaybackPlan {
     startOrdinal: Number.isFinite(Number(rec.startOrdinal)) ? Math.max(0, Math.floor(Number(rec.startOrdinal))) : undefined,
     plannedCount: Number.isFinite(Number(rec.plannedCount)) ? Math.max(0, Math.floor(Number(rec.plannedCount))) : undefined,
     segments,
+    outline: Array.isArray(rec.outline) ? rec.outline as OutlineEntry[] : [],
   };
 }
 

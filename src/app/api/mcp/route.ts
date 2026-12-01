@@ -10,6 +10,8 @@ import { createMcpServer, mcpAuthInfo } from '@/lib/server/mcp/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// An app's first reader call waits up to a minute for the user to answer whether to share.
+export const maxDuration = 120;
 
 const handler = createMcpHandler(createMcpServer);
 

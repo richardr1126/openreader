@@ -13,6 +13,9 @@ import { computeSegmentationSignature } from '@openreader/tts/segments';
 import { isTtsProviderType } from '@openreader/tts/provider-catalog';
 import type { TTSSegmentSettings } from '@openreader/tts/types';
 import { extractEpubSpine } from '../../inference/epub/spine-text';
+import { extractPdfOutlineFromBytes } from '../../inference/pdf/outline';
+import { playbackOutlineKey, type OutlineEntry } from '@openreader/tts/chapters';
+import { readPlaybackOutline } from './outline';
 import type { ParsedPdfDocument } from '../../operations/contracts';
 import type { JobAttempt } from '../../operations/types';
 import { prepareArtifactWrite, publishOrAdoptArtifact } from '../../storage/artifact-write';
@@ -72,16 +75,17 @@ export async function resolvePlaybackSourceUnits(
   request: TtsPlaybackPlanCapableRequest,
   storage: Pick<ArtifactStorage, 'readObject'>,
   s3Prefix: string,
+  onOutline?: (outline: OutlineEntry[]) => void,
 ): Promise<CanonicalTtsSourceUnit[]> {
   const documentSource = request.planning.documentSource;
   if (!documentSource) return [];
   if (request.readerType === 'pdf') {
-    return derivePdfSourceUnits(request, documentSource, storage, s3Prefix);
+    return derivePdfSourceUnits(request, documentSource, storage, s3Prefix, onOutline);
   }
   if (request.readerType === 'epub') {
-    return deriveEpubSourceUnits(request, documentSource, storage, s3Prefix);
+    return deriveEpubSourceUnits(request, documentSource, storage, s3Prefix, onOutline);
   }
-  return deriveHtmlSourceUnits(request, documentSource, storage, s3Prefix);
+  return deriveHtmlSourceUnits(request, documentSource, storage, s3Prefix, onOutline);
 }
 
 async function deriveHtmlSourceUnits(
@@ -89,6 +93,7 @@ async function deriveHtmlSourceUnits(
   documentSource: NonNullable<TtsPlaybackPlanCapableRequest['planning']['documentSource']>,
   storage: Pick<ArtifactStorage, 'readObject'>,
   s3Prefix: string,
+  onOutline?: (outline: OutlineEntry[]) => void,
 ): Promise<CanonicalTtsSourceUnit[]> {
   const sourceKey = documentSourceKey({
     documentId: request.documentId,
@@ -97,9 +102,12 @@ async function deriveHtmlSourceUnits(
   });
   const bytes = await storage.readObject(sourceKey);
   const source = Buffer.from(bytes).toString('utf8');
-  return buildHtmlSourceUnits(
-    parseHtmlBlocks(source, Boolean(documentSource.isPlainText)),
-  );
+  const blocks = parseHtmlBlocks(source, Boolean(documentSource.isPlainText));
+  onOutline?.(blocks.filter(block => block.kind === 'heading').map(block => ({
+    title: block.plainText, depth: (block.headingLevel ?? 1) - 1,
+    target: { readerType: 'html', location: block.anchorId },
+  })));
+  return buildHtmlSourceUnits(blocks);
 }
 
 async function deriveEpubSourceUnits(
@@ -107,13 +115,15 @@ async function deriveEpubSourceUnits(
   documentSource: NonNullable<TtsPlaybackPlanCapableRequest['planning']['documentSource']>,
   storage: Pick<ArtifactStorage, 'readObject'>,
   s3Prefix: string,
+  onOutline?: (outline: OutlineEntry[]) => void,
 ): Promise<CanonicalTtsSourceUnit[]> {
   const sourceKey = documentSourceKey({
     documentId: request.documentId,
     namespace: documentSource.namespace,
     prefix: s3Prefix,
   });
-  const spine = await extractEpubSpine(await storage.readObject(sourceKey));
+  const { items: spine, outline } = await extractEpubSpine(await storage.readObject(sourceKey));
+  onOutline?.(outline);
   if (spine.length === 0) return [];
 
   const units: CanonicalTtsSourceUnit[] = [];
@@ -146,6 +156,7 @@ async function derivePdfSourceUnits(
   documentSource: NonNullable<TtsPlaybackPlanCapableRequest['planning']['documentSource']>,
   storage: Pick<ArtifactStorage, 'readObject'>,
   s3Prefix: string,
+  onOutline?: (outline: OutlineEntry[]) => void,
 ): Promise<CanonicalTtsSourceUnit[]> {
   const artifactKey = parsedPdfArtifactKey({
     documentId: request.documentId,
@@ -155,6 +166,12 @@ async function derivePdfSourceUnits(
   });
   const raw = await storage.readObject(artifactKey);
   const parsed = JSON.parse(Buffer.from(raw).toString('utf8')) as ParsedPdfDocument;
+  if (onOutline) {
+    const outline = parsed.outline ?? await extractPdfOutlineFromBytes(await storage.readObject(documentSourceKey({
+      documentId: request.documentId, namespace: documentSource.namespace, prefix: s3Prefix,
+    })));
+    onOutline(outline);
+  }
   const pages = [...(parsed.pages ?? [])].sort((a, b) => a.pageNumber - b.pageNumber);
   const units: CanonicalTtsSourceUnit[] = [];
   for (const page of pages) {
@@ -406,8 +423,30 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
     if (heldPlanObjectKey && heldPlanObjectKey !== planObjectKey) throw new PlanLayoutChangedError();
     const write = await prepareArtifactWrite(input.storage, planObjectKey, input.attempt);
     let plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);
+    let outline = await readPlaybackOutline(input.storage, planObjectKey);
+    const persistOutline = async () => {
+      const outlineWrite = await prepareArtifactWrite(input.storage, playbackOutlineKey(planObjectKey), input.attempt);
+      await publishOrAdoptArtifact(
+        () => outlineWrite(Buffer.from(JSON.stringify({ schemaVersion: 1, storageUserId: input.request.storageUserId, outline: outline ?? [] })), 'application/json'),
+        () => readPlaybackOutline(input.storage, planObjectKey),
+        input.attempt,
+      );
+    };
+    if (plannedSegments?.length && outline === null) {
+      const source = input.request.planning.documentSource;
+      if (input.request.readerType === 'pdf' && source) {
+        // Even a held plan from an older layout gets titles from the original
+        // PDF, without consulting or re-deriving the current layout's text.
+        outline = await extractPdfOutlineFromBytes(await input.storage.readObject(documentSourceKey({
+          documentId: input.request.documentId, namespace: source.namespace, prefix: input.s3Prefix,
+        })));
+      } else {
+        await resolvePlaybackSourceUnits(input.request, input.storage, input.s3Prefix, value => { outline = value; });
+      }
+      await persistOutline();
+    }
     if (!plannedSegments || plannedSegments.length === 0) {
-      const units = await resolvePlaybackSourceUnits(input.request, input.storage, input.s3Prefix);
+      const units = await resolvePlaybackSourceUnits(input.request, input.storage, input.s3Prefix, value => { outline = value; });
       // A reparse can replace the layout between naming its revision and
       // reading its body. Each reparse has its own revision, so an unchanged
       // revision proves the body belongs to the plan identity computed from it.
@@ -415,13 +454,17 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
         if (namedRevision === undefined && tries < MAX_LAYOUT_REVISION_ATTEMPTS) continue;
         throw new Error('The PDF layout changed while its reading plan was being prepared. Reload the document.');
       }
-      const computed = planTtsPlaybackSegments(input.request, units);
-      const winner = await publishOrAdoptArtifact(
-        () => persistTtsPlaybackPlan({ write, planObjectKey, request: input.request, segments: computed }),
-        () => readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey, input.request),
-        input.attempt,
-      );
-      plannedSegments = winner ?? computed;
+      await persistOutline();
+      // Existing plans and cached audio keep every original key and ordinal.
+      if (!plannedSegments || plannedSegments.length === 0) {
+        const computed = planTtsPlaybackSegments(input.request, units);
+        const winner = await publishOrAdoptArtifact(
+          () => persistTtsPlaybackPlan({ write, planObjectKey, request: input.request, segments: computed }),
+          () => readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey, input.request),
+          input.attempt,
+        );
+        plannedSegments = winner ?? computed;
+      }
     }
     return {
       planObjectKey,

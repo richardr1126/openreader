@@ -23,7 +23,6 @@ import { PageJumpControl, ReaderPager } from '@/components/reader/ReaderNavigato
 import { ReaderHighlightsProvider } from '@/components/reader/ReaderHighlights';
 import { ReaderNavigationSidebars, isReaderNavigationPanel, type ReaderNavigationPanel } from '@/components/reader/ReaderNavigationSidebars';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
-import { usePdfOutline } from '@/hooks/pdf/usePdfOutline';
 import { PdfLayoutUpdateNotice } from '@/components/reader/PdfLayoutUpdateNotice';
 
 // Dynamic import for client-side rendering only
@@ -71,10 +70,8 @@ function PdfReader({
     updateDocumentSettings,
     parsedOverlayEnabled,
     setParsedOverlayEnabled,
-    pdfDocument,
   } = pdfState;
   const { presentation: { showsLayout: readerShowsLayout } } = useReaderAppearance();
-  const outline = usePdfOutline(pdfDocument);
   const {
     browseToLocation,
   } = useTTS();
@@ -215,7 +212,7 @@ function PdfReader({
       <ReaderNavigationSidebars
         open={isReaderNavigationPanel(activeSidebar) ? activeSidebar : null}
         onClose={() => setActiveSidebar(null)}
-        outline={outline}
+        outline={payload.plan.outline ?? []}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}
       />

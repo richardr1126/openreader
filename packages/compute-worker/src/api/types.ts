@@ -1,3 +1,5 @@
+import type { OutlineEntry } from '@openreader/tts/chapters';
+
 export type ParsedPdfBlockKind =
   | 'abstract'
   | 'algorithm'
@@ -50,6 +52,8 @@ export interface ParsedPdfDocument {
   parserVersion: string;
   parsedAt: number;
   pages: ParsedPdfPage[];
+  /** Absent on layouts written before outline extraction. */
+  outline?: OutlineEntry[];
 }
 
 export type PdfParseStatus = 'pending' | 'running' | 'ready' | 'failed';

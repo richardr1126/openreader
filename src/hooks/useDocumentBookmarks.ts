@@ -13,6 +13,7 @@ import {
   editDocumentHighlights,
 } from '@/lib/client/api/bookmarks';
 import { queryKeys } from '@/lib/client/query-keys';
+import { createClientId } from '@/lib/client/id';
 import {
   bookmarkInputForSegment,
   findBookmarkForSegment,
@@ -174,7 +175,7 @@ export function useDocumentBookmarks(documentId: string) {
       return;
     }
     if (!currentSegment) return;
-    createMutate(bookmarkInputForSegment({ segment: currentSegment, id: crypto.randomUUID() }));
+    createMutate(bookmarkInputForSegment({ segment: currentSegment, id: createClientId() }));
   }, [createMutate, currentBookmark, currentSegment, removeMutate, rangeBusy]);
 
   const isCurrentBookmarked = Boolean(currentBookmark);

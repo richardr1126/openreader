@@ -4,21 +4,26 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentType,
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import toast from 'react-hot-toast';
 import { DocumentHeaderMenu } from '@/components/documents/DocumentHeaderMenu';
+import { useConfig } from '@/contexts/ConfigContext';
 import { useFeatureFlag } from '@/contexts/RuntimeConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { useReaderBootstrap } from '@/hooks/useReaderBootstrap';
+import { useReaderPresence } from '@/hooks/useReaderPresence';
 import { useReaderSurfaceAdoption } from '@/hooks/useReaderSurfaceAdoption';
 import { readerSurfaceKey } from '@/lib/client/reader-readiness/surface-key';
 import { playbackPlanIdentity } from '@/lib/shared/playback-plan';
-import { readingPositionAt } from '@/lib/shared/reading-position';
+import { sharesWithApps } from '@/lib/shared/reader-sharing';
+import { linkedReadingPosition, readerLinkFromParams, readingPositionAt } from '@/lib/shared/reading-position';
 import type {
   ReaderBootstrapRestart,
   ReaderPayload,
@@ -26,6 +31,7 @@ import type {
 import type { ReaderDocument } from '@/types/documents';
 import type { ReaderType } from '@/types/user-state';
 import { ReaderHeader } from './ReaderHeader';
+import { ReaderSharingControl } from './ReaderSharingControl';
 import { ReaderAppearanceProvider } from '@/contexts/ReaderAppearanceContext';
 import { ReaderError, ReaderLoader, ReaderReplanStatus } from './ReaderLoader';
 import { AccessRequiredCard } from '@/components/auth/AccessRequiredCard';
@@ -64,6 +70,13 @@ export function ReaderShell<T extends ReaderType>({
     stop,
   } = useTTS();
   const router = useRouter();
+  // A link such as a search match opens at one sentence (`?at=<segmentKey>`)
+  // or the first sentence on a PDF page (`?page=<n>`).
+  // It holds through retries until a renderer is ready, then belongs to that
+  // attempt alone and leaves the address, so a reparse or reload resumes from
+  // the saved position the cursor has written since.
+  const searchParams = useSearchParams();
+  const [link, setLink] = useState(() => ({ target: readerLinkFromParams(searchParams), attemptKey: null as string | null }));
   const canExportAudiobook = useFeatureFlag('enableAudiobookExport');
   const {
     disableProgressPersistence,
@@ -93,9 +106,13 @@ export function ReaderShell<T extends ReaderType>({
   }, [advanceRendererAttempt, disableProgressPersistence, restartBootstrapQuery]);
   const attemptKey = `${surfaceKey}:${rendererAttempt}`;
   const rendererReady = readyAttemptKey === attemptKey;
-  const payload = result.status === 'ready' && result.payload.readerType === readerType
+  const linkTarget = link.attemptKey === null || link.attemptKey === attemptKey ? link.target : null;
+  const readyPayload = result.status === 'ready' && result.payload.readerType === readerType
     ? result.payload as Extract<ReaderPayload, { readerType: T }>
     : null;
+  const payload = useMemo(() => (readyPayload && linkTarget
+    ? { ...readyPayload, initialPosition: linkedReadingPosition(readyPayload.plan.segments, linkTarget, readyPayload.initialPosition) }
+    : readyPayload), [linkTarget, readyPayload]);
   const sourceDocument = bootstrap.documentSource.status === 'ready'
     && bootstrap.documentSource.document.type === readerType
     ? bootstrap.documentSource.document as Extract<ReaderDocument, { type: T }>
@@ -171,8 +188,25 @@ export function ReaderShell<T extends ReaderType>({
     if (position) scheduleProgress({ documentId, ...position });
   }, [currentSentenceOrdinal, documentId, playbackSegments, rendererReady, scheduleProgress]);
 
+  const { readerSharing } = useConfig();
+  const shareWithApps = sharesWithApps(payload?.settings.shareWithApps, readerSharing);
+  const presence = useReaderPresence({ documentId, readerType, active: rendererReady, shared: shareWithApps });
+  const setShareWithApps = (share: boolean) => {
+    void bootstrap.updateReaderSettings({ shareWithApps: share })
+      // Publishing resumes only once the server allows it.
+      .then(() => { if (share) presence.clearWithheld(); })
+      .catch(() => toast.error(share ? 'Could not share this document' : 'Could not stop sharing this document'));
+  };
+
   const handleReady = useCallback(() => {
     setReadyAttemptKey(attemptKey);
+    setLink(current => (current.target && current.attemptKey === null ? { target: current.target, attemptKey } : current));
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('at') || url.searchParams.has('page')) {
+      url.searchParams.delete('at');
+      url.searchParams.delete('page');
+      window.history.replaceState(window.history.state, '', url);
+    }
     setRendererFailure(null);
     enableProgressPersistence();
   }, [attemptKey, enableProgressPersistence]);
@@ -254,6 +288,9 @@ export function ReaderShell<T extends ReaderType>({
         title={payload?.document.name}
         right={result.status === 'error' && result.notFound ? null : (
           <div ref={setHeaderActions} className="contents">
+            {presence.sharingAvailable ? (
+              <ReaderSharingControl apps={presence.apps} sharing={shareWithApps && !presence.withheld} onSharingChange={setShareWithApps} />
+            ) : null}
             {!canMountRenderer || !rendererReady ? <DocumentHeaderMenu showAudiobookExport={canExportAudiobook} /> : null}
           </div>
         )}
@@ -272,7 +309,7 @@ export function ReaderShell<T extends ReaderType>({
             aria-hidden={!rendererReady}
           >
             <Fragment key={attemptKey}>
-              <ReaderAppearanceProvider readerType={readerType} settings={payload.settings} update={bootstrap.updatePresentation}>
+              <ReaderAppearanceProvider readerType={readerType} settings={payload.settings} update={bootstrap.updateReaderSettings}>
                 <Renderer
                   payload={payload}
                   document={sourceDocument}

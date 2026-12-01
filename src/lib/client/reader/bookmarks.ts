@@ -1,5 +1,6 @@
 import { isHighlight, type CreateDocumentBookmarkInput, type DocumentBookmark, type HighlightEdit, type HighlightSourceText } from '@/types/bookmarks';
 import { normalizeSegmentIdentityText, type CanonicalTtsSegment } from '@openreader/tts/segment-plan';
+import { createClientId } from '@/lib/client/id';
 
 export const BOOKMARK_SNIPPET_DISPLAY_LENGTH = 200;
 
@@ -215,7 +216,7 @@ export function editHighlightRanges(
     const last = plan.find((segment) => segment.ordinal === entry.end)!;
     const whole = target.startOffset === undefined && (entry.startOffset ?? 0) === 0 && (entry.endOffset ?? last.text.length) === last.text.length;
     return {
-      id: crypto.randomUUID(), sourceId: source?.id,
+      id: createClientId(), sourceId: source?.id,
       segmentKey: first.key, segmentOrdinal: first.ordinal,
       endSegmentKey: last.key, endSegmentOrdinal: last.ordinal,
       ...(whole

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Badge, Button, ButtonLink, Field, InlineButton, Input } from '@/components/ui';
+import { Badge, Button, ButtonLink, Checkbox, Field, InlineButton, Input } from '@/components/ui';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { AppAvatar } from '@/components/auth/AppAvatar';
 import { CheckIcon } from '@/components/icons/Icons';
@@ -29,17 +29,29 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   const [info, setInfo] = useState<RequestInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Scopes the user unticked. Device codes are approved as requested.
+  const [declined, setDeclined] = useState<ReadonlySet<string>>(() => new Set());
   const [decision, setDecision] = useState<'allow' | 'deny' | null>(null);
   const [finished, setFinished] = useState<{ title: string; detail: string } | null>(null);
   const accountReady = !!session?.user && !session.user.isAnonymous;
   const busy = decision !== null;
+  const accepted = info ? info.scopes.filter(scope => !declined.has(scope)) : [];
+
+  function toggleScope(scope: string, allowed: boolean) {
+    setDeclined(current => {
+      const next = new Set(current);
+      if (allowed) next.delete(scope);
+      else next.add(scope);
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (!accountReady || (device && !checkedCode)) return;
     const controller = new AbortController();
     // The request below owns these fields while it runs.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true); setInfo(null); setError(null);
+    setLoading(true); setInfo(null); setError(null); setDeclined(new Set());
     const params = new URLSearchParams(device ? { user_code: checkedCode } : { query });
     void requestJson<RequestInfo>(`/api/oauth/request?${params}`, { signal: controller.signal }, 'Unable to read this request')
       .then(setInfo).catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Unable to read this request.'); })
@@ -59,7 +71,7 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
           ? { title: 'Device connected', detail: 'Device approved. Return to your device to finish connecting.' }
           : { title: 'Request denied', detail: 'You can close this page.' });
       } else {
-        const result = await client.oauth2.consent({ accept, scope: info.scopes.join(' ') });
+        const result = await client.oauth2.consent({ accept, scope: accepted.join(' ') });
         if (result.error) throw new Error(result.error.message || 'Unable to complete this request.');
         // The auth client's redirect hook follows the provider-validated destination, and the
         // page can stay open after an app link, so the buttons stay disabled.
@@ -125,9 +137,16 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
             </div>}
             {warning && <p className="text-sm text-soft">{warning}</p>}
             <div>
-              <h2 className="mb-2 text-sm font-semibold text-foreground">This app will be able to</h2>
+              <h2 className="mb-2 text-sm font-semibold text-foreground">{device ? 'This app will be able to' : 'Allow this app to'}</h2>
               <ul className="space-y-2">
-                {info.scopes.map(scope => <li key={scope} className="flex gap-2 text-sm text-foreground"><CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-soft" /><span>{API_SCOPE_LABELS[scope] || scope}</span></li>)}
+                {info.scopes.map(scope => <li key={scope} className="text-sm text-foreground">
+                  {device
+                    ? <span className="flex gap-2"><CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-soft" /><span>{API_SCOPE_LABELS[scope] || scope}</span></span>
+                    : <label className="flex cursor-pointer gap-2">
+                      <Checkbox className="mt-0.5 shrink-0" checked={!declined.has(scope)} disabled={busy} onChange={event => toggleScope(scope, event.target.checked)} />
+                      <span>{API_SCOPE_LABELS[scope] || scope}</span>
+                    </label>}
+                </li>)}
               </ul>
             </div>
             <p className="text-xs leading-relaxed text-soft">It can’t see your provider keys or administer this instance. Disconnect it anytime in Settings → Account → Connected apps.</p>
@@ -138,7 +157,7 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
             </div>}
             <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" disabled={busy} onClick={() => void decide(false)}>Deny</Button>
-              <Button variant="primary" disabled={busy} onClick={() => void decide(true)}>{decision === 'allow' ? 'Connecting…' : 'Allow access'}</Button>
+              <Button variant="primary" disabled={busy || (!device && accepted.length === 0)} onClick={() => void decide(true)}>{decision === 'allow' ? 'Connecting…' : 'Allow access'}</Button>
             </div>
           </>}
         </>}

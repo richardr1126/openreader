@@ -197,11 +197,11 @@ test('an appearance save after an acknowledged book voice save keeps the new voi
   mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
   await act(async () => renderProbe('pdf', 0));
   await waitFor(() => latest?.documentSource.status === 'ready');
-  await act(async () => { await latest!.updatePresentation({ presentation: {} }); });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: {} }); });
   const voiceOverride = { providerRef: 'fish', ttsModel: 's2.1-pro-free', voice: 'clone:new' };
   // The voice save goes through the playback controller, not this hook.
   act(() => latest!.acknowledgeSettings({ ...initial.settings, presentation: {}, voiceOverride }));
-  await act(async () => { await latest!.updatePresentation({ presentation: { showsLayout: true } }); });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
   expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ voiceOverride, presentation: { showsLayout: true } });
 });
 
@@ -236,7 +236,7 @@ test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance s
   let saving: Promise<void> | undefined;
   await act(async () => { saving = latest!.updateSettings({ ...initial.settings, pdf: { skipBlockKinds: [] } }); });
   await waitFor(() => mocks.getReaderBootstrap.mock.calls.length === 2);
-  await act(async () => { await latest!.updatePresentation({ presentation: {} }); });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: {} }); });
   expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ pdf: { skipBlockKinds: [] }, presentation: {} });
   if (delivery === 'http') {
     await act(async () => { pending.resolve({ status: 'ready', payload: initial }); await saving; });
@@ -260,8 +260,51 @@ test('an appearance save while the open reader replans succeeds without waiting 
   mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'pending', operationId: 'replan' });
   await act(async () => { await latest!.updateSettings({ ...initial.settings, pdf: { skipBlockKinds: [] } }); });
   await waitFor(() => latest?.replanning === true);
-  await act(async () => { await latest!.updatePresentation({ presentation: { showsLayout: true } }); });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
   expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ pdf: { skipBlockKinds: [] }, presentation: { showsLayout: true } });
+  // The reader still shows its retained result while it replans; the change shows there too.
+  await act(async () => { await latest!.updateReaderSettings({ shareWithApps: false }); });
+  expect(latest!.replanning).toBe(true);
+  expect(latest!.result.status === 'ready' && latest!.result.payload.settings.shareWithApps).toBe(false);
+});
+
+test('reader settings saves run one at a time and send only the fields they change', async () => {
+  mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'ready', payload: payload('pdf') });
+  mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
+  await act(async () => renderProbe('pdf', 0));
+  await waitFor(() => latest?.documentSource.status === 'ready');
+  const slow = deferred<{ settings: import('@/types/document-settings').DocumentSettings }>();
+  mocks.putDocumentSettings.mockImplementationOnce(async (_id, settings) => { await slow.promise; return { settings }; });
+  let appearance: Promise<void> | undefined;
+  let sharing: Promise<void> | undefined;
+  await act(async () => {
+    appearance = latest!.updateReaderSettings({ presentation: { showsLayout: true } });
+    sharing = latest!.updateReaderSettings({ shareWithApps: false });
+  });
+  // A slower appearance save can't land after turning sharing off and undo it.
+  expect(mocks.putDocumentSettings).toHaveBeenCalledTimes(1);
+  await act(async () => { slow.resolve({ settings: payload('pdf').settings }); await appearance; await sharing; });
+  const [first, second] = mocks.putDocumentSettings.mock.calls.map(call => call[1]);
+  expect(first).toMatchObject({ presentation: { showsLayout: true }, shareWithApps: undefined });
+  expect(second).toMatchObject({ shareWithApps: false, presentation: undefined });
+});
+
+test('a reader settings save queued before opening another document still saves to its own', async () => {
+  mocks.getReaderBootstrap.mockImplementation(async (id: string) => ({ status: 'ready', payload: payload(id === 'doc-epub' ? 'epub' : 'pdf') }));
+  mocks.ensureCachedDocument.mockImplementation(async (metadata: { type: string }) => sourceDocument(metadata.type === 'epub' ? 'epub' : 'pdf'));
+  await act(async () => renderProbe('pdf', 0));
+  await waitFor(() => latest?.documentSource.status === 'ready');
+  const slow = deferred<{ settings: import('@/types/document-settings').DocumentSettings }>();
+  mocks.putDocumentSettings.mockImplementationOnce(async (_id, settings) => { await slow.promise; return { settings }; });
+  let appearance: Promise<void> | undefined;
+  let sharing: Promise<void> | undefined;
+  await act(async () => {
+    appearance = latest!.updateReaderSettings({ presentation: { showsLayout: true } });
+    sharing = latest!.updateReaderSettings({ shareWithApps: false });
+  });
+  await act(async () => renderProbe('epub', 0));
+  await act(async () => { slow.resolve({ settings: payload('pdf').settings }); await appearance; await sharing; });
+  expect(mocks.putDocumentSettings.mock.calls.map(call => call[0])).toEqual(['doc-pdf', 'doc-pdf']);
 });
 
 describe('reader document source acquisition', () => {

@@ -44,9 +44,9 @@ async function authorize(scopes = 'documents:read offline_access', target = reso
   expect(location.pathname).toBe('/oauth/consent');
   return { verifier, query: location.searchParams.toString() };
 }
-async function grant(scopes = 'documents:read offline_access', target = resource, client = clientId) {
+async function grant(scopes = 'documents:read offline_access', target = resource, client = clientId, accepted = scopes) {
   const intent = await authorize(scopes, target, client);
-  const consent = await call('/oauth2/consent', { accept: true, scope: scopes, oauth_query: intent.query }, cookie);
+  const consent = await call('/oauth2/consent', { accept: true, scope: accepted, oauth_query: intent.query }, cookie);
   const result = consent.headers.get('location') ? { url: consent.headers.get('location')! } : await consent.json();
   expect(typeof result.url).toBe('string');
   const callback = new URL(result.url);
@@ -65,6 +65,11 @@ beforeAll(async () => {
   process.env.BASE_URL = origin; process.env.DISABLE_AUTH_RATE_LIMIT = 'true';
   process.env.AUTH_SECRET = 'oauth-disposable-test-secret-at-least-32-characters';
   await runMigrations({ cwd: directory, env: { ...process.env, POSTGRES_URL: '', SQLITE_DB_PATH: databasePath } });
+  // Rows as an instance seeded them before the reader scopes existed.
+  const seeded = new Database(databasePath);
+  for (const identifier of [resource, mcpResource]) seeded.prepare('insert into oauth_resource (id, identifier, name, access_token_ttl, allowed_scopes, disabled, created_at, updated_at, policy_version) values (?, ?, ?, 900, ?, 0, 0, 0, 1)')
+    .run(randomBytes(16).toString('hex'), identifier, identifier, JSON.stringify(['documents:read', 'documents:write', 'audio:generate', 'offline_access']));
+  seeded.close();
   vi.resetModules(); auth = await (await import('@/lib/server/auth/auth')).getAuth();
   const signup = await call('/sign-up/email', { name: 'OAuth reader', email: 'oauth-reader@example.test', password: 'OAuthFixture#2026' });
   expect(signup.status).toBe(200);
@@ -82,6 +87,16 @@ afterAll(async () => {
     if (original[key] === undefined) delete process.env[key]; else process.env[key] = original[key];
   }
   rmSync(directory, { recursive: true, force: true });
+});
+
+test('scopes unticked on the consent screen stay out of the token and every refresh', async () => {
+  const token = await grant('documents:read audio:generate offline_access', resource, clientId, 'documents:read offline_access');
+  expect(await principal(token.access_token)).toMatchObject({ scopes: ['documents:read'] });
+  const refreshed = await call('/oauth2/token', { grant_type: 'refresh_token', client_id: clientId, refresh_token: token.refresh_token, resource }, undefined, true);
+  expect(refreshed.status).toBe(200);
+  const next = await refreshed.json() as { access_token: string; scope: string };
+  expect(next.scope.split(' ').sort()).toEqual(['documents:read', 'offline_access']);
+  expect(await principal(next.access_token)).toMatchObject({ scopes: ['documents:read'] });
 });
 
 test('authorization code, PKCE, consent and JWT give only the granted API scopes', async () => {
@@ -204,7 +219,7 @@ test('MCP and v1 tokens only work on their own resource', async () => {
 
   const token = await grant('documents:read offline_access', mcpResource);
   const tools = await mcpResult(await mcp(token.access_token, 'tools/list'));
-  expect(tools.tools.map((tool: { name: string }) => tool.name)).toEqual(['openreader', 'openreader_docs', 'openreader_delete', 'openreader_audio']);
+  expect(tools.tools.map((tool: { name: string }) => tool.name)).toEqual(['openreader', 'openreader_docs', 'openreader_delete', 'openreader_audio', 'openreader_reader', 'openreader_control']);
   const called = await mcpResult(await mcp(token.access_token, 'tools/call', { name: 'openreader', arguments: { command: 'docs list' } }));
   expect(called.structuredContent).toEqual({ documents: [], nextCursor: null });
   expect((await principal(token.access_token) as Response).status).toBe(401);
@@ -235,7 +250,7 @@ test('MCP serves the 2026-07-28 protocol with the same tools and token rules', a
   const discovered = await mcpResult(await modern(token.access_token, 'server/discover'));
   expect(discovered.supportedVersions).toContain(version);
   const tools = await mcpResult(await modern(token.access_token, 'tools/list'));
-  expect(tools.tools).toHaveLength(4);
+  expect(tools.tools).toHaveLength(6);
   const called = await mcpResult(await modern(token.access_token, 'tools/call', { name: 'openreader', arguments: { command: 'docs list' } }));
   expect(called.structuredContent).toEqual({ documents: [], nextCursor: null });
   const missing = await modern(token.access_token, 'tools/call', { name: 'openreader_docs', arguments: { command: 'docs add - --name hello.txt', input: 'Hello' } });
@@ -266,6 +281,17 @@ test('a client ID metadata document connects without registering and shows its d
   const intent = await authorize('documents:read offline_access', mcpResource, metadataUrl);
   const info = await oauthRequestInfo(new NextRequest(`${origin}/api/oauth/request?${new URLSearchParams({ query: intent.query })}`));
   expect(info).toMatchObject({ verifiedDomain: 'connector.example', destination: 'http://127.0.0.1:43210', logoUrl: `/api/oauth/client-logo?client_id=${encodeURIComponent(metadataUrl)}` });
+  const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
+  await disconnectApp(userId, metadataUrl);
+});
+
+test('resources seeded before the reader scopes existed grant them once approved', async () => {
+  for (const row of sql<{ allowed_scopes: string }>('select allowed_scopes from oauth_resource')) expect(JSON.parse(row.allowed_scopes)).toEqual(expect.arrayContaining(['reader:read', 'reader:control']));
+  const scopes = 'documents:read reader:read reader:control offline_access';
+  const token = await grant(scopes, mcpResource, metadataUrl);
+  const refreshed = await call('/oauth2/token', { grant_type: 'refresh_token', client_id: metadataUrl, refresh_token: token.refresh_token, resource: mcpResource }, undefined, true);
+  expect(refreshed.status).toBe(200);
+  expect((await refreshed.json() as { scope: string }).scope.split(' ').sort()).toEqual(scopes.split(' ').sort());
   const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
   await disconnectApp(userId, metadataUrl);
 });

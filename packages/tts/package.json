@@ -25,6 +25,7 @@
     "./pdf-sources": "./src/pdf-sources.ts",
     "./html-blocks": "./src/html-blocks.ts",
     "./locator": "./src/locator.ts",
+    "./chapters": "./src/chapters.ts",
     "./instructions": "./src/instructions.ts",
     "./playback-token": "./src/playback-token.ts",
     "./playback-buffer": "./src/playback-buffer.ts",

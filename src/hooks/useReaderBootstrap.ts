@@ -36,12 +36,13 @@ export function useReaderBootstrap(documentId: string | undefined) {
   const surfaceOwner = `${sessionId}:${documentId ?? ''}`;
   const lastSettingsCommit = useRef<{ owner: string; settings: DocumentSettings } | null>(null);
   const bootstrapSettingsAtStart = useRef<typeof lastSettingsCommit.current>(null);
+  const readerSettingsWrites = useRef<Promise<unknown>>(Promise.resolve());
   const preserveNewerPresentation = useCallback((snapshot: ReaderBootstrapResult, atStart: typeof lastSettingsCommit.current): ReaderBootstrapResult => {
     const commit = lastSettingsCommit.current;
     if (snapshot.status !== 'ready' || !commit || commit.owner !== surfaceOwner || commit === atStart) return snapshot;
     return { ...snapshot, payload: { ...snapshot.payload, settings: { ...snapshot.payload.settings,
       typography: commit.settings.typography, highlightAppearance: commit.settings.highlightAppearance,
-      presentation: commit.settings.presentation } } };
+      presentation: commit.settings.presentation, shareWithApps: commit.settings.shareWithApps } } };
   }, [surfaceOwner]);
   const loadBootstrap = useCallback(async (retryPdf = false) => {
     const atStart = lastSettingsCommit.current;
@@ -58,8 +59,9 @@ export function useReaderBootstrap(documentId: string | undefined) {
     retry: false,
     gcTime: 0,
   });
+  // Each save names its document: one queued before a document change still saves to its own.
   const settingsMutation = useMutation({
-    mutationFn: (settings: DocumentSettings) => putDocumentSettings(documentId!, settings),
+    mutationFn: ({ target, settings }: { target: string; settings: DocumentSettings }) => putDocumentSettings(target, settings),
   });
   const progressMutation = useMutation({ mutationFn: putDocumentProgress });
   const mutateProgress = progressMutation.mutate;
@@ -141,30 +143,44 @@ export function useReaderBootstrap(documentId: string | undefined) {
     flushProgress();
   }, [flushProgress]);
   const updateSettings = useCallback(async (settings: DocumentSettings) => {
-    const saved = await settingsMutation.mutateAsync(settings);
+    const saved = await settingsMutation.mutateAsync({ target: documentId!, settings });
     lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
     await query.refetch({ throwOnError: true });
-  }, [query, settingsMutation, surfaceOwner]);
+  }, [documentId, query, settingsMutation, surfaceOwner]);
   /** Records a settings write made outside this hook, such as a book voice change. */
   const acknowledgeSettings = useCallback((settings: DocumentSettings) => {
     lastSettingsCommit.current = { owner: surfaceOwner, settings };
   }, [surfaceOwner]);
-  // Presentation edits update the existing ready snapshot. Bootstrapping again
-  // would needlessly resolve audio work for a color or font change.
-  const updatePresentation = async (patch: Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation'>) => {
-    const current = queryClient.getQueryData<ReaderBootstrapResult>(key);
-    // A replan may still be returning a snapshot from before the last speech
-    // save. Base this write on the acknowledged settings, not that older view;
-    // the reader stays open while it replans, so the write must not wait for it.
-    const baseline = lastSettingsCommit.current?.owner === surfaceOwner
-      ? lastSettingsCommit.current.settings
-      : current?.status === 'ready' ? current.payload.settings : settledForSurface?.result.payload.settings;
-    if (!baseline) throw new Error('Reader settings are not ready.');
-    const saved = await settingsMutation.mutateAsync({ ...baseline, ...patch });
-    lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
-    queryClient.setQueryData<ReaderBootstrapResult>(key, (latest) => latest?.status === 'ready'
-      ? { ...latest, payload: { ...latest.payload, settings: saved.settings } }
-      : latest);
+  // Presentation and sharing edits update the existing ready snapshot.
+  // Bootstrapping again would needlessly resolve audio work for them. They run
+  // one at a time, so a slower save can't undo a newer one such as turning
+  // sharing off.
+  const updateReaderSettings = (patch: Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps'>) => {
+    const target = documentId;
+    if (!target) return Promise.reject(new Error('Reader settings are not ready.'));
+    const write = readerSettingsWrites.current.then(async () => {
+      const current = queryClient.getQueryData<ReaderBootstrapResult>(key);
+      // A replan may still be returning a snapshot from before the last speech
+      // save. Base this write on the acknowledged settings, not that older view;
+      // the reader stays open while it replans, so the write must not wait for it.
+      const baseline = lastSettingsCommit.current?.owner === surfaceOwner
+        ? lastSettingsCommit.current.settings
+        : current?.status === 'ready' ? current.payload.settings : settledForSurface?.result.payload.settings;
+      if (!baseline) throw new Error('Reader settings are not ready.');
+      // Fields this edit doesn't change are omitted, so the server keeps their latest values.
+      const saved = await settingsMutation.mutateAsync({ target, settings: { ...baseline,
+        typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined, ...patch } });
+      lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
+      queryClient.setQueryData<ReaderBootstrapResult>(key, (latest) => latest?.status === 'ready'
+        ? { ...latest, payload: { ...latest.payload, settings: saved.settings } }
+        : latest);
+      // While a replan runs, the reader shows the retained result.
+      setSettled(previous => previous?.owner === surfaceOwner
+        ? { ...previous, result: { ...previous.result, payload: { ...previous.result.payload, settings: saved.settings } } }
+        : previous);
+    });
+    readerSettingsWrites.current = write.catch(() => undefined);
+    return write;
   };
   const restart = useCallback((input: ReaderBootstrapRestart) => {
     const operationId = input.operationId?.trim();
@@ -245,7 +261,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
     retryError: retryOwner?.owner === surfaceOwner ? retryError : null,
     retryDocumentSource,
     updateSettings,
-    updatePresentation,
+    updateReaderSettings,
     acknowledgeSettings,
     scheduleProgress,
     enableProgressPersistence,

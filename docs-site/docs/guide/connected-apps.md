@@ -29,10 +29,18 @@ An app can ask to:
 - read your documents, folders, voices and audiobooks,
 - add, rename, move and delete your documents and folders,
 - generate audiobooks using your speech providers and compute limits,
+- see which document you have open, where you are, and text you select,
+- move your open reader and play or pause it,
 - keep access when you are away, until you disconnect it.
+
+Untick anything you don't want the app to do before you choose **Allow access**. An app that needs it later has to ask again. When you approve a code from another device, you approve everything that device asked for.
 
 Apps can't see provider keys or administer the instance. Audio an app generates counts toward your limits and storage.
 
+## Sharing your reader
+
+When an app can see your reader, an eye button appears in the reader's header. It lists the apps that can see or move the reader. Turn off **Share this document** to keep a document from them on every device: apps can't see it while it's open, it's skipped when they ask what you last read, and they can't open it in your reader. It stays off until you turn it back on.
+
 ## Disconnect an app
 
-Go to **Settings → Account → Connected apps** and choose **Disconnect**. It takes effect immediately.
+Go to **Settings → Account → Connected apps** and choose **Disconnect**. It takes effect immediately, and your reader stops sharing with that app.

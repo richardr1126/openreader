@@ -38,7 +38,7 @@ function epubRequest(documentSource: Record<string, unknown>) {
 
 describe.runIf(hasSample)('worker-owned EPUB spine extraction + derivation', () => {
   test('extracts spine items in order with clean body text (no markup, no head leakage)', async () => {
-    const spine = await extractEpubSpine(epubBytes);
+    const { items: spine } = await extractEpubSpine(epubBytes);
     expect(spine.length).toBeGreaterThan(1);
     // Spine indices are 0-based and strictly increasing in order.
     expect(spine.map((s) => s.index)).toEqual(spine.map((_, i) => i).slice(0, spine.length));
@@ -63,7 +63,7 @@ describe.runIf(hasSample)('worker-owned EPUB spine extraction + derivation', () 
     );
     expect(units.length).toBeGreaterThan(0);
     // More units than spine items: chapters are split into per-block source units.
-    const spine = await extractEpubSpine(epubBytes);
+    const { items: spine } = await extractEpubSpine(epubBytes);
     const nonEmptySpine = spine.filter((s) => s.text.trim().length > 0).length;
     expect(units.length).toBeGreaterThanOrEqual(nonEmptySpine);
     // Per spine item, block base offsets are non-decreasing (chapter-relative hint).
@@ -84,7 +84,7 @@ describe.runIf(hasSample)('worker-owned EPUB spine extraction + derivation', () 
   });
 
   test('derivation is position-independent: whole book regardless of start spine or extent', async () => {
-    const spine = await extractEpubSpine(epubBytes);
+    const { items: spine } = await extractEpubSpine(epubBytes);
     const target = spine.find((s) => s.text.trim().length > 0)!;
     const storage = fakeStorage();
     const fromStart = await resolvePlaybackSourceUnits(

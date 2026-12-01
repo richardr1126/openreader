@@ -59,4 +59,7 @@ test('anonymous user opens an EPUB and reads its visible book content', async ({
   await contents.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Return to narration', exact: true }).click();
   await expect(book.getByRole('heading', { name: 'The Wonderful Wizard of Oz', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Open audiobook export', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Audiobook chapters' })
+    .getByRole('button', { name: 'Download Chapter I The Cyclone', exact: true })).toBeVisible();
 });

@@ -71,6 +71,9 @@ Normative architecture and history:
 - `knowledge-docs/DESKTOP_SHELL.md`
 - `knowledge-docs/PUBLIC_API.md`
 - `knowledge-docs/CLEANUP_FINDINGS.md`
+- `knowledge-docs/READER_AGENT_CONTEXT.md`
+- `knowledge-docs/VITEST_ISSUES.md`: tests that do not yet prove behavior, for the Vitest refactor
+- `knowledge-docs/prs/`: one file per in-flight PR (see Collaboration Preferences)
 
 ## Playback Invariants
 
@@ -138,7 +141,7 @@ Current Playwright policy:
   per enabled browser. It exercises every accepted document type.
 - True playback cases do not run in GitHub CI because CI lacks the external TTS
   service; ordinary browser journeys still run there.
-- As of 2026-11-29 the expected clean result is 1959 Vitest tests and 109 local
+- As of 2026-11-30 the expected clean result is 2052 Vitest tests and 125 local
   Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
@@ -202,6 +205,10 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - Commit only when requested, using a concise conventional message. Before a PR
   merge, inspect all inline/general comments and checks, fix valid findings,
   revalidate, then squash-merge.
+- An in-flight PR keeps its plan and remaining work in `knowledge-docs/prs/<branch>.md`.
+  As part of the PR, before it merges, fold whatever stays true into the parent
+  knowledge docs, written as current behavior rather than a log, and delete the
+  PR file. Nothing under `knowledge-docs/prs/` should outlive its PR.
 
 ## Deployment and Release Workflow
 
@@ -252,9 +259,18 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - Public API phases 1 to 5.5 are on `main` (#210, #212, #216; contract in
   `knowledge-docs/PUBLIC_API.md`), and production has every migration through 0029
   (`end_segment_*` bookmark columns for highlights). Phase 6, the Chrome extension, is still only planned.
-- The MCP at `/api/mcp` is four `gh`-style command tools: one per scope, plus
-  `openreader_delete`, the only destructive one. It never shipped in a release
+- The MCP at `/api/mcp` is six `gh`-style command tools: one per scope
+  (`openreader`, `openreader_docs`, `openreader_audio`, `openreader_reader`,
+  `openreader_control`), plus `openreader_delete`, the only destructive one. It never shipped in a release
   before this shape, so no older tool names need keeping.
+- Connected apps with `reader:read` see the open reader (`/api/v1/reader`), and
+  with `reader:control` move, play or pause it (`/api/v1/reader/commands`; play
+  also needs `audio:generate`). Live reader state lives
+  only in the worker's memory-only NATS KV, never in SQL; `src/lib/server/reader/presence.ts`
+  owns it. See `knowledge-docs/READER_AGENT_CONTEXT.md`.
+- Chapters come from the worker-extracted outline (EPUB nav/NCX, PDF bookmarks,
+  Markdown headings), stored as a sidecar beside each plan. They serve the reader,
+  `GET /documents/{id}/chapters`, MCP `docs chapters` and audiobook titles.
 - Audiobooks are listed with `GET /documents/{id}/audiobooks`, stopped with
   `POST .../{audiobookId}/cancel`, and deleted (request and file, never the cached
   segment audio) with `DELETE .../{audiobookId}`.

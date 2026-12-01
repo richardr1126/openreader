@@ -28,8 +28,8 @@ credentials. The API does not accept a provider key in place of a session.
 
 Cookie-authenticated writes must come from the same origin or a configured trusted
 origin. There is no general cross-origin browser API. The documented scopes are
-`documents:read`, `documents:write` and `audio:generate`; an existing web session
-has all three. OAuth clients request the smallest set they need. `offline_access`
+`documents:read`, `documents:write`, `audio:generate`, `reader:read` and
+`reader:control`; an existing web session has all five. OAuth clients request the smallest set they need. `offline_access`
 additionally requests a rotating refresh token. Guests cannot approve OAuth access.
 
 OAuth tokens work only on `/api/v1`, for this instance's exact resource URL. They
@@ -90,6 +90,8 @@ recent activity, create playback plans or start parsing.
 | --- | --- |
 | List/search | `GET /api/v1/documents` |
 | Read metadata and status | `GET /api/v1/documents/{id}` |
+| Reader contents and chapter titles | `GET /api/v1/documents/{id}/chapters` |
+| Search inside a document | `GET /api/v1/documents/{id}/search?q=&limit=` |
 | Rename or move | `PATCH /api/v1/documents/{id}` with `name` and/or `folderId` |
 | Delete | `DELETE /api/v1/documents/{id}` |
 | Read canonical file | `GET /api/v1/documents/{id}/file` |
@@ -104,6 +106,22 @@ substring. `folderId=` selects unfiled documents; omitting it selects all folder
 at most 200 IDs. Deletion always requires explicit IDs. Setting `folderId` to
 `null` moves a document out of its folder. Renaming or moving does not invalidate
 the document's audio or change its version.
+
+## Document chapters
+
+`GET /api/v1/documents/{id}/chapters` needs `documents:read` and returns
+`{ data: [...] }` in reading order. Each chapter has `title`, `depth` (zero is
+top level), inclusive `startOrdinal` and `endOrdinal`, the first sentence's
+`segmentKey`, `page` (PDF only; otherwise null), and `webUrl` to open there.
+Titles come from the document's contents or headings, with page/resource or
+document titles when no outline is available. Use the key with a reader `goto`
+command to jump there.
+
+Chapters use saved reading settings. A document never opened before is prepared
+first, which counts toward compute limits. While preparation is pending, the
+request returns `409 DOCUMENT_PREPARING` with `retryAfterMs`. Retry after that
+interval. Audiobook titles use the same contents, but keep their existing
+chapter boundaries, so several audio chapters may share a title.
 
 ## File uploads and DOCX
 
@@ -271,6 +289,51 @@ The spec also covers the app's settings lookup, authorized operation SSE and
 file routes. SSE connections are bounded to 300 seconds; reconnect as needed.
 External clients may poll status. The reader continues using its existing
 event-driven private playback protocol.
+
+## Reader
+
+With `reader:read`, `GET /api/v1/reader` returns what the user is reading. When a
+reader view is open and sharing, `source` is `live` and the response has the
+document, the sentence's `segmentKey` and text, the PDF `page`, any text the user
+has selected, and `playback` (`playing`, `paused` or `preparing`). Otherwise
+`source` is `saved`: the last document opened and its saved position. `webUrl`
+opens the reader there. `open` is `reader` when a reader view is sharing,
+`library` when OpenReader is open on another page, and `null` otherwise. With no
+document ever opened, the answer is `404 READER_EMPTY`.
+
+With `reader:control`, `POST /api/v1/reader/commands` moves or pauses the open
+reader view:
+
+| Body | Effect |
+| --- | --- |
+| `{ "type": "goto", "documentId": "…", "at": "<segmentKey>" }` | Open a document at a sentence from search or the reader. `page` picks a PDF page instead, or when the sentence is gone. Playback the user started carries on from there; `goto` never starts it. |
+| `{ "type": "play" }` | Start reading aloud. Also needs `audio:generate`. |
+| `{ "type": "pause" }` | Pause. |
+
+The response is `{ outcome, webUrl }`. `outcome` is `done`; `sent` when the
+command reached the reader but it did not report back within five seconds; `not_found`
+when the sentence or page is not in the document; `needs_user_gesture` when the
+browser will not start audio until the user clicks the page; `failed`; or
+`not_open` when no reader view is sharing. For `goto`, `webUrl` opens the reader
+at the target, so the user can follow it when no view was open. Commands do not
+need audio to be playing: `goto` moves a paused reader too, and from the library
+it opens the document in that page.
+
+### Sharing
+
+Approving an app shares nothing yet. The first time an app calls either endpoint,
+each open OpenReader page asks the user whether to share their reader with it, and
+the call waits up to 60 seconds for the answer. Share or Keep private becomes the
+user's default for every app; they can change it in Connected apps. An unanswered
+question is `409 READER_NEEDS_APPROVAL`: ask the user to open OpenReader and answer
+it, then call again. With the default Keep private and no document shared, reads
+answer `403 READER_NOT_SHARED`.
+
+A reader view shares only while an app holding a reader scope is connected. The
+user can override the default per document: such a document never appears here, live
+or saved, `goto` to it answers `403 DOCUMENT_NOT_SHARED`, and `play` or `pause`
+while it is open answers `not_open`. Live reader state is kept for a few
+minutes in memory and never stored in the database.
 
 ## Errors and downloads
 

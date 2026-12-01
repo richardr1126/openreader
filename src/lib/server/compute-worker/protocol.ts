@@ -166,3 +166,16 @@ export type UserStorageUsageRequest =
   paths['/v1/user-storage/usage']['post']['requestBody']['content']['application/json'];
 export type UserStorageUsageReport =
   paths['/v1/user-storage/usage']['post']['responses'][200]['content']['application/json'];
+
+export type ReaderPresenceInput =
+  paths['/v1/reader-presence/{userKey}']['put']['requestBody']['content']['application/json'];
+export type ReaderPresence =
+  paths['/v1/reader-presence/{userKey}']['get']['responses'][200]['content']['application/json'];
+export type ReaderCommand =
+  paths['/v1/reader-presence/{userKey}/commands']['post']['requestBody']['content']['application/json'];
+export type ReaderCommandResult =
+  paths['/v1/reader-presence/{userKey}/commands']['post']['responses'][200]['content']['application/json'];
+export type ReaderApprovalRequest =
+  paths['/v1/reader-presence/{userKey}/approval']['post']['requestBody']['content']['application/json'];
+export type ReaderApprovalResult =
+  paths['/v1/reader-presence/{userKey}/approval']['post']['responses'][200]['content']['application/json'];

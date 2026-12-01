@@ -416,6 +416,7 @@ export function registerPlaybackJobRoutes(
     const requestOp: WorkerOperationRequest = {
       kind: 'tts_playback_plan',
       opKey: buildTtsPlaybackPlanOperationKey({
+        storageUserId: parsed.data.storageUserId,
         documentId: parsed.data.documentId,
         documentVersion: parsed.data.documentVersion,
         readerType: parsed.data.readerType,

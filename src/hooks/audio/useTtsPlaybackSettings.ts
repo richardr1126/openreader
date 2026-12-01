@@ -181,9 +181,9 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
               ttsInstructions: '', ttsModelOptions: '' });
             switched = true;
           }
-          // The audio controller's snapshot does not own live font/color edits.
+          // The audio controller's snapshot does not own live font, color or sharing edits.
           // Omit those fields so the server preserves their latest values.
-          const saved = await putDocumentSettings(documentId, { ...next, typography: undefined, highlightAppearance: undefined, presentation: undefined });
+          const saved = await putDocumentSettings(documentId, { ...next, typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined });
           // A newer change owns the book's settings now; this one's reply is stale.
           if (seq !== voiceChangeSeq.current) return;
           onSettingsSaved(saved.settings);
@@ -246,7 +246,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     let saved = false;
     await restartAfterConfigUpdate(() => setReaderSettings(next), async () => {
       try {
-        const result = await putDocumentSettings(documentId, { ...next, typography: undefined, highlightAppearance: undefined, presentation: undefined });
+        const result = await putDocumentSettings(documentId, { ...next, typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined });
         onSettingsSaved(result.settings);
         saved = true;
         // Which cached audio a voice reuses depends on these settings.

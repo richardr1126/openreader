@@ -16,12 +16,12 @@ import {
   BOOK_SEARCH_RESULT_LIMIT,
   buildBookSearchIndex,
   searchBookIndex,
-} from '@/lib/client/reader/book-search';
+} from '@/lib/shared/book-search';
 import {
   chapterIndexForOrdinal,
   deriveChapters,
   type OutlineEntry,
-} from '@/lib/client/reader/chapters';
+} from '@openreader/tts/chapters';
 
 export type ReaderNavigationPanel = 'contents' | 'bookmarks' | 'highlights';
 
@@ -155,8 +155,8 @@ function ContentsPanel({
     () => (searching ? buildBookSearchIndex(playbackSegments) : null),
     [playbackSegments, searching],
   );
-  const results = useMemo(
-    () => (index ? searchBookIndex(index, deferredQuery, BOOK_SEARCH_RESULT_LIMIT) : []),
+  const { results, truncated } = useMemo(
+    () => (index ? searchBookIndex(index, deferredQuery, BOOK_SEARCH_RESULT_LIMIT) : { results: [], truncated: false }),
     [deferredQuery, index],
   );
 
@@ -180,8 +180,8 @@ function ContentsPanel({
           <p className="mt-1.5 text-xs text-soft" aria-live="polite">
             {results.length === 0
               ? 'No matches'
-              : results.length >= BOOK_SEARCH_RESULT_LIMIT
-                ? `First ${BOOK_SEARCH_RESULT_LIMIT} matches`
+              : truncated
+                ? `First ${results.length} matches`
                 : `${results.length} ${results.length === 1 ? 'match' : 'matches'}`}
           </p>
         ) : null}

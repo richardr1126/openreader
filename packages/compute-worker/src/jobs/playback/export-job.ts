@@ -21,6 +21,7 @@ import {
   stripId3Tag,
 } from './ffmpeg-export';
 import { groupExportChapters } from './export-chapters';
+import { readPlaybackOutline } from './outline';
 import { readPersistedTtsPlaybackPlanSegments } from './plan';
 import { ttsPlaybackExportArtifactRequestSchema } from './schemas';
 
@@ -140,9 +141,10 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
       throw new Error('TTS playback export requires a loaded canonical plan');
     }
     let plannedSegments = documentSegments;
+    const outline = await readPlaybackOutline(input.storage, parsed.planObjectKey) ?? [];
     let chapterTitle: string | null = null;
     if (parsed.chapterIndex !== undefined) {
-      const chapter = groupExportChapters(documentSegments)[parsed.chapterIndex];
+      const chapter = groupExportChapters(documentSegments, outline)[parsed.chapterIndex];
       if (!chapter) throw new Error(`TTS playback export chapter ${parsed.chapterIndex} does not exist`);
       const ordinals = new Set(chapter.ordinals);
       plannedSegments = documentSegments.filter((segment) => ordinals.has(segment.ordinal));
@@ -233,7 +235,7 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
           });
         }
       } finally { await assembledFile.close(); }
-      const chapters = buildExportChapters({ segments: plannedSegments, durationsByOrdinal, speed: parsed.speed });
+      const chapters = buildExportChapters({ segments: plannedSegments, outline, chapterTitle, durationsByOrdinal, speed: parsed.speed });
       const needsFfmpeg = parsed.format === 'm4b' || speedNeedsTranscode(parsed.speed);
       await reportProgress({
         phase: needsFfmpeg ? 'transcoding' : 'uploading',

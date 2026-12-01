@@ -39,6 +39,12 @@ export interface DocumentSettings {
   playback?: { maxSegmentLength?: number };
   /** Server-owned: the PDF parser version this reader keeps until it updates. */
   pdfLayout?: PdfLayoutPin;
+  /**
+   * Whether connected apps with a reader scope can see and steer this book.
+   * Left out follows the user's `readerSharing` default; `false` keeps it out
+   * of reader context entirely.
+   */
+  shareWithApps?: boolean;
 }
 
 export interface PdfLayoutPin {
