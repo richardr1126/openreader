@@ -9,6 +9,16 @@ product bug to root-cause, not a test to retry or loosen (CI runs with
 `failOnFlakyTests`). Entries name tests and helpers rather than line numbers,
 which drift. Remove an entry once its fix lands.
 
+**Follow-up agreed for reader annotations PR #253:** resolve these failures in
+a separate E2E stability PR using the
+[plan in Browser Testing](BROWSER_TESTING.md#e2e-stability-follow-up).
+Reproduction on `main` establishes that a failure predates that change; it does
+not make the failure acceptable. Verify the browser/display-sleep leads first,
+then root-cause each remaining case. Remove this file and update its references
+once all cases are fixed and the plan's repeated-run validation passes. No
+dependency, runner, assertion or retry changes are part of this documentation
+follow-up.
+
 ## Local WebKit page and interaction stalls
 
 - **First logged:** 2026-11-30, while validating reader annotations.
