@@ -130,7 +130,7 @@ async function readPage(submittedUrl: string, finalUrl: string, body: Buffer): P
     } catch (error) {
       // Only a fixed reason or error class: never the key, the target URL or provider text.
       const reason = error instanceof ContextDevUnusable ? error.message : error instanceof Error ? error.name : 'unknown';
-      serverLogger.warn({ event: 'documents.webImport.contextDev.fallback', degraded: true, reason });
+      serverLogger.warn({ event: 'documents.webImport.contextDev.fallback', degraded: true, reason }, 'Using the local parser after Context.dev web import failed');
       return parsePage(body, finalUrl);
     }
     return withDirectMetadata(page, body);
