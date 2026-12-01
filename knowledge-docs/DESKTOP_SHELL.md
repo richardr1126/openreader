@@ -116,6 +116,12 @@ import, so the smoke test runs the shell's own startup and sign-in code.
   exchange and reloads `/app`.
 - Pages outside the app origin open in the system browser (`http`, `https` and
   `mailto` only); new windows on the app origin are allowed.
+- The app registers the `openreader://` scheme (electron-builder `protocols`
+  and `setAsDefaultProtocolClient` when packaged). macOS delivers links through
+  `open-url`, Windows and Linux on the command line (first launch or
+  `second-instance`). `handoff.mjs` accepts only connected-app approval links
+  (DESKTOP_SINGLE_OWNER.md); one that arrives during launch or re-sign-in opens
+  once the owner is signed in.
 - The renderer runs with context isolation and the sandbox and no Node.js
   integration.
 - There is no system title bar. The window uses `titleBarStyle: 'hidden'` with

@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
+import { handoffLinksInArgv, handoffPath, PROTOCOL } from './handoff.mjs';
 import { buildMenu } from './menu.mjs';
 import { DOCUMENT_EXTENSIONS, DocumentInbox, documentPathsInArgv } from './open-documents.mjs';
 import { exchangeLaunchToken, startRuntime } from './runtime.mjs';
@@ -92,6 +93,28 @@ function showAppPage(pathname) {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
   void mainWindow.loadURL(`${runtime.baseUrl}${pathname}`);
+}
+
+// A connected app's approval handed over from the system browser (handoff.mjs).
+// It waits for the runtime when it arrives during launch.
+let pendingHandoff = null;
+// Set while the window shows a handed-over consent screen, so the window returns
+// to Connected apps once the decision sends the browser on to the app.
+let approvingHandoff = false;
+
+function openHandoff(link) {
+  const pathname = handoffPath(link);
+  if (!pathname) return;
+  approvingHandoff = true;
+  if (runtime && mainWindow && !reauthenticating) showAppPage(pathname);
+  else pendingHandoff = pathname;
+}
+
+/** The page to open after signing in: a waiting approval, or the library. */
+function takeStartPath() {
+  const pathname = pendingHandoff ?? '/app';
+  pendingHandoff = null;
+  return pathname;
 }
 
 const inbox = new DocumentInbox({
@@ -193,7 +216,7 @@ let reauthenticating = null;
 /** An expired or revoked session lands on /signin: sign in again and reopen the app. */
 function reauthenticate() {
   reauthenticating ??= signInOwner()
-    .then(() => mainWindow?.loadURL(`${runtime.baseUrl}/app`))
+    .then(() => mainWindow?.loadURL(`${runtime.baseUrl}${takeStartPath()}`))
     .catch((error) => fail('OpenReader Desktop could not sign in.', error))
     .finally(() => {
       reauthenticating = null;
@@ -208,6 +231,10 @@ function guardNavigation(contents) {
     } else if (!isAppUrl(url) && !url.startsWith('file:')) {
       event.preventDefault();
       openExternally(url);
+      if (approvingHandoff && contents === mainWindow?.webContents) {
+        approvingHandoff = false;
+        showAppPage('/app/settings?section=connected-apps');
+      }
     }
   };
   contents.on('will-navigate', (event) => onNavigate(event, event.url));
@@ -295,7 +322,7 @@ async function launch() {
     fail('OpenReader Desktop could not start.', error);
     return;
   }
-  if (mainWindow) await mainWindow.loadURL(`${runtime.baseUrl}/app`);
+  if (mainWindow) await mainWindow.loadURL(`${runtime.baseUrl}${takeStartPath()}`);
   updates.start();
 }
 
@@ -310,8 +337,18 @@ if (!app.requestSingleInstanceLock()) {
   });
   openDocuments(documentPathsInArgv(process.argv.slice(1)));
 
+  // Approval links: macOS sends an event, Windows and Linux a command line.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    openHandoff(url);
+  });
+  handoffLinksInArgv(process.argv.slice(1)).forEach(openHandoff);
+  // A development run would take the links from the installed app.
+  if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL);
+
   app.on('second-instance', (_event, argv) => {
     openDocuments(documentPathsInArgv(argv.slice(1)));
+    handoffLinksInArgv(argv.slice(1)).forEach(openHandoff);
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();

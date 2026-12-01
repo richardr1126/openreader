@@ -192,7 +192,19 @@ The preload bridge is a capability, not a mode. The UI shows a native action
 only when `window.openreaderDesktop?.revealPath` (and similar) exists. A desktop
 owner who opens the loopback URL in an ordinary browser has no session there
 (the cookie lives only in the Electron window) and lands on sign-in, which
-offers no way in. That is intended.
+offers no way in. That is intended for the app itself.
+
+Connected apps are the exception: their approval starts in the system browser.
+On desktop, an app's OAuth sign-in page and the signed-out device page show
+**Open OpenReader Desktop**, an `openreader://oauth/authorize?…` or
+`openreader://oauth/device?user_code=…` link. The shell (`desktop/src/handoff.mjs`)
+maps it to the authorize endpoint (dropping Better Auth's signing parameters and
+the `login`/`select_account` prompts the owner cannot answer) or the device
+page, and loads it in the signed-in window. Nothing else is accepted, and the
+owner still chooses Allow or Deny on the consent screen. When the decision
+redirects to the app's loopback address, that opens in the system browser and
+the window returns to Settings → Connected apps. The link is presentation:
+`installProfile` only decides which button the page shows.
 
 ## Local voices (model download UX)
 

@@ -1,0 +1,46 @@
+// Connected-app approval links. The owner's session lives only in the desktop
+// window, so when an app opens OpenReader's sign-in page in the system browser,
+// the page offers an openreader:// link that hands the request to the window
+// (knowledge-docs/DESKTOP_SINGLE_OWNER.md). The link only opens the consent
+// screen: the owner still chooses Allow or Deny there.
+
+export const PROTOCOL = 'openreader';
+
+// Better Auth adds these when it signs the authorize request for the sign-in page.
+const SIGNING_PARAMS = ['sig', 'exp', 'ba_iat', 'ba_pl', 'ba_param'];
+// The desktop owner has no interactive sign-in or account picker.
+const UNSUPPORTED_PROMPTS = new Set(['login', 'select_account']);
+
+/**
+ * The app path an openreader:// link opens, or null for anything else.
+ * openreader://oauth/authorize?<query> resumes an authorization request and
+ * openreader://oauth/device?user_code=<code> opens a device approval.
+ */
+export function handoffPath(link) {
+  let url;
+  try {
+    url = new URL(link);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== `${PROTOCOL}:` || url.host !== 'oauth') return null;
+  const params = new URLSearchParams(url.search);
+  if (url.pathname === '/authorize') {
+    if (!params.get('client_id')) return null;
+    for (const name of SIGNING_PARAMS) params.delete(name);
+    const prompt = params.get('prompt')?.split(' ').filter((value) => value && !UNSUPPORTED_PROMPTS.has(value)).join(' ');
+    if (prompt) params.set('prompt', prompt);
+    else params.delete('prompt');
+    return `/api/auth/oauth2/authorize?${params}`;
+  }
+  if (url.pathname === '/device') {
+    const code = params.get('user_code')?.trim();
+    return code ? `/oauth/device?${new URLSearchParams({ user_code: code })}` : '/oauth/device';
+  }
+  return null;
+}
+
+/** The openreader:// links on a command line (Windows and Linux deliver them this way). */
+export function handoffLinksInArgv(argv) {
+  return argv.filter((arg) => typeof arg === 'string' && arg.startsWith(`${PROTOCOL}://`));
+}

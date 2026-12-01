@@ -53,6 +53,8 @@ const config = {
     { ext: 'epub', name: 'EPUB Document', mimeType: 'application/epub+zip', role: 'Viewer', rank: 'Default' },
     { ext: 'pdf', name: 'PDF Document', mimeType: 'application/pdf', role: 'Viewer', rank: 'Alternate' },
   ],
+  // Connected-app approval links from the system browser (src/handoff.mjs).
+  protocols: [{ name: 'OpenReader', schemes: ['openreader'] }],
   // Bakes app-update.yml into the app and writes the feed beside the installers.
   publish: { provider: 'github', owner: 'richardr1126', repo: 'openreader', releaseType: 'release' },
   mac: {

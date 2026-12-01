@@ -9,7 +9,7 @@ import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { showPrivacyModal } from '@/components/PrivacyModal';
 import { GithubIcon, KeyIcon } from '@/components/icons/Icons';
 import { LoadingSpinner } from '@/components/Spinner';
-import { Button, Checkbox, Field, InlineButton, Input } from '@/components/ui';
+import { Button, ButtonLink, Checkbox, Field, InlineButton, Input } from '@/components/ui';
 import { AuthCard, AuthFallback, AuthFooter } from '@/components/auth/AuthCard';
 import { signInReturnPath } from '@/lib/shared/sign-in-return';
 
@@ -48,7 +48,7 @@ function SignInContent() {
   const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
   const { baseUrl, githubAuthEnabled, oidcAuth } = useAuthConfig();
-  const { accountEmailsEnabled, signupPolicy, allowAnonymousSessions } = useRuntimeConfig();
+  const { accountEmailsEnabled, signupPolicy, allowAnonymousSessions, installProfile } = useRuntimeConfig();
   const canSignUp = signupPolicy !== 'closed';
   const { refresh: refreshRateLimit } = useAuthRateLimit();
 
@@ -180,6 +180,16 @@ function SignInContent() {
       setLoadingAnonymous(false);
     }
   };
+
+  // The desktop owner's session lives only in the app window, so an app's
+  // sign-in opened in the system browser continues there (desktop/src/handoff.mjs).
+  if (isOAuthSignIn && installProfile === 'desktop') {
+    return (
+      <AuthCard title="Continue in OpenReader Desktop" description="You choose what the app can access in the OpenReader window.">
+        <ButtonLink href={`openreader://oauth/authorize?${searchParams}`} variant="primary" className="w-full">Open OpenReader Desktop</ButtonLink>
+      </AuthCard>
+    );
+  }
 
   const hasAlternatives = githubAuthEnabled || !!oidcAuth || (allowAnonymousSessions && !isOAuthSignIn);
 
