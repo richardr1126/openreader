@@ -146,7 +146,16 @@ async function readPage(submittedUrl: string, finalUrl: string, body: Buffer): P
 function withDirectMetadata(page: Page, body: Buffer): Page {
   if (page.title && page.author && page.language) return page;
   let direct: PageMetadata | null = null;
-  try { direct = readArticle(body); } catch { /* best effort: keep the provider page */ }
+  try {
+    const { document } = parseHTML(body.toString('utf-8'));
+    direct = {
+      title: document.title.trim(),
+      language: normalizeLanguage(document.documentElement?.getAttribute('lang')),
+      author: null,
+    };
+    const { title, author, language } = readArticle(document);
+    direct = { title: title || direct.title, author, language: language ?? direct.language };
+  } catch { /* Keep the document metadata and provider Markdown if Readability fails. */ }
   return {
     ...page,
     title: page.title || direct?.title || 'Web Import',
@@ -180,6 +189,7 @@ async function readContextDevPage(url: string, apiKey: string): Promise<Page> {
     body: JSON.stringify({
       url,
       formats: { markdown: true },
+      markdownParams: { includeImages: true },
       sharedParams: { mainContentOnly: true },
       timeoutOpts: { milliseconds: 6000, behavior: 'fail' },
     }),
@@ -244,12 +254,7 @@ type PageMetadata = { title: string; author: string | null; language: string | n
  * Runs Readability over a web page. With `finalUrl`, relative links and images
  * are first resolved against it, which only matters for the article HTML.
  */
-function readArticle(body: Buffer, finalUrl?: string): PageMetadata & { html: string } {
-  const html = body.toString('utf-8');
-
-  // Parse into a virtual DOM document.
-  const { document } = parseHTML(html);
-
+function readArticle(document: ReturnType<typeof parseHTML>['document'], finalUrl?: string): PageMetadata & { html: string } {
   if (finalUrl) {
     // Resolve relative URLs against the final (post-redirect) location so links
     // and images point at the page we actually fetched.
@@ -299,7 +304,8 @@ function readArticle(body: Buffer, finalUrl?: string): PageMetadata & { html: st
 
 /** Extracts readable content from a web page and converts it to Markdown. */
 function parsePage(body: Buffer, finalUrl: string): Page {
-  const article = readArticle(body, finalUrl);
+  const { document } = parseHTML(body.toString('utf-8'));
+  const article = readArticle(document, finalUrl);
 
   // Convert the clean HTML to Markdown.
   const turndownService = new TurndownService({

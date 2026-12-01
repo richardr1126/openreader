@@ -87,11 +87,12 @@ describe('Context.dev page reader', () => {
     expect(providerFetch).not.toHaveBeenCalled();
   });
 
-  test('reads a confirmed HTML page through the provider with only the final URL, without its fragment', async () => {
+  test('requests illustrated Markdown with only the final URL, without its fragment', async () => {
     reply('text/html; charset=utf-8', ARTICLE, { finalUrl: 'https://example.test/articles/essay#part-2' });
-    respond(scraped());
+    const content = '# Provider Essay\n\nClean body.\n\n![Illustration](https://example.test/figure.png)';
+    respond(scraped({ markdown: { success: true, data: content } }));
     const source = await fetchUrlSource('https://example.test/e', 1024);
-    expect(source).toEqual({ kind: 'page', title: 'Provider Essay', content: '# Provider Essay\n\nClean body.', author: 'Ada Lovelace', language: 'en-US' });
+    expect(source).toEqual({ kind: 'page', title: 'Provider Essay', content, author: 'Ada Lovelace', language: 'en-US' });
 
     expect(providerFetch).toHaveBeenCalledTimes(1);
     const [endpoint, init] = providerFetch.mock.calls[0];
@@ -103,6 +104,7 @@ describe('Context.dev page reader', () => {
     expect(JSON.parse(init.body)).toEqual({
       url: 'https://example.test/articles/essay',
       formats: { markdown: true },
+      markdownParams: { includeImages: true },
       sharedParams: { mainContentOnly: true },
       timeoutOpts: { milliseconds: 6000, behavior: 'fail' },
     });
@@ -113,6 +115,15 @@ describe('Context.dev page reader', () => {
     respond(scraped({ metadata: { title: '   ', author: 'admin', language: 'und' } }));
     expect(await fetchUrlSource('https://example.test/essay', 1024))
       .toMatchObject({ kind: 'page', title: 'Essay', language: 'en', content: '# Provider Essay\n\nClean body.' });
+  });
+
+  test('uses the document title and language when the direct HTML has no article body', async () => {
+    const url = 'https://example.test/essay';
+    reply('text/html', '<html lang="fr-CA"><head><title>Illustrated essay</title></head><body><div id="app"></div></body></html>', { finalUrl: url });
+    respond(scraped({ metadata: {} }));
+    expect(await fetchUrlSource(url, 1024)).toEqual({
+      kind: 'page', title: 'Illustrated essay', language: 'fr-CA', author: null, content: '# Provider Essay\n\nClean body.',
+    });
   });
 
   test.each([
