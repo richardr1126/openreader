@@ -325,7 +325,7 @@ settings and the same admitted plan preparation as document search, returning
 409 `DOCUMENT_PREPARING` with a retry time while pending. The worker extracts
 EPUB nav/NCX, PDF bookmarks and Markdown headings and stores an owner-scoped
 outline beside the immutable plan. No SQL migration or plan/audio identity
-change is needed. `deriveChapters` in `src/lib/shared/chapters.ts` is the one
+change is needed. `deriveChapters` in `packages/tts/src/chapters.ts` is the one
 owner of titles and contents. Audiobook chapter titles use it while retaining
 their existing locator-group boundaries. Jump through
 `reader goto <doc> --at <segmentKey>` or the returned `webUrl`.

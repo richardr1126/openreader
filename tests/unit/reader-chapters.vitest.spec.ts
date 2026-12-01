@@ -4,8 +4,8 @@ import {
   chapterIndexForOrdinal,
   deriveChapters,
   type ChapterSegment,
-} from '@/lib/shared/chapters';
-import type { OutlineEntry } from '@/lib/shared/chapters';
+} from '@openreader/tts/chapters';
+import type { OutlineEntry } from '@openreader/tts/chapters';
 
 const epub = (spineHref: string, ordinal: number, text: string): ChapterSegment => ({
   ordinal,

@@ -12,7 +12,7 @@ parent knowledge docs and delete this file.
 - Titled chapters: the worker extracts EPUB nav/NCX, PDF outlines and
   Markdown headings. Owner-scoped outline sidecars enrich existing plans
   without replacing their keys, segments, cached audio or canonical sessions.
-  No database schema change. `src/lib/shared/chapters.ts` supplies reader
+  No database schema change. `packages/tts/src/chapters.ts` supplies reader
   contents, `GET /api/v1/documents/{id}/chapters`, MCP `docs chapters <doc>`
   and audiobook titles. Export chapter boundaries and timing are unchanged.
   Books without outlines also use the shared inferred titles; the worker has

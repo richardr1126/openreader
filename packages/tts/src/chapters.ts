@@ -9,7 +9,7 @@
  * boundary to somewhere there is no segment. Every chapter therefore starts at
  * a real plan ordinal, so choosing one is an ordinary seek.
  */
-import type { TTSSegmentLocator } from '@openreader/tts/types';
+import type { TTSSegmentLocator } from './types';
 
 export type ChapterSegment = {
   ordinal: number;

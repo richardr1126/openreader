@@ -14,7 +14,7 @@ import { isTtsProviderType } from '@openreader/tts/provider-catalog';
 import type { TTSSegmentSettings } from '@openreader/tts/types';
 import { extractEpubSpine } from '../../inference/epub/spine-text';
 import { extractPdfOutlineFromBytes } from '../../inference/pdf/outline';
-import { playbackOutlineKey, type OutlineEntry } from '../../../../../src/lib/shared/chapters';
+import { playbackOutlineKey, type OutlineEntry } from '@openreader/tts/chapters';
 import { readPlaybackOutline } from './outline';
 import type { ParsedPdfDocument } from '../../operations/contracts';
 import type { JobAttempt } from '../../operations/types';

@@ -12,7 +12,7 @@ import type { ComputeOperation, TtsPlaybackPlanResult } from '@/lib/server/compu
 import { getS3Config, getS3InternalClient } from '@/lib/server/storage/s3';
 import type { TTSSegmentLocator } from '@/types/client';
 import type { TTSSentenceAlignment } from '@/types/tts';
-import { playbackOutlineKey, type OutlineEntry } from '@/lib/shared/chapters';
+import { playbackOutlineKey, type OutlineEntry } from '@openreader/tts/chapters';
 
 export type TtsPlaybackPlanArtifactSegment = {
   ordinal: number;

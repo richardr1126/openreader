@@ -106,7 +106,7 @@ uses their `storageUserId`, as it does for the plans beside them.
 Plan operation keys also carry the encoded storage owner, so clearing audio
 cannot invalidate another owner's plan operation for the same document bytes.
 
-`src/lib/shared/chapters.ts` owns `deriveChapters` for the reader contents,
+`packages/tts/src/chapters.ts` owns `deriveChapters` for the reader contents,
 `GET /api/v1/documents/{id}/chapters` and `docs chapters <doc>`
 (`documents:read`), and audiobook titles. The app supplies the stored outline
 through the bootstrap plan; browsers do not extract a separate outline. Chapters
@@ -119,7 +119,9 @@ responses include `title`, `depth`, `startOrdinal`, `endOrdinal`, `segmentKey`,
 
 Audiobooks retain their existing contiguous locator groups (EPUB resource,
 PDF page, HTML block). The shared derived chapter containing each group's first
-ordinal supplies its title. The list, per-chapter download and M4B markers agree;
+ordinal supplies its title. When one titled chapter spans several groups,
+each gets its page (PDF) or part number, as in "Introduction, page 5", so the
+list and markers never repeat a name. The list, per-chapter download and M4B markers agree;
 only names change, never export chapter indexes, segment membership or timing.
 Existing built audio files remain reusable.
 

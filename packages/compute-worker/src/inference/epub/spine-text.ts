@@ -2,7 +2,7 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import { XMLParser } from 'fast-xml-parser';
 import { DOMParser } from 'linkedom';
-import type { OutlineEntry } from '../../../../../src/lib/shared/chapters';
+import type { OutlineEntry } from '@openreader/tts/chapters';
 
 /**
  * One spine item's worker-extracted plain text. `index` is the 0-based spine

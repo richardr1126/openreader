@@ -5,10 +5,10 @@ import { extractEpubSpine } from '../../src/inference/epub/spine-text';
 import { extractPdfOutline } from '../../src/inference/pdf/outline';
 import { groupExportChapters } from '../../src/jobs/playback/export-chapters';
 import { buildExportChapters } from '../../src/jobs/playback/ffmpeg-export';
-import { deriveChapters, type OutlineEntry } from '../../../../src/lib/shared/chapters';
+import { deriveChapters, type OutlineEntry } from '@openreader/tts/chapters';
 import { resolveAndPersistTtsPlaybackPlan } from '../../src/jobs/playback/plan';
 import { documentSourceKey } from '../../src/storage/artifact-addressing';
-import { playbackOutlineKey } from '../../../../src/lib/shared/chapters';
+import { playbackOutlineKey } from '@openreader/tts/chapters';
 import type { ArtifactStorage } from '../../src/infrastructure/storage';
 
 async function epub(navigation: 'nav' | 'ncx') {
@@ -64,15 +64,15 @@ test('titles name export groups and M4B markers without changing any chapter bou
   const original = groupExportChapters(segments);
   const titled = groupExportChapters(segments, outline);
   expect(titled.map(({ title, ...rest }) => rest)).toEqual(original.map(({ title, ...rest }) => rest));
-  expect(titled.map(chapter => chapter.title)).toEqual(['Introduction', 'Introduction', 'Results']);
+  expect(titled.map(chapter => chapter.title)).toEqual(['Introduction, page 1', 'Introduction, page 2', 'Results']);
   const input = { segments, speed: 1.5, durationsByOrdinal: new Map(segments.map(segment => [segment.ordinal, 1000])) };
   const markers = buildExportChapters({ ...input, outline });
   expect(markers.map(({ title, ...rest }) => rest)).toEqual(buildExportChapters(input).map(({ title, ...rest }) => rest));
   expect(markers.map(chapter => chapter.title)).toEqual(titled.map(chapter => chapter.title));
-  // Page 2 inherits Introduction from page 1. Exporting only that page must
+  // Page 2 is named from Introduction on page 1. Exporting only that page must
   // retain the full-plan title even though its outline target is outside it.
   expect(buildExportChapters({ ...input, outline, segments: [segments[2]], chapterTitle: titled[1].title }))
-    .toEqual([{ title: 'Introduction', startMs: 0, endMs: 667 }]);
+    .toEqual([{ title: 'Introduction, page 2', startMs: 0, endMs: 667 }]);
 });
 
 test('exports without an outline use the shared inferred titles too', () => {

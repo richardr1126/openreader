@@ -21,7 +21,7 @@ import {
   chapterIndexForOrdinal,
   deriveChapters,
   type OutlineEntry,
-} from '@/lib/shared/chapters';
+} from '@openreader/tts/chapters';
 
 export type ReaderNavigationPanel = 'contents' | 'bookmarks' | 'highlights';
 

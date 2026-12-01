@@ -1,4 +1,4 @@
-import type { OutlineEntry } from '../../../../src/lib/shared/chapters';
+import type { OutlineEntry } from '@openreader/tts/chapters';
 
 export type ParsedPdfBlockKind =
   | 'abstract'

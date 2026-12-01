@@ -1,5 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { OutlineEntry } from '../../../../../src/lib/shared/chapters';
+import type { OutlineEntry } from '@openreader/tts/chapters';
 import { configurePdfjsNodeRuntime, resolvePdfjsStandardFontDataUrl } from './pdfjs';
 
 type PdfOutlineNode = Awaited<ReturnType<PDFDocumentProxy['getOutline']>>[number];

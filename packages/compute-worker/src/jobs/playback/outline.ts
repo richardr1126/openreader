@@ -1,4 +1,4 @@
-import { playbackOutlineKey, type OutlineEntry } from '../../../../../src/lib/shared/chapters';
+import { playbackOutlineKey, type OutlineEntry } from '@openreader/tts/chapters';
 import { isNotFound, type ArtifactStorage } from '../../infrastructure/storage';
 
 /** A sidecar enriches released immutable plans without changing their identity. */

@@ -1,7 +1,7 @@
 import type { CanonicalTtsSegment } from '@openreader/tts/segment-plan';
 import { normalizeLocator } from '@openreader/tts/locator';
 import type { TTSSegmentLocator } from '@/types/client';
-import type { OutlineEntry } from './chapters';
+import type { OutlineEntry } from '@openreader/tts/chapters';
 
 /**
  * One entry of the worker-persisted canonical plan artifact. The plan is the

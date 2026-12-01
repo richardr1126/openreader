@@ -1,5 +1,5 @@
 import type { AudiobookCaller } from '@/lib/server/audiobooks/audiobooks';
-import { deriveChapters } from '@/lib/shared/chapters';
+import { deriveChapters } from '@openreader/tts/chapters';
 import { readDocumentPlan } from './plan';
 import { readerPositionUrl } from './search';
 

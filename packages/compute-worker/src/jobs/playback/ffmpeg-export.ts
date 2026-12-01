@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { getFFmpegPath } from '@openreader/tts/ffmpeg-bin';
 import { groupExportChapters } from './export-chapters';
 import type { TtsPlaybackSegmentInput } from './plan';
-import type { OutlineEntry } from '../../../../../src/lib/shared/chapters';
+import type { OutlineEntry } from '@openreader/tts/chapters';
 
 type ExportChapter = { title: string; startMs: number; endMs: number };
 
