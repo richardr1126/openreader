@@ -81,6 +81,61 @@ test('places the copy of a repeated sentence that the segment starts at', () => 
     .map((part) => part.page)).toEqual([1, 2]);
 });
 
+const stitchedBlock = (page1: string, page2: string) => ({
+  pages: [{
+    pageNumber: 1,
+    width: 612,
+    height: 792,
+    blocks: [{
+      id: 'b1',
+      kind: 'text',
+      text: `${page1} ${page2}`,
+      fragments: [
+        { page: 1, bbox: [0, 600, 500, 700], text: page1, readingOrder: 3 },
+        { page: 2, bbox: [0, 40, 500, 120], text: page2, readingOrder: 0 },
+      ],
+    }],
+  }],
+}) as unknown as ParsedPdfDocument;
+
+describe('PDF page parts for audio-form segment text', () => {
+  test('splits a segment whose text joins a word hyphenated at a line end', () => {
+    // The plan speaks "psychological"; the page shows "psychologi- cal".
+    const doc = stitchedBlock(
+      'The study began. Its first result was',
+      'a strong psychologi- cal effect on every subject in the trial.',
+    );
+    const sentence = 'Its first result was a strong psychological effect on every subject in the trial.';
+    const parts = resolvePdfSegmentPageParts(doc, locator, sentence);
+    expect(parts.map(({ page, text }) => ({ page, text }))).toEqual([
+      { page: 1, text: 'Its first result was' },
+      { page: 2, text: 'a strong psychological effect on every subject in the trial.' },
+    ]);
+    for (const part of parts) expect(sentence.slice(part.start, part.end)).toBe(part.text);
+    expect(pdfSegmentPageAt(parts, sentence.indexOf('psychological'))).toBe(2);
+  });
+
+  test('splits at the break when the hyphenated word itself crosses it', () => {
+    const doc = stitchedBlock('It had a psychologi-', 'cal effect.');
+    const sentence = 'It had a psychological effect.';
+    expect(resolvePdfSegmentPageParts(doc, locator, sentence).map(({ page, text }) => ({ page, text })))
+      .toEqual([
+        { page: 1, text: 'It had a psychologi' },
+        { page: 2, text: 'cal effect.' },
+      ]);
+  });
+
+  test('splits a segment whose link the plan rewrote', () => {
+    const doc = stitchedBlock('Read more at', 'https://example.com/notes before the next chapter.');
+    const sentence = 'Read more at - (link to example.com) - before the next chapter.';
+    const parts = resolvePdfSegmentPageParts(doc, locator, sentence);
+    expect(parts.map(({ page, text }) => ({ page, text }))).toEqual([
+      { page: 1, text: 'Read more at' },
+      { page: 2, text: '- (link to example.com) - before the next chapter.' },
+    ]);
+  });
+});
+
 describe('PDF page word range', () => {
   test('selects the spoken words that start within a page part', () => {
     const part = { page: 2, start: 10, end: 30, text: 'x' };

@@ -1,5 +1,6 @@
 import type { TTSSegmentLocator } from '@/types/client';
 import type { ParsedPdfDocument } from '@/types/parsed-pdf';
+import { normalizeMappedChars } from '@/lib/client/highlight-char-map';
 
 /** The part of a segment's text that one page shows, in segment-text offsets. */
 export type PdfSegmentPagePart = {
@@ -22,6 +23,8 @@ const normalize = normalizePdfSegmentText;
  * reader turn on the first word spoken on the next page and highlight only the
  * words a rendered page shows. A block on one page, or one whose fragment text
  * cannot be placed in the block text, is a single part on the locator page.
+ * The segment is placed in the audio form of the block text, so a word
+ * hyphenated at a line end still splits at the page break.
  *
  * `blockOffset` is where the segment starts in the raw block text (the plan
  * segment's start anchor); it picks the right copy of a sentence the block
@@ -58,17 +61,32 @@ export function resolvePdfSegmentPageParts(
   }
   if (pageStarts.length < 2) return whole;
 
-  const segmentStart = findSegmentStart(blockText, text, block.text, blockOffset);
+  // The plan speaks the audio form of the text (line-end hyphens joined, links
+  // rewritten, glyphs stripped), so the segment is placed in the audio form of
+  // the block. Each audio character remembers its offset in the source text.
+  const blockAudio = toAudioForm(blockText);
+  const segmentAudio = toAudioForm(text);
+  if (!segmentAudio.text) return whole;
+  const toAudioOffset = (offset: number) => lowerBound(blockAudio.offsets, offset);
+  const hint = typeof blockOffset === 'number'
+    ? toAudioOffset(normalize(block.text.slice(0, blockOffset)).length)
+    : undefined;
+  const segmentStart = findNearest(blockAudio.text, segmentAudio.text, hint);
   if (segmentStart < 0) return whole;
-  const segmentEnd = segmentStart + text.length;
+  const segmentEnd = segmentStart + segmentAudio.text.length;
 
   const parts: PdfSegmentPagePart[] = [];
   pageStarts.forEach(({ page }, index) => {
-    const pageStart = index === 0 ? 0 : pageStarts[index].start;
-    const pageEnd = pageStarts[index + 1]?.start ?? blockText.length;
-    const start = Math.max(pageStart, segmentStart) - segmentStart;
-    const end = Math.min(pageEnd, segmentEnd) - segmentStart;
-    if (end <= start) return;
+    const pageStart = index === 0 ? 0 : toAudioOffset(pageStarts[index].start);
+    const nextPage = pageStarts[index + 1];
+    const pageEnd = nextPage ? toAudioOffset(nextPage.start) : blockAudio.text.length;
+    const audioStart = Math.max(pageStart, segmentStart) - segmentStart;
+    const audioEnd = Math.min(pageEnd, segmentEnd) - segmentStart;
+    if (audioEnd <= audioStart) return;
+    // A part runs to the next part's first character, so a joined hyphen and
+    // the space at the break stay with the page that shows them.
+    const start = segmentAudio.offsets[audioStart];
+    const end = segmentAudio.offsets[audioEnd] ?? text.length;
     const partText = text.slice(start, end);
     const lead = partText.length - partText.trimStart().length;
     const trimmed = partText.trim();
@@ -78,14 +96,31 @@ export function resolvePdfSegmentPageParts(
   return parts.length ? parts : whole;
 }
 
-function findSegmentStart(blockText: string, text: string, rawBlockText: string, blockOffset?: number): number {
-  const first = blockText.indexOf(text);
-  if (first < 0 || typeof blockOffset !== 'number') return first;
-  // Normalizing only collapses whitespace, so the raw offset maps to roughly
-  // the same place; the nearest copy is the one being spoken.
-  const hint = normalize(rawBlockText.slice(0, blockOffset)).length;
+/** The audio form of `text`, with each character's offset in `text`. */
+function toAudioForm(text: string): { text: string; offsets: number[] } {
+  // One token per UTF-16 unit: the normalizer indexes tokens by string offset.
+  const mapped = normalizeMappedChars(text.split('').map((char, pos) => ({ char, pos })));
+  return { text: mapped.map(({ char }) => char).join(''), offsets: mapped.map(({ pos }) => pos) };
+}
+
+/** The first index whose value is at least `value`. */
+function lowerBound(values: readonly number[], value: number): number {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (values[mid] < value) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+/** The copy of `needle` nearest `hint`; the first copy without one. */
+function findNearest(haystack: string, needle: string, hint?: number): number {
+  const first = haystack.indexOf(needle);
+  if (first < 0 || hint === undefined) return first;
   let best = first;
-  for (let at = first; at >= 0; at = blockText.indexOf(text, at + 1)) {
+  for (let at = first; at >= 0; at = haystack.indexOf(needle, at + 1)) {
     if (Math.abs(at - hint) < Math.abs(best - hint)) best = at;
   }
   return best;
