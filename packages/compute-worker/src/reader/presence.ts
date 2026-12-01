@@ -2,6 +2,7 @@ import { Kvm, type KV } from '@nats-io/kv';
 import { NoRespondersError, RequestError, TimeoutError, type NatsConnection, type Subscription } from '@nats-io/transport-node';
 import { StorageType, type JetStreamClient } from '@nats-io/jetstream';
 import { z } from 'zod';
+import { isKvCasConflictError } from '../infrastructure/nats-adapters';
 
 /**
  * Live reader presence: what one open OpenReader tab shows, for apps the user
@@ -204,9 +205,7 @@ export function createReaderPresenceStore(input: {
         else await kv.create(userKey, value);
       } catch (error) {
         // Another view wrote first; its newer state stands. Any other failure is real.
-        const after = await kv.get(userKey);
-        const conflicted = live ? after?.revision !== entry.revision : after?.operation === 'PUT';
-        if (conflicted) return;
+        if (isKvCasConflictError(error)) return;
         throw error;
       }
     },
