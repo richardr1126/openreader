@@ -2,33 +2,13 @@
 
 Concerns found while checking the knowledge docs against the code
 (2026-11-28). Each is verified in code unless marked otherwise. Remove an entry
-once it is fixed or deliberately kept.
-
-## Next sweep
-
-The owner is open to a sweep for outdated code (2026-11-30). Nothing is
-off-limits for review, the v4 surface included. For each candidate, recommend
-remove, keep or replace, and give the reason. Only change something when:
-
-- released v4 data and the documented v4-to-v5 upgrade still work, or the
-  change updates that guide, the bootstrap notice and the env reference
-  together;
-- released v5 stored data keeps working without a migration the owner hasn't
-  approved;
-- a self-hoster relying on the old path gets a clear startup or admin message
-  (preflight, **Settings → Admin → Maintenance**), never a silent break or a
-  confusing UI.
-
-Start with the entries below and the **Keep** rows of the compatibility
-register in `CODEBASE_CONVENTIONS.md`, checking each removal condition against
-the code. Then look for code nothing reaches: unused exports, settings or env
-variables nothing reads, and comments or docs describing mechanisms that are
-gone. Record what you decide here or in the register, and delete what you remove.
+once it is fixed or deliberately kept. A sweep through these and the rest of
+the outdated code is planned in [prs/outdated-code-sweep.md](prs/outdated-code-sweep.md).
 
 ## Overdue compatibility entries
 
 `CODEBASE_CONVENTIONS.md` lists three entries past their removal point. Each
-needs a decision weighed against the v4 upgrade guide (see Next sweep):
+needs a decision weighed against the v4 upgrade guide:
 
 - `S3_ENDPOINT` alias and warning (`src/lib/server/storage/s3.ts`): the warning
   says it was removed in 5.0.

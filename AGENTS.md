@@ -73,7 +73,7 @@ Normative architecture and history:
 - `knowledge-docs/CLEANUP_FINDINGS.md`
 - `knowledge-docs/READER_AGENT_CONTEXT.md`
 - `knowledge-docs/VITEST_ISSUES.md`: tests that do not yet prove behavior, for the Vitest refactor
-- `knowledge-docs/prs/`: one file per in-flight PR (see Collaboration Preferences)
+- `knowledge-docs/prs/`: one file per in-progress or planned PR (see Collaboration Preferences)
 
 ## Playback Invariants
 
@@ -205,7 +205,8 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - Commit only when requested, using a concise conventional message. Before a PR
   merge, inspect all inline/general comments and checks, fix valid findings,
   revalidate, then squash-merge.
-- An in-flight PR keeps its plan and remaining work in `knowledge-docs/prs/<branch>.md`.
+- An in-progress or planned PR keeps its plan and remaining work in
+  `knowledge-docs/prs/<branch>.md`.
   As part of the PR, before it merges, fold whatever stays true into the parent
   knowledge docs, written as current behavior rather than a log, and delete the
   PR file. Nothing under `knowledge-docs/prs/` should outlive its PR.
