@@ -79,10 +79,17 @@ function isPortFree(port) {
  * The app's port, kept in <dataDir>/app-port. OAuth compares the issuer and
  * token audience exactly with BASE_URL, and browser storage is per origin, so a
  * new port would disconnect every connected app and empty the window's
- * localStorage. The stored port is reused unless something else holds it; then
- * a free one is chosen and stored instead.
+ * localStorage. The stored port is reused unless something else still holds it
+ * after a short wait; then a free one is chosen and stored instead. The wait
+ * covers a previous run that quit without stopping its runtime: bootstrap can
+ * keep the port for about four seconds while it shuts down.
  */
-export async function appPort(dataDir, { isFree = isPortFree, pickFree = freePort } = {}) {
+export async function appPort(dataDir, {
+  isFree = isPortFree,
+  pickFree = freePort,
+  waitMs = 6000,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
   const file = path.join(dataDir, 'app-port');
   let stored;
   try {
@@ -90,7 +97,13 @@ export async function appPort(dataDir, { isFree = isPortFree, pickFree = freePor
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  if (Number.isInteger(stored) && stored > 0 && stored <= 65535 && await isFree(stored)) return stored;
+  if (Number.isInteger(stored) && stored > 0 && stored <= 65535) {
+    for (let waited = 0; ; waited += 250) {
+      if (await isFree(stored)) return stored;
+      if (waited >= waitMs) break;
+      await sleep(250);
+    }
+  }
   const port = await pickFree();
   fs.writeFileSync(file, `${port}\n`);
   return port;

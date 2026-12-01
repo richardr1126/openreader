@@ -27,7 +27,11 @@ function CopyButton({ text, label }: { text: string; label: string }) {
     return () => clearTimeout(timer);
   }, [copied]);
   return <Button variant="secondary" size="sm" className="shrink-0" aria-label={copied ? 'Copied' : label}
-    onClick={() => { navigator.clipboard.writeText(text).then(() => setCopied(true), () => toast.error('Could not copy')); }}>
+    onClick={() => {
+      // The Clipboard API needs a secure context, so a plain-HTTP LAN address has none.
+      if (!navigator.clipboard) { toast.error('Could not copy. Select the text and copy it instead.'); return; }
+      navigator.clipboard.writeText(text).then(() => setCopied(true), () => toast.error('Could not copy. Select the text and copy it instead.'));
+    }}>
     {copied ? 'Copied' : 'Copy'}
   </Button>;
 }
