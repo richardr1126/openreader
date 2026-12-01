@@ -1,9 +1,9 @@
 # Connected apps tab and a stable desktop address
 
-Planned for after #257 merges, on a branch named `connected-apps-tab`. Two
+Planned for after #257 merges, on a branch named `connected-apps-tab`. Three
 changes, one PR: a settings tab where every user can connect an assistant, and a
 desktop app address that survives restarts, so the address the tab shows
-keeps working.
+keeps working, plus the desktop privacy policy entry for connected apps.
 
 ## Why
 
@@ -67,6 +67,24 @@ duplicating it. In order:
   lines about a requirement or consequence.
 - `installProfile` stays presentation-only; the tab must not take part in
   authorization.
+
+## 3. Desktop privacy policy
+
+`DESKTOP_POLICY` in `src/app/(public)/policies.tsx` never mentions connected
+apps, but OAuth and MCP already work on desktop and #257 lets approved apps see
+the open reader. The network section's summary says text goes only to a speech
+service the user chooses, which an approved app can contradict: many agents
+send what they read to their own cloud service.
+
+- Add a **Connected apps** entry to the network section: apps you approve on
+  this computer get the access you granted, including what you are reading if
+  you share it, and their own policy covers what they do with it, including
+  sending it to their service. Disconnecting stops their access.
+- Reword the summary so it no longer says text goes only to a speech service.
+- Keep "No data collection" and "other devices on your network cannot reach
+  them"; both stay true while everything listens on `127.0.0.1`.
+- Add connected apps to the claim-audit comment and change
+  `DESKTOP_PRIVACY_POLICY_EFFECTIVE_DATE`.
 
 ## Done when
 
