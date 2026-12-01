@@ -264,6 +264,7 @@ describe('TTS playback storage', () => {
 
     await store.putSessionIfNewer({
       schemaVersion: 1,
+      sessionInstanceId: 'instance-1',
       sessionId: 'session-1',
       userId: 'user-1',
       storageUserId: 'storage-1',
@@ -305,6 +306,7 @@ describe('TTS playback storage', () => {
     const store = createTtsPlaybackKvStore({ getKv: async () => kv });
     await store.putSessionIfNewer({
       schemaVersion: 1,
+      sessionInstanceId: 'instance-1',
       sessionId: 'session-1',
       userId: 'user-1',
       storageUserId: 'storage-1',
@@ -474,6 +476,7 @@ describe('TTS playback storage', () => {
     const store = createTtsPlaybackKvStore({ getKv: async () => kv });
     await store.putSessionIfNewer({
       schemaVersion: 1,
+      sessionInstanceId: 'instance-1',
       sessionId: 'session-1',
       userId: 'user-1',
       storageUserId: 'storage-1',
@@ -576,6 +579,7 @@ describe('TTS playback storage', () => {
       typeof store.putSessionIfNewer
     >[0] => ({
       schemaVersion: 1,
+      sessionInstanceId: `instance-${generationRunId}`,
       sessionId: 'session-1',
       userId: 'user-1',
       storageUserId: 'storage-1',
@@ -641,6 +645,7 @@ describe('TTS playback storage', () => {
       settingsJson: { voice: 'v' },
       playbackActive,
       generationRunId,
+      sessionInstanceId: `instance-${generationRunId}`,
       generationStartOrdinal: cursorOrdinal,
       cursorOrdinal,
       cursorUpdatedAt: expiresAt,
@@ -669,6 +674,7 @@ describe('TTS playback storage', () => {
     const store = createTtsPlaybackKvStore({ getKv: async () => kv });
     const base = {
       schemaVersion: 1 as const,
+      sessionInstanceId: 'instance-1',
       userId: 'user-1',
       storageUserId: 'storage-1',
       documentId: 'a'.repeat(64),

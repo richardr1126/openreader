@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { hashOpKey } from '../../infrastructure/nats-adapters';
 import type { WorkerOperationRequest } from '../../operations/contracts';
 import { buildTtsPlaybackOperationKey } from '../../operations/keys';
@@ -6,7 +7,6 @@ import {
   generationFloorForCursor,
   playbackRunServesCursor,
 } from '../../playback/generation-window';
-import { resolveTtsPlaybackSessionInstanceId } from '../../playback/storage';
 import { ttsPlaybackOperationCreateSchema } from '../schemas';
 import type { ComputeWorkerRouteContext } from '../route-context';
 import { isTerminalStatus, toErrorMessage } from '../route-context';
@@ -115,7 +115,7 @@ export function createPlaybackSessionController(
     // visit to this cursor. A paused/superseded job can finish successfully
     // without filling its window; reusing its key would never resume synthesis.
     const predecessor = hashOpKey(JSON.stringify([
-      resolveTtsPlaybackSessionInstanceId(session), session.generationRunId ?? null,
+      session.sessionInstanceId, session.generationRunId ?? null,
     ])).slice(0, 24);
     const generationRunId = `active:${cursorOrdinal}:${predecessor}`;
     const requestBody: typeof ttsPlaybackOperationCreateSchema._output = {
@@ -155,15 +155,14 @@ export function createPlaybackSessionController(
         generationSatisfiedThroughOrdinal: null,
         updatedAt: now,
       },
-      resolveTtsPlaybackSessionInstanceId(session),
+      session.sessionInstanceId,
     );
     const claimedSession = await readModel.readSession(session.sessionId);
     if (
       !claimedSession
       || claimedSession.playbackActive === false
       || claimedSession.generationRunId !== generationRunId
-      || resolveTtsPlaybackSessionInstanceId(claimedSession)
-        !== resolveTtsPlaybackSessionInstanceId(session)
+      || claimedSession.sessionInstanceId !== session.sessionInstanceId
     ) return;
     await ensureOrphanedOpRecovery();
     const op = await deps.orchestrator.enqueueOrReuse(requestOp);
@@ -176,7 +175,7 @@ export function createPlaybackSessionController(
         lastError: op.status === 'failed' ? (op.error?.message ?? 'Failed to enqueue playback continuation') : null,
         updatedAt: now,
       },
-      resolveTtsPlaybackSessionInstanceId(session),
+      session.sessionInstanceId,
       isTerminalStatus(op.status) ? undefined : { opId: op.opId, link: true },
     ).catch((error) => {
       app.log.warn(
@@ -207,7 +206,7 @@ export function createPlaybackSessionController(
       const cursorUpdated = await playbackStorage?.sessions.updateCursor(
         sessionId,
         ordinal,
-        resolveTtsPlaybackSessionInstanceId(initialSession),
+        initialSession.sessionInstanceId,
         now,
       ).catch((error) => {
         app.log.warn({ sessionId, error: toErrorMessage(error) }, 'tts.playback.cursor_kv_update_failed');
@@ -226,6 +225,9 @@ export function createPlaybackSessionController(
       await playbackStorage?.sessions.putSessionIfNewer({
         schemaVersion: 1,
         sessionId: requestBody.sessionId,
+        // Each start is a new incarnation of the canonical session; stale
+        // cursor, pause and run writes carry the old id and are refused.
+        sessionInstanceId: randomUUID(),
         userId: requestBody.userId,
         storageUserId: requestBody.storageUserId,
         documentId: requestBody.documentId,
