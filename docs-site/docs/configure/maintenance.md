@@ -15,10 +15,13 @@ The system check tests the instance from both the server and your browser:
 | Object storage | The storage bucket is reachable. |
 | Playback secret | A playback signing secret is available. |
 | Providers | At least one shared TTS provider is enabled. |
-| Address you opened | The address in your browser matches `BASE_URL`. |
+| Address you opened | The address in your browser is `BASE_URL` or listed in `AUTH_TRUSTED_ORIGINS`, so sign-in accepts it. |
 | Playback audio URL | Your browser can reach the worker's playback address, and it is not blocked as mixed content. |
+| S3_ENDPOINT setting | Shown only while the deprecated `S3_ENDPOINT` is set, with how to replace it. |
 
 Each row reads **OK**, **Check** or **Fix**. Rows that are not OK say what is wrong and which setting fixes it. Choose **Run again** after changing configuration.
+
+Admins also get the check once after each update, and the first administrator right after activating their account. It opens only when a row is not OK, listing just those rows, and runs once per admin for each version.
 
 The desktop app adds **Open logs folder** here.
 

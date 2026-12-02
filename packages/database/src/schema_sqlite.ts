@@ -128,6 +128,8 @@ export const userOnboarding = sqliteTable('user_onboarding', {
   privacyAcceptedAtMs: integer('privacy_accepted_at_ms'),
   lastSeenAppVersion: text('last_seen_app_version'),
   guestRetentionSeenDays: integer('guest_retention_seen_days'),
+  /** App version an admin last ran the onboarding setup check on. */
+  setupCheckSeenVersion: text('setup_check_seen_version'),
   createdAt: integer('created_at').default(SQLITE_NOW_MS),
   updatedAt: integer('updated_at').default(SQLITE_NOW_MS),
 });

@@ -88,6 +88,13 @@ operation, it must continue to:
 The broker does not replace user authorization. It is reachable only after a
 job has already been accepted through an app-authorized path.
 
+Sign-in accepts `BASE_URL`'s origin plus each origin in `AUTH_TRUSTED_ORIGINS`
+(for example localhost beside a LAN address). `trustedOriginsFromEnv` in
+`src/lib/shared/urls.ts` is the one owner of that list; Better Auth and the
+Maintenance address check both read it. An admin on a trusted origin that is
+not `BASE_URL` loses nothing in the app itself: only links the app hands out
+(share links, audiobook links, MCP and connected-app addresses) use `BASE_URL`.
+
 ### Next.js to compute worker
 
 `COMPUTE_WORKER_TOKEN` continues protecting every worker control route except

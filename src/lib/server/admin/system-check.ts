@@ -3,6 +3,7 @@ import { getComputeWorkerConfigFromEnv, getComputeWorkerPublicBaseUrl } from '@/
 import { listEnabledAdminProviders } from '@/lib/server/admin/providers';
 import { getS3Config, getS3InternalClient, isS3Configured } from '@/lib/server/storage/s3';
 import type { SystemCheckItem, SystemCheckReport } from '@/lib/shared/system-check';
+import { trustedOriginsFromEnv } from '@/lib/shared/urls';
 
 export interface SystemCheckDeps {
   env: Record<string, string | undefined>;
@@ -108,6 +109,18 @@ function checkPlaybackSecret(deps: SystemCheckDeps): SystemCheckItem {
   };
 }
 
+/** v4's S3_ENDPOINT still works, but only this check tells an admin to replace it. */
+function checkLegacyStorageEndpoint(deps: SystemCheckDeps): SystemCheckItem | null {
+  if (!deps.env.S3_ENDPOINT?.trim()) return null;
+  return {
+    id: 's3-endpoint',
+    label: 'S3_ENDPOINT setting',
+    status: 'warn',
+    detail: 'S3_ENDPOINT is deprecated. It still works for now, but a future version will stop reading it.',
+    fix: 'With embedded storage, remove it. With external storage, rename it to S3_INTERNAL_ENDPOINT, and set S3_PUBLIC_ENDPOINT if browsers download from storage directly.',
+  };
+}
+
 async function checkProviders(deps: SystemCheckDeps): Promise<SystemCheckItem> {
   const label = 'TTS provider';
   try {
@@ -139,11 +152,18 @@ export async function runSystemCheck(deps: SystemCheckDeps = defaultDeps): Promi
     Promise.resolve(checkPlaybackSecret(deps)),
     checkProviders(deps),
   ]);
+  const legacyEndpoint = checkLegacyStorageEndpoint(deps);
+  if (legacyEndpoint) checks.push(legacyEndpoint);
   let workerPublicUrl: string | null = null;
   try {
     workerPublicUrl = getComputeWorkerPublicBaseUrl();
   } catch {
     workerPublicUrl = null;
   }
-  return { checks, baseUrl: deps.env.BASE_URL?.trim() || null, workerPublicUrl };
+  return {
+    checks,
+    baseUrl: deps.env.BASE_URL?.trim() || null,
+    trustedOrigins: trustedOriginsFromEnv(deps.env),
+    workerPublicUrl,
+  };
 }

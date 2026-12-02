@@ -140,7 +140,7 @@ Current Playwright policy:
   per enabled browser. It exercises every accepted document type.
 - True playback cases do not run in GitHub CI because CI lacks the external TTS
   service; ordinary browser journeys still run there.
-- As of 2026-11-30 the expected clean result is 2052 Vitest tests and 125 local
+- As of 2026-12-01 the expected clean result is 2074 Vitest tests and 127 local
   Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
@@ -250,7 +250,9 @@ caused conflicts, high CPU, misleading failures, and overheating.
   when upgrade behavior changes. Never reference pre-v5 storage prefixes from v5
   runtime code; `runV4Decommission` alone owns the legacy purge.
 - **Settings → Admin → Maintenance** (`/api/admin/system-check`) is the admin-facing
-  health check. Prefer extending it over adding a setup wizard.
+  health check. Prefer extending it over adding a setup wizard. The `setup` onboarding
+  step (`SetupCheckModal`, before the changelog) runs the same check once per app
+  version for each admin and opens only when a row is not OK.
 - Example Compose files ship local-only defaults for some secrets. Do not add new
   known-default secrets; the slim files generate the broker token at startup.
 
@@ -258,7 +260,14 @@ caused conflicts, high CPU, misleading failures, and overheating.
 
 - Public API phases 1 to 5.5 are on `main` (#210, #212, #216; contract in
   `knowledge-docs/PUBLIC_API.md`), and production has every migration through 0029
-  (`end_segment_*` bookmark columns for highlights). Phase 6, the Chrome extension, is still only planned.
+  (`end_segment_*` bookmark columns for highlights). Main adds 0030 (precise highlights)
+  and 0031 (`user_onboarding.setup_check_seen_version`); confirm with the owner
+  which are applied before a deploy. Phase 6, the Chrome extension, is still only planned.
+- Connected apps and the MCP also run on desktop, managed from a Connected apps
+  settings tab (#258); `knowledge-docs/DESKTOP_SINGLE_OWNER.md` has the details.
+- `S3_ENDPOINT` is deprecated but still honoured as v4's single endpoint, for
+  external storage only: `resolveStorageTransport` uses it for whichever of
+  `S3_INTERNAL_ENDPOINT`/`S3_PUBLIC_ENDPOINT` is unset, and Maintenance flags it.
 - The MCP at `/api/mcp` is six `gh`-style command tools: one per scope
   (`openreader`, `openreader_docs`, `openreader_audio`, `openreader_reader`,
   `openreader_control`), plus `openreader_delete`, the only destructive one. It never shipped in a release

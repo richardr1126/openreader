@@ -11,11 +11,13 @@ export interface SystemCheckItem {
 /**
  * Server-side results plus the two addresses only the admin's browser can judge:
  * whether it can reach the worker's public audio URL and whether it opened the app
- * at BASE_URL.
+ * at an address sign-in accepts.
  */
 export interface SystemCheckReport {
   checks: SystemCheckItem[];
   baseUrl: string | null;
+  /** BASE_URL plus AUTH_TRUSTED_ORIGINS, the origins sign-in accepts. */
+  trustedOrigins: string[];
   workerPublicUrl: string | null;
 }
 
@@ -43,6 +45,7 @@ export function isBlockedMixedContent(page: URL, target: URL): boolean {
 export function evaluateBrowserChecks(input: {
   pageOrigin: string;
   baseUrl: string | null;
+  trustedOrigins: string[];
   workerPublicUrl: string | null;
   workerProbe: WorkerProbeResult | null;
 }): SystemCheckItem[] {
@@ -53,14 +56,17 @@ export function evaluateBrowserChecks(input: {
 
   if (page && base) {
     const matches = page.origin === base.origin;
+    const trusted = matches || input.trustedOrigins.includes(page.origin);
     items.push({
       id: 'base-url',
       label: 'Address you opened',
-      status: matches ? 'ok' : 'warn',
+      status: trusted ? 'ok' : 'warn',
       detail: matches
         ? `Matches BASE_URL (${base.origin}).`
-        : `You opened ${page.origin}, but BASE_URL is ${base.origin}. Sign-in cookies and trusted origins follow BASE_URL, so other addresses can fail to sign in.`,
-      fix: matches ? undefined : 'Open OpenReader at BASE_URL, or change BASE_URL to the address people use. List extra addresses in AUTH_TRUSTED_ORIGINS.',
+        : trusted
+          ? `Listed in AUTH_TRUSTED_ORIGINS. Links the app hands out, such as share links and connected-app addresses, use BASE_URL (${base.origin}).`
+          : `You opened ${page.origin}, but BASE_URL is ${base.origin}. Sign-in cookies and trusted origins follow BASE_URL, so other addresses can fail to sign in.`,
+      fix: trusted ? undefined : 'Open OpenReader at BASE_URL, or change BASE_URL to the address people use. List extra addresses in AUTH_TRUSTED_ORIGINS.',
     });
   }
 

@@ -22,7 +22,7 @@ means restoring the backup from step 2. Do not skip it.
 | Playback audio | Served by the app on port `3003` | Served by the compute worker on port **`8081`**, which browsers must be able to reach |
 | Admin access | `ADMIN_EMAILS` | Granted in **Settings → Admin → Users**. `ADMIN_EMAILS` is ignored; existing admins keep their access |
 | Off-localhost setups | Only `BASE_URL` | Also set **`COMPUTE_WORKER_PUBLIC_URL`** to the address browsers use for port `8081` |
-| Storage endpoint | `S3_ENDPOINT` | Embedded storage needs none. External storage uses **`S3_INTERNAL_ENDPOINT`**, plus `S3_PUBLIC_ENDPOINT` for presigned browser transfers. `S3_ENDPOINT` is no longer read |
+| Storage endpoint | `S3_ENDPOINT` | Embedded storage needs none. External storage uses **`S3_INTERNAL_ENDPOINT`**, plus `S3_PUBLIC_ENDPOINT` for presigned browser transfers. `S3_ENDPOINT` still works but is deprecated, and **Maintenance** flags it |
 | Secrets | `AUTH_SECRET` | `AUTH_SECRET` only, in a single container. Worker, broker, and playback secrets are generated or derived. External workers still need explicit shared values |
 | Audiobooks | Stored in v4 format | Old audiobooks are deleted. Regenerate them from the reader |
 | TTS audio cache | v4 cache | Deleted and rebuilt as you listen |
@@ -95,7 +95,7 @@ docker run --name openreader \
 - Off localhost, add `-e COMPUTE_WORKER_PUBLIC_URL=http://<your-host>:8081` (or your HTTPS worker URL).
 - Keep any `API_BASE` / `API_KEY` lines you had. They only seed a shared provider on first boot.
 - Remove `-e ADMIN_EMAILS=...`. It does nothing in v5.
-- Remove `-e S3_ENDPOINT=...`. Embedded storage needs no endpoint in v5. With external S3 storage, rename it to `-e S3_INTERNAL_ENDPOINT=...` instead. Unless it is a `localhost` address, v5 won't start while it is set, so it can't switch your documents to a different store.
+- Remove `-e S3_ENDPOINT=...`. Embedded storage needs no endpoint in v5. With external S3 storage, rename it to `-e S3_INTERNAL_ENDPOINT=...` instead.
 
 </TabItem>
 <TabItem value="compose" label="Docker Compose">
@@ -174,7 +174,7 @@ Deployments without OpenReader's startup process, including Vercel, run both ste
 1. Export any audiobooks you want to keep (step 1 above).
 2. Take the v4 app offline, then back up Postgres and the S3 bucket.
 3. From a v5 checkout, with the production `POSTGRES_URL` set, run `pnpm migrate`.
-4. Rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT` wherever it is set (Vercel, the worker host, your shell); v5 refuses to start with only `S3_ENDPOINT`. With the production S3 settings set (`S3_INTERNAL_ENDPOINT`, bucket, region, keys, `S3_FORCE_PATH_STYLE` and `S3_PREFIX`), run `pnpm migrate-decommission` once. It deletes only the folders listed above and is safe to run again.
+4. Rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT` wherever it is set (Vercel, the worker host, your shell), and set `S3_PUBLIC_ENDPOINT` on Vercel to the HTTPS address browsers download from. `S3_ENDPOINT` still works but is deprecated. With the production S3 settings set (`S3_INTERNAL_ENDPOINT`, bucket, region, keys, `S3_FORCE_PATH_STYLE` and `S3_PREFIX`), run `pnpm migrate-decommission` once. It deletes only the folders listed above and is safe to run again.
 5. Deploy the v5 [compute worker](./compute-worker), then the app, as described in [Vercel + External Worker](./vercel-deployment).
 6. Check the deployment (step 5 above) before restoring traffic.
 

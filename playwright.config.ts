@@ -47,6 +47,9 @@ export default defineConfig({
       S3_BUCKET: 'openreader-e2e',
       S3_REGION: 'us-east-1',
       S3_INTERNAL_ENDPOINT: 'http://127.0.0.1:8333',
+      // A leftover v4 setting the system check flags, so the first administrator
+      // always meets the setup check. Embedded storage ignores it.
+      S3_ENDPOINT: 'http://127.0.0.1:8333',
       S3_BROWSER_TRANSPORT: 'proxy',
       S3_FORCE_PATH_STYLE: 'true',
       S3_PREFIX: 'openreader-e2e',

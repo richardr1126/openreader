@@ -73,7 +73,8 @@ credential account and a durable `initialAdminBootstrapped` marker in one
 database transaction. The initial account is active but not yet an admin.
 The operator signs in and changes the initial password in **Settings →
 Account**. The credential update activates a managed administrator grant and
-revokes other sessions. Account email delivery, when enabled, additionally
+revokes other sessions. Once the session is an admin, the `setup` onboarding step
+runs the Maintenance system check and lists anything that is not OK. Account email delivery, when enabled, additionally
 requires address verification before the initial sign-in.
 
 The marker prevents replay across processes, restarts, and deletion of the

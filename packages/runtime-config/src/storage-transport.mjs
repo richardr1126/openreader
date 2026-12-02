@@ -26,9 +26,6 @@ function endpoint(value, name, { requireHttps = false } = {}) {
   return parsed.toString().replace(/\/$/, '');
 }
 
-/** v4's S3_ENDPOINT, which v5 split into internal and public endpoints, is not read. */
-export const RENAMED_S3_ENDPOINT_FIX = 'S3_ENDPOINT is no longer read: rename it to S3_INTERNAL_ENDPOINT, and set S3_PUBLIC_ENDPOINT to the HTTPS address browsers use for presigned transfers.';
-
 export function isEmbeddedStorage(env = process.env) {
   return bool(env.USE_EMBEDDED_WEED_MINI, true);
 }
@@ -41,8 +38,13 @@ export function resolveStorageTransport(env = process.env, options = {}) {
     throw new Error('S3_BROWSER_TRANSPORT must be one of: auto, proxy, presigned.');
   }
 
-  const internalEndpoint = endpoint(env.S3_INTERNAL_ENDPOINT?.trim(), 'S3_INTERNAL_ENDPOINT');
-  if (!internalEndpoint && env.S3_ENDPOINT?.trim()) throw new Error(RENAMED_S3_ENDPOINT_FIX);
+  // S3_ENDPOINT is v4's single endpoint, still honoured in place of either
+  // address that is unset. Settings → Maintenance asks admins to replace it.
+  // Embedded storage is served from loopback, so it never names its public address.
+  const legacyEndpoint = env.S3_ENDPOINT?.trim();
+  const internalEndpoint = env.S3_INTERNAL_ENDPOINT?.trim()
+    ? endpoint(env.S3_INTERNAL_ENDPOINT.trim(), 'S3_INTERNAL_ENDPOINT')
+    : endpoint(legacyEndpoint, 'S3_ENDPOINT');
   const explicitPublicEndpoint = endpoint(env.S3_PUBLIC_ENDPOINT?.trim(), 'S3_PUBLIC_ENDPOINT', { requireHttps: true });
 
   let mode = configured;
@@ -60,7 +62,9 @@ export function resolveStorageTransport(env = process.env, options = {}) {
     throw new Error('S3_BROWSER_TRANSPORT=proxy is not supported on Vercel/cloud request-duration hosting. Use presigned with S3_PUBLIC_ENDPOINT.');
   }
 
-  const publicEndpoint = mode === 'presigned' ? explicitPublicEndpoint : undefined;
+  const publicEndpoint = mode === 'presigned'
+    ? explicitPublicEndpoint || (embedded ? undefined : endpoint(legacyEndpoint, 'S3_ENDPOINT', { requireHttps: true }))
+    : undefined;
   if (mode === 'presigned' && !publicEndpoint) {
     throw new Error('S3_BROWSER_TRANSPORT=presigned requires S3_PUBLIC_ENDPOINT.');
   }

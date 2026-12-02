@@ -18,7 +18,7 @@ import * as authSchemaSqlite from "@openreader/database/schema-auth-sqlite";
 import * as authSchemaPostgres from "@openreader/database/schema-auth-postgres";
 import { hashForLog, serverLogger } from '@/lib/server/logger';
 import { logDegraded, logServerError } from '@/lib/server/errors/logging';
-import { tryGetOrigin } from "@/lib/shared/urls";
+import { trustedOriginsFromEnv } from "@/lib/shared/urls";
 import { isAccountEmailEnabled } from '@/lib/server/admin/email-settings';
 import { oauthPlugins } from '@/lib/server/auth/oauth';
 import { getClientIp } from '@/lib/server/rate-limit/request-ip';
@@ -32,22 +32,7 @@ import { hashIp } from './ip-privacy';
 
 
 export function getTrustedOrigins(): string[] {
-  const origins = new Set<string>();
-  const baseOrigin = tryGetOrigin(process.env.BASE_URL);
-  if (baseOrigin) origins.add(baseOrigin);
-
-  // Comma-separated list for local multi-host setups (e.g., localhost + LAN IP).
-  const extra = (process.env.AUTH_TRUSTED_ORIGINS || '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean);
-
-  for (const candidate of extra) {
-    const origin = tryGetOrigin(candidate);
-    if (origin) origins.add(origin);
-  }
-
-  return Array.from(origins);
+  return trustedOriginsFromEnv(process.env);
 }
 
 function envFlagEnabled(name: string, defaultValue: boolean): boolean {
