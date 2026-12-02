@@ -69,11 +69,14 @@ the tool that runs it without reading descriptions. No two tools share a command
   "cli": {
     "commands": [
       {
-        "name": "docs list",
-        "usage": "docs list [--search <value>] [--limit <n>] [--cursor <value>] [--folder <value>]",
-        "summary": "List documents in the library, newest first.",
-        "args": [],
-        "flags": { "search": { "type": "string", "description": "Text to find in document names." } }
+        "name": "docs add",
+        "usage": "docs add <source> [--name <value>] [--folder <value>]",
+        "summary": "Add a document from a public URL, \"-\" to save the text sent in input, ...",
+        "args": ["source"],
+        "flags": {
+          "name": { "type": "string", "description": "Document name. ..." },
+          "folder": { "type": "string", "description": "ID of the folder to add it to." }
+        }
       }
     ],
     "input": "input"
@@ -81,8 +84,8 @@ the tool that runs it without reading descriptions. No two tools share a command
 }
 ```
 
-`args` are the positional arguments in order; one ending in `...` takes the rest of
-the line. A flag's `type` is `string`, `number` or `integer`. `input`, on
+That is part of `openreader_docs`'s `_meta`. `args` are the positional arguments in
+order; one ending in `...` takes the rest of the line. A flag's `type` is `string`, `number` or `integer`. `input`, on
 `openreader_docs` only, names the tool argument that takes a command's text, such as
 the Markdown for `docs add -`.
 
