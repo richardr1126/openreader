@@ -33,7 +33,7 @@ import type { BaseDocument } from '@/types/documents';
 import type { DocumentUploadResource } from '@/types/document-api';
 import type { AudiobookCaller } from '@/lib/server/audiobooks/audiobooks';
 import type { Audiobook } from '@/types/tts-export';
-import { CliUsageError, commandsFor, helpText, parseCommand, type CliCommand } from './cli';
+import { CliUsageError, cliMeta, commandsFor, helpText, parseCommand, type CliCommand } from './cli';
 
 export function mcpAuthInfo(token: string, principal: ApiPrincipal, resource: string, resourceMetadataUrl: string): AuthInfo {
   return { token, clientId: principal.clientId ?? '', scopes: [...principal.scopes], resource: new URL(resource),
@@ -565,6 +565,7 @@ export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServe
     inputSchema: z.object({ command: commandLine }),
     annotations: { readOnlyHint: true },
     scopeChallenge: scope('documents:read'),
+    _meta: cliMeta(readCommands),
   }, ({ command: line }) => runCommand('openreader', readCommands, line, context()));
 
   server.registerTool('openreader_docs', {
@@ -577,6 +578,7 @@ export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServe
     // Adding fetches public links; none of these commands removes anything.
     annotations: { openWorldHint: true, destructiveHint: false },
     scopeChallenge: scope('documents:write'),
+    _meta: cliMeta(docsCommands, 'input'),
   }, ({ command: line, input }) => runCommand('openreader_docs', docsCommands, line, context(input)));
 
   server.registerTool('openreader_delete', {
@@ -585,6 +587,7 @@ export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServe
     inputSchema: z.object({ command: commandLine }),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     scopeChallenge: scope('documents:write'),
+    _meta: cliMeta(deleteCommands),
   }, ({ command: line }) => runCommand('openreader_delete', deleteCommands, line, context()));
 
   server.registerTool('openreader_audio', {
@@ -594,6 +597,7 @@ export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServe
     // Cancelling keeps the generated audio, and creating again resumes it.
     annotations: { idempotentHint: true, destructiveHint: false },
     scopeChallenge: scope('audio:generate'),
+    _meta: cliMeta(audioCommands),
   }, ({ command: line }) => runCommand('openreader_audio', audioCommands, line, context()));
 
   server.registerTool('openreader_reader', {
@@ -602,6 +606,7 @@ export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServe
     inputSchema: z.object({ command: commandLine }),
     annotations: { readOnlyHint: true },
     scopeChallenge: scope('reader:read'),
+    _meta: cliMeta(readerCommands),
   }, ({ command: line }) => runCommand('openreader_reader', readerCommands, line, context()));
 
   server.registerTool('openreader_control', {
@@ -611,6 +616,7 @@ export function createMcpServer({ authInfo }: { authInfo?: AuthInfo }): McpServe
     // Moving and playing change only what the user's open reader shows.
     annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     scopeChallenge: scope('reader:control'),
+    _meta: cliMeta(controlCommands),
   }, ({ command: line }) => runCommand('openreader_control', controlCommands, line, context()));
 
   return server;
