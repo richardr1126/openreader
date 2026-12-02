@@ -81,6 +81,12 @@ describe('server system check', () => {
     expect(byId(report, 'providers')).toMatchObject({ status: 'warn', fix: expect.stringContaining('Providers') });
   });
 
+  test('asks an admin to replace a v4 S3_ENDPOINT, which still works', async () => {
+    const report = await realRunSystemCheck({ ...okDeps, env: { ...okDeps.env, S3_ENDPOINT: 'http://192.168.0.20:8333' } });
+
+    expect(byId(report, 's3-endpoint')).toMatchObject({ status: 'warn', fix: expect.stringContaining('S3_INTERNAL_ENDPOINT') });
+  });
+
   test('reports missing worker and storage configuration without probing', async () => {
     delete process.env.COMPUTE_WORKER_URL;
     mocks.isS3Configured.mockReturnValue(false);
@@ -112,7 +118,12 @@ describe('admin system check route', () => {
 });
 
 describe('browser system check', () => {
-  const base = { pageOrigin: 'http://localhost:3003', baseUrl: 'http://localhost:3003', workerPublicUrl: 'http://localhost:8081' };
+  const base = {
+    pageOrigin: 'http://localhost:3003',
+    baseUrl: 'http://localhost:3003',
+    trustedOrigins: ['http://localhost:3003'],
+    workerPublicUrl: 'http://localhost:8081',
+  };
 
   test('confirms matching addresses and a reachable worker', () => {
     const items = evaluateBrowserChecks({ ...base, workerProbe: 'reachable' });
@@ -124,6 +135,18 @@ describe('browser system check', () => {
     expect(item).toMatchObject({ id: 'base-url', status: 'warn', fix: expect.stringContaining('AUTH_TRUSTED_ORIGINS') });
   });
 
+  test('accepts an address listed in AUTH_TRUSTED_ORIGINS, as sign-in does', () => {
+    const [item] = evaluateBrowserChecks({
+      ...base,
+      pageOrigin: 'http://localhost:3003',
+      baseUrl: 'http://192.168.0.20:3003',
+      trustedOrigins: ['http://192.168.0.20:3003', 'http://localhost:3003'],
+      workerProbe: 'reachable',
+    });
+    expect(item).toMatchObject({ id: 'base-url', status: 'ok', detail: expect.stringContaining('AUTH_TRUSTED_ORIGINS') });
+    expect(item.fix).toBeUndefined();
+  });
+
   test('flags an unreachable worker with the port and public URL fix', () => {
     const item = evaluateBrowserChecks({ ...base, workerProbe: 'unreachable' }).find((entry) => entry.id === 'worker-public-url');
     expect(item).toMatchObject({ status: 'error', fix: expect.stringContaining('COMPUTE_WORKER_PUBLIC_URL') });
@@ -133,6 +156,7 @@ describe('browser system check', () => {
     const items = evaluateBrowserChecks({
       pageOrigin: 'https://reader.example.com',
       baseUrl: 'https://reader.example.com',
+      trustedOrigins: ['https://reader.example.com'],
       workerPublicUrl: 'http://reader.example.com:8081',
       workerProbe: 'reachable',
     });
@@ -149,6 +173,6 @@ describe('browser system check', () => {
   });
 
   test('omits browser checks that have nothing to compare', () => {
-    expect(evaluateBrowserChecks({ pageOrigin: 'http://localhost:3003', baseUrl: null, workerPublicUrl: null, workerProbe: null })).toEqual([]);
+    expect(evaluateBrowserChecks({ pageOrigin: 'http://localhost:3003', baseUrl: null, trustedOrigins: [], workerPublicUrl: null, workerProbe: null })).toEqual([]);
   });
 });

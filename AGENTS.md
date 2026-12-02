@@ -250,7 +250,9 @@ caused conflicts, high CPU, misleading failures, and overheating.
   when upgrade behavior changes. Never reference pre-v5 storage prefixes from v5
   runtime code; `runV4Decommission` alone owns the legacy purge.
 - **Settings → Admin → Maintenance** (`/api/admin/system-check`) is the admin-facing
-  health check. Prefer extending it over adding a setup wizard.
+  health check. Prefer extending it over adding a setup wizard. The `setup` onboarding
+  step (`SetupCheckModal`, before the changelog) runs the same check once per app
+  version for each admin and opens only when a row is not OK.
 - Example Compose files ship local-only defaults for some secrets. Do not add new
   known-default secrets; the slim files generate the broker token at startup.
 

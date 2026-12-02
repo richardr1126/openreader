@@ -218,6 +218,13 @@
       "when": 1795978826938,
       "tag": "0030_precise_highlights",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1796175051655,
+      "tag": "0031_setup_check",
+      "breakpoints": true
     }
   ]
 }

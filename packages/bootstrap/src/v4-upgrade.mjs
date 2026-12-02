@@ -45,7 +45,7 @@ export function formatV4UpgradeNotice() {
     '  - Migrations run now and cannot be reversed. If you have not backed up your database and storage, stop and do that first.',
     '  - v4 audiobooks and the v4 TTS audio cache are permanently deleted during this upgrade. Regenerate audiobooks from the reader afterward.',
     '  - ADMIN_EMAILS is no longer used. Existing administrators keep their access.',
-    '  - S3_ENDPOINT is no longer read: remove it with embedded storage, or rename it to S3_INTERNAL_ENDPOINT for external storage.',
+    '  - S3_ENDPOINT is deprecated: remove it with embedded storage. With external storage, rename it to S3_INTERNAL_ENDPOINT, and also set S3_PUBLIC_ENDPOINT if browsers download from storage directly (presigned).',
     '  - Playback audio is served by the compute worker: publish port 8081 and, off localhost, set COMPUTE_WORKER_PUBLIC_URL.',
     '  - Step-by-step guide: https://docs.openreader.richardr.dev/deploy/upgrade-from-v4',
   ].join('\n');

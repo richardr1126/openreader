@@ -4,7 +4,6 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import * as dotenv from 'dotenv';
-import { RENAMED_S3_ENDPOINT_FIX } from '@openreader/runtime-config/storage-transport';
 import {
   DeleteObjectsCommand,
   ListObjectsV2Command,
@@ -73,9 +72,7 @@ function parseS3ConfigFromEnv(env) {
   const region = env.S3_REGION?.trim();
   const accessKeyId = env.S3_ACCESS_KEY_ID?.trim();
   const secretAccessKey = env.S3_SECRET_ACCESS_KEY?.trim();
-  const endpoint = env.S3_INTERNAL_ENDPOINT?.trim();
-  // Without this the client would silently fall back to AWS's default endpoint.
-  if (!endpoint && env.S3_ENDPOINT?.trim()) throw new Error(RENAMED_S3_ENDPOINT_FIX);
+  const endpoint = env.S3_INTERNAL_ENDPOINT?.trim() || env.S3_ENDPOINT?.trim();
 
   if (!bucket || !region || !accessKeyId || !secretAccessKey) {
     throw new Error('S3 is not configured. Required env vars: S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY.');

@@ -10,6 +10,8 @@ export type OnboardingState = {
   /** Days an idle guest is kept; null for accounts and while guests aren't being deleted. */
   guestRetentionDays: number | null;
   guestRetentionSeenDays: number | null;
+  /** App version an admin last ran the onboarding setup check on. */
+  setupCheckSeenVersion: string | null;
 };
 
 async function fetchOnboarding(signal?: AbortSignal): Promise<OnboardingState> {
@@ -25,7 +27,12 @@ export function useOnboardingState() {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => fetchOnboarding(signal), enabled: !isPending });
   const mutation = useMutation({
-    mutationFn: async (patch: { privacyAccepted?: boolean; lastSeenAppVersion?: string; guestRetentionSeenDays?: number }) => {
+    mutationFn: async (patch: {
+      privacyAccepted?: boolean;
+      lastSeenAppVersion?: string;
+      guestRetentionSeenDays?: number;
+      setupCheckSeenVersion?: string;
+    }) => {
       const res = await fetch('/api/user/state/onboarding', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -44,6 +51,7 @@ export function useOnboardingState() {
         lastSeenAppVersion: patch.lastSeenAppVersion ?? current?.lastSeenAppVersion ?? null,
         guestRetentionDays: current?.guestRetentionDays ?? null,
         guestRetentionSeenDays: patch.guestRetentionSeenDays ?? current?.guestRetentionSeenDays ?? null,
+        setupCheckSeenVersion: patch.setupCheckSeenVersion ?? current?.setupCheckSeenVersion ?? null,
       }));
       return { previous };
     },

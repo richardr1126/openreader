@@ -31,6 +31,7 @@ describe('onboarding flow resolver', () => {
       claimHasData: false,
       guestRetentionPending: true,
       voicesPending: true,
+      setupPending: false,
       changelogPending: true,
     };
     expect(resolveNextOnboardingStep(snapshot)).toBe('privacy');
@@ -45,6 +46,7 @@ describe('onboarding flow resolver', () => {
       claimHasData: true,
       guestRetentionPending: false,
       voicesPending: false,
+      setupPending: false,
       changelogPending: true,
     });
 
@@ -59,6 +61,7 @@ describe('onboarding flow resolver', () => {
       claimHasData: true,
       guestRetentionPending: false,
       voicesPending: false,
+      setupPending: false,
       changelogPending: true,
     });
 
@@ -73,10 +76,27 @@ describe('onboarding flow resolver', () => {
       claimHasData: false,
       guestRetentionPending: false,
       voicesPending: true,
+      setupPending: false,
       changelogPending: true,
     });
 
     expect(step).toBe('voices');
+  });
+
+  test('resolves the admin setup check after voices and before the changelog', () => {
+    const snapshot = {
+      privacyRequired: false,
+      privacyAccepted: true,
+      claimEligible: false,
+      claimHasData: false,
+      guestRetentionPending: false,
+      voicesPending: true,
+      setupPending: true,
+      changelogPending: true,
+    };
+    expect(resolveNextOnboardingStep(snapshot)).toBe('voices');
+    expect(resolveNextOnboardingStep({ ...snapshot, voicesPending: false })).toBe('setup');
+    expect(resolveNextOnboardingStep({ ...snapshot, voicesPending: false, setupPending: false })).toBe('changelog');
   });
 
   test('resolves changelog when prior steps are clear', () => {
@@ -87,6 +107,7 @@ describe('onboarding flow resolver', () => {
       claimHasData: false,
       guestRetentionPending: false,
       voicesPending: false,
+      setupPending: false,
       changelogPending: true,
     });
 
@@ -101,6 +122,7 @@ describe('onboarding flow resolver', () => {
       claimHasData: false,
       guestRetentionPending: false,
       voicesPending: false,
+      setupPending: false,
       changelogPending: false,
     });
     const minimalStep = resolveNextOnboardingStep({
@@ -110,6 +132,7 @@ describe('onboarding flow resolver', () => {
       claimHasData: false,
       guestRetentionPending: false,
       voicesPending: false,
+      setupPending: false,
       changelogPending: false,
     });
 

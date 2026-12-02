@@ -8,6 +8,8 @@ import { PrivacyModal } from '@/components/PrivacyModal';
 import { ChangelogModal } from '@/components/settings/ChangelogModal';
 import { useLocalVoices } from '@/components/admin/useLocalVoices';
 import { VoicesSetupModal } from '@/components/admin/VoicesSetupModal';
+import { SetupCheckModal } from '@/components/admin/SetupCheckModal';
+import { useSystemCheck } from '@/components/admin/useSystemCheck';
 import { useSharedProviders } from '@/hooks/useSharedProviders';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
@@ -25,7 +27,7 @@ import { EMPTY_CLAIM_COUNTS, useClaimData } from '@/hooks/useClaimData';
 import type { ClaimableCounts } from '@/types/client';
 import { isLocalTtsProviderType } from '@openreader/tts/provider-catalog';
 
-type BlockingModal = 'privacy' | 'claim' | 'guestRetention' | 'voices';
+type BlockingModal = 'privacy' | 'claim' | 'guestRetention' | 'voices' | 'setup';
 
 type OnboardingFlowContextValue = {
   openChangelog: () => void;
@@ -58,6 +60,26 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
     && !voices.installed && !voices.downloading && !voices.status?.downloading
     && !sharedProviders.some((provider) => !isLocalTtsProviderType(provider.providerType));
   const voicesHandledRef = useRef(false);
+
+  // Admins get the system check once per app version, including the first
+  // administrator right after activation. It only interrupts when something
+  // needs fixing.
+  const { appVersion } = runtimeConfig;
+  const setupCheckDue = Boolean(user?.isAdmin) && onboardingQuery.data !== undefined
+    && onboardingQuery.data.setupCheckSeenVersion !== appVersion;
+  const setupCheck = useSystemCheck({ enabled: setupCheckDue });
+  const setupProblems = useMemo(
+    () => setupCheck.data?.filter((item) => item.status !== 'ok') ?? [],
+    [setupCheck.data],
+  );
+  const setupCheckLoading = setupCheckDue && !setupCheck.data && !setupCheck.error;
+  const setupCheckPending = setupCheckDue && setupProblems.length > 0;
+  useEffect(() => {
+    // A clean or failed check has nothing to show; record it as seen.
+    if (setupCheckDue && (setupCheck.error || (setupCheck.data && setupProblems.length === 0))) {
+      saveOnboarding({ setupCheckSeenVersion: appVersion });
+    }
+  }, [appVersion, saveOnboarding, setupCheck.data, setupCheck.error, setupCheckDue, setupProblems.length]);
   const guestRetentionDays = onboardingQuery.data?.guestRetentionDays ?? null;
   const guestRetentionHandledRef = useRef(false);
   const [activeBlockingModal, setActiveBlockingModal] = useState<BlockingModal | null>(null);
@@ -131,9 +153,9 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // Decide the voices step only once its inputs have loaded, so it never
-    // opens over the changelog.
-    if (voicesLoading) return;
+    // Decide the voices and setup steps only once their inputs have loaded, so
+    // they never open over the changelog.
+    if (voicesLoading || setupCheckLoading) return;
 
     const nextStep = resolveNextOnboardingStep({
       privacyRequired,
@@ -145,10 +167,12 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
       // Once open, the step stays until the owner chooses, even as the
       // download it started changes what voicesNeeded reads.
       voicesPending: !voicesHandledRef.current && (activeBlockingModal === 'voices' || voicesNeeded),
+      setupPending: setupCheckPending,
       changelogPending: pendingChangelogOpenRef.current,
     });
 
-    const nextBlockingModal = nextStep === 'privacy' || nextStep === 'claim' || nextStep === 'guestRetention' || nextStep === 'voices'
+    const nextBlockingModal = nextStep === 'privacy' || nextStep === 'claim' || nextStep === 'guestRetention'
+      || nextStep === 'voices' || nextStep === 'setup'
       ? nextStep
       : null;
     // Close the current step first; the flow runs again once none is open.
@@ -179,11 +203,16 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    if (nextStep === 'setup') {
+      setActiveBlockingModal('setup');
+      return;
+    }
+
     if (nextStep === 'changelog') {
       pendingChangelogOpenRef.current = false;
       setIsChangelogOpen(true);
     }
-  }, [activeBlockingModal, guestRetentionDays, installProfile, isAnonymous, onboardingQuery.data, refetchClaimCounts, userId, voicesLoading, voicesNeeded]);
+  }, [activeBlockingModal, guestRetentionDays, installProfile, isAnonymous, onboardingQuery.data, refetchClaimCounts, setupCheckLoading, setupCheckPending, userId, voicesLoading, voicesNeeded]);
 
   useEffect(() => {
     const previousUserId = currentUserIdRef.current;
@@ -232,9 +261,16 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
     if (useService) router.push('/app/settings?section=providers');
   }, [router]);
 
+  const handleSetupCheckClosed = useCallback((openMaintenance: boolean) => {
+    // A failed save only means the check runs again on the next load.
+    saveOnboarding({ setupCheckSeenVersion: appVersion });
+    setActiveBlockingModal(null);
+    if (openMaintenance) router.push('/app/settings?section=maintenance');
+  }, [appVersion, router, saveOnboarding]);
+
   useEffect(() => {
     void runFlow();
-  }, [isAnonymous, onboardingQuery.data, runFlow, userId, voicesLoading, voicesNeeded]);
+  }, [isAnonymous, onboardingQuery.data, runFlow, setupCheckLoading, setupCheckPending, userId, voicesLoading, voicesNeeded]);
 
   useEffect(() => {
     return scheduleChangelogCheck({
@@ -283,6 +319,12 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
         voices={voices}
         onContinue={() => handleVoicesChosen(false)}
         onUseService={() => handleVoicesChosen(true)}
+      />
+      <SetupCheckModal
+        isOpen={activeBlockingModal === 'setup'}
+        problems={setupProblems}
+        onClose={() => handleSetupCheckClosed(false)}
+        onOpenMaintenance={() => handleSetupCheckClosed(true)}
       />
       <ChangelogModal
         open={isChangelogOpen}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { RENAMED_S3_ENDPOINT_FIX, resolveStorageTransport } from '@openreader/runtime-config/storage-transport';
+import { resolveStorageTransport } from '@openreader/runtime-config/storage-transport';
 
 const base = {
   S3_INTERNAL_ENDPOINT: 'http://seaweedfs:8333',
@@ -36,12 +36,23 @@ describe('storage transport resolution', () => {
     expect(() => resolve({ ...base, USE_EMBEDDED_WEED_MINI: 'false', S3_PUBLIC_ENDPOINT: 'https://reader.example/s3' })).toThrow('path-mounted');
   });
 
-  test('rejects S3_ENDPOINT alone with the rename fix instead of using it', () => {
-    expect(() => resolve({
+  test('still uses a v4 S3_ENDPOINT for whichever endpoint is unset', () => {
+    expect(resolve({
       ...base,
       S3_INTERNAL_ENDPOINT: '',
       S3_ENDPOINT: 'https://s3.reader.example',
       S3_BROWSER_TRANSPORT: 'presigned',
-    })).toThrow(RENAMED_S3_ENDPOINT_FIX);
+    })).toEqual({
+      mode: 'presigned',
+      internalEndpoint: 'https://s3.reader.example',
+      publicEndpoint: 'https://s3.reader.example',
+    });
+    expect(resolve({
+      ...base,
+      S3_ENDPOINT: 'https://legacy.reader.example',
+      S3_PUBLIC_ENDPOINT: 'https://public.reader.example',
+      S3_BROWSER_TRANSPORT: 'presigned',
+    })).toMatchObject({ internalEndpoint: 'http://seaweedfs:8333', publicEndpoint: 'https://public.reader.example' });
   });
+
 });

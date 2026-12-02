@@ -130,6 +130,8 @@ export const userOnboarding = pgTable('user_onboarding', {
   privacyAcceptedAtMs: bigint('privacy_accepted_at_ms', { mode: 'number' }),
   lastSeenAppVersion: text('last_seen_app_version'),
   guestRetentionSeenDays: integer('guest_retention_seen_days'),
+  /** App version an admin last ran the onboarding setup check on. */
+  setupCheckSeenVersion: text('setup_check_seen_version'),
   createdAt: bigint('created_at', { mode: 'number' }).default(PG_NOW_MS),
   updatedAt: bigint('updated_at', { mode: 'number' }).default(PG_NOW_MS),
 });

@@ -17,6 +17,7 @@ async function readOnboarding({ auth, ownerUserId }: ResolvedUserStateScope) {
     privacyAcceptedAtMs: row?.privacyAcceptedAtMs == null ? null : Number(row.privacyAcceptedAtMs),
     lastSeenAppVersion: row?.lastSeenAppVersion ?? null,
     guestRetentionSeenDays: row?.guestRetentionSeenDays ?? null,
+    setupCheckSeenVersion: row?.setupCheckSeenVersion ?? null,
     guestRetentionDays: auth.user?.isAnonymous ? await getGuestRetentionDays() : null,
   };
 }
@@ -42,6 +43,7 @@ export async function PATCH(req: NextRequest) {
       privacyAccepted?: unknown;
       lastSeenAppVersion?: unknown;
       guestRetentionSeenDays?: unknown;
+      setupCheckSeenVersion?: unknown;
     } | null;
     const now = nowTimestampMs();
     const privacyAcceptedAtMs = body?.privacyAccepted === true
@@ -53,7 +55,13 @@ export async function PATCH(req: NextRequest) {
     const guestRetentionSeenDays = Number.isInteger(body?.guestRetentionSeenDays) && Number(body?.guestRetentionSeenDays) > 0
       ? Number(body?.guestRetentionSeenDays)
       : undefined;
-    if (privacyAcceptedAtMs === undefined && lastSeenAppVersion === undefined && guestRetentionSeenDays === undefined) {
+    const setupCheckSeenVersion = typeof body?.setupCheckSeenVersion === 'string' && body.setupCheckSeenVersion.trim()
+      ? body.setupCheckSeenVersion.trim().slice(0, 64)
+      : undefined;
+    if (
+      privacyAcceptedAtMs === undefined && lastSeenAppVersion === undefined
+      && guestRetentionSeenDays === undefined && setupCheckSeenVersion === undefined
+    ) {
       return NextResponse.json({ error: 'No valid onboarding fields provided' }, { status: 400 });
     }
     await db.insert(userOnboarding).values({
@@ -61,6 +69,7 @@ export async function PATCH(req: NextRequest) {
       privacyAcceptedAtMs: privacyAcceptedAtMs ?? null,
       lastSeenAppVersion: lastSeenAppVersion ?? null,
       guestRetentionSeenDays: guestRetentionSeenDays ?? null,
+      setupCheckSeenVersion: setupCheckSeenVersion ?? null,
       updatedAt: now,
     }).onConflictDoUpdate({
       target: [userOnboarding.userId],
@@ -68,6 +77,7 @@ export async function PATCH(req: NextRequest) {
         ...(privacyAcceptedAtMs !== undefined ? { privacyAcceptedAtMs } : {}),
         ...(lastSeenAppVersion !== undefined ? { lastSeenAppVersion } : {}),
         ...(guestRetentionSeenDays !== undefined ? { guestRetentionSeenDays } : {}),
+        ...(setupCheckSeenVersion !== undefined ? { setupCheckSeenVersion } : {}),
         updatedAt: now,
       },
     });

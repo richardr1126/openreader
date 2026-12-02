@@ -1,4 +1,4 @@
-export type OnboardingStep = 'privacy' | 'claim' | 'guestRetention' | 'voices' | 'changelog' | 'done';
+export type OnboardingStep = 'privacy' | 'claim' | 'guestRetention' | 'voices' | 'setup' | 'changelog' | 'done';
 
 export type OnboardingStepSnapshot = {
   privacyRequired: boolean;
@@ -8,6 +8,8 @@ export type OnboardingStepSnapshot = {
   guestRetentionPending: boolean;
   /** Desktop with no usable voice yet: Kokoro not downloaded and no voice service. */
   voicesPending: boolean;
+  /** An admin's once-per-version system check found something to fix. */
+  setupPending: boolean;
   changelogPending: boolean;
 };
 
@@ -35,6 +37,10 @@ export function resolveNextOnboardingStep(snapshot: OnboardingStepSnapshot): Onb
 
   if (snapshot.voicesPending) {
     return 'voices';
+  }
+
+  if (snapshot.setupPending) {
+    return 'setup';
   }
 
   if (snapshot.changelogPending) {

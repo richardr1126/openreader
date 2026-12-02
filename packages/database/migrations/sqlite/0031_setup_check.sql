@@ -1,0 +1,1 @@
+ALTER TABLE `user_onboarding` ADD `setup_check_seen_version` text;
