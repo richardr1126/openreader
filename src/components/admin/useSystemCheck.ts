@@ -11,6 +11,9 @@ import {
 } from '@/lib/shared/system-check';
 
 const PROBE_TIMEOUT_MS = 4_000;
+// Above the server's worst case (its probes run in parallel, each capped at 4s),
+// so only a stuck request fails; a failed check never holds up onboarding.
+const CHECK_TIMEOUT_MS = 15_000;
 
 // A no-cors request resolves (opaque) when the worker answers and rejects when the
 // browser cannot connect, which is exactly what playback audio depends on.
@@ -28,7 +31,10 @@ async function probeWorkerFromBrowser(workerPublicUrl: string): Promise<WorkerPr
 }
 
 async function loadChecks(): Promise<SystemCheckItem[]> {
-  const res = await fetch('/api/admin/system-check', { cache: 'no-store' });
+  const res = await fetch('/api/admin/system-check', {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const report = (await res.json()) as SystemCheckReport;
   const workerProbe = report.workerPublicUrl ? await probeWorkerFromBrowser(report.workerPublicUrl) : null;
@@ -53,6 +59,7 @@ export function useSystemCheck({ enabled }: { enabled: boolean }) {
     queryFn: loadChecks,
     enabled: enabled && Boolean(userId),
     staleTime: 0,
+    retry: false,
     refetchOnWindowFocus: false,
   });
 }

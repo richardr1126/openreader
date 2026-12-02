@@ -39,6 +39,7 @@ describe('storage transport resolution', () => {
   test('still uses a v4 S3_ENDPOINT for whichever endpoint is unset', () => {
     expect(resolve({
       ...base,
+      USE_EMBEDDED_WEED_MINI: 'false',
       S3_INTERNAL_ENDPOINT: '',
       S3_ENDPOINT: 'https://s3.reader.example',
       S3_BROWSER_TRANSPORT: 'presigned',
@@ -53,6 +54,15 @@ describe('storage transport resolution', () => {
       S3_PUBLIC_ENDPOINT: 'https://public.reader.example',
       S3_BROWSER_TRANSPORT: 'presigned',
     })).toMatchObject({ internalEndpoint: 'http://seaweedfs:8333', publicEndpoint: 'https://public.reader.example' });
+  });
+
+  test('never uses S3_ENDPOINT as the public address of embedded storage', () => {
+    expect(() => resolve({
+      ...base,
+      USE_EMBEDDED_WEED_MINI: 'true',
+      S3_ENDPOINT: 'https://old-store.example',
+      S3_BROWSER_TRANSPORT: 'presigned',
+    })).toThrow('requires S3_PUBLIC_ENDPOINT');
   });
 
 });

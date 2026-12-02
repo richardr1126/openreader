@@ -40,6 +40,7 @@ export function resolveStorageTransport(env = process.env, options = {}) {
 
   // S3_ENDPOINT is v4's single endpoint, still honoured in place of either
   // address that is unset. Settings → Maintenance asks admins to replace it.
+  // Embedded storage is served from loopback, so it never names its public address.
   const legacyEndpoint = env.S3_ENDPOINT?.trim();
   const internalEndpoint = env.S3_INTERNAL_ENDPOINT?.trim()
     ? endpoint(env.S3_INTERNAL_ENDPOINT.trim(), 'S3_INTERNAL_ENDPOINT')
@@ -62,7 +63,7 @@ export function resolveStorageTransport(env = process.env, options = {}) {
   }
 
   const publicEndpoint = mode === 'presigned'
-    ? explicitPublicEndpoint || endpoint(legacyEndpoint, 'S3_ENDPOINT', { requireHttps: true })
+    ? explicitPublicEndpoint || (embedded ? undefined : endpoint(legacyEndpoint, 'S3_ENDPOINT', { requireHttps: true }))
     : undefined;
   if (mode === 'presigned' && !publicEndpoint) {
     throw new Error('S3_BROWSER_TRANSPORT=presigned requires S3_PUBLIC_ENDPOINT.');

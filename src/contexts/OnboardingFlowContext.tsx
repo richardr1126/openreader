@@ -74,12 +74,17 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
   );
   const setupCheckLoading = setupCheckDue && !setupCheck.data && !setupCheck.error;
   const setupCheckPending = setupCheckDue && setupProblems.length > 0;
+  // A clean check has nothing to show, so it is recorded as seen, once per
+  // admin and version in this mount even if that save fails. A failed check
+  // records nothing and runs again on the next load.
+  const setupCheckAcknowledgedRef = useRef<string | null>(null);
   useEffect(() => {
-    // A clean or failed check has nothing to show; record it as seen.
-    if (setupCheckDue && (setupCheck.error || (setupCheck.data && setupProblems.length === 0))) {
-      saveOnboarding({ setupCheckSeenVersion: appVersion });
-    }
-  }, [appVersion, saveOnboarding, setupCheck.data, setupCheck.error, setupCheckDue, setupProblems.length]);
+    const key = `${userId}:${appVersion}`;
+    if (!setupCheckDue || !setupCheck.data || setupProblems.length > 0) return;
+    if (setupCheckAcknowledgedRef.current === key) return;
+    setupCheckAcknowledgedRef.current = key;
+    saveOnboarding({ setupCheckSeenVersion: appVersion });
+  }, [appVersion, saveOnboarding, setupCheck.data, setupCheckDue, setupProblems.length, userId]);
   const guestRetentionDays = onboardingQuery.data?.guestRetentionDays ?? null;
   const guestRetentionHandledRef = useRef(false);
   const [activeBlockingModal, setActiveBlockingModal] = useState<BlockingModal | null>(null);
