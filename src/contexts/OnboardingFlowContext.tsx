@@ -73,18 +73,20 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
     [setupCheck.data],
   );
   const setupCheckLoading = setupCheckDue && !setupCheck.data && !setupCheck.error;
-  const setupCheckPending = setupCheckDue && setupProblems.length > 0;
-  // A clean check has nothing to show, so it is recorded as seen, once per
-  // admin and version in this mount even if that save fails. A failed check
-  // records nothing and runs again on the next load.
-  const setupCheckAcknowledgedRef = useRef<string | null>(null);
+  // A clean or dismissed check is recorded as seen. This mount remembers it per
+  // admin and version even if that save fails, so the dialog never returns and
+  // the save is not resent; the stored version then makes it run again on the
+  // next load. A failed check records nothing and also runs again next load.
+  const setupCheckKey = `${userId}:${appVersion}`;
+  const [setupCheckDismissedKey, setSetupCheckDismissedKey] = useState<string | null>(null);
+  const setupCheckPending = setupCheckDue && setupCheckDismissedKey !== setupCheckKey && setupProblems.length > 0;
+  const setupCheckAutoSavedRef = useRef<string | null>(null);
   useEffect(() => {
-    const key = `${userId}:${appVersion}`;
     if (!setupCheckDue || !setupCheck.data || setupProblems.length > 0) return;
-    if (setupCheckAcknowledgedRef.current === key) return;
-    setupCheckAcknowledgedRef.current = key;
+    if (setupCheckAutoSavedRef.current === setupCheckKey) return;
+    setupCheckAutoSavedRef.current = setupCheckKey;
     saveOnboarding({ setupCheckSeenVersion: appVersion });
-  }, [appVersion, saveOnboarding, setupCheck.data, setupCheckDue, setupProblems.length, userId]);
+  }, [appVersion, saveOnboarding, setupCheck.data, setupCheckDue, setupCheckKey, setupProblems.length]);
   const guestRetentionDays = onboardingQuery.data?.guestRetentionDays ?? null;
   const guestRetentionHandledRef = useRef(false);
   const [activeBlockingModal, setActiveBlockingModal] = useState<BlockingModal | null>(null);
@@ -267,11 +269,11 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
   }, [router]);
 
   const handleSetupCheckClosed = useCallback((openMaintenance: boolean) => {
-    // A failed save only means the check runs again on the next load.
+    setSetupCheckDismissedKey(setupCheckKey);
     saveOnboarding({ setupCheckSeenVersion: appVersion });
     setActiveBlockingModal(null);
     if (openMaintenance) router.push('/app/settings?section=maintenance');
-  }, [appVersion, router, saveOnboarding]);
+  }, [appVersion, router, saveOnboarding, setupCheckKey]);
 
   useEffect(() => {
     void runFlow();
