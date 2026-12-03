@@ -504,9 +504,12 @@ export function createWorkerLoopController(input: {
     owner: object;
     consumer: Consumer;
     workerLabel: string;
+    /** Returns true, once, when this loop is no longer needed. */
+    retire?: () => boolean;
   }): Promise<void> => {
     const detached = () => input.isStopping() || stopRequested || !input.isOwnerActive(work.owner);
     while (!detached()) {
+      if (work.retire?.()) return;
       let msg: JsMsg | null = null;
       try {
         msg = await work.consumer.next({ expires: PULL_EXPIRES_MS });
@@ -641,6 +644,11 @@ export function createWorkerLoopController(input: {
       // slot instead of waiting (for hours) inside one worker.
       let documentLoopSlots = 0;
       let playbackLoopSlots = 0;
+      // One loop beyond capacity lets running work see that a listener is waiting,
+      // and one more stands in for each run draining without a slot.
+      const desiredPlaybackLoops = (): number => (
+        Math.max(1, Math.floor(input.getComputePolicy().worker.maxExecutingPerWorker)) + 1 + slotlessPlaybackRuns
+      );
       growLoops = () => {
         const policy = input.getComputePolicy();
         const desired = Math.max(1, Math.floor(policy.worker.maxExecutingPerWorker));
@@ -648,15 +656,21 @@ export function createWorkerLoopController(input: {
           addLoopSlot(loopSlots);
           loopSlots += 1;
         }
-        // One loop beyond capacity lets running work see that a listener is waiting.
-        while (ttsPlaybackWork && consumers.ttsPlayback && playbackLoopSlots < desired + 1 + slotlessPlaybackRuns) {
+        while (ttsPlaybackWork && consumers.ttsPlayback && playbackLoopSlots < desiredPlaybackLoops()) {
           playbackLoopSlots += 1;
-          loops.push(runLoop({
+          const loop = runLoop({
             owner,
             consumer: consumers.ttsPlayback,
             ...ttsPlaybackWork,
             workerLabel: `tts-playback-${playbackLoopSlots}`,
-          }));
+            retire: () => {
+              if (playbackLoopSlots <= desiredPlaybackLoops()) return false;
+              playbackLoopSlots -= 1;
+              loops = loops.filter((entry) => entry !== loop);
+              return true;
+            },
+          });
+          loops.push(loop);
         }
         if (!ttsPlaybackDocumentWork || !consumers.ttsPlaybackDocument) return;
         const documentConsumer = consumers.ttsPlaybackDocument;

@@ -678,6 +678,79 @@ describe('worker loop controller', () => {
     await controller.stop();
   });
 
+  test('stops the extra playback pull once a run draining without a slot finishes', async () => {
+    const first = createMessage({
+      jobId: 'job-first', opId: 'op-first', opKey: 'key-first', kind: 'tts_playback',
+      queuedAt: Date.now(),
+      payload: { sessionId: 'first' },
+    });
+    const messages = [first.msg];
+    const pendingPulls = new Set<symbol>();
+    let peakPulls = 0;
+    const consumer = {
+      next: async () => {
+        const message = messages.shift();
+        if (message) return message;
+        const pull = Symbol('pull');
+        pendingPulls.add(pull);
+        peakPulls = Math.max(peakPulls, pendingPulls.size);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        pendingPulls.delete(pull);
+        return null;
+      },
+    } as unknown as Consumer;
+    const policy = cloneComputeLimitPolicyDocument();
+    policy.worker.maxExecutingPerWorker = 1;
+    for (const action of Object.values(policy.actions)) {
+      if (action.execution) action.execution.maxConcurrentPerWorker = 1;
+    }
+    let released!: () => void;
+    const slotReleased = new Promise<void>((resolve) => { released = resolve; });
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    const { orchestrator } = createOrchestrator();
+    const controller = createWorkerLoopController({
+      orchestrator,
+      handlers: {
+        runTtsPlayback: async (payload: { sessionId: string }, _wait: number, hooks: {
+          slot?: { release: () => void };
+        }) => {
+          hooks.slot!.release();
+          released();
+          await gate;
+          return { sessionId: payload.sessionId };
+        },
+      } as unknown as JobHandlers,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      getComputePolicy: () => policy,
+      pdfAttempts: 1,
+      pdfCodec: first.codec as never,
+      ttsPlaybackCodec: first.codec as never,
+      isOwnerActive: () => true,
+      isStopping: () => false,
+      markActivity: vi.fn(),
+      onInFlightJobsChanged: vi.fn(),
+    });
+    const peakOverWindow = async () => {
+      peakPulls = 0;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return peakPulls;
+    };
+    controller.start({}, { pdfLayout: createConsumer(), ttsPlayback: consumer });
+    try {
+      await slotReleased;
+      // Capacity one plus the listener pull: the draining run keeps its own loop.
+      expect(await peakOverWindow()).toBe(2);
+      finish();
+      await vi.waitFor(() => expect(first.ack).toHaveBeenCalledOnce());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(await peakOverWindow()).toBe(2);
+    } finally {
+      finish();
+      await controller.stop();
+    }
+  });
+
   test.each([1, 3])('settles queued playback on shutdown according to delivery %s', async (deliveryCount) => {
     const job = (id: string, attempt = 1) => createMessage({
       jobId: `job-${id}`, opId: `op-${id}`, opKey: `key-${id}`, kind: 'tts_playback',
