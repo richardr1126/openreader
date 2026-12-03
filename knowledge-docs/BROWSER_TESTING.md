@@ -51,10 +51,11 @@ Rules:
   `webkit` run the ordinary journeys. Firefox projects stay commented out while
   Playwright Firefox hangs at 100% CPU on macOS 27; restore them only after an
   upstream fix is confirmed with the owner.
-- True generation and playback is one consolidated journey per browser
-  (`playback-controls.spec.ts`, projects `playback-chromium` and
-  `playback-webkit`) that covers every accepted document type. These projects
-  are local-only: CI has no TTS service.
+- True generation and playback is three journeys per browser, for text, EPUB,
+  and PDF with DOCX (`playback-controls.spec.ts`, projects `playback-chromium`
+  and `playback-webkit`). Each project has `workers: 1`, so a browser runs one
+  playback journey at a time. These projects are local-only: CI has no TTS
+  service.
 - Playwright owns its stack (`pnpm build`, then `pnpm start` on port 3003, with
   state under `tests/results/runtime`). Never start a manual stack alongside
   it, and confirm port 3003 is free afterwards.

@@ -432,12 +432,11 @@ async function returnToLibrary(page: Page) {
   await expect(page).toHaveURL(/\/app$/);
 }
 
-test('anonymous user controls playback across every accepted document journey', async ({ page }) => {
-  test.setTimeout(300_000);
+async function enterPlaybackLibrary(page: Page, files: string[]) {
   await enterAnonymousLibrary(page);
 
   // Exercise added silence through the real provider, progressive stream,
-  // seeks and word highlighting in the consolidated playback journey.
+  // seeks and word highlighting in every playback journey.
   await page.goto('/app/settings?section=api');
   await page.getByRole('button', { name: 'Advanced', exact: true }).click();
   await page.getByRole('button', { name: 'Between segments', exact: true }).click();
@@ -445,40 +444,15 @@ test('anonymous user controls playback across every accepted document journey', 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('link', { name: 'Close settings', exact: true }).click();
 
-  await uploadLibraryFiles(page, [
-    resolve('tests/files/multilingual-sample.txt'),
-    resolve('tests/files/sample.md'),
-    resolve('tests/files/sample.epub'),
-    resolve('tests/files/sample.pdf'),
-  ]);
-
-  for (const documentName of [
-    'multilingual-sample.txt',
-    'sample.md',
-    'sample.epub',
-  ]) {
-    await expect(page.getByRole('link', { name: documentName, exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
+  await uploadLibraryFiles(page, files.map((file) => resolve('tests/files', file)));
+  for (const file of files) {
+    await expect(page.getByRole('link', { name: file, exact: true })).toBeVisible({ timeout: 30_000 });
   }
-  const sourcePdfHref = await page.getByRole('link', { name: 'sample.pdf', exact: true }).getAttribute('href');
-  expect(sourcePdfHref).toBeTruthy();
+}
 
-  await page
-    .getByRole('complementary')
-    .getByRole('button', { name: 'Add Documents', exact: true })
-    .click();
-  const uploadDialog = page.getByRole('dialog', { name: 'Add Documents', exact: true });
-  await expect(uploadDialog.getByRole('heading', { name: 'Add Documents', exact: true })).toBeVisible();
-  const docxChooserPromise = page.waitForEvent('filechooser');
-  await uploadDialog
-    .getByText('Drop your file(s) here, or click to select', { exact: true })
-    .click();
-  const docxChooser = await docxChooserPromise;
-  await docxChooser.setFiles(resolve('tests/files/sample.docx'));
-
-  const pdfLinks = page.getByRole('link', { name: 'sample.pdf', exact: true });
-  await expect(pdfLinks).toHaveCount(2, { timeout: 60_000 });
+test('anonymous user controls playback and voices in text documents', async ({ page }) => {
+  test.setTimeout(180_000);
+  await enterPlaybackLibrary(page, ['multilingual-sample.txt', 'sample.md']);
 
   await openDocument(
     page,
@@ -605,7 +579,11 @@ test('anonymous user controls playback across every accepted document journey', 
   // The voice picked in the reader belongs to that book; others keep the default.
   await expect(page.getByRole('button', { name: initialVoiceLabel!, exact: true })).toBeVisible();
   await startAndCancelPlayback(page);
-  await returnToLibrary(page);
+});
+
+test('anonymous user controls EPUB playback', async ({ page }) => {
+  test.setTimeout(240_000);
+  await enterPlaybackLibrary(page, ['sample.epub']);
 
   await openDocument(
     page,
@@ -638,7 +616,29 @@ test('anonymous user controls playback across every accepted document journey', 
   await expect(page.getByRole('button', { name: 'Open settings', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(bookTitle).toBeVisible();
-  await returnToLibrary(page);
+});
+
+test('anonymous user controls PDF and DOCX playback and clears its audio', async ({ page }) => {
+  test.setTimeout(240_000);
+  await enterPlaybackLibrary(page, ['sample.pdf']);
+  const sourcePdfHref = await page.getByRole('link', { name: 'sample.pdf', exact: true }).getAttribute('href');
+  expect(sourcePdfHref).toBeTruthy();
+
+  await page
+    .getByRole('complementary')
+    .getByRole('button', { name: 'Add Documents', exact: true })
+    .click();
+  const uploadDialog = page.getByRole('dialog', { name: 'Add Documents', exact: true });
+  await expect(uploadDialog.getByRole('heading', { name: 'Add Documents', exact: true })).toBeVisible();
+  const docxChooserPromise = page.waitForEvent('filechooser');
+  await uploadDialog
+    .getByText('Drop your file(s) here, or click to select', { exact: true })
+    .click();
+  const docxChooser = await docxChooserPromise;
+  await docxChooser.setFiles(resolve('tests/files/sample.docx'));
+
+  const pdfLinks = page.getByRole('link', { name: 'sample.pdf', exact: true });
+  await expect(pdfLinks).toHaveCount(2, { timeout: 60_000 });
 
   await openDocument(page, pdfLinks.and(page.locator(`[href="${sourcePdfHref}"]`)), 'sample.pdf');
   await verifyWordOnlyPlayback(page, 'pdf');

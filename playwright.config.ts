@@ -94,9 +94,12 @@ export default defineConfig({
       use: { ...devices['Desktop Safari'] },
     },
     ...(includePlaybackProjects
+      // One journey per browser at a time: they share one TTS service and the
+      // server's live playback limits.
       ? [
           {
             name: 'playback-chromium',
+            workers: 1,
             testMatch: playbackTest,
             dependencies: coreProjects,
             use: { ...devices['Desktop Chrome'] },
@@ -109,6 +112,7 @@ export default defineConfig({
           // },
           {
             name: 'playback-webkit',
+            workers: 1,
             testMatch: playbackTest,
             dependencies: coreProjects,
             use: { ...devices['Desktop Safari'] },
