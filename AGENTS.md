@@ -136,17 +136,16 @@ Current Playwright policy:
   hangs at 100% CPU on macOS 27. Do not silently re-enable Firefox, replace the
   local matrix with Linux, or Dockerize it as a workaround. Revisit only after
   confirming an upstream fix with the owner.
-- True generation/playback coverage is intentionally one consolidated journey
-  per enabled browser. It exercises every accepted document type.
+- True generation/playback coverage is three journeys per enabled browser (text,
+  EPUB, and PDF with DOCX). Each playback project has `workers: 1`, so at most
+  one playback journey runs per browser.
 - True playback cases do not run in GitHub CI because CI lacks the external TTS
   service; ordinary browser journeys still run there.
-- As of 2026-12-01 the expected clean result is 2074 Vitest tests and 127 local
+- As of 2026-12-02 the expected clean result is 2085 Vitest tests and 131 local
   Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
-- Known intermittent failures that also reproduce on `main` are logged in
-  `knowledge-docs/KNOWN_E2E_FLAKES.md`. Check it before blaming a change, and add an entry
-  when a failure is shown to predate the change.
+- A flaky test is a product bug to root-cause, never to retry or loosen.
 
 ## Local Stack Discipline
 

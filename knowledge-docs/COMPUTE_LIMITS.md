@@ -132,7 +132,7 @@ install. Worker, resource and provider capacity stay enforced.
 
 | Action | User admission windows | User active | Site active | Queue / per-worker |
 | --- | --- | ---: | ---: | --- |
-| `tts_playback` | 12 / 60 s; 60 / hour | 2 | 50 | 100 / 1 |
+| `tts_playback` | 12 / 60 s; 60 / hour | 2 | 50 | 100 / 2 |
 | `tts_playback_document` | 6 / 600 s; 30 / day | 1 | 20 | 50 / 1 (6-hour queue age) |
 | `tts_playback_plan` | 12 / 60 s; 60 / hour | 2 | 20 | 100 / 1 |
 | `pdf_layout` | 8 / 60 s; 24 / 600 s | 1 | 8 | 50 / 1 |
@@ -212,7 +212,7 @@ Both seed forms must support the complete policy document:
           "execution": {
             "priority": "interactive",
             "maxQueued": 100,
-            "maxConcurrentPerWorker": 1,
+            "maxConcurrentPerWorker": 2,
             "maxQueueAgeSeconds": 60,
             "resources": {}
           }
@@ -575,6 +575,17 @@ One scheduler owns local machine capacity:
   and every declared resource unit in one decision;
 - interactive work runs before foreground, then background, FIFO within a
   class;
+- a live playback run at least 12 segments past its cursor finishes its
+  provider requests and, if it still has that lead and playback work is waiting,
+  gives up its slot. Queue order and free capacity decide which waiter takes it;
+  the run rejoins behind waiting playback work, without a queue deadline. It is
+  never ended for this: a stale cursor can be a suspended page still playing;
+- a live run releases its slot once synthesis settles, while alignment drains in
+  its own lane. Live playback keeps one pull loop beyond capacity plus one per run
+  without a slot, so a running job can see that work is waiting. Work beyond those
+  loops stays in JetStream and can reach its queue deadline if no run yields or
+  finishes. An extra loop stops
+  after its current pull or job once it is no longer needed;
 - excess waiters past `maxQueued` are NAKed back to JetStream, and work older
   than `maxQueueAgeSeconds` fails with a typed retryable error;
 - resources are released in `finally` on every outcome;
@@ -603,7 +614,7 @@ Queue admission: app-side active admission is checked before an operation is
 created, bounding queued plus running work across replicas. Reused
 deterministic operations consume no admission, stream byte limits are only a
 storage backstop. Each kind's pull loops (`worker-loop.ts`) fetch one message
-at a time and grow to `maxExecutingPerWorker`, so the scheduler, not a
+at a time and grow to `maxExecutingPerWorker` (live playback goes past it), so the scheduler, not a
 JetStream consumer setting, decides concurrency.
 
 ### Recovery

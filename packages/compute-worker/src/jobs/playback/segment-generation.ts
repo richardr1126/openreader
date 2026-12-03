@@ -182,6 +182,10 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   attempt?: JobAttempt;
   /** Regenerate terminal error sidecars instead of keeping their silence. */
   retryErroredSegments?: boolean;
+  /** Whether this run should let other listeners go first before this segment. */
+  shouldYieldSlot?: (planOrdinal: number) => Promise<boolean>;
+  /** Gives the slot up and resolves once this run may continue. */
+  yieldSlot?: () => Promise<void>;
   onBeforeSegment?: (planOrdinal: number) => Promise<'continue' | 'stop'>;
   onSynthesisSettled?: () => Promise<void>;
   onSegmentCompleted?: (planOrdinal: number) => Promise<void>;
@@ -800,6 +804,20 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       if (stopScheduling || input.signal?.aborted) break;
     }
     if (stopScheduling || input.signal?.aborted) break;
+    if (await input.shouldYieldSlot?.(segment.original.ordinal)) {
+      // No provider request may run while another job holds the slot.
+      await Promise.all(inFlight);
+      if (stopScheduling || input.signal?.aborted) break;
+      try {
+        // The listener may have caught up while those requests finished.
+        if (await input.shouldYieldSlot?.(segment.original.ordinal)) await input.yieldSlot?.();
+      } catch (error) {
+        generationError = error;
+        hasGenerationError = true;
+        break;
+      }
+      if (input.signal?.aborted) break;
+    }
     const generation = generateSegment(segment);
     // Register alignment in plan order immediately. The lane waits for each
     // segment's result, so a faster later request cannot steal word-timing

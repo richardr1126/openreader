@@ -13,6 +13,10 @@ import { ttsPlaybackRequestSchema } from './schemas';
 import { consumeTtsSynthesisUsage } from '../compute-limit-broker';
 import { createDocumentAudioReporter } from '../../storage/audio-usage';
 
+// A live run this many segments past the playhead lets waiting listeners go
+// first. It rejoins the queue: a stale cursor can be a suspended page that is
+// still playing, so background generation must continue.
+const YIELD_BUFFER_SEGMENTS = 12;
 const CURSOR_STALE_MS = 15_000;
 // Whole-document exports are throughput-bound, not latency-bound: a slow
 // (for example CPU-only) provider must not turn long segments into silence
@@ -377,7 +381,17 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           attempt,
           retryErroredSegments,
           onBeforeSegment,
-          onSynthesisSettled: persistSatisfiedWindowIfCurrent,
+          shouldYieldSlot: forceDocumentExtent || !hooks?.slot ? undefined : async (planOrdinal) => {
+            if (!hooks.slot?.isContended()) return false;
+            const session = await playbackStorage.sessions.getSession(parsed.sessionId).catch(() => null);
+            return Boolean(session) && planOrdinal >= Number(session?.cursorOrdinal ?? 0) + YIELD_BUFFER_SEGMENTS;
+          },
+          yieldSlot: async () => hooks?.slot?.yieldIfContended(generationSignal),
+          onSynthesisSettled: async () => {
+            await persistSatisfiedWindowIfCurrent();
+            // Alignment has its own lane; draining it must not hold up listeners.
+            if (!forceDocumentExtent) hooks?.slot?.release();
+          },
           onSegmentCompleted,
           onSegmentAligned,
           onSegmentErrored: async (planOrdinal) => {

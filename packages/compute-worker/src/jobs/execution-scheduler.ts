@@ -10,7 +10,8 @@ type Waiter = {
   action: WorkerOperationAction;
   queuedAt: number;
   resolve: (result: ComputeExecutionAcquireResult) => void;
-  timeout: ReturnType<typeof setTimeout>;
+  /** Absent for a yielded run, which rejoins without a queue deadline. */
+  timeout?: ReturnType<typeof setTimeout>;
 };
 
 export type ComputeExecutionLease = {
@@ -64,7 +65,7 @@ export class ComputeExecutionScheduler {
       return { status: 'acquired', lease: this.claim(action, resources) };
     }
     const execution = this.getPolicy().actions[action].execution!;
-    if (this.waiters.filter((waiter) => waiter.action === action).length >= execution.maxQueued) {
+    if (this.waiters.filter((waiter) => waiter.action === action && waiter.timeout).length >= execution.maxQueued) {
       return { status: 'rejected' };
     }
     return new Promise<ComputeExecutionAcquireResult>((resolve) => {
@@ -78,6 +79,40 @@ export class ComputeExecutionScheduler {
           resolve({ status: 'expired' });
         }, execution.maxQueueAgeSeconds * 1000),
       };
+      this.waiters.push(waiter);
+      this.drain();
+    });
+  }
+
+  hasWaiter(action: WorkerOperationAction): boolean {
+    return this.waiters.some((waiter) => waiter.action === action);
+  }
+
+  /** Gives the lease to the next waiter, then waits without a deadline to continue. */
+  async yieldLease(lease: ComputeExecutionLease, signal?: AbortSignal): Promise<ComputeExecutionAcquireResult> {
+    const { action } = lease;
+    this.release(lease);
+    if (signal?.aborted) return { status: 'cancelled' };
+    const resources = { ...this.getPolicy().actions[action].execution!.resources };
+    if (!this.hasWaiter(action) && this.canAcquire(action, resources)) {
+      return { status: 'acquired', lease: this.claim(action, resources) };
+    }
+    return new Promise<ComputeExecutionAcquireResult>((resolve) => {
+      const onAbort = (): void => {
+        const index = this.waiters.indexOf(waiter);
+        if (index < 0) return;
+        this.waiters.splice(index, 1);
+        resolve({ status: 'cancelled' });
+      };
+      const waiter: Waiter = {
+        action,
+        queuedAt: Date.now(),
+        resolve: (result) => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(result);
+        },
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
       this.waiters.push(waiter);
       this.drain();
     });

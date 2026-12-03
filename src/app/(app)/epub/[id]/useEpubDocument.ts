@@ -17,9 +17,11 @@ import { useEPUBHighlighting } from '@/hooks/epub/useEPUBHighlighting';
 import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { useEPUBLocationController } from '@/hooks/epub/useEPUBLocationController';
 import {
+  createEpubSettlingDisplay,
   shouldPreserveEpubPlaybackCursor,
   type EpubLocationChangeIntent,
   type EpubPlacementIntent,
+  type EpubSettlingDisplay,
 } from '@/lib/client/epub/location-controller';
 import {
   buildRenderedTextMaps,
@@ -135,6 +137,7 @@ export function useEpubDocument(
 
   const bookRef = useRef<Book | null>(null);
   const renditionRef = useRef<Rendition | undefined>(undefined);
+  const settlingDisplayRef = useRef<EpubSettlingDisplay | null>(null);
   const [toc, setToc] = useState<NavItem[]>([]);
   const isEPUBSetOnce = useRef(false);
   const renditionEventsCleanupRef = useRef<(() => void) | null>(null);
@@ -396,7 +399,7 @@ export function useEpubDocument(
       }
       pendingInitialOrdinalRef.current = saved?.ordinal ?? null;
 
-      await Promise.resolve(displayTarget ? rendition.display(displayTarget) : rendition.display());
+      await Promise.resolve(displayTarget ? settlingDisplayRef.current?.display(displayTarget) : rendition.display());
       if (!ownsDisplay()) return;
     } catch (error) {
       if (!ownsDisplay()) return;
@@ -439,6 +442,8 @@ export function useEpubDocument(
     const book = rendition.book;
     bookRef.current = book;
     renditionRef.current = rendition;
+    const settlingDisplay = createEpubSettlingDisplay(rendition);
+    settlingDisplayRef.current = settlingDisplay;
     setRenditionGeneration((generation) => generation + 1);
     committedLocationRef.current = null;
     completedPlacementCfiRef.current = null;
@@ -477,6 +482,7 @@ export function useEpubDocument(
     const markLinkNavigation = () => {
       if (renditionRef.current === rendition) {
         setFollowingNarration(false);
+        settlingDisplay.clear();
         placementIntentRef.current = 'manual';
       }
     };
@@ -490,6 +496,7 @@ export function useEpubDocument(
       rendition.hooks.content.deregister(watchLinks);
       rendition.off('rendered', requestFromRendered);
       rendition.off('relocated', requestFromRelocated);
+      settlingDisplay.dispose();
     };
 
     void book.loaded.metadata
@@ -514,6 +521,7 @@ export function useEpubDocument(
     setIsEpub: setIsEPUB,
     bookRef,
     renditionRef,
+    settlingDisplayRef,
     resolveLocatorToCfi,
     followingNarrationRef,
   });

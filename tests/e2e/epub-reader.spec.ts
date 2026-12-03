@@ -1,11 +1,27 @@
 import { resolve } from 'node:path';
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
 
+/** Adds a delay to every animation frame, as a busy device would, while armed. */
+async function installSlowFrames(page: Page) {
+  await page.addInitScript(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => frame((time) => {
+      if (document.documentElement.dataset.slowFrames) setTimeout(() => callback(performance.now()), 400);
+      else callback(time);
+    });
+  });
+  return (armed: boolean) => page.evaluate((slow) => {
+    if (slow) document.documentElement.dataset.slowFrames = 'true';
+    else delete document.documentElement.dataset.slowFrames;
+  }, armed);
+}
+
 test('anonymous user opens an EPUB and reads its visible book content', async ({ page }) => {
   test.setTimeout(75_000);
+  const setSlowFrames = await installSlowFrames(page);
   await enterAnonymousLibrary(page);
 
   await uploadLibraryFiles(page, resolve('tests/files/sample.epub'));
@@ -57,8 +73,19 @@ test('anonymous user opens an EPUB and reads its visible book content', async ({
   await expect(contents.locator('[aria-current="true"]')).toHaveText('The Wonderful Wizard of Oz');
   await expect(playbackPosition).toHaveValue(originalPosition);
   await contents.getByRole('button', { name: 'Close', exact: true }).click();
+  // Resizing while the return is shown but EPUB.js has not committed it keeps the title.
+  // Chapter I repeats the book title, so the byline identifies the title page.
+  const titlePage = book.getByText('by L. Frank Baum', { exact: true });
+  await setSlowFrames(true);
   await page.getByRole('button', { name: 'Return to narration', exact: true }).click();
-  await expect(book.getByRole('heading', { name: 'The Wonderful Wizard of Oz', exact: true })).toBeVisible();
+  await expect(titlePage).toBeVisible();
+  await page.setViewportSize({ width: 600, height: 800 });
+  await page.waitForFunction(() => window.innerWidth === 600);
+  await setSlowFrames(false);
+  await expect(titlePage).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(titlePage).toBeVisible();
+  await expect(playbackPosition).toHaveValue(originalPosition);
   await page.getByRole('button', { name: 'Open audiobook export', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Audiobook chapters' })
     .getByRole('button', { name: 'Download Chapter I The Cyclone', exact: true })).toBeVisible();

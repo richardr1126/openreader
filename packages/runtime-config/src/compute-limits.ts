@@ -142,7 +142,8 @@ export const DEFAULT_COMPUTE_LIMIT_POLICIES: ComputeLimitPolicyDocument = {
       enabled: false,
       admission: admission([[12, 60], [60, 3600]], 2, 50, 30 * 60),
       usage: [],
-      execution: execution('interactive', 100, {}),
+      // Two listeners can generate at once, leaving room for other work.
+      execution: { ...execution('interactive', 100, {}), maxConcurrentPerWorker: 2 },
     },
     tts_playback_document: {
       // Whole-document audiobook generation. Separate from interactive

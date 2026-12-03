@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 
 import {
+  createEpubSettlingDisplay,
   drainLatestNavigation,
   isCfiWithinRenderedRange,
   isDirectionalEpubLocation,
@@ -100,5 +101,72 @@ describe('EPUB spoken-word page follow', () => {
 
   test('ignores words with no layout', () => {
     expect(isRectPastViewport({ left: 900, right: 900, top: 0, width: 0, height: 0 }, viewport)).toBe(false);
+  });
+});
+
+describe('EPUB settling display', () => {
+  function fakeRendition() {
+    const listeners = new Map<string, Set<() => void>>();
+    const displays: Array<{ target: unknown; finish: () => void }> = [];
+    const rendition = {
+      on: (event: string, listener: () => void) => {
+        listeners.set(event, (listeners.get(event) ?? new Set()).add(listener));
+      },
+      off: (event: string, listener: () => void) => { listeners.get(event)?.delete(listener); },
+      display: (target?: unknown) => {
+        const { promise, resolve } = deferred<void>();
+        displays.push({ target, finish: () => resolve() });
+        return promise;
+      },
+    };
+    return {
+      settling: createEpubSettlingDisplay(rendition as unknown as Parameters<typeof createEpubSettlingDisplay>[0]),
+      displays,
+      targets: () => displays.map(({ target }) => target),
+      emit: async (event: string) => {
+        listeners.get(event)?.forEach((listener) => listener());
+        await Promise.resolve();
+      },
+    };
+  }
+
+  test('returns a resize to the target until its location commits', async () => {
+    const { settling, displays, targets, emit } = fakeRendition();
+    void settling.display('title');
+    await emit('relocated'); // An earlier position, reported before the display finished.
+    await emit('resized');
+    expect(targets()).toEqual(['title', 'title']);
+
+    displays[1].finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    await emit('resized');
+    expect(targets()).toEqual(['title', 'title', 'title']);
+
+    displays[2].finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    await emit('relocated');
+    await emit('resized');
+    expect(targets()).toEqual(['title', 'title', 'title']);
+  });
+
+  test('a newer target, a page turn and disposal each end the older target', async () => {
+    const { settling, targets, emit } = fakeRendition();
+    void settling.display('old');
+    void settling.display('new');
+    await emit('resized');
+    expect(targets()).toEqual(['old', 'new', 'new']);
+
+    settling.clear();
+    await emit('resized');
+    expect(targets()).toHaveLength(3);
+
+    void settling.display('next');
+    await emit('resized');
+    expect(targets()).toHaveLength(5);
+    settling.dispose();
+    await emit('resized');
+    expect(targets()).toHaveLength(5);
   });
 });

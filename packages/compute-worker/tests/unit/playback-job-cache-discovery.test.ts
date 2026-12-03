@@ -120,6 +120,46 @@ describe('playback job cache discovery', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  test('yields only past a safe buffer and frees its slot once synthesis settles', async () => {
+    vi.mocked(resolveAndPersistTtsPlaybackPlan).mockResolvedValue({
+      planObjectKey: 'plan', plannedSegments: [{ ordinal: 8, text: 'A sentence.' }], startOrdinal: 8,
+    } as never);
+    const session = {
+      sessionId: 'session', status: 'running', generationRunId: 'run', playbackActive: true,
+      cursorOrdinal: 8, generationStartOrdinal: 8, expiresAt: Date.now() + 60_000,
+    };
+    const slot = { isContended: vi.fn(() => true), yieldIfContended: vi.fn(async () => undefined), release: vi.fn() };
+    vi.mocked(generateExplicitTtsPlaybackSegments).mockImplementationOnce(async (input) => {
+      expect(await input.shouldYieldSlot!(19)).toBe(false);
+      expect(await input.shouldYieldSlot!(20)).toBe(true);
+      slot.isContended.mockReturnValueOnce(false);
+      expect(await input.shouldYieldSlot!(20)).toBe(false);
+      await input.yieldSlot!();
+      expect(slot.yieldIfContended).toHaveBeenCalledOnce();
+      expect(slot.release).not.toHaveBeenCalled();
+      await input.onSynthesisSettled!();
+      expect(slot.release).toHaveBeenCalledOnce();
+    });
+    const run = createTtsPlaybackHandler({
+      storage: {}, s3Prefix: 'test', ttsPlaybackSegmentTimeoutMs: 30_000,
+      playbackStorage: {
+        artifacts: { getScopeEpoch: async () => 0 },
+        sessions: {
+          getSession: async () => session,
+          patchSessionIfGenerationRun: async () => session,
+          watchGenerationInvalidation: async () => () => undefined,
+        },
+      },
+    } as never);
+    await run({
+      userId: 'user', storageUserId: 'user', documentId: 'document', documentVersion: 1,
+      readerType: 'epub', settingsHash: 'settings', settingsJson: {}, planning: {},
+      sessionId: 'session', generationRunId: 'run', planObjectKey: 'plan',
+    }, 0, { slot });
+    expect(generateExplicitTtsPlaybackSegments).toHaveBeenCalledOnce();
+    expect(slot.yieldIfContended).toHaveBeenCalledOnce();
+  });
+
   test('finishes document export generation when the first segment is terminally unrenderable', async () => {
     vi.mocked(resolveAndPersistTtsPlaybackPlan).mockResolvedValue({
       planObjectKey: 'plan', plannedSegments: [{ ordinal: 0, text: 'Unreadable.' }], startOrdinal: 0,

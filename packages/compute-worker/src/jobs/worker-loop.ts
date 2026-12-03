@@ -26,7 +26,7 @@ import type {
 } from '../operations/contracts';
 import { WORKER_OPERATION_KIND_POLICY } from '../operations/contracts';
 import type { JsonCodec } from '../infrastructure/json-codec';
-import type { JobExecution, OperationAttemptUpdate, OperationExecution } from '../operations/types';
+import type { JobExecution, JobExecutionSlot, OperationAttemptUpdate, OperationExecution } from '../operations/types';
 import { WORKER_HEARTBEAT_MS } from '../operations/delivery-policy';
 import { pdfInputErrorCode } from '../inference/pdf/parse';
 import type { JobHandlers } from './handlers';
@@ -147,6 +147,9 @@ export function createWorkerLoopController(input: {
   let loops: Promise<void>[] = [];
   let stopRequested = false;
   let growLoops: (() => void) | null = null;
+  // Live playback runs holding a pull loop but no execution slot. New work must
+  // still be pulled promptly: its queue deadline runs while it waits in JetStream.
+  let slotlessPlaybackRuns = 0;
 
   type Context<TPayload> = {
     decoded: QueuedJob<TPayload>;
@@ -184,6 +187,7 @@ export function createWorkerLoopController(input: {
   const processMessage = async <TPayload, TResult>(work: WorkDefinition<TPayload, TResult> & {
     msg: JsMsg;
     workerLabel: string;
+    slot?: JobExecutionSlot;
     notStarted?: ComputeQueueExpiredError | ComputeWorkNotStartedError;
   }): Promise<void> => {
     let context: Context<TPayload> | null = null;
@@ -287,6 +291,7 @@ export function createWorkerLoopController(input: {
         operationKey: decoded.opKey,
         attempt: delivery.deliveryAttempt,
         signal: controller.signal,
+        ...(work.slot ? { slot: work.slot } : {}),
         assertActive: async () => {
           if (!await report()) throw controller.signal.reason;
         },
@@ -402,6 +407,15 @@ export function createWorkerLoopController(input: {
   }, detached: () => boolean): Promise<'continue' | 'return'> => {
     const { msg } = work;
     let executionLease: ComputeExecutionLease | null = null;
+    let yielding: Promise<void> | null = null;
+    let slotReleased = false;
+    let countedSlotless = false;
+    const setSlotless = (slotless: boolean): void => {
+      if (work.action !== 'tts_playback' || slotless === countedSlotless) return;
+      countedSlotless = slotless;
+      slotlessPlaybackRuns += slotless ? 1 : -1;
+      if (slotless && !stopRequested) growLoops?.();
+    };
     input.markActivity(`job_received:${work.workerLabel}`);
     input.onInFlightJobsChanged(1);
     try {
@@ -435,10 +449,40 @@ export function createWorkerLoopController(input: {
         msg.nak();
         return 'return';
       }
-      await processMessage(work);
+      const slot: JobExecutionSlot = {
+        isContended: () => Boolean(executionLease && scheduler.hasWaiter(executionLease.action)),
+        yieldIfContended: async (signal) => {
+          if (yielding) return yielding;
+          const lease = executionLease;
+          if (slotReleased || !lease || !scheduler.hasWaiter(lease.action)) return;
+          executionLease = null;
+          setSlotless(true);
+          yielding = scheduler.yieldLease(lease, signal).then((result) => {
+            if (result.status === 'acquired') {
+              if (slotReleased) scheduler.release(result.lease);
+              else {
+                executionLease = result.lease;
+                setSlotless(false);
+              }
+            } else if (!signal?.aborted) {
+              throw new Error('Compute worker stopped while a run was waiting to continue');
+            }
+          }).finally(() => { yielding = null; });
+          return yielding;
+        },
+        release: () => {
+          slotReleased = true;
+          if (executionLease) scheduler.release(executionLease);
+          executionLease = null;
+          setSlotless(true);
+        },
+      };
+      await processMessage({ ...work, slot });
       return 'continue';
     } finally {
+      slotReleased = true;
       if (executionLease) scheduler.release(executionLease);
+      setSlotless(false);
       input.onInFlightJobsChanged(-1);
       input.markActivity(`job_completed:${work.workerLabel}`);
     }
@@ -460,9 +504,12 @@ export function createWorkerLoopController(input: {
     owner: object;
     consumer: Consumer;
     workerLabel: string;
+    /** Returns true, once, when this loop is no longer needed. */
+    retire?: () => boolean;
   }): Promise<void> => {
     const detached = () => input.isStopping() || stopRequested || !input.isOwnerActive(work.owner);
     while (!detached()) {
+      if (work.retire?.()) return;
       let msg: JsMsg | null = null;
       try {
         msg = await work.consumer.next({ expires: PULL_EXPIRES_MS });
@@ -576,9 +623,6 @@ export function createWorkerLoopController(input: {
       }
       const addLoopSlot = (i: number): void => {
         loops.push(runLoop({ owner, consumer: consumers.pdfLayout, ...pdfWork, workerLabel: `layout-${i + 1}` }));
-        if (ttsPlaybackWork && consumers.ttsPlayback) {
-          loops.push(runLoop({ owner, consumer: consumers.ttsPlayback, ...ttsPlaybackWork, workerLabel: `tts-playback-${i + 1}` }));
-        }
         if (ttsPlaybackPlanWork && consumers.ttsPlaybackPlan) {
           loops.push(runLoop({ owner, consumer: consumers.ttsPlaybackPlan, ...ttsPlaybackPlanWork, workerLabel: `tts-playback-plan-${i + 1}` }));
         }
@@ -599,12 +643,34 @@ export function createWorkerLoopController(input: {
       // execute; queued exports stay in JetStream for any replica with a free
       // slot instead of waiting (for hours) inside one worker.
       let documentLoopSlots = 0;
+      let playbackLoopSlots = 0;
+      // One loop beyond capacity lets running work see that a listener is waiting,
+      // and one more stands in for each run draining without a slot.
+      const desiredPlaybackLoops = (): number => (
+        Math.max(1, Math.floor(input.getComputePolicy().worker.maxExecutingPerWorker)) + 1 + slotlessPlaybackRuns
+      );
       growLoops = () => {
         const policy = input.getComputePolicy();
         const desired = Math.max(1, Math.floor(policy.worker.maxExecutingPerWorker));
         while (loopSlots < desired) {
           addLoopSlot(loopSlots);
           loopSlots += 1;
+        }
+        while (ttsPlaybackWork && consumers.ttsPlayback && playbackLoopSlots < desiredPlaybackLoops()) {
+          playbackLoopSlots += 1;
+          const loop = runLoop({
+            owner,
+            consumer: consumers.ttsPlayback,
+            ...ttsPlaybackWork,
+            workerLabel: `tts-playback-${playbackLoopSlots}`,
+            retire: () => {
+              if (playbackLoopSlots <= desiredPlaybackLoops()) return false;
+              playbackLoopSlots -= 1;
+              loops = loops.filter((entry) => entry !== loop);
+              return true;
+            },
+          });
+          loops.push(loop);
         }
         if (!ttsPlaybackDocumentWork || !consumers.ttsPlaybackDocument) return;
         const documentConsumer = consumers.ttsPlaybackDocument;

@@ -36,7 +36,17 @@ export interface JobAttempt {
 
 export type JobExecution<Progress = never> = JobAttempt & {
   onProgress: (progress: Progress) => Promise<void>;
+  slot?: JobExecutionSlot;
 };
+
+export interface JobExecutionSlot {
+  /** Whether work of the same action is waiting for a slot. */
+  isContended: () => boolean;
+  /** Lets waiting work of the same action run first; resolves once this run may continue or is aborted. */
+  yieldIfContended: (signal?: AbortSignal) => Promise<void>;
+  /** Gives the slot up for the rest of the run. */
+  release: () => void;
+}
 
 export type OperationAttemptOutcome =
   | { status: 'succeeded'; result: unknown }

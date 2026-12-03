@@ -14,6 +14,7 @@ import {
   type EpubLocationChangeIntent,
   type EpubLocation,
   type EpubPlacementIntent,
+  type EpubSettlingDisplay,
 } from '@/lib/client/epub/location-controller';
 
 type UseEpubLocationControllerParams = {
@@ -22,6 +23,7 @@ type UseEpubLocationControllerParams = {
   setIsEpub: (isEpub: boolean) => void;
   bookRef: RefObject<Book | null>;
   renditionRef: RefObject<Rendition | undefined>;
+  settlingDisplayRef: RefObject<EpubSettlingDisplay | null>;
   resolveLocatorToCfi: (locator: TTSSegmentLocator) => Promise<string | null>;
   followingNarrationRef: Readonly<MutableRefObject<boolean>>;
 };
@@ -41,6 +43,7 @@ export function useEPUBLocationController({
   setIsEpub,
   bookRef,
   renditionRef,
+  settlingDisplayRef,
   resolveLocatorToCfi,
   followingNarrationRef,
 }: UseEpubLocationControllerParams): (
@@ -60,11 +63,13 @@ export function useEPUBLocationController({
   ): Promise<boolean> => {
     const book = bookRef.current;
     const rendition = renditionRef.current;
-    if (!book?.isOpen || !rendition || (navigation === 'display' && !location)) return Promise.resolve(false);
+    const settlingDisplay = settlingDisplayRef.current;
+    if (!book?.isOpen || !rendition || !settlingDisplay || (navigation === 'display' && !location)) return Promise.resolve(false);
 
     try {
+      if (navigation !== 'display') settlingDisplay.clear();
       const navigated = navigation === 'display'
-        ? rendition.display(location)
+        ? settlingDisplay.display(location!)
         : navigation === 'next' ? rendition.next() : rendition.prev();
       return Promise.resolve(navigated).then(() => true, (error: unknown) => {
         console.warn(`EPUB rendition ${navigation} failed:`, error);
@@ -74,7 +79,7 @@ export function useEPUBLocationController({
       console.warn(`EPUB rendition ${navigation} failed:`, error);
       return Promise.resolve(false);
     }
-  }, [bookRef, renditionRef]);
+  }, [bookRef, renditionRef, settlingDisplayRef]);
 
   const drainLocatorNavigation = useCallback(async () => {
     await drainLatestNavigation(
@@ -92,7 +97,8 @@ export function useEPUBLocationController({
         if (pending.intent === 'playback-follow' && !followingNarrationRef.current) return;
         const book = bookRef.current;
         const rendition = renditionRef.current;
-        if (!book?.isOpen || !rendition) return;
+        const settlingDisplay = settlingDisplayRef.current;
+        if (!book?.isOpen || !rendition || !settlingDisplay) return;
         if (
           pending.intent === 'playback-follow'
           && isCfiWithinRenderedRange(
@@ -106,10 +112,10 @@ export function useEPUBLocationController({
         }
 
         placementIntentRef.current = pending.intent;
-        await Promise.resolve(rendition.display(cfi));
+        await settlingDisplay.display(cfi);
       },
     );
-  }, [bookRef, followingNarrationRef, placementIntentRef, renditionRef, resolveLocatorToCfi]);
+  }, [bookRef, followingNarrationRef, placementIntentRef, renditionRef, resolveLocatorToCfi, settlingDisplayRef]);
 
   const handleLocationChanged = useCallback((
     location: EpubLocation | TTSSegmentLocator,
