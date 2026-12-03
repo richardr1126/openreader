@@ -33,15 +33,15 @@ ElevenLabs and Cartesia identify voices by opaque IDs. The built-in lists map to
 
 | ElevenLabs ID | Name | | Cartesia ID | Name |
 | --- | --- | --- | --- | --- |
-| `JBFqnCBsd6RMkjVDRZzb` | George | | `a0e99841-438c-4a64-b679-ae501e7d6091` | Barbershop Man |
-| `IKne3meq5aSn9XLyUdCD` | Charlie | | `156fb8d2-335b-4950-9cb3-a2d33f0c0c2a` | British Lady |
+| `6WwXjDDEMyNmFG95zycZ` | Eldrin (replaces George) | | `a0e99841-438c-4a64-b679-ae501e7d6091` | Barbershop Man |
+| `jSuBIjxMKhqIfb0wCK1F` | Baxter (replaces Charlie) | | `156fb8d2-335b-4950-9cb3-a2d33f0c0c2a` | British Lady |
 | `XB0fDUnXU5powFXDhCwa` | Charlotte | | `694f9389-aac1-45b6-b726-9d9369183238` | California Girl |
-| `Xb7hH8MSUJpSbSDYk0k2` | Alice | | `87748186-23bb-4571-8b8b-a73da9bf9c4f` | Commercial Lady |
-| `iP95p4xoKVk53GoZ742B` | Chris | | `ee7ea9f8-c0c1-498c-9f62-dc2da49a6f98` | Friendly Reading Man |
-| `nPczCjzI2devNBz1zQrb` | Brian | | `248be419-c632-4f23-adf1-5324ed7dbf1d` | Hannah |
-| `onwK4e9ZLuTAKqWW03F9` | Daniel | | | |
-| `pFZP5JQG7iQjIQuC4Bku` | Lily | | | |
-| `pqHfZKP75CvOlQylNhV4` | Bill | | | |
+| `BFd5oBc2DDna33pSi4Gf` | Alicia (replaces Alice) | | `87748186-23bb-4571-8b8b-a73da9bf9c4f` | Commercial Lady |
+| `AaOhDHYJ1XLZk74lXhdE` | Caleb (replaces Chris) | | `ee7ea9f8-c0c1-498c-9f62-dc2da49a6f98` | Friendly Reading Man |
+| `8dEUmyPMdDdK91vboYih` | Sawyer (replaces Brian) | | `248be419-c632-4f23-adf1-5324ed7dbf1d` | Hannah |
+| `fnYMz3F5gMEDGMWcH1ex` | Finley (replaces Daniel) | | | |
+| `22N9cF8z0o7y23njdyaY` | Florence (replaces Lily) | | | |
+| `FrS6cKLB1wg4WYgPa9GW` | Wyatt (replaces Bill) | | | |
 
 ## Notes
 
