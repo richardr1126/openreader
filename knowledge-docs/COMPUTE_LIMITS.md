@@ -582,7 +582,9 @@ One scheduler owns local machine capacity:
   never ended for this: a stale cursor can be a suspended page still playing;
 - a live run releases its slot once synthesis settles, while alignment drains in
   its own lane. Live playback keeps one pull loop beyond capacity plus one per run
-  without a slot, so waiting work is seen before its deadline. An extra loop stops
+  without a slot, so a running job can see that work is waiting. Work beyond those
+  loops stays in JetStream and can reach its queue deadline if no run yields or
+  finishes. An extra loop stops
   after its current pull or job once it is no longer needed;
 - excess waiters past `maxQueued` are NAKed back to JetStream, and work older
   than `maxQueueAgeSeconds` fails with a typed retryable error;
