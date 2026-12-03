@@ -128,11 +128,13 @@ describe('playback job cache discovery', () => {
       sessionId: 'session', status: 'running', generationRunId: 'run', playbackActive: true,
       cursorOrdinal: 8, generationStartOrdinal: 8, expiresAt: Date.now() + 60_000,
     };
-    const slot = { yieldIfContended: vi.fn(async () => undefined), release: vi.fn() };
+    const slot = { isContended: vi.fn(() => true), yieldIfContended: vi.fn(async () => undefined), release: vi.fn() };
     vi.mocked(generateExplicitTtsPlaybackSegments).mockImplementationOnce(async (input) => {
-      await input.onSegmentStart!(19);
-      expect(slot.yieldIfContended).not.toHaveBeenCalled();
-      await input.onSegmentStart!(20);
+      expect(await input.shouldYieldSlot!(19)).toBe(false);
+      expect(await input.shouldYieldSlot!(20)).toBe(true);
+      slot.isContended.mockReturnValueOnce(false);
+      expect(await input.shouldYieldSlot!(20)).toBe(false);
+      await input.yieldSlot!();
       expect(slot.yieldIfContended).toHaveBeenCalledOnce();
       expect(slot.release).not.toHaveBeenCalled();
       await input.onSynthesisSettled!();

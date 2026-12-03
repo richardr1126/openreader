@@ -381,11 +381,12 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           attempt,
           retryErroredSegments,
           onBeforeSegment,
-          onSegmentStart: forceDocumentExtent || !hooks?.slot ? undefined : async (planOrdinal) => {
+          shouldYieldSlot: forceDocumentExtent || !hooks?.slot ? undefined : async (planOrdinal) => {
+            if (!hooks.slot?.isContended()) return false;
             const session = await playbackStorage.sessions.getSession(parsed.sessionId).catch(() => null);
-            if (!session || planOrdinal < Number(session.cursorOrdinal ?? 0) + YIELD_BUFFER_SEGMENTS) return;
-            await hooks.slot?.yieldIfContended(generationSignal);
+            return Boolean(session) && planOrdinal >= Number(session?.cursorOrdinal ?? 0) + YIELD_BUFFER_SEGMENTS;
           },
+          yieldSlot: async () => hooks?.slot?.yieldIfContended(generationSignal),
           onSynthesisSettled: async () => {
             await persistSatisfiedWindowIfCurrent();
             // Alignment has its own lane; draining it must not hold up listeners.

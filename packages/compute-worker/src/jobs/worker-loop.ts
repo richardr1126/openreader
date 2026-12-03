@@ -450,6 +450,7 @@ export function createWorkerLoopController(input: {
         return 'return';
       }
       const slot: JobExecutionSlot = {
+        isContended: () => Boolean(executionLease && scheduler.hasWaiter(executionLease.action)),
         yieldIfContended: async (signal) => {
           if (yielding) return yielding;
           const lease = executionLease;
