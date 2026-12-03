@@ -148,8 +148,7 @@ export class ComputeExecutionScheduler {
     this.waiters.sort((left, right) => {
       const priority = PRIORITY_WEIGHT[policy.actions[left.action].execution!.priority]
         - PRIORITY_WEIGHT[policy.actions[right.action].execution!.priority];
-      // Work that has not started goes before a run that already yielded.
-      return priority || Number(!left.timeout) - Number(!right.timeout) || left.queuedAt - right.queuedAt;
+      return priority || left.queuedAt - right.queuedAt;
     });
     let index = 0;
     while (index < this.waiters.length) {

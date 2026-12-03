@@ -118,29 +118,32 @@ describe('compute execution scheduler', () => {
     if (running.status === 'acquired') scheduler.release(running.lease);
   });
 
-  test('runs new work before a yielded run, which continues afterwards without expiring', async () => {
+  test('a yielded run waits without expiring and keeps its place ahead of later work', async () => {
     vi.useFakeTimers();
     const policy = cloneComputeLimitPolicyDocument();
     policy.actions.tts_playback.execution!.maxConcurrentPerWorker = 1;
     policy.actions.tts_playback.execution!.maxQueueAgeSeconds = 60;
     const scheduler = new ComputeExecutionScheduler(() => policy);
-    const abandoned = await scheduler.acquire('tts_playback');
-    if (abandoned.status !== 'acquired') throw new Error('expected a lease');
+    const first = await scheduler.acquire('tts_playback');
+    if (first.status !== 'acquired') throw new Error('expected a lease');
     const waiting = scheduler.acquire('tts_playback');
     const resumed = vi.fn();
-    const yielded = scheduler.yieldLease(abandoned.lease).then(resumed);
+    void scheduler.yieldLease(first.lease).then(resumed);
     const listener = await waiting;
     if (listener.status !== 'acquired') throw new Error('expected a lease');
     await vi.advanceTimersByTimeAsync(120_000);
-    const newest = scheduler.acquire('tts_playback');
+    const laterStarted = vi.fn();
+    const later = scheduler.acquire('tts_playback').then((result) => {
+      laterStarted();
+      return result;
+    });
     expect(resumed).not.toHaveBeenCalled();
     scheduler.release(listener.lease);
-    const newestResult = await newest;
-    if (newestResult.status !== 'acquired') throw new Error('expected new work to run first');
-    expect(resumed).not.toHaveBeenCalled();
-    scheduler.release(newestResult.lease);
-    await yielded;
+    await vi.advanceTimersByTimeAsync(0);
     expect(resumed).toHaveBeenCalledWith(expect.objectContaining({ status: 'acquired' }));
+    expect(laterStarted).not.toHaveBeenCalled();
+    scheduler.release(resumed.mock.calls[0][0].lease);
+    await expect(later).resolves.toMatchObject({ status: 'acquired' });
   });
 
   test('a yielded run that is aborted leaves the queue without taking a slot', async () => {
