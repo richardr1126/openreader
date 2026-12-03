@@ -132,7 +132,7 @@ install. Worker, resource and provider capacity stay enforced.
 
 | Action | User admission windows | User active | Site active | Queue / per-worker |
 | --- | --- | ---: | ---: | --- |
-| `tts_playback` | 12 / 60 s; 60 / hour | 2 | 50 | 100 / 1 |
+| `tts_playback` | 12 / 60 s; 60 / hour | 2 | 50 | 100 / 2 |
 | `tts_playback_document` | 6 / 600 s; 30 / day | 1 | 20 | 50 / 1 (6-hour queue age) |
 | `tts_playback_plan` | 12 / 60 s; 60 / hour | 2 | 20 | 100 / 1 |
 | `pdf_layout` | 8 / 60 s; 24 / 600 s | 1 | 8 | 50 / 1 |
