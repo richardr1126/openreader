@@ -809,7 +809,8 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       await Promise.all(inFlight);
       if (stopScheduling || input.signal?.aborted) break;
       try {
-        await input.yieldSlot?.();
+        // The listener may have caught up while those requests finished.
+        if (await input.shouldYieldSlot?.(segment.original.ordinal)) await input.yieldSlot?.();
       } catch (error) {
         generationError = error;
         hasGenerationError = true;
