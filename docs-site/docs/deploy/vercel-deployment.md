@@ -11,7 +11,7 @@ On Vercel, the app runs as serverless functions, so everything long-running happ
 | Database | Postgres, such as Neon (`POSTGRES_URL`) |
 | File storage | An S3-compatible bucket |
 | Speech, alignment, PDF layout, previews, DOCX conversion, audiobooks | The [compute worker](./compute-worker), for example on Railway |
-| Job queue | NATS JetStream, for example Synadia Cloud, reached only by the worker |
+| Job queue | NATS JetStream, for example on Railway, reached only by the worker |
 
 Deploy the same version of the app and the worker.
 
