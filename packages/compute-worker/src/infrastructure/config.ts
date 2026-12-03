@@ -37,6 +37,13 @@ export function readBoolEnv(name: string, fallback: boolean): boolean {
   return ['1', 'true', 'yes', 'on'].includes(raw.toLowerCase());
 }
 
+/** The client does not split commas itself, so a list must reach it as an array. */
+export function parseNatsServers(value: string): string[] {
+  const servers = value.split(',').map((server) => server.trim()).filter(Boolean);
+  if (servers.length === 0) throw new Error('NATS_URL must contain at least one server');
+  return servers;
+}
+
 export function normalizeNatsReplicas(value: number): number {
   return value === 3 || value === 5 ? value : 1;
 }

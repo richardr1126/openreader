@@ -15,6 +15,7 @@ import {
   configureComputeJobConcurrency,
   buildLoggerConfig,
   normalizeNatsReplicas,
+  parseNatsServers,
   readBoolEnv,
   readPositiveIntEnv,
   requireEnv,
@@ -155,7 +156,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   }
   // The model loads on the first local Kokoro request, not here.
   registerLocalTtsSynthesizer(async (request, signal) => (await synthesizeKokoro(request, signal)).wav);
-  const natsUrl = requireEnv('NATS_URL');
+  const natsServers = parseNatsServers(requireEnv('NATS_URL'));
   const timeoutConfig = getComputeTimeoutConfig();
 
   let computePolicy = cloneComputeLimitPolicyDocument();
@@ -190,7 +191,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const natsReplicas = normalizeNatsReplicas(readPositiveIntEnv('COMPUTE_NATS_REPLICAS', 1));
   const opStaleMs = getComputeOpStaleMs();
 
-  const connectOpts: ConnectionOptions = { servers: natsUrl };
+  const connectOpts: ConnectionOptions = { servers: natsServers };
   const natsCreds = process.env.NATS_CREDS?.trim();
   const natsCredsFile = process.env.NATS_CREDS_FILE?.trim();
 
