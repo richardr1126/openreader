@@ -162,7 +162,7 @@ describe('reader server-state ownership', () => {
 
     const controller = source('src/app/(app)/epub/[id]/useEpubDocument.ts');
     expect(controller).toContain('const saved = resolveSavedSegment();');
-    expect(controller).toContain('await Promise.resolve(displayTarget ? rendition.display(displayTarget) : rendition.display())');
+    expect(controller).toContain('await Promise.resolve(displayTarget ? settlingDisplayRef.current?.display(displayTarget) : rendition.display())');
     expect(controller).not.toContain('initialLocation?: string');
     expect(controller).not.toContain('initialLocator?:');
 

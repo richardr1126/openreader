@@ -1,3 +1,5 @@
+import type { Rendition } from 'epubjs';
+
 export type EpubLocation = string | number;
 export type EpubLocationChangeIntent = 'manual' | 'playback-follow';
 export type EpubPlacementIntent = 'initial' | 'renderer' | 'manual' | 'playback-follow';
@@ -30,6 +32,63 @@ export async function drainLatestNavigation<T, U>(
   } finally {
     state.running = false;
   }
+}
+
+export type EpubSettlingDisplay = {
+  display: (target: string) => Promise<void>;
+  clear: () => void;
+  dispose: () => void;
+};
+
+/**
+ * Owns a display target until its location commits. EPUB.js shows the target a
+ * few frames before it updates `rendition.location`, and restores that older
+ * location when a resize lands in between, so the resize is sent on to the
+ * target instead.
+ */
+export function createEpubSettlingDisplay(
+  rendition: Pick<Rendition, 'display' | 'on' | 'off'>,
+): EpubSettlingDisplay {
+  let settling: { target: string; displayed: boolean } | null = null;
+
+  const display = async (target: string): Promise<void> => {
+    const entry = { target, displayed: false };
+    settling = entry;
+    try {
+      await rendition.display(target);
+      entry.displayed = true;
+    } catch (error) {
+      if (settling === entry) settling = null;
+      throw error;
+    }
+  };
+  const onRelocated = () => {
+    // Before its display finishes, a relocation reports an earlier position.
+    if (settling?.displayed) settling = null;
+  };
+  const onResized = () => {
+    const entry = settling;
+    if (!entry) return;
+    // EPUB.js queues its own restore right after this event; follow it.
+    queueMicrotask(() => {
+      if (settling !== entry) return;
+      display(entry.target).catch((error: unknown) => {
+        console.warn('EPUB display after resize failed:', error);
+      });
+    });
+  };
+  rendition.on('relocated', onRelocated);
+  rendition.on('resized', onResized);
+
+  return {
+    display,
+    clear: () => { settling = null; },
+    dispose: () => {
+      settling = null;
+      rendition.off('relocated', onRelocated);
+      rendition.off('resized', onResized);
+    },
+  };
 }
 
 export function shouldPreserveEpubPlaybackCursor(intent: EpubPlacementIntent): boolean {
