@@ -5530,6 +5530,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reader-presence/{userKey}/answers/{queryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userKey: string;
+                    queryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        readerId: string;
+                        state: {
+                            documentId: string | null;
+                            /** @enum {string|null} */
+                            readerType: "pdf" | "epub" | "html" | null;
+                            segmentKey: string | null;
+                            segmentOrdinal: number | null;
+                            page: number | null;
+                            sentence: string | null;
+                            selection: string | null;
+                            /** @enum {string} */
+                            playback: "playing" | "paused" | "preparing";
+                            idleMs: number;
+                        } | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reader-presence/{userKey}/outcomes/{commandId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userKey: string;
+                    commandId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "done" | "needs_user_gesture" | "not_found" | "failed";
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reader-presence/{userKey}": {
         parameters: {
             query?: never;
@@ -5555,7 +5679,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            readerId: string;
                             documentId: string | null;
                             /** @enum {string|null} */
                             readerType: "pdf" | "epub" | "html" | null;
@@ -5566,11 +5689,7 @@ export interface paths {
                             selection: string | null;
                             /** @enum {string} */
                             playback: "playing" | "paused" | "preparing";
-                            lastCommand: {
-                                id: string;
-                                /** @enum {string} */
-                                outcome: "done" | "needs_user_gesture" | "not_found" | "failed";
-                            } | null;
+                            readerId: string;
                             updatedAt: number;
                         };
                     };
@@ -5603,110 +5722,70 @@ export interface paths {
                 };
             };
         };
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    userKey: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        readerId: string;
-                        documentId: string | null;
-                        /** @enum {string|null} */
-                        readerType: "pdf" | "epub" | "html" | null;
-                        segmentKey: string | null;
-                        segmentOrdinal: number | null;
-                        page: number | null;
-                        sentence: string | null;
-                        selection: string | null;
-                        /** @enum {string} */
-                        playback: "playing" | "paused" | "preparing";
-                        lastCommand: {
-                            id: string;
-                            /** @enum {string} */
-                            outcome: "done" | "needs_user_gesture" | "not_found" | "failed";
-                        } | null;
-                        background?: boolean;
-                    };
-                };
-            };
-            responses: {
-                /** @description Default Response */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Default Response */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            error: string;
-                        } & {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-        };
+        put?: never;
         post?: never;
-        delete: {
-            parameters: {
-                query?: {
-                    readerId?: string;
-                };
-                header?: never;
-                path: {
-                    userKey: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Default Response */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Default Response */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            error: string;
-                        } & {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v1/reader-presence/{userKey}/commands": {
+    "/v1/reader-presence/{userKey}/readers/{readerId}/commands": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userKey: string;
+                    readerId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Server-sent reader command stream */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": string;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -5714,6 +5793,7 @@ export interface paths {
                 header?: never;
                 path: {
                     userKey: string;
+                    readerId: string;
                 };
                 cookie?: never;
             };
@@ -5890,57 +5970,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/reader-presence/{userKey}/readers/{readerId}/commands": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    userKey: string;
-                    readerId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Server-sent reader command stream */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/event-stream": string;
-                    };
-                };
-                /** @description Default Response */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            error: string;
-                        } & {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;

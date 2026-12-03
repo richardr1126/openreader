@@ -14,8 +14,8 @@ commands; the browser keeps playing audio itself.
 ## Decisions (owner, 2026-11-25)
 
 1. **Context:** saved state (last-opened document, saved position, page or
-   chapter, nearby text) plus live state an open reader publishes (visible
-   page, current selection). The privacy policy says what is held and why.
+   chapter, nearby text) plus live state an open reader answers with (visible
+   page, current selection). The privacy policy says what is shared and why.
 2. **Control:** live navigation and play/pause of an open reader. Play also
    needs `audio:generate`, since playback generates speech.
 3. **Consent:** new OAuth scopes on the consent screen. Approving an app
@@ -133,42 +133,44 @@ The live state and commands go through the worker's NATS, not SQL:
 - Next.js has no pub/sub. On Vercel each request may run on a different
   instance, so a SQL relay would need a polling loop, which the playback
   invariants rule out, and a table and migration for short-lived data.
-- NATS is embedded in every deployment, desktop included. The worker already
-  holds a live playback session's cursor
-  (`PUT /v1/tts-playback/sessions/:id/cursor`), and Next.js already proxies
+- NATS is in every deployment, desktop included, and Next.js already proxies
   worker SSE (`proxyOperationEvents`).
+- Only core NATS messaging is used. Nothing is stored, so there is no JetStream
+  bucket to fit an account's limits and no copy to expire or keep in step.
 - The worker never sees a user's OAuth token or queries the database. Next.js
   authorizes every call and passes only the user ID and validated payload
   over boundary 2 (`COMPUTE_WORKER_TOKEN`).
 
 Shape:
 
-- A reader view with sharing on publishes `{ readerId, documentId,
-  segmentKey, segmentOrdinal, page, sentence, selection, playback,
-  lastCommand, background }` to a private Next.js route when it changes
-  (debounced) and once a minute while it stays open, so an idle or paused
-  reader stays reachable. The worker stores it in a memory-only KV bucket
-  (`OPENREADER_READER_PRESENCE`), keyed by a hash of the user ID, with one
-  entry per user, a 150-second TTL and no history. The entry belongs to the
-  tab the user last looked at or played in: a hidden, idle tab publishes with
-  `background`, which renews its own entry but never replaces another tab's,
-  so tabs do not take turns. Closing the page deletes its entry at once when
-  the browser allows, and otherwise it lapses within the TTL.
+- When an app asks, the worker publishes a question to the user's open tabs,
+  under a hash of the user ID. Each tab's stream, on whichever worker holds it,
+  acknowledges the question and passes it on as a `query` event. The tab replies
+  once through `PUT /api/reader/presence` with `{ documentId, readerType,
+  segmentKey, segmentOrdinal, page, sentence, selection, playback, idleMs }`.
+  Nothing leaves the page until then. A tab that shares nothing, or that Next.js
+  refuses, answers null, so nobody waits for it.
+- The worker waits 250 ms for other tabs to acknowledge, then until every one
+  that did has answered, up to 2.5 seconds. A sleeping tab never answers and
+  counts as closed. The tab the user is in or playing in wins (`idleMs` 0), then
+  the one left most recently. `idleMs` is a duration because devices' clocks differ.
 - Any other app page (the library, settings) stands for OpenReader being
-  open: with the default set to Share it publishes the same shape with
+  open: with the default set to Share it answers the same shape with
   `documentId` and `readerType` null. `reader view` then reports
   `open: "library"`, play and pause answer `not_open`, and goto opens the
-  book in that tab. With the default not Share it publishes nothing.
+  book in that tab. With the default not Share it answers null.
 - `ReaderAppsProvider` (`src/contexts/ReaderAppsContext.tsx`, mounted once in
   the app layout) owns the tab's link to apps: which apps can see the reader,
   the tab's `readerId`, and its one stream (`/api/reader/presence/commands`,
   proxied from the worker), opened while any app holds a reader scope. A
-  reader view registers the command handler while an app holds
-  `reader:control`; otherwise the library's handler applies. It reconnects
-  within Vercel's 300-second function limit, as other proxied streams do. A
-  command is a NATS request to that view; the worker then waits up to five
-  seconds for the view to publish `lastCommand` with the command's ID, and
-  answers `sent` if it does not.
+  reader view registers what it answers and how it applies commands; without
+  one, the library's apply. The stream reconnects
+  within Vercel's 300-second function limit, as other proxied streams do. One
+  the worker cannot open answers 503, one no app needs any more 409, and the tab
+  retries with a growing delay. A
+  command is a NATS request to the one view the question found; the worker then
+  waits up to five seconds for the view to report its outcome
+  (`POST /api/reader/presence`), and answers `sent` if it does not.
 - Commands do not need playback: goto moves a paused reader's cursor through
   the same seek owner as a tapped sentence. Only play needs a user gesture.
 - A goto to another document navigates to its reader URL with `at=` or
@@ -194,9 +196,9 @@ Known risks:
   you select." `reader:control`: "Move your open reader and play or pause it."
 - Once the reader shows the document, it asks `GET /api/reader/presence`,
   the one owner of which apps can see it, rather than the bootstrap, which
-  stays about the document. With none, it publishes nothing and opens no
-  channel. Publishing answers 409 `READER_SHARING_OFF` once the last such app
-  is disconnected, and the view stops.
+  stays about the document. With none, it opens no stream. An answer is
+  refused with 409 `READER_SHARING_OFF` once the last such app
+  is disconnected, and the tab closes its stream.
 - The default is the synced preference `readerSharing`: `ask` (until the
   user answers), `share` or `private`, also set under Settings → Connected apps. While it
   is `ask`, `readReaderContext` and `commandReader` call the worker's
@@ -205,23 +207,22 @@ Known risks:
   seconds. Saving the preference publishes `answered`, which ends the wait
   and closes the question on every page. An unanswered question is
   `409 READER_NEEDS_APPROVAL`; with no page open the message asks the user to
-  open OpenReader. Nothing is published while the default is `ask` unless the
+  open OpenReader. Nothing is shared while the default is `ask` unless the
   book itself is shared. Routes that wait set `maxDuration = 120`.
 - With one, the reader header shows which apps can see it, and a switch that
   keeps the document from them. It is the document setting `shareWithApps`
   (left out means the default), saved with the book's other settings in
   `document_settings.data_json`, so it follows the user across devices without
-  a migration, and saving it never re-plans. Turning it off deletes the view's
-  live state at once. `readReaderContext` skips such a document, live or saved
+  a migration, and saving it never re-plans. Turning it off takes effect
+  on the next question. `readReaderContext` skips such a document, live or saved
   (the saved fallback pages through recently opened documents until one is
   shared; with the default `private` and nothing shared it is
   `403 READER_NOT_SHARED`), goto to it is `403 DOCUMENT_NOT_SHARED`, and play or pause reach only
   a reader showing a shared document: the command names that document and the
-  worker refuses it if the view has moved on. A view still open on another
-  device has its publish refused (`409 DOCUMENT_NOT_SHARED`), so the text never
-  reaches the worker; it stops publishing and its switch shows off.
+  view answers `not_found` if it has moved on. A view still open on another
+  device has its answer refused (`409 DOCUMENT_NOT_SHARED`), so the text never
+  reaches the worker; it answers null from then on and its switch shows off.
 - Disconnecting an app in Connected apps revokes it as today. Once no app holds
-  a reader scope, readers stop publishing.
+  a reader scope, readers are not asked.
 - The privacy policy describes connected apps and live reader state: what is
-  shared, why, that it stays in memory for minutes and never reaches the
-  database, and how to stop it.
+  shared, why, that OpenReader does not keep it, and how to stop it.

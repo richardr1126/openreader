@@ -15,9 +15,10 @@ import { isReaderSharingDefault, sharesWithApps, type ReaderSharingDefault } fro
 import type { DocumentType } from '@/types/documents';
 
 /**
- * Reader context for connected apps. A reader view publishes its live state
- * only while an app the user approved holds a reader scope; the worker keeps
- * it briefly in NATS under a hash of the user ID, never in SQL. A document
+ * Reader context for connected apps. An open page holds a stream only while an
+ * app the user approved holds a reader scope, and tells what it shows only when
+ * an app asks; nothing keeps the answer. The worker's NATS carries it under a
+ * hash of the user ID. A document
  * that is not shared (its own `shareWithApps`, else the user's `readerSharing`
  * default) never appears here and can't be steered.
  */
@@ -147,15 +148,15 @@ export async function readLiveReader(userId: string): Promise<ReaderPresence | n
 
 /** The open reader view's state when one is sharing, else the last-opened document's saved position. */
 export async function readReaderContext(principal: ApiPrincipal): Promise<ReaderContext | null> {
-  const live = await readLiveReader(principal.userId);
-  const found = await underSharingDefault(principal, async fallback => ({ fallback, context: await sharedContext(principal.userId, live, fallback) }),
+  const found = await underSharingDefault(principal, async fallback => ({ fallback,
+    context: await sharedContext(principal.userId, await readLiveReader(principal.userId), fallback) }),
     ({ context }) => context !== null);
   if (!found.context && found.fallback === 'private') throw new ApiRequestError(403, 'READER_NOT_SHARED', 'The user keeps their books from connected apps.');
   return found.context;
 }
 
 async function sharedContext(userId: string, live: ReaderPresence | null, fallback: ReaderSharingDefault): Promise<ReaderContext | null> {
-  // A tab away from any book publishes only when the user shares by default.
+  // A tab away from any book answers only when the user shares by default.
   const open = live?.documentId === null && fallback === 'share' ? 'library' : null;
   if (live?.documentId) {
     const found = await sharedDocument(userId, live.documentId, fallback);
@@ -212,6 +213,7 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
     throw new ApiRequestError(403, 'INSUFFICIENT_SCOPE', 'Playing needs the audio:generate scope.');
   }
   let webUrl: string | null = null;
+  let readerId: string | undefined;
   let command: ReaderCommand;
   const id = randomBytes(12).toString('base64url');
   if (input.type === 'goto') {
@@ -220,18 +222,22 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
     if (!document) throw new ApiRequestError(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
     if (!document.shared) throw new ApiRequestError(403, 'DOCUMENT_NOT_SHARED', 'The user keeps this document from connected apps.');
     webUrl = readerPositionUrl(document, input.segmentKey, input.page);
+    readerId = (await readLiveReader(principal.userId))?.readerId;
     const readerType = document.type === 'pdf' || document.type === 'epub' ? document.type : 'html';
     command = { id, type: 'goto', documentId: document.id, readerType, segmentKey: input.segmentKey, page: document.type === 'pdf' ? input.page : null };
   } else {
-    // Only the reader showing a shared document plays or pauses; the worker
-    // refuses the command if that view has moved to another document since.
-    const live = await readLiveReader(principal.userId);
-    const shared = await underSharingDefault(principal,
-      async fallback => Boolean(live?.documentId && (await sharedDocument(principal.userId, live.documentId, fallback))?.shared), Boolean);
-    if (!live?.documentId || !shared) return { outcome: 'not_open', webUrl };
-    command = { id, type: input.type, documentId: live.documentId };
+    // Only the reader showing a shared document plays or pauses; that
+    // view ignores the command if it has moved to another document since.
+    const target = await underSharingDefault(principal, async (fallback) => {
+      const live = await readLiveReader(principal.userId);
+      return live?.documentId && (await sharedDocument(principal.userId, live.documentId, fallback))?.shared
+        ? { readerId: live.readerId, documentId: live.documentId } : null;
+    }, Boolean);
+    if (!target) return { outcome: 'not_open', webUrl };
+    readerId = target.readerId;
+    command = { id, type: input.type, documentId: target.documentId };
   }
-  if (!isComputeWorkerAvailable()) return { outcome: 'not_open', webUrl };
-  const result = await getComputeWorkerClient().sendReaderCommand(readerUserKey(principal.userId), command);
+  if (!readerId) return { outcome: 'not_open', webUrl };
+  const result = await getComputeWorkerClient().sendReaderCommand(readerUserKey(principal.userId), readerId, command);
   return { outcome: result?.outcome ?? 'not_open', webUrl };
 }

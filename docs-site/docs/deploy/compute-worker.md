@@ -11,7 +11,7 @@ Image: `ghcr.io/richardr1126/openreader-compute-worker:latest`. Deploy the same 
 
 ## What it needs
 
-- **NATS JetStream** for its job queue, with both file and memory storage available. Only the worker connects to it, so it can stay on a private network.
+- **NATS JetStream** for its job queue, with file storage available. Only the worker connects to it, so it can stay on a private network.
 - **The same object storage as the app.** The embedded SeaweedFS cannot be shared, so use an S3-compatible bucket.
 - **A route to the app** to fetch provider keys, and a **public address** browsers can load audio from.
 - **Network access to your TTS providers.** The worker makes the speech requests, so a self-hosted provider must be reachable from the worker's host (see [provider addresses](../configure/tts-providers#self-hosted-provider-addresses)).
@@ -83,7 +83,7 @@ If the app is served over HTTPS, the worker's public address must be HTTPS too, 
 
 For a NATS cluster, run at least three servers, each as its own service with its own empty volume. Give each a unique `server_name`, and give all of them the same `cluster` block: one cluster name, `listen: "[::]:6222"`, and `routes` to every server's private address. Then list their client addresses in `NATS_URL` separated by commas, and set `COMPUTE_NATS_REPLICAS=3` so queued work survives losing a server.
 
-Adding a `cluster` block to a standalone server does not migrate its existing streams. To move them, stop the worker, back up every stream except `KV_OPENREADER_READER_PRESENCE` (short-lived reader state kept only in memory, which the worker recreates), restore each into the new cluster with three replicas (`nats stream restore --replicas 3`), and check the replica counts. Keep the worker stopped until it points at the new cluster.
+Adding a `cluster` block to a standalone server does not migrate its existing streams. To move them, stop the worker, back up every stream, restore each into the new cluster with three replicas (`nats stream restore --replicas 3`), and check the replica counts. Keep the worker stopped until it points at the new cluster.
 
 Workers stay connected to NATS so they can pick up work queued by another replica. To let a worker on Railway sleep, set `COMPUTE_NATS_DISCONNECT_WHEN_IDLE=true`. It disconnects after two idle minutes and reconnects on the next incoming request. Keep at least one worker connected if jobs must recover without an incoming request.
 

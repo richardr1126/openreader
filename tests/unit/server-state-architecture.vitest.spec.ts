@@ -251,13 +251,13 @@ describe('server-state architecture', () => {
       'POST /v1/user-storage/cleanup',
       'POST /v1/user-storage/usage',
       'PUT /v1/tts-playback/sessions/:sessionId/cursor',
-      'DELETE /v1/reader-presence/:userKey',
       'GET /v1/reader-presence/:userKey',
       'GET /v1/reader-presence/:userKey/readers/:readerId/commands',
       'POST /v1/reader-presence/:userKey/answered',
       'POST /v1/reader-presence/:userKey/approval',
-      'POST /v1/reader-presence/:userKey/commands',
-      'PUT /v1/reader-presence/:userKey',
+      'POST /v1/reader-presence/:userKey/readers/:readerId/commands',
+      'PUT /v1/reader-presence/:userKey/answers/:queryId',
+      'PUT /v1/reader-presence/:userKey/outcomes/:commandId',
     ].sort());
     expect(workerRoutes).not.toContain('/v1/tts-playback/cache/reset');
     expect(workerRoutes).toContain('await playbackStorage.artifacts.incrementScopeEpoch(scope, now)');

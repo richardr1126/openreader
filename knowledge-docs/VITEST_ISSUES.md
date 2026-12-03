@@ -11,12 +11,9 @@ The worker's NATS code is tested against in-memory stand-ins that model only
 what each test needs, so behavior that depends on real NATS semantics goes
 unproven.
 
-- `packages/compute-worker/tests/unit/reader-presence.test.ts`: the fake's
-  `request` never reaches the page subscriptions, so the approval fan-out
-  (a page that cannot show the sharing question stays silent instead of
-  outvoting one that can) has no test. The background-publish race test
-  injects a write by patching the fake's `kv.get`; against real KV it would
-  just use two clients and revisions.
+- `packages/compute-worker/tests/unit/reader-presence.test.ts`: an in-memory
+  core NATS stands in for subjects, queue groups and no-responder replies. It
+  models no delivery latency between connections.
 - KV revision semantics (`create`, `update` at a revision, `purge` with
   `previousSeq`), TTLs and queue groups are reimplemented by the fake, so
   tests can pass on behavior real NATS would reject.

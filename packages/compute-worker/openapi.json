@@ -21639,7 +21639,7 @@
         }
       }
     },
-    "/v1/reader-presence/{userKey}": {
+    "/v1/reader-presence/{userKey}/answers/{queryId}": {
       "put": {
         "requestBody": {
           "required": true,
@@ -21652,95 +21652,83 @@
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{8,64}$"
                   },
-                  "documentId": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9_-]{1,128}$",
-                    "nullable": true
-                  },
-                  "readerType": {
-                    "type": "string",
-                    "enum": [
-                      "pdf",
-                      "epub",
-                      "html"
-                    ],
-                    "nullable": true
-                  },
-                  "segmentKey": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 512,
-                    "nullable": true
-                  },
-                  "segmentOrdinal": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "nullable": true
-                  },
-                  "page": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 9007199254740991,
-                    "nullable": true
-                  },
-                  "sentence": {
-                    "type": "string",
-                    "maxLength": 1000,
-                    "nullable": true
-                  },
-                  "selection": {
-                    "type": "string",
-                    "maxLength": 2000,
-                    "nullable": true
-                  },
-                  "playback": {
-                    "type": "string",
-                    "enum": [
-                      "playing",
-                      "paused",
-                      "preparing"
-                    ]
-                  },
-                  "lastCommand": {
+                  "state": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "documentId": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{8,64}$"
+                        "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                        "nullable": true
                       },
-                      "outcome": {
+                      "readerType": {
                         "type": "string",
                         "enum": [
-                          "done",
-                          "needs_user_gesture",
-                          "not_found",
-                          "failed"
+                          "pdf",
+                          "epub",
+                          "html"
+                        ],
+                        "nullable": true
+                      },
+                      "segmentKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512,
+                        "nullable": true
+                      },
+                      "segmentOrdinal": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "nullable": true
+                      },
+                      "page": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991,
+                        "nullable": true
+                      },
+                      "sentence": {
+                        "type": "string",
+                        "maxLength": 1000,
+                        "nullable": true
+                      },
+                      "selection": {
+                        "type": "string",
+                        "maxLength": 2000,
+                        "nullable": true
+                      },
+                      "playback": {
+                        "type": "string",
+                        "enum": [
+                          "playing",
+                          "paused",
+                          "preparing"
                         ]
+                      },
+                      "idleMs": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
                       }
                     },
                     "required": [
-                      "id",
-                      "outcome"
+                      "documentId",
+                      "readerType",
+                      "segmentKey",
+                      "segmentOrdinal",
+                      "page",
+                      "sentence",
+                      "selection",
+                      "playback",
+                      "idleMs"
                     ],
                     "additionalProperties": false,
                     "nullable": true
-                  },
-                  "background": {
-                    "type": "boolean"
                   }
                 },
                 "required": [
                   "readerId",
-                  "documentId",
-                  "readerType",
-                  "segmentKey",
-                  "segmentOrdinal",
-                  "page",
-                  "sentence",
-                  "selection",
-                  "playback",
-                  "lastCommand"
+                  "state"
                 ],
                 "additionalProperties": false
               }
@@ -21755,6 +21743,15 @@
             },
             "in": "path",
             "name": "userKey",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            },
+            "in": "path",
+            "name": "queryId",
             "required": true
           }
         ],
@@ -21782,7 +21779,82 @@
             }
           }
         }
-      },
+      }
+    },
+    "/v1/reader-presence/{userKey}/outcomes/{commandId}": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "done",
+                      "needs_user_gesture",
+                      "not_found",
+                      "failed"
+                    ]
+                  }
+                },
+                "required": [
+                  "outcome"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "in": "path",
+            "name": "userKey",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            },
+            "in": "path",
+            "name": "commandId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reader-presence/{userKey}": {
       "get": {
         "parameters": [
           {
@@ -21803,10 +21875,6 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "readerId": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]{8,64}$"
-                    },
                     "documentId": {
                       "type": "string",
                       "pattern": "^[A-Za-z0-9_-]{1,128}$",
@@ -21857,29 +21925,9 @@
                         "preparing"
                       ]
                     },
-                    "lastCommand": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z0-9_-]{8,64}$"
-                        },
-                        "outcome": {
-                          "type": "string",
-                          "enum": [
-                            "done",
-                            "needs_user_gesture",
-                            "not_found",
-                            "failed"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "outcome"
-                      ],
-                      "additionalProperties": false,
-                      "nullable": true
+                    "readerId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{8,64}$"
                     },
                     "updatedAt": {
                       "type": "integer",
@@ -21888,7 +21936,6 @@
                     }
                   },
                   "required": [
-                    "readerId",
                     "documentId",
                     "readerType",
                     "segmentKey",
@@ -21897,7 +21944,7 @@
                     "sentence",
                     "selection",
                     "playback",
-                    "lastCommand",
+                    "readerId",
                     "updatedAt"
                   ],
                   "additionalProperties": false
@@ -21944,55 +21991,9 @@
             }
           }
         }
-      },
-      "delete": {
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{8,64}$"
-            },
-            "in": "query",
-            "name": "readerId",
-            "required": false
-          },
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
-            },
-            "in": "path",
-            "name": "userKey",
-            "required": true
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Default Response"
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": {}
-                }
-              }
-            }
-          }
-        }
       }
     },
-    "/v1/reader-presence/{userKey}/commands": {
+    "/v1/reader-presence/{userKey}/readers/{readerId}/commands": {
       "post": {
         "requestBody": {
           "required": true,
@@ -22112,6 +22113,15 @@
             "in": "path",
             "name": "userKey",
             "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            },
+            "in": "path",
+            "name": "readerId",
+            "required": true
           }
         ],
         "responses": {
@@ -22175,6 +22185,78 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "in": "path",
+            "name": "userKey",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            },
+            "in": "path",
+            "name": "readerId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent reader command stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -22297,61 +22379,6 @@
         "responses": {
           "204": {
             "description": "Default Response"
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": {}
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/reader-presence/{userKey}/readers/{readerId}/commands": {
-      "get": {
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
-            },
-            "in": "path",
-            "name": "userKey",
-            "required": true
-          },
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{8,64}$"
-            },
-            "in": "path",
-            "name": "readerId",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Server-sent reader command stream",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
           },
           "400": {
             "description": "Default Response",
