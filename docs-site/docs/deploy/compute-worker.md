@@ -73,7 +73,7 @@ If the app is served over HTTPS, the worker's public address must be HTTPS too, 
 
 1. Create a NATS service from the official `nats` image, with a volume mounted at `/data` and public networking off. In its configuration, enable JetStream with `store_dir: "/data"` so queued work stays on the volume, and set `listen: "[::]:4222"` so it accepts connections on Railway's IPv6 private network.
 2. Create a service from the worker image in the same project and environment, and turn on public networking.
-3. Set the [worker settings](#worker-settings) above, with `NATS_URL` at the NATS service's private address, such as `nats://nats.railway.internal:4222`. If your server requires a login, put the contents of a user `.creds` file in `NATS_CREDS`, or mount the file and set `NATS_CREDS_FILE` to its path. Username and password logins are not supported.
+3. Set the [worker settings](#worker-settings) above, with `NATS_URL` at the NATS service's private address, such as `nats://nats.railway.internal:4222`. If your server requires a login, put the contents of a user `.creds` file in `NATS_CREDS`, or mount the file and set `NATS_CREDS_FILE` to its path. A `.creds` file holds a user JWT and its key, not a username and password.
 4. Set `COMPUTE_WORKER_URL=https://<railway-worker-domain>` on the app.
 
 For a NATS cluster, run each server as its own service with its own volume, list their addresses in `NATS_URL` separated by commas, and set `COMPUTE_NATS_REPLICAS=3` so queued work survives losing a server.
