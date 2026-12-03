@@ -11,7 +11,7 @@ Image: `ghcr.io/richardr1126/openreader-compute-worker:latest`. Deploy the same 
 
 ## What it needs
 
-- **NATS JetStream** for its job queue, such as a NATS server you run or Synadia Cloud. Only the worker connects to it.
+- **NATS JetStream** for its job queue, with both file and memory storage available. Only the worker connects to it, so it can stay on a private network.
 - **The same object storage as the app.** The embedded SeaweedFS cannot be shared, so use an S3-compatible bucket.
 - **A route to the app** to fetch provider keys, and a **public address** browsers can load audio from.
 - **Network access to your TTS providers.** The worker makes the speech requests, so a self-hosted provider must be reachable from the worker's host (see [provider addresses](../configure/tts-providers#self-hosted-provider-addresses)).
@@ -69,11 +69,21 @@ Once `COMPUTE_WORKER_URL` is set, the app no longer starts an embedded worker. I
 
 If the app is served over HTTPS, the worker's public address must be HTTPS too, or browsers block the audio.
 
-## Railway and Synadia Cloud
+## Railway
 
-1. Create a Railway service from the worker image and turn on public networking.
-2. Set the [worker settings](#worker-settings) above, with `NATS_URL=tls://connect.ngs.global:4222` and your Synadia user credentials in `NATS_CREDS` (or a mounted file in `NATS_CREDS_FILE`).
-3. Set `COMPUTE_WORKER_URL=https://<railway-worker-domain>` on the app.
+1. Create a NATS service from the official `nats:alpine` image, with a volume mounted at `/data` and public networking off. In its configuration, enable JetStream with `store_dir: "/data"` so queued work stays on the volume, and set `listen: "[::]:4222"` so it accepts connections on Railway's IPv6 private network. To supply the configuration, store it base64-encoded in a service variable named `NATS_CONFIG_B64` and set this start command:
+
+   ```sh
+   /bin/sh -c "echo $NATS_CONFIG_B64 | base64 -d > /tmp/nats.conf && exec nats-server -c /tmp/nats.conf"
+   ```
+
+2. Create a service from the worker image in the same project and environment, and turn on public networking.
+3. Set the [worker settings](#worker-settings) above, with `NATS_URL` at the NATS service's private address, such as `nats://nats.railway.internal:4222`. If your server uses JWT authentication, put the contents of a user `.creds` file in `NATS_CREDS`, or mount the file and set `NATS_CREDS_FILE` to its path.
+4. Set `COMPUTE_WORKER_URL=https://<railway-worker-domain>` on the app.
+
+For a NATS cluster, run at least three servers, each as its own service with its own empty volume. Give each a unique `server_name`, and give all of them the same `cluster` block: one cluster name, `listen: "[::]:6222"`, and `routes` to every server's private address. Then list their client addresses in `NATS_URL` separated by commas, and set `COMPUTE_NATS_REPLICAS=3` so queued work survives losing a server.
+
+Adding a `cluster` block to a standalone server does not migrate its existing streams. To move them, stop the worker, back up every stream except `KV_OPENREADER_READER_PRESENCE` (short-lived reader state kept only in memory, which the worker recreates), restore each into the new cluster with three replicas (`nats stream restore --replicas 3`), and check the replica counts. Keep the worker stopped until it points at the new cluster.
 
 Workers stay connected to NATS so they can pick up work queued by another replica. To let a worker on Railway sleep, set `COMPUTE_NATS_DISCONNECT_WHEN_IDLE=true`. It disconnects after two idle minutes and reconnects on the next incoming request. Keep at least one worker connected if jobs must recover without an incoming request.
 
