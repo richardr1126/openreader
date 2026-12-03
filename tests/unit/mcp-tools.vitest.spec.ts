@@ -86,6 +86,23 @@ test('the tools split the commands by scope, and only the delete tool is destruc
   expect(read.description).not.toContain('audiobook create');
 });
 
+test('each tool lists its commands in _meta.cli, so a client can route a command line without reading descriptions', async () => {
+  const { tools } = await rpc('tools/list');
+  const names = tools.map(({ _meta }: { _meta: { cli: { commands: { name: string }[] } } }) => _meta.cli.commands.map(({ name }) => name));
+  expect(names[3]).toEqual(['audiobook create', 'audiobook cancel']);
+  expect(names[5]).toEqual(['reader goto', 'reader play', 'reader pause']);
+  // A command line names one tool's command.
+  expect(new Set(names.flat()).size).toBe(names.flat().length);
+  const [read, docs] = tools;
+  expect(read._meta.cli.commands.find(({ name }: { name: string }) => name === 'docs list')).toEqual({
+    name: 'docs list', usage: 'docs list [--search <value>] [--limit <n>] [--cursor <value>] [--folder <value>]',
+    summary: expect.any(String), args: [],
+    flags: expect.objectContaining({ limit: { type: 'integer', description: expect.any(String) } }),
+  });
+  expect(read._meta.cli.input).toBeUndefined();
+  expect(docs._meta.cli.input).toBe('input');
+});
+
 test('help lists commands, and a wrong line explains itself without doing any work', async () => {
   expect((await run('openreader', 'help')).content[0].text).toContain('audiobook view <id>');
   expect((await run('openreader_audio', 'audiobook create --help')).content[0].text).toContain('--model-speed');

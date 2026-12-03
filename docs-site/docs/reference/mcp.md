@@ -61,6 +61,34 @@ and `--help` after a command describes its flags.
 | `openreader_reader` | `reader:read` | `reader view` |
 | `openreader_control` | `reader:control` | `reader goto <doc>`, `reader play`, `reader pause` |
 
+Each tool also lists its commands in `_meta.cli`, so a client can send a command line to
+the tool that runs it without reading descriptions. No two tools share a command.
+
+```json
+{
+  "cli": {
+    "commands": [
+      {
+        "name": "docs add",
+        "usage": "docs add <source> [--name <value>] [--folder <value>]",
+        "summary": "Add a document from a public URL, \"-\" to save the text sent in input, ...",
+        "args": ["source"],
+        "flags": {
+          "name": { "type": "string", "description": "Document name. ..." },
+          "folder": { "type": "string", "description": "ID of the folder to add it to." }
+        }
+      }
+    ],
+    "input": "input"
+  }
+}
+```
+
+That is part of `openreader_docs`'s `_meta`. `args` are the positional arguments in
+order; one ending in `...` takes the rest of the line. A flag's `type` is `string`, `number` or `integer`. `input`, on
+`openreader_docs` only, names the tool argument that takes a command's text, such as
+the Markdown for `docs add -`.
+
 ### Documents and folders
 
 `docs add <url>` imports a link. A PDF, EPUB, DOCX, Markdown or text file is kept as

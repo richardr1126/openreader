@@ -125,6 +125,36 @@ export function helpText<Context>(tool: string, commands: CliCommand<Context>[],
   }).join('\n');
 }
 
+/** One command as a client reads it from a tool's `_meta.cli`. */
+export type CliCommandMeta = {
+  name: string;
+  usage: string;
+  summary: string;
+  args: string[];
+  flags: Record<string, { type: FlagType; description: string }>;
+};
+
+/**
+ * The `_meta.cli` a tool carries, so a client can tell which commands it runs
+ * without reading its description: each command's words, usage, arguments and
+ * flags. `input` names the tool's own argument that takes a command's text,
+ * as a shell would take it on stdin.
+ */
+export function cliMeta<Context>(commands: CliCommand<Context>[], input?: string) {
+  return {
+    cli: {
+      commands: commands.map((command): CliCommandMeta => ({
+        name: command.name.join(' '),
+        usage: usage(command as CliCommand<unknown>),
+        summary: command.summary,
+        args: [...command.args],
+        flags: Object.fromEntries(Object.entries(command.flags).map(([name, { type, description }]) => [name, { type, description }])),
+      })),
+      ...(input ? { input } : {}),
+    },
+  };
+}
+
 function flagValue(name: string, flag: FlagSpec, raw: string, command: CliCommand<unknown>): unknown {
   if (flag.type === 'string') return flag.parse ? flag.parse(raw) : raw;
   const value = Number(raw);
