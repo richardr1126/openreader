@@ -533,11 +533,13 @@ test('anonymous user controls playback across every accepted document journey', 
   await voicePanel.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(voicePanel).toBeHidden();
   await voiceButton.click();
-  // Keyboard input does not wait for the sliding panel's inert controls.
-  await expect(voicePanel).toBeInViewport({ ratio: 1 });
+  // Keyboard input does not wait for the sliding panel's inert controls. The
+  // panel focuses Close once they are ready.
+  await expect(voicePanel.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
   await expect(modelSpeed).toHaveValue('1');
   await expect(pendingChanges).toBeHidden();
   await modelSpeed.focus();
+  await expect(modelSpeed).toBeFocused();
   await modelSpeed.press('ArrowRight');
   await expect(pendingChanges).toContainText('Speed 1x → 1.1x');
   await pendingChanges.getByRole('button', { name: 'Apply', exact: true }).click();
