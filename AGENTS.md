@@ -145,9 +145,7 @@ Current Playwright policy:
   Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
-- Known intermittent failures that also reproduce on `main` are logged in
-  `knowledge-docs/KNOWN_E2E_FLAKES.md`. Check it before blaming a change, and add an entry
-  when a failure is shown to predate the change.
+- A flaky test is a product bug to root-cause, never to retry or loosen.
 
 ## Local Stack Discipline
 

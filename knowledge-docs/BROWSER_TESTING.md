@@ -1,8 +1,7 @@
 # Browser Testing
 
 How the Playwright suite is written and run. The suite was rebuilt from a clean
-slate in 2026: no old spec, helper, selector or wait was carried over. Known
-intermittent failures are tracked in `KNOWN_E2E_FLAKES.md`.
+slate in 2026: no old spec, helper, selector or wait was carried over.
 
 ## Writing a test
 
