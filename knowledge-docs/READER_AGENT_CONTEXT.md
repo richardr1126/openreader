@@ -146,10 +146,11 @@ Shape:
 - When an app asks, the worker publishes a question to the user's open tabs,
   under a hash of the user ID. Each tab's stream, on whichever worker holds it,
   acknowledges the question and passes it on as a `query` event. The tab replies
-  once through `PUT /api/reader/presence` with `{ documentId, readerType,
-  segmentKey, segmentOrdinal, page, sentence, selection, playback, idleMs }`.
+  once through `PUT /api/reader/presence` with `{ queryId,
+  readerId, state: { documentId, readerType, segmentKey, segmentOrdinal, page,
+  sentence, selection, playback, idleMs } }`.
   Nothing leaves the page until then. A tab that shares nothing, or that Next.js
-  refuses, answers null, so nobody waits for it.
+  refuses, answers `state: null`, so nobody waits for it.
 - The worker waits 250 ms for other tabs to acknowledge, then until every one
   that did has answered, up to 2.5 seconds. A sleeping tab never answers and
   counts as closed. The tab the user is in or playing in wins (`idleMs` 0), then
