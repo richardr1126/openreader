@@ -117,4 +117,10 @@ describe('compute execution scheduler', () => {
     await expect(waiting).resolves.toEqual({ status: 'expired' });
     if (running.status === 'acquired') scheduler.release(running.lease);
   });
+
+  test('default limits let two listeners generate together', async () => {
+    const scheduler = new ComputeExecutionScheduler(() => cloneComputeLimitPolicyDocument());
+    await expect(scheduler.acquire('tts_playback')).resolves.toMatchObject({ status: 'acquired' });
+    await expect(scheduler.acquire('tts_playback')).resolves.toMatchObject({ status: 'acquired' });
+  });
 });

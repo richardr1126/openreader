@@ -627,6 +627,7 @@ describe('worker loop controller', () => {
     } as unknown as Consumer;
     const policy = cloneComputeLimitPolicyDocument();
     policy.worker.maxExecutingPerWorker = 2;
+    policy.actions.tts_playback.execution!.maxConcurrentPerWorker = 1;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let started!: () => void;

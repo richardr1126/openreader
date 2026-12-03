@@ -212,7 +212,7 @@ Both seed forms must support the complete policy document:
           "execution": {
             "priority": "interactive",
             "maxQueued": 100,
-            "maxConcurrentPerWorker": 1,
+            "maxConcurrentPerWorker": 2,
             "maxQueueAgeSeconds": 60,
             "resources": {}
           }
