@@ -432,27 +432,21 @@ async function returnToLibrary(page: Page) {
   await expect(page).toHaveURL(/\/app$/);
 }
 
-async function enterPlaybackLibrary(page: Page, files: string[]) {
-  await enterAnonymousLibrary(page);
-
-  // Exercise added silence through the real provider, progressive stream,
-  // seeks and word highlighting in every playback journey.
+/** Exercises added silence through the real provider, progressive stream, seeks and word highlighting. */
+async function addSilenceBetweenSegments(page: Page) {
   await page.goto('/app/settings?section=api');
   await page.getByRole('button', { name: 'Advanced', exact: true }).click();
   await page.getByRole('button', { name: 'Between segments', exact: true }).click();
   await page.getByRole('option', { name: '150 ms', exact: true }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('link', { name: 'Close settings', exact: true }).click();
-
-  await uploadLibraryFiles(page, files.map((file) => resolve('tests/files', file)));
-  for (const file of files) {
-    await expect(page.getByRole('link', { name: file, exact: true })).toBeVisible({ timeout: 30_000 });
-  }
 }
 
 test('anonymous user controls playback and voices in text documents', async ({ page }) => {
   test.setTimeout(180_000);
-  await enterPlaybackLibrary(page, ['multilingual-sample.txt', 'sample.md']);
+  await enterAnonymousLibrary(page);
+  await addSilenceBetweenSegments(page);
+  await uploadLibraryFiles(page, [resolve('tests/files/multilingual-sample.txt'), resolve('tests/files/sample.md')]);
 
   await openDocument(
     page,
@@ -583,7 +577,9 @@ test('anonymous user controls playback and voices in text documents', async ({ p
 
 test('anonymous user controls EPUB playback', async ({ page }) => {
   test.setTimeout(240_000);
-  await enterPlaybackLibrary(page, ['sample.epub']);
+  await enterAnonymousLibrary(page);
+  await addSilenceBetweenSegments(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.epub'));
 
   await openDocument(
     page,
@@ -620,7 +616,9 @@ test('anonymous user controls EPUB playback', async ({ page }) => {
 
 test('anonymous user controls PDF and DOCX playback and clears its audio', async ({ page }) => {
   test.setTimeout(240_000);
-  await enterPlaybackLibrary(page, ['sample.pdf']);
+  await enterAnonymousLibrary(page);
+  await addSilenceBetweenSegments(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.pdf'));
   const sourcePdfHref = await page.getByRole('link', { name: 'sample.pdf', exact: true }).getAttribute('href');
   expect(sourcePdfHref).toBeTruthy();
 
