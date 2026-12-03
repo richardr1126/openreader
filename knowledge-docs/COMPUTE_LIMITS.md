@@ -576,7 +576,9 @@ One scheduler owns local machine capacity:
 - interactive work runs before foreground, then background, FIFO within a
   class;
 - a live playback run at least 12 segments past its cursor finishes its
-  provider requests, gives its slot to waiting playback work and rejoins behind it, without a queue deadline. It is
+  provider requests and, if it still has that lead and playback work is waiting,
+  gives up its slot. Queue order and free capacity decide which waiter takes it;
+  the run rejoins behind waiting playback work, without a queue deadline. It is
   never ended for this: a stale cursor can be a suspended page still playing;
 - a live run releases its slot once synthesis settles, while alignment drains in
   its own lane. Live playback keeps one pull loop beyond capacity plus one per run
