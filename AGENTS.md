@@ -141,7 +141,7 @@ Current Playwright policy:
   one playback journey runs per browser.
 - True playback cases do not run in GitHub CI because CI lacks the external TTS
   service; ordinary browser journeys still run there.
-- As of 2026-12-02 the expected clean result is 2088 Vitest tests and 131 local
+- As of 2026-12-02 the expected clean result is 2089 Vitest tests and 131 local
   Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.

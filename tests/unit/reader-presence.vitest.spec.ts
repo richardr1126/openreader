@@ -206,6 +206,14 @@ test('v1 reader returns the live view, else where the user last left off', async
   expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_EMPTY' } });
 });
 
+test('a sharing default changed while the open tabs are asked applies to the answer', async () => {
+  state.read.mockImplementation(async () => {
+    setSharingDefault('private');
+    return null;
+  });
+  expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_NOT_SHARED' } });
+});
+
 test('a document kept from connected apps never shows, live or saved, and goto refuses it', async () => {
   const keepPrivate = (documentId: string) => state.sqlite.prepare('insert into document_settings values (?,?,?)')
     .run(documentId, 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps: false }));
