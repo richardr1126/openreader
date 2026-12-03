@@ -182,6 +182,8 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   attempt?: JobAttempt;
   /** Regenerate terminal error sidecars instead of keeping their silence. */
   retryErroredSegments?: boolean;
+  /** Runs before a segment begins; may wait while the run gives its slot to other listeners. */
+  onSegmentStart?: (planOrdinal: number) => Promise<void>;
   onBeforeSegment?: (planOrdinal: number) => Promise<'continue' | 'stop'>;
   onSynthesisSettled?: () => Promise<void>;
   onSegmentCompleted?: (planOrdinal: number) => Promise<void>;
@@ -532,6 +534,8 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   ): Promise<PendingAlignment | null> => {
     if (stopScheduling || input.signal?.aborted) return null;
     const planOrdinal = segment.original.ordinal;
+    await input.onSegmentStart?.(planOrdinal);
+    if (stopScheduling || input.signal?.aborted) return null;
     if (input.onBeforeSegment && await input.onBeforeSegment(planOrdinal) === 'stop') {
       stopScheduling = true;
       return null;

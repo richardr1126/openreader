@@ -118,6 +118,49 @@ describe('compute execution scheduler', () => {
     if (running.status === 'acquired') scheduler.release(running.lease);
   });
 
+  test('runs new work before a yielded run, which continues afterwards without expiring', async () => {
+    vi.useFakeTimers();
+    const policy = cloneComputeLimitPolicyDocument();
+    policy.actions.tts_playback.execution!.maxConcurrentPerWorker = 1;
+    policy.actions.tts_playback.execution!.maxQueueAgeSeconds = 60;
+    const scheduler = new ComputeExecutionScheduler(() => policy);
+    const abandoned = await scheduler.acquire('tts_playback');
+    if (abandoned.status !== 'acquired') throw new Error('expected a lease');
+    const waiting = scheduler.acquire('tts_playback');
+    const resumed = vi.fn();
+    const yielded = scheduler.yieldLease(abandoned.lease).then(resumed);
+    const listener = await waiting;
+    if (listener.status !== 'acquired') throw new Error('expected a lease');
+    await vi.advanceTimersByTimeAsync(120_000);
+    const newest = scheduler.acquire('tts_playback');
+    expect(resumed).not.toHaveBeenCalled();
+    scheduler.release(listener.lease);
+    const newestResult = await newest;
+    if (newestResult.status !== 'acquired') throw new Error('expected new work to run first');
+    expect(resumed).not.toHaveBeenCalled();
+    scheduler.release(newestResult.lease);
+    await yielded;
+    expect(resumed).toHaveBeenCalledWith(expect.objectContaining({ status: 'acquired' }));
+  });
+
+  test('a yielded run that is aborted leaves the queue without taking a slot', async () => {
+    const policy = cloneComputeLimitPolicyDocument();
+    policy.actions.tts_playback.execution!.maxConcurrentPerWorker = 1;
+    const scheduler = new ComputeExecutionScheduler(() => policy);
+    const first = await scheduler.acquire('tts_playback');
+    if (first.status !== 'acquired') throw new Error('expected a lease');
+    const waiting = scheduler.acquire('tts_playback');
+    const abort = new AbortController();
+    const yielded = scheduler.yieldLease(first.lease, abort.signal);
+    abort.abort();
+    await expect(yielded).resolves.toEqual({ status: 'cancelled' });
+    const second = await waiting;
+    if (second.status !== 'acquired') throw new Error('expected a lease');
+    expect(scheduler.hasWaiter('tts_playback')).toBe(false);
+    scheduler.release(second.lease);
+    await expect(scheduler.acquire('tts_playback')).resolves.toMatchObject({ status: 'acquired' });
+  });
+
   test('default limits let two listeners generate together', async () => {
     const scheduler = new ComputeExecutionScheduler(() => cloneComputeLimitPolicyDocument());
     await expect(scheduler.acquire('tts_playback')).resolves.toMatchObject({ status: 'acquired' });
