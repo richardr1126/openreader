@@ -1,0 +1,85 @@
+---
+title: Connect to MCP
+description: Connect an AI assistant to an OpenReader instance with the Model Context Protocol.
+---
+
+OpenReader is a remote MCP server at **`BASE_URL/api/mcp`**. An assistant can search and organize a user's library, add and delete documents, make audiobooks and, if allowed, see and steer the open reader.
+
+Clients sign in with [OAuth](/reference/oauth), so there is no package to install and no API key to copy.
+
+## Connect a client
+
+Replace `https://reader.example` with your own `BASE_URL`. The client opens a browser, you sign in, and you approve what it can do.
+
+<Tabs items={['Claude Code', 'JSON config', 'Connector', 'MCP Inspector']}>
+<Tab value="Claude Code">
+
+```bash
+claude mcp add --transport http openreader https://reader.example/api/mcp
+```
+
+</Tab>
+<Tab value="JSON config">
+
+Field names vary between clients.
+
+```json
+{
+  "mcpServers": {
+    "openreader": { "url": "https://reader.example/api/mcp" }
+  }
+}
+```
+
+</Tab>
+<Tab value="Connector">
+
+Add `https://reader.example/api/mcp` as a remote MCP server or connector. Hosted connectors connect from the vendor's servers, so the instance needs a public HTTPS address.
+
+</Tab>
+<Tab value="MCP Inspector">
+
+Connect to the URL with the streamable HTTP transport.
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+</Tab>
+</Tabs>
+
+A client on your own computer can reach a local instance. Administrators can stop new clients from connecting with [Open OAuth client registration](/configure/instance-settings#features); connected clients keep working.
+
+## Tools
+
+Each tool takes command lines in the style of `gh`, such as `docs list --search dune`, and returns JSON.
+
+| Tool | Scope | For |
+| --- | --- | --- |
+| [`openreader`](/reference/mcp/tools#openreader) | `documents:read` | Reading the library, voices and audiobooks |
+| [`openreader_docs`](/reference/mcp/tools#openreader_docs) | `documents:write` | Adding and organizing documents |
+| [`openreader_delete`](/reference/mcp/tools#openreader_delete) | `documents:write` | Deleting. The only tool marked destructive. |
+| [`openreader_audio`](/reference/mcp/tools#openreader_audio) | `audio:generate` | Making and stopping audiobooks |
+| [`openreader_reader`](/reference/mcp/tools#openreader_reader) | `reader:read` | Seeing the open reader |
+| [`openreader_control`](/reference/mcp/tools#openreader_control) | `reader:control` | Moving, playing and pausing it |
+
+A client that asks before each call can therefore show what the call is able to do.
+
+## Staying connected
+
+Access tokens last 15 minutes. A client that asks for `offline_access` refreshes them without another sign-in. You need to approve the client again when:
+
+- it has not refreshed its token for 30 days, or it never asked for `offline_access`;
+- you disconnect it in **Settings → Connected apps**;
+- it asks for a scope you did not approve;
+- the instance's `BASE_URL` changes, or `AUTH_SECRET` is replaced.
+
+Some clients also end connections on their own schedule. Reconnect from the client; your library is not affected.
+
+## Security
+
+- Only a bearer token issued for `BASE_URL/api/mcp` works. Browser sessions and tokens for `BASE_URL/api/v1` are rejected, and the reverse is also true.
+- The endpoint sends no CORS headers and rejects a browser `Origin` the instance does not trust.
+- Provider credentials and worker tokens never reach a client.
+- A call without the scope it needs gets an HTTP 403 `insufficient_scope` challenge, so the client can ask for more access.
+- MCP shares the user's [compute limits](/configure/compute-rate-limiting) and storage with the web app. It has no request limit of its own.

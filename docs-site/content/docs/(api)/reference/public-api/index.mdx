@@ -1,0 +1,81 @@
+---
+title: Public API Quick Start
+description: Authenticate, add a document and make an audiobook over HTTP.
+---
+
+OpenReader's web app uses the same `/api/v1` routes available to other clients. Each instance publishes its specification at `/api/v1/openapi.json`, which also generates the [API reference](/reference/api/documents/list-documents).
+
+<Steps>
+<Step>
+
+### Get a token
+
+Third-party clients use [OAuth](/reference/oauth) or the [device flow](/reference/oauth/device). Request the smallest set of scopes you need.
+
+</Step>
+<Step>
+
+### Add a document
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"name":"notes.md","source":{"type":"text","text":"# Notes\n\nA document to read."}}' \
+  https://reader.example/api/v1/documents
+```
+
+</Step>
+<Step>
+
+### Request an audiobook
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"format":"mp3","speed":1}' \
+  https://reader.example/api/v1/documents/DOCUMENT_ID/audiobooks
+```
+
+</Step>
+<Step>
+
+### Download it
+
+Read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` until `downloadUrl` is present, then follow it.
+
+</Step>
+</Steps>
+
+## Authentication
+
+| Method | For |
+| --- | --- |
+| `Authorization: Bearer TOKEN` | Third-party clients. Each token carries only the scopes the user approved. |
+| Session cookie | The web app, and local scripts using their own cookie jar. Has all five library, audio and reader scopes. |
+
+- A bearer header takes precedence over cookies, and an invalid token never falls back to a session. Other `Authorization` schemes, such as a reverse proxy's Basic credentials, are ignored.
+- Cookie-authenticated writes must come from the same origin or a configured trusted origin. There is no general cross-origin browser API.
+- OAuth tokens work only on `/api/v1`, for this instance's exact resource URL. They cannot administer the instance, change provider credentials or manage accounts.
+- Personal access tokens are not available, and provider API keys are never client credentials.
+- Guest sessions can access only their own library and cannot approve OAuth access.
+
+Assistants can use [MCP](/reference/mcp) instead.
+
+## Limits
+
+Third-party requests share the user's compute limits, file allowance and storage.
+
+`GET /api/v1/me` returns the user's ID, guest flag, scopes and `computeLimits`: the current TTS character quota, what remains and when it resets. When storage blocks new generation, `computeLimits.storageLimit` explains which cap was reached. Admission limits for conversion, parsing or assembly can return `429` independently. Cached audio is kept.
+
+## URLs
+
+Resolve relative resource URLs against the instance's origin, not against `/api/v1`.
+
+<Cards>
+  <Card title="Documents" href="/reference/public-api/documents">Add, find and organize.</Card>
+  <Card title="Uploads" href="/reference/public-api/uploads">Send files and DOCX.</Card>
+  <Card title="Speech and voices" href="/reference/public-api/speech">Pick voices and speak text.</Card>
+  <Card title="Audiobooks" href="/reference/public-api/audiobooks">Generate, follow and stop.</Card>
+  <Card title="Reader control" href="/reference/public-api/reader">See and move the open reader.</Card>
+  <Card title="Errors and downloads" href="/reference/public-api/errors">Retries, redirects and files.</Card>
+</Cards>

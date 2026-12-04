@@ -16,9 +16,12 @@ const object = (properties: Record<string, Schema>, required: string[] = Object.
 const enumeration = (...values: string[]) => ({ type: 'string', enum: values });
 const json = (schema: Schema) => ({ 'application/json': { schema } });
 const response = (description: string, schema: Schema) => ({ description, content: json(schema) });
-const body = (schema: Schema) => ({ required: true, content: json(schema) });
+const body = (schema: Schema, examples?: Record<string, { summary: string; value: unknown }>) =>
+  ({ required: true, content: { 'application/json': { schema, ...(examples ? { examples } : {}) } } });
 const parameter = (name: string, location: 'path' | 'query', schema: Schema = string, required = location === 'path', description?: string) =>
   ({ name, in: location, required, schema, ...(description ? { description } : {}) });
+const EXAMPLE_DOCUMENT_ID = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
+const EXAMPLE_UPLOAD_ID = '0b9c6a1e-5d0f-4e7b-9a53-2f4c8f1f7d10';
 const docId = { type: 'string', pattern: '^[a-f0-9]{64}$' };
 const folderId = { type: 'string', pattern: '^[a-zA-Z0-9-]{1,100}$' };
 const ids = { ...array(docId), minItems: 1, maxItems: 200 };
@@ -34,8 +37,49 @@ const noContent = { description: 'Completed; no response body.' };
 const errorResponse = response('Request failed. Inspect error.code and error.message.', ref('Error'));
 const limitedResponse = { ...errorResponse, description: 'Compute admission or usage is limited.',
   headers: { 'Retry-After': { description: 'Seconds until retry.', schema: { type: 'integer', minimum: 1 } } } };
-function operation(operationId: string, summary: string, scope: string | null, responses: Record<string, unknown>, extra: Record<string, unknown> = {}) {
-  return { operationId, summary, ...(scope ? { 'x-required-scope': scope } : {}),
+/** Operation groups, in the order the API reference lists them. */
+const TAGS = {
+  Discovery: 'Find out who the caller is and what the instance offers.',
+  Documents: 'Add, find, organize and delete documents.',
+  Uploads: 'Send files, including DOCX files that are converted to PDF.',
+  Folders: 'Organize documents. Deleting a folder keeps its documents.',
+  Speech: 'Choose providers and voices, and speak short text.',
+  Audiobooks: 'Generate, follow, stop, download and delete audiobooks.',
+  Reader: 'See and move the reader the user has open.',
+} as const;
+type Tag = keyof typeof TAGS;
+
+/** What each operation does. One with a longer contract of its own describes itself in `extra` instead. */
+const DESCRIPTIONS: Record<string, string> = {
+  getOpenApi: 'Returns this document. It needs no authentication, so a client can read it before connecting.',
+  getMe: 'Returns the caller, the scopes this request carries, and the speech usage and storage limits that apply to new generation.',
+  listDocuments: 'Returns one page of documents ordered by ID. Request `nextCursor` until it is null. Preparation status is not included; read it from the document itself.',
+  createDocument: 'Adds a document from inline text, a public link or a finished upload. The document ID is the SHA-256 of the canonical file, so adding the same bytes again returns the same document. A DOCX returns `202` with an upload resource while it is converted.',
+  moveDocuments: 'Moves documents into a folder, or out of their folder when `folderId` is null. Moving keeps generated audio.',
+  deleteDocuments: 'Deletes the named documents with their generated audio and audiobooks. This cannot be undone.',
+  getDocument: 'Returns metadata and whether the document is ready to read. This read starts no work and does not change recent activity.',
+  updateDocument: 'Renames a document, moves it, or both. Neither invalidates its generated audio.',
+  deleteDocument: 'Deletes the document with its generated audio and audiobooks. This cannot be undone.',
+  getDocumentFile: 'Downloads the file OpenReader reads from. In presigned mode the response redirects to a short-lived storage URL.',
+  prepareUpload: 'Reserves an upload and returns where to send the bytes. Pending uploads expire after 24 hours.',
+  getUpload: 'Returns the state of an upload. For a converted DOCX, this read registers the resulting PDF and returns it as `document`.',
+  getUploadEvents: 'Streams progress for an upload as server-sent events. Pass the `operationId` of the upload as `opId`.',
+  listFolders: 'Returns folders ordered by position, creation time and ID.',
+  createFolder: 'Creates a folder. Omit `id` to have one generated; pass `documentIds` to move documents into it in the same step.',
+  deleteAllFolders: 'Deletes every folder the caller has. Documents move to the top of the library.',
+  updateFolder: 'Changes the name, the position, or both.',
+  deleteFolder: 'Deletes one folder. Its documents move to the top of the library.',
+  listProviders: 'Returns the speech providers the caller can use. Provider keys and addresses are never included.',
+  listVoices: 'Returns the voices of one provider and model. Without parameters, it follows the saved speech settings of the caller. A voice ID is only meaningful within its provider and model.',
+  listCachedVoices: 'Returns voices whose generated audio this document can reuse. Request an audiobook with the same provider, model, voice and `modelSpeed` to reuse it.',
+  listAudiobooks: 'Returns the audiobooks requested for a document. Listing never starts or resumes one.',
+  getAudiobookEvents: 'Streams progress for an audiobook as server-sent events. Pass its generation or artifact `operationId` as `opId`.',
+  getAudiobookFile: 'Downloads a finished audiobook. Use the `downloadUrl` of the audiobook instead of building this address.',
+};
+
+function operation(operationId: string, tag: Tag, summary: string, scope: string | null, responses: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  const description = DESCRIPTIONS[operationId];
+  return { operationId, tags: [tag], summary, ...(description ? { description } : {}), ...(scope ? { 'x-required-scope': scope } : {}),
     security: scope ? [{ sessionCookie: [] }, { secureSessionCookie: [] }, { oauth: [scope] }] : [],
     responses: { ...responses, ...(scope ? { default: errorResponse, '429': limitedResponse } : {}) }, ...extra };
 }
@@ -60,108 +104,115 @@ export const publicApiSpec = {
   info: { title: 'OpenReader public API', version: '1.0.0', description:
     'Library and audiobook control API authenticated by browser cookies or scoped OAuth access tokens. OAuth requires a non-guest account. Use resource={instance origin}/api/v1 during authorization. Resources belong to the caller. Heavy work returns status immediately. Relative resource URLs resolve against the instance origin.' },
   servers: [{ url: '/api/v1' }],
+  tags: Object.entries(TAGS).map(([name, description]) => ({ name, description })),
   security: [{ sessionCookie: [] }, { secureSessionCookie: [] }, { oauth: [] }],
   paths: {
-    '/openapi.json': { get: operation('getOpenApi', 'Read this specification', null, { '200': response('OpenAPI 3.1 document.', { type: 'object' }) }) },
-    '/me': { get: operation('getMe', 'Read the current identity, scopes and speech usage', 'documents:read', { '200': response('Current caller.', ref('Me')) }) },
-    '/reader': { get: operation('getReader', 'Read what the user is reading', 'reader:read', { '200': response('The open reader view that is sharing (source live), else the last document opened and its saved position (source saved).', ref('ReaderContext')),
+    '/openapi.json': { get: operation('getOpenApi', 'Discovery', 'Get the specification', null, { '200': response('OpenAPI 3.1 document.', { type: 'object' }) }) },
+    '/me': { get: operation('getMe', 'Discovery', 'Get the caller', 'documents:read', { '200': response('Current caller.', ref('Me')) }) },
+    '/reader': { get: operation('getReader', 'Reader', 'Get the open reader', 'reader:read', { '200': response('The open reader view that is sharing (source live), else the last document opened and its saved position (source saved).', ref('ReaderContext')),
       '403': { ...errorResponse, description: 'READER_NOT_SHARED: the user keeps their books from connected apps.' },
       '404': { ...errorResponse, description: 'READER_EMPTY: the user has not opened a document yet.' }, '409': { ...errorResponse, description: 'READER_NEEDS_APPROVAL: the user has not chosen whether to share their reader with connected apps. The call asked them in any open OpenReader page and waited up to a minute; ask them to answer there, then try again.' } },
       { description: 'A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user\'s default; until the user has chosen that default, the first call asks them. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database.' }) },
-    '/reader/commands': { post: operation('commandReader', 'Move, play or pause the open reader', 'reader:control', { '200': response('What the open reader view did with the command.', ref('ReaderCommandResult')),
+    '/reader/commands': { post: operation('commandReader', 'Reader', 'Command the reader', 'reader:control', { '200': response('What the open reader view did with the command.', ref('ReaderCommandResult')),
       '403': { ...errorResponse, description: 'DOCUMENT_NOT_SHARED: the user keeps the goto document from connected apps. INSUFFICIENT_SCOPE: play without audio:generate.' },
       '404': { ...errorResponse, description: 'DOCUMENT_NOT_FOUND: goto named a document the user does not have.' }, '409': { ...errorResponse, description: 'READER_NEEDS_APPROVAL: the user has not chosen whether to share their reader with connected apps. The call asked them in any open OpenReader page and waited up to a minute; ask them to answer there, then try again.' } },
-      { requestBody: body(ref('ReaderCommand')), description: 'Sends the command to the open OpenReader tab. goto also works from the library, opening the book there. play also needs audio:generate, since playing can generate speech. A browser starts audio only after the user has interacted with the page, so play can report needs_user_gesture. With no view open, the outcome is not_open; for goto, webUrl still opens the reader there.' }) },
+      { requestBody: body(ref('ReaderCommand'), { goto: { summary: 'Go to a page', value: { type: 'goto', documentId: EXAMPLE_DOCUMENT_ID, page: 12 } }, pause: { summary: 'Pause', value: { type: 'pause' } } }), description: 'Sends the command to the open OpenReader tab. goto also works from the library, opening the book there. play also needs audio:generate, since playing can generate speech. A browser starts audio only after the user has interacted with the page, so play can report needs_user_gesture. With no view open, the outcome is not_open; for goto, webUrl still opens the reader there.' }) },
     '/documents': {
-      get: operation('listDocuments', 'List or search owned documents', 'documents:read', { '200': response('One page of metadata; status is available from the item route.', ref('DocumentList')) },
+      get: operation('listDocuments', 'Documents', 'List documents', 'documents:read', { '200': response('One page of metadata; status is available from the item route.', ref('DocumentList')) },
         { parameters: [...paging, parameter('q', 'query', { ...string, maxLength: 512 }, false, 'Literal, case-insensitive filename substring.'),
           parameter('folderId', 'query', string, false, 'Empty selects unfiled documents; omitted selects all.'), parameter('ids', 'query', string, false, 'Comma-separated canonical IDs, at most 200.')] }),
-      post: operation('createDocument', 'Create from text, a public URL or a transferred upload', 'documents:write', {
+      post: operation('createDocument', 'Documents', 'Create a document', 'documents:write', {
         '201': { ...response('Canonical document registered. A PDF may still be processing.', ref('Document')), headers: { Location: { schema: string } } },
         '202': { ...response('DOCX conversion pending. Observe events, then GET statusUrl to register the resulting PDF.', ref('Upload')), headers: { Location: { schema: string } } },
-      }, { requestBody: body(ref('CreateDocument')) }),
-      patch: operation('moveDocuments', 'Move up to 200 owned documents', 'documents:write', { '200': response('Updated document metadata.', object({ data: array(ref('DocumentMetadata')) })) },
-        { requestBody: body(object({ ids, folderId: nullableString })) }),
-      delete: operation('deleteDocuments', 'Delete explicitly selected documents', 'documents:write', { '200': response('Number of owned documents deleted; unknown IDs are ignored.', object({ deleted: integer })) },
+      }, { requestBody: body(ref('CreateDocument'), {
+        text: { summary: 'From text', value: { name: 'notes.md', source: { type: 'text', text: '# Notes\n\nA document to read.' } } },
+        url: { summary: 'From a link', value: { source: { type: 'url', url: 'https://example.com/article' } } },
+        upload: { summary: 'From an upload', value: { source: { type: 'upload', uploadId: EXAMPLE_UPLOAD_ID } } },
+      }) }),
+      patch: operation('moveDocuments', 'Documents', 'Move documents', 'documents:write', { '200': response('Updated document metadata.', object({ data: array(ref('DocumentMetadata')) })) },
+        { requestBody: body(object({ ids, folderId: nullableString }), { move: { summary: 'Move into a folder', value: { ids: [EXAMPLE_DOCUMENT_ID], folderId: 'research' } } }) }),
+      delete: operation('deleteDocuments', 'Documents', 'Delete documents', 'documents:write', { '200': response('Number of owned documents deleted; unknown IDs are ignored.', object({ deleted: integer })) },
         { parameters: [parameter('ids', 'query', string, true, 'Required comma-separated canonical IDs, at most 200.')] }),
     },
     '/documents/{id}': {
       parameters: [parameter('id', 'path', docId)],
-      get: operation('getDocument', 'Read document metadata and preparation status', 'documents:read', { '200': response('Document; this read does not open the reader or create playback plans.', ref('Document')) }),
-      patch: operation('updateDocument', 'Rename or move one document', 'documents:write', { '200': response('Updated document.', ref('Document')) },
-        { requestBody: body(object({ name: { ...string, minLength: 1 }, folderId: nullableString }, [])) }),
-      delete: operation('deleteDocument', 'Delete a document and schedule artifact cleanup', 'documents:write', { '204': noContent }),
+      get: operation('getDocument', 'Documents', 'Get a document', 'documents:read', { '200': response('Document; this read does not open the reader or create playback plans.', ref('Document')) }),
+      patch: operation('updateDocument', 'Documents', 'Rename or move a document', 'documents:write', { '200': response('Updated document.', ref('Document')) },
+        { requestBody: body(object({ name: { ...string, minLength: 1 }, folderId: nullableString }, []), { rename: { summary: 'Rename', value: { name: 'paper.pdf' } }, unfile: { summary: 'Take out of its folder', value: { folderId: null } } }) }),
+      delete: operation('deleteDocument', 'Documents', 'Delete a document', 'documents:write', { '204': noContent }),
     },
     '/documents/{id}/file': { parameters: [parameter('id', 'path', docId)],
-      get: operation('getDocumentFile', 'Read the canonical file (PDF for converted DOCX)', 'documents:read', { '200': fileResponse, '307': redirectResponse }) },
-    '/uploads': { post: operation('prepareUpload', 'Prepare an owner-scoped file transfer', 'documents:write', { '201': response('Transfer descriptor. PUT bytes to url using every returned header, then POST /documents.', ref('PreparedUpload')) },
+      get: operation('getDocumentFile', 'Documents', 'Get the file', 'documents:read', { '200': fileResponse, '307': redirectResponse }) },
+    '/uploads': { post: operation('prepareUpload', 'Uploads', 'Prepare an upload', 'documents:write', { '201': response('Transfer descriptor. PUT bytes to url using every returned header, then POST /documents.', ref('PreparedUpload')) },
       { requestBody: body(object({ name: { ...string, minLength: 1 }, size: { type: 'integer', minimum: 1 },
-        lastModified: { type: 'integer', minimum: 1 }, author: string, language: string }, ['name', 'size'])) }) },
+        lastModified: { type: 'integer', minimum: 1 }, author: string, language: string }, ['name', 'size']),
+        { file: { summary: 'Send a PDF', value: { name: 'paper.pdf', size: 482133 } } }) }) },
     '/uploads/{uploadId}': { parameters: [parameter('uploadId', 'path', { type: 'string', format: 'uuid' })],
-      get: operation('getUpload', 'Read conversion status and finalize the canonical document', 'documents:write', { '200': response('Upload resource. A successful conversion needs this read to register its document.', ref('Upload')) }) },
+      get: operation('getUpload', 'Uploads', 'Get an upload', 'documents:write', { '200': response('Upload resource. A successful conversion needs this read to register its document.', ref('Upload')) }) },
     '/uploads/{uploadId}/file': { parameters: [parameter('uploadId', 'path', { type: 'string', format: 'uuid' })],
-      put: operation('putUploadFile', 'Transfer bytes in proxy mode', 'documents:write', { '204': noContent, '409': { ...errorResponse, description: 'UPLOAD_IN_PROGRESS: another transfer or submit for this upload is running. UPLOAD_ALREADY_RECEIVED: the file arrived through its signed link and cannot be replaced. UPLOAD_ALREADY_SUBMITTED, PROXY_UPLOAD_DISABLED.' } },
+      put: operation('putUploadFile', 'Uploads', 'Send the file', 'documents:write', { '204': noContent, '409': { ...errorResponse, description: 'UPLOAD_IN_PROGRESS: another transfer or submit for this upload is running. UPLOAD_ALREADY_RECEIVED: the file arrived through its signed link and cannot be replaced. UPLOAD_ALREADY_SUBMITTED, PROXY_UPLOAD_DISABLED.' } },
         { requestBody: { required: true, content: { '*/*': { schema: { type: 'string', format: 'binary' } } } }, description: 'Use the prepared descriptor instead of constructing this URL. The body must match its declared byte length. Presigned mode rejects proxy transfers. A URL prepared by the MCP docs upload command carries owner, expires and signature query parameters in place of a token, valid for that upload only.' }) },
     '/uploads/{uploadId}/events': { parameters: [parameter('uploadId', 'path', { type: 'string', format: 'uuid' }), parameter('opId', 'query', string, true)],
-      get: operation('getUploadEvents', 'Observe an operation belonging to the caller\'s upload', 'documents:read', { '200': eventsResponse }) },
+      get: operation('getUploadEvents', 'Uploads', 'Follow an upload', 'documents:read', { '200': eventsResponse }) },
     '/folders': {
-      get: operation('listFolders', 'List folders in display order', 'documents:read', { '200': response('A page ordered by position, creation time and ID.', object({ data: array(ref('Folder')), nextCursor: nullableString })) }, { parameters: paging }),
-      post: operation('createFolder', 'Create a folder, optionally moving selected documents atomically', 'documents:write', { '201': { ...response('Created folder.', ref('Folder')), headers: { Location: { schema: string } } } },
-        { requestBody: body(object({ id: folderId, name: { ...string, minLength: 1 }, documentIds: { ...array(docId), maxItems: 200 } }, ['name'])) }),
-      delete: operation('deleteAllFolders', 'Remove all folders while keeping every document', 'documents:write', { '204': noContent }),
+      get: operation('listFolders', 'Folders', 'List folders', 'documents:read', { '200': response('A page ordered by position, creation time and ID.', object({ data: array(ref('Folder')), nextCursor: nullableString })) }, { parameters: paging }),
+      post: operation('createFolder', 'Folders', 'Create a folder', 'documents:write', { '201': { ...response('Created folder.', ref('Folder')), headers: { Location: { schema: string } } } },
+        { requestBody: body(object({ id: folderId, name: { ...string, minLength: 1 }, documentIds: { ...array(docId), maxItems: 200 } }, ['name']),
+          { folder: { summary: 'New folder', value: { name: 'Research', documentIds: [EXAMPLE_DOCUMENT_ID] } } }) }),
+      delete: operation('deleteAllFolders', 'Folders', 'Delete all folders', 'documents:write', { '204': noContent }),
     },
     '/folders/{id}': { parameters: [parameter('id', 'path', folderId)],
-      patch: operation('updateFolder', 'Rename or reorder a folder', 'documents:write', { '200': response('Updated folder.', ref('Folder')) },
-        { requestBody: body(object({ name: { ...string, minLength: 1 }, position: integer }, [])) }),
-      delete: operation('deleteFolder', 'Remove a folder while keeping its documents', 'documents:write', { '204': noContent }),
+      patch: operation('updateFolder', 'Folders', 'Rename or reorder a folder', 'documents:write', { '200': response('Updated folder.', ref('Folder')) },
+        { requestBody: body(object({ name: { ...string, minLength: 1 }, position: integer }, []), { rename: { summary: 'Rename', value: { name: 'Research' } } }) }),
+      delete: operation('deleteFolder', 'Folders', 'Delete a folder', 'documents:write', { '204': noContent }),
     },
-    '/providers': { get: operation('listProviders', 'List enabled speech providers and the models this instance allows', 'documents:read', { '200': response('Every enabled provider; nextCursor is null. Keys and base URLs are never included.', ref('ProviderList')) }) },
-    '/voices': { get: operation('listVoices', 'List voices for an enabled speech provider and model', 'documents:read', { '200': response('Entire provider/model catalogue with display names, then the caller\'s cloned voices for that provider and model; nextCursor is null. IDs remain provider-native strings.', ref('VoiceList')) },
+    '/providers': { get: operation('listProviders', 'Speech', 'List providers', 'documents:read', { '200': response('Every enabled provider; nextCursor is null. Keys and base URLs are never included.', ref('ProviderList')) }) },
+    '/voices': { get: operation('listVoices', 'Speech', 'List voices', 'documents:read', { '200': response('Entire provider/model catalogue with display names, then the caller\'s cloned voices for that provider and model; nextCursor is null. IDs remain provider-native strings.', ref('VoiceList')) },
       { parameters: [parameter('provider', 'query', { ...string, maxLength: 200 }, false, 'Shared provider slug; omitted follows the caller\'s saved speech provider, then the instance default.'), parameter('model', 'query', { ...string, maxLength: 512 }, false, 'Omitted follows saved model selection when provider is omitted, otherwise the configured provider model policy.')] }) },
-    '/speech': { post: operation('createSpeech', 'Speak a short text with the caller\'s speech provider and voice', 'audio:generate', {
+    '/speech': { post: operation('createSpeech', 'Speech', 'Speak text', 'audio:generate', {
       '200': { description: 'MP3 audio of the text, made once and stored nowhere.', content: { 'audio/mpeg': { schema: { type: 'string', format: 'binary' } } } },
       '503': { ...errorResponse, description: 'COMPUTE_WORKER_REQUIRED or PROVIDER_UNAVAILABLE: speech can\'t be made right now.' },
-    }, { requestBody: body(ref('SpeechRequest')), description: 'For apps that read short text aloud, such as a chat reply or a podcast line. Uses the saved provider, model, voice and speed unless the request names them. The characters count against compute limits like any synthesis. Nothing is added to the library; split longer text into several requests.' }) },
+    }, { requestBody: body(ref('SpeechRequest'), { speak: { summary: 'Speak with saved settings', value: { text: 'Hello there.' } } }), description: 'For apps that read short text aloud, such as a chat reply or a podcast line. Uses the saved provider, model, voice and speed unless the request names them. The characters count against compute limits like any synthesis. Nothing is added to the library; split longer text into several requests.' }) },
     '/documents/{id}/audiobooks': { parameters: [parameter('id', 'path', docId)],
-      get: operation('listAudiobooks', 'List a document\'s audiobooks, most recently requested first', 'documents:read', { '200': response('A page of audiobooks; listing never starts or resumes one.', object({ data: array(ref('Audiobook')), nextCursor: nullableString })) },
+      get: operation('listAudiobooks', 'Audiobooks', 'List audiobooks', 'documents:read', { '200': response('A page of audiobooks; listing never starts or resumes one.', object({ data: array(ref('Audiobook')), nextCursor: nullableString })) },
         { parameters: [parameter('limit', 'query', { type: 'integer', minimum: 1, maximum: 50, default: 20 }), parameter('cursor', 'query')] }),
-      post: operation('createAudiobook', 'Start or resume a matching audiobook', 'audio:generate', {
+      post: operation('createAudiobook', 'Audiobooks', 'Create an audiobook', 'audio:generate', {
         '200': response('The matching file is ready.', ref('Audiobook')), '202': response('Preparation, generation or assembly is pending.', ref('Audiobook')),
         '409': { ...errorResponse, description: 'DOCUMENT_PREPARING: retry after the indicated delay while PDF parsing completes.' },
-      }, { requestBody: body(ref('AudiobookRequest')), description: 'Uses saved settings unless explicit settings are provided. Signed-in whole-book requests advance after the tab closes. Guests advance on their own requests. Repeated matching requests reuse the same identity; retrySkipped is for whole books only.' }) },
+      }, { requestBody: body(ref('AudiobookRequest'), { saved: { summary: 'Saved voice as MP3', value: { format: 'mp3', speed: 1 } } }), description: 'Uses saved settings unless explicit settings are provided. Signed-in whole-book requests advance after the tab closes. Guests advance on their own requests. Repeated matching requests reuse the same identity; retrySkipped is for whole books only.' }) },
     '/documents/{id}/audiobooks/lookup': { parameters: [parameter('id', 'path', docId)],
-      post: operation('lookupAudiobook', 'Read the export state for matching settings', 'documents:read', { '200': response('Current state; no audiobook request is created.', ref('Audiobook')),
+      post: operation('lookupAudiobook', 'Audiobooks', 'Look up an audiobook', 'documents:read', { '200': response('Current state; no audiobook request is created.', ref('Audiobook')),
         '409': { ...errorResponse, description: 'DOCUMENT_PREPARING: the PDF has not been parsed yet.' } },
-        { requestBody: body(ref('AudiobookRequest')), description: 'Never starts or adopts work. A PDF that has not been parsed returns DOCUMENT_PREPARING when saved settings need its parsed language.' }) },
+        { requestBody: body(ref('AudiobookRequest'), { saved: { summary: 'Saved voice as MP3', value: { format: 'mp3', speed: 1 } } }), description: 'Never starts or adopts work. A PDF that has not been parsed returns DOCUMENT_PREPARING when saved settings need its parsed language.' }) },
     '/documents/{id}/audiobooks/{audiobookId}': { parameters: [parameter('id', 'path', docId), parameter('audiobookId', 'path')],
-      get: operation('getAudiobook', 'Read a durable audiobook request', 'documents:read', { '200': response('Current audiobook state.', ref('Audiobook')),
+      get: operation('getAudiobook', 'Audiobooks', 'Get an audiobook', 'documents:read', { '200': response('Current audiobook state.', ref('Audiobook')),
         '404': { ...errorResponse, description: 'The request is unknown, settled more than 7 days ago, or names a chapter the document no longer has.' } },
         { description: 'Only a caller with the audio:generate scope also advances the request, for example starting a limited compile that reported waiting. A documents:read caller only observes.' }),
-      delete: operation('deleteAudiobook', 'Delete an audiobook and its file', 'documents:write', { '204': noContent,
+      delete: operation('deleteAudiobook', 'Audiobooks', 'Delete an audiobook', 'documents:write', { '204': noContent,
         '409': { ...errorResponse, description: 'AUDIOBOOK_BUILDING: its file is still being built; delete it once it is ready.' } },
         { description: 'Removes the request and its built file. The document\'s generated audio stays cached, so requesting the same audiobook again reuses it and generates only what was missing. A run no other format shares is stopped first.' }),
     },
     '/documents/{id}/audiobooks/{audiobookId}/cancel': { parameters: [parameter('id', 'path', docId), parameter('audiobookId', 'path')],
-      post: operation('cancelAudiobook', 'Stop a whole-book request and keep generated audio cached', 'audio:generate', { '200': response('Cancelled state, which later reads also report. Chapter cancel is rejected.', ref('Audiobook')) },
+      post: operation('cancelAudiobook', 'Audiobooks', 'Cancel an audiobook', 'audio:generate', { '200': response('Cancelled state, which later reads also report. Chapter cancel is rejected.', ref('Audiobook')) },
         { description: 'Formats and speeds of the same settings share one generation run, so stopping it also cancels the other whole-book requests that share it. POST to the collection with the same settings resumes from the cached audio.' }),
     },
     '/documents/{id}/cached-voices': { parameters: [parameter('id', 'path', docId)],
-      get: operation('listCachedVoices', 'List the voices this document already has audio for', 'documents:read', { '200': response('Voices whose cached audio this document can reuse with its current reading settings, newest first. Requesting one of them, with its modelSpeed, reuses that audio.', ref('CachedVoiceList')) }) },
+      get: operation('listCachedVoices', 'Speech', 'List cached voices', 'documents:read', { '200': response('Voices whose cached audio this document can reuse with its current reading settings, newest first. Requesting one of them, with its modelSpeed, reuses that audio.', ref('CachedVoiceList')) }) },
     '/documents/{id}/chapters': { parameters: [parameter('id', 'path', docId)],
-      get: operation('listDocumentChapters', 'List the reader contents', 'documents:read', {
+      get: operation('listDocumentChapters', 'Documents', 'List chapters', 'documents:read', {
         '200': response('Chapters in reading order, with a segment key for reader goto.', ref('DocumentChapterList')),
         '409': { ...errorResponse, description: 'DOCUMENT_PREPARING: retry after retryAfterMs.' },
       }, { description: 'Uses the reader reading plan and saved settings. Preparing a new plan uses compute limits and returns immediately while work is pending. Audiobook chapter boundaries are unchanged and can differ from these contents.' }) },
     '/documents/{id}/search': { parameters: [parameter('id', 'path', docId),
       parameter('q', 'query', { type: 'string', minLength: 1, maxLength: 200 }, true, 'Text to find. Matching ignores case, accents and runs of whitespace, and may span sentences.'),
       parameter('limit', 'query', { type: 'integer', minimum: 1, maximum: 200, default: 20 })],
-      get: operation('searchDocument', 'Find text inside a document', 'documents:read', { '200': response('Matches in reading order. truncated is true when more matches exist than limit.', ref('DocumentSearchResult')),
+      get: operation('searchDocument', 'Documents', 'Search a document', 'documents:read', { '200': response('Matches in reading order. truncated is true when more matches exist than limit.', ref('DocumentSearchResult')),
         '409': { ...errorResponse, description: 'DOCUMENT_PREPARING: the document is still being prepared for reading. Search again after retryAfterMs.' } },
         { description: 'Searches the same reading plan the reader uses, so each match is a sentence the reader can open at. A document never opened before is prepared first, as opening it would; that work is admitted against the user\'s compute limits, and this request does not wait for it.' }) },
     '/documents/{id}/audiobooks/events': { parameters: [parameter('id', 'path', docId), parameter('opId', 'query', string, true)],
-      get: operation('getAudiobookEvents', 'Observe an audiobook operation owned by the caller', 'documents:read', { '200': eventsResponse }) },
+      get: operation('getAudiobookEvents', 'Audiobooks', 'Follow an audiobook', 'documents:read', { '200': eventsResponse }) },
     '/documents/{id}/audiobooks/files/{artifactId}': { parameters: [parameter('id', 'path', docId), parameter('artifactId', 'path', { type: 'string', pattern: '^[a-fA-F0-9]{8,128}$' })],
-      get: operation('getAudiobookFile', 'Download an authorized finished audiobook', 'documents:read', { '200': fileResponse, '303': redirectResponse }) },
+      get: operation('getAudiobookFile', 'Audiobooks', 'Download an audiobook', 'documents:read', { '200': fileResponse, '303': redirectResponse }) },
   },
   components: {
     securitySchemes: { sessionCookie: { type: 'apiKey', in: 'cookie', name: 'better-auth.session_token', description: 'Existing Better Auth session on HTTP deployments.' },

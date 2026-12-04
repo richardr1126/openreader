@@ -135,7 +135,7 @@ describe('shared runtime configuration boundary', () => {
   });
 
   test('keeps the active environment inventory and deployment examples canonical', () => {
-    const reference = source('docs-site/docs/reference/environment-variables.md');
+    const reference = source('docs-site/content/docs/(self-host)/reference/environment-variables.mdx');
     const rootExample = source('.env.example');
     const workerExample = source('packages/compute-worker/.env.example');
     const fullCompose = source('examples/docker/compose.full.yml');

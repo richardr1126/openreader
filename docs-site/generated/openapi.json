@@ -1,0 +1,4716 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpenReader public API",
+    "version": "1.0.0",
+    "description": "Library and audiobook control API authenticated by browser cookies or scoped OAuth access tokens. OAuth requires a non-guest account. Use resource={instance origin}/api/v1 during authorization. Resources belong to the caller. Heavy work returns status immediately. Relative resource URLs resolve against the instance origin."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Discovery",
+      "description": "Find out who the caller is and what the instance offers."
+    },
+    {
+      "name": "Documents",
+      "description": "Add, find, organize and delete documents."
+    },
+    {
+      "name": "Uploads",
+      "description": "Send files, including DOCX files that are converted to PDF."
+    },
+    {
+      "name": "Folders",
+      "description": "Organize documents. Deleting a folder keeps its documents."
+    },
+    {
+      "name": "Speech",
+      "description": "Choose providers and voices, and speak short text."
+    },
+    {
+      "name": "Audiobooks",
+      "description": "Generate, follow, stop, download and delete audiobooks."
+    },
+    {
+      "name": "Reader",
+      "description": "See and move the reader the user has open."
+    }
+  ],
+  "security": [
+    {
+      "sessionCookie": []
+    },
+    {
+      "secureSessionCookie": []
+    },
+    {
+      "oauth": []
+    }
+  ],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Get the specification",
+        "description": "Returns this document. It needs no authentication, so a client can read it before connecting.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "getMe",
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Get the caller",
+        "description": "Returns the caller, the scopes this request carries, and the speech usage and storage limits that apply to new generation.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader": {
+      "get": {
+        "operationId": "getReader",
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Get the open reader",
+        "x-required-scope": "reader:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "reader:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The open reader view that is sharing (source live), else the last document opened and its saved position (source saved).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderContext"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "READER_NOT_SHARED: the user keeps their books from connected apps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "READER_EMPTY: the user has not opened a document yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "READER_NEEDS_APPROVAL: the user has not chosen whether to share their reader with connected apps. The call asked them in any open OpenReader page and waited up to a minute; ask them to answer there, then try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user's default; until the user has chosen that default, the first call asks them. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database."
+      }
+    },
+    "/reader/commands": {
+      "post": {
+        "operationId": "commandReader",
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Command the reader",
+        "x-required-scope": "reader:control",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "reader:control"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the open reader view did with the command.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderCommandResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "DOCUMENT_NOT_SHARED: the user keeps the goto document from connected apps. INSUFFICIENT_SCOPE: play without audio:generate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "DOCUMENT_NOT_FOUND: goto named a document the user does not have.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "READER_NEEDS_APPROVAL: the user has not chosen whether to share their reader with connected apps. The call asked them in any open OpenReader page and waited up to a minute; ask them to answer there, then try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReaderCommand"
+              },
+              "examples": {
+                "goto": {
+                  "summary": "Go to a page",
+                  "value": {
+                    "type": "goto",
+                    "documentId": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                    "page": 12
+                  }
+                },
+                "pause": {
+                  "summary": "Pause",
+                  "value": {
+                    "type": "pause"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Sends the command to the open OpenReader tab. goto also works from the library, opening the book there. play also needs audio:generate, since playing can generate speech. A browser starts audio only after the user has interacted with the page, so play can report needs_user_gesture. With no view open, the outcome is not_open; for goto, webUrl still opens the reader there."
+      }
+    },
+    "/documents": {
+      "get": {
+        "operationId": "listDocuments",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List documents",
+        "description": "Returns one page of documents ordered by ID. Request `nextCursor` until it is null. Preparation status is not included; read it from the document itself.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of metadata; status is available from the item route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentList"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": "Literal, case-insensitive filename substring."
+          },
+          {
+            "name": "folderId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Empty selects unfiled documents; omitted selects all."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated canonical IDs, at most 200."
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createDocument",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Create a document",
+        "description": "Adds a document from inline text, a public link or a finished upload. The document ID is the SHA-256 of the canonical file, so adding the same bytes again returns the same document. A DOCX returns `202` with an upload resource while it is converted.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Canonical document registered. A PDF may still be processing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "DOCX conversion pending. Observe events, then GET statusUrl to register the resulting PDF.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDocument"
+              },
+              "examples": {
+                "text": {
+                  "summary": "From text",
+                  "value": {
+                    "name": "notes.md",
+                    "source": {
+                      "type": "text",
+                      "text": "# Notes\n\nA document to read."
+                    }
+                  }
+                },
+                "url": {
+                  "summary": "From a link",
+                  "value": {
+                    "source": {
+                      "type": "url",
+                      "url": "https://example.com/article"
+                    }
+                  }
+                },
+                "upload": {
+                  "summary": "From an upload",
+                  "value": {
+                    "source": {
+                      "type": "upload",
+                      "uploadId": "0b9c6a1e-5d0f-4e7b-9a53-2f4c8f1f7d10"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "moveDocuments",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Move documents",
+        "description": "Moves documents into a folder, or out of their folder when `folderId` is null. Moving keeps generated audio.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated document metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocumentMetadata"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  },
+                  "folderId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "ids",
+                  "folderId"
+                ]
+              },
+              "examples": {
+                "move": {
+                  "summary": "Move into a folder",
+                  "value": {
+                    "ids": [
+                      "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                    ],
+                    "folderId": "research"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDocuments",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Delete documents",
+        "description": "Deletes the named documents with their generated audio and audiobooks. This cannot be undone.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Number of owned documents deleted; unknown IDs are ignored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required comma-separated canonical IDs, at most 200."
+          }
+        ]
+      }
+    },
+    "/documents/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getDocument",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Get a document",
+        "description": "Returns metadata and whether the document is ready to read. This read starts no work and does not change recent activity.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document; this read does not open the reader or create playback plans.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateDocument",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Rename or move a document",
+        "description": "Renames a document, moves it, or both. Neither invalidates its generated audio.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "folderId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": []
+              },
+              "examples": {
+                "rename": {
+                  "summary": "Rename",
+                  "value": {
+                    "name": "paper.pdf"
+                  }
+                },
+                "unfile": {
+                  "summary": "Take out of its folder",
+                  "value": {
+                    "folderId": null
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDocument",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Delete a document",
+        "description": "Deletes the document with its generated audio and audiobooks. This cannot be undone.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed; no response body."
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/file": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getDocumentFile",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Get the file",
+        "description": "Downloads the file OpenReader reads from. In presigned mode the response redirects to a short-lived storage URL.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File bytes in proxy mode, always sent as an attachment.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "307": {
+            "description": "Follow the short-lived signed storage URL; never persist it.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "operationId": "prepareUpload",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Prepare an upload",
+        "description": "Reserves an upload and returns where to send the bytes. Pending uploads expire after 24 hours.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Transfer descriptor. PUT bytes to url using every returned header, then POST /documents.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedUpload"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "lastModified": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "size"
+                ]
+              },
+              "examples": {
+                "file": {
+                  "summary": "Send a PDF",
+                  "value": {
+                    "name": "paper.pdf",
+                    "size": 482133
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uploads/{uploadId}": {
+      "parameters": [
+        {
+          "name": "uploadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getUpload",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Get an upload",
+        "description": "Returns the state of an upload. For a converted DOCX, this read registers the resulting PDF and returns it as `document`.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload resource. A successful conversion needs this read to register its document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/uploads/{uploadId}/file": {
+      "parameters": [
+        {
+          "name": "uploadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "putUploadFile",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Send the file",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed; no response body."
+          },
+          "409": {
+            "description": "UPLOAD_IN_PROGRESS: another transfer or submit for this upload is running. UPLOAD_ALREADY_RECEIVED: the file arrived through its signed link and cannot be replaced. UPLOAD_ALREADY_SUBMITTED, PROXY_UPLOAD_DISABLED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "*/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "description": "Use the prepared descriptor instead of constructing this URL. The body must match its declared byte length. Presigned mode rejects proxy transfers. A URL prepared by the MCP docs upload command carries owner, expires and signature query parameters in place of a token, valid for that upload only."
+      }
+    },
+    "/uploads/{uploadId}/events": {
+      "parameters": [
+        {
+          "name": "uploadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "opId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getUploadEvents",
+        "tags": [
+          "Uploads"
+        ],
+        "summary": "Follow an upload",
+        "description": "Streams progress for an upload as server-sent events. Pass the `operationId` of the upload as `opId`.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE snapshot frames from the authorized operation. Reconnect after disconnect; streams are bounded to 300 seconds.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/folders": {
+      "get": {
+        "operationId": "listFolders",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "List folders",
+        "description": "Returns folders ordered by position, creation time and ID.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page ordered by position, creation time and ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Folder"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createFolder",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Create a folder",
+        "description": "Creates a folder. Omit `id` to have one generated; pass `documentIds` to move documents into it in the same step.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folder"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9-]{1,100}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "documentIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "maxItems": 200
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "examples": {
+                "folder": {
+                  "summary": "New folder",
+                  "value": {
+                    "name": "Research",
+                    "documentIds": [
+                      "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAllFolders",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Delete all folders",
+        "description": "Deletes every folder the caller has. Documents move to the top of the library.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed; no response body."
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/folders/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9-]{1,100}$"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateFolder",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Rename or reorder a folder",
+        "description": "Changes the name, the position, or both.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folder"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "position": {
+                    "type": "integer"
+                  }
+                },
+                "required": []
+              },
+              "examples": {
+                "rename": {
+                  "summary": "Rename",
+                  "value": {
+                    "name": "Research"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFolder",
+        "tags": [
+          "Folders"
+        ],
+        "summary": "Delete a folder",
+        "description": "Deletes one folder. Its documents move to the top of the library.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed; no response body."
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/providers": {
+      "get": {
+        "operationId": "listProviders",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "List providers",
+        "description": "Returns the speech providers the caller can use. Provider keys and addresses are never included.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every enabled provider; nextCursor is null. Keys and base URLs are never included.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderList"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/voices": {
+      "get": {
+        "operationId": "listVoices",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "List voices",
+        "description": "Returns the voices of one provider and model. Without parameters, it follows the saved speech settings of the caller. A voice ID is only meaningful within its provider and model.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entire provider/model catalogue with display names, then the caller's cloned voices for that provider and model; nextCursor is null. IDs remain provider-native strings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceList"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Shared provider slug; omitted follows the caller's saved speech provider, then the instance default."
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": "Omitted follows saved model selection when provider is omitted, otherwise the configured provider model policy."
+          }
+        ]
+      }
+    },
+    "/speech": {
+      "post": {
+        "operationId": "createSpeech",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Speak text",
+        "x-required-scope": "audio:generate",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "audio:generate"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MP3 audio of the text, made once and stored nowhere.",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "COMPUTE_WORKER_REQUIRED or PROVIDER_UNAVAILABLE: speech can't be made right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechRequest"
+              },
+              "examples": {
+                "speak": {
+                  "summary": "Speak with saved settings",
+                  "value": {
+                    "text": "Hello there."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "For apps that read short text aloud, such as a chat reply or a podcast line. Uses the saved provider, model, voice and speed unless the request names them. The characters count against compute limits like any synthesis. Nothing is added to the library; split longer text into several requests."
+      }
+    },
+    "/documents/{id}/audiobooks": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listAudiobooks",
+        "tags": [
+          "Audiobooks"
+        ],
+        "summary": "List audiobooks",
+        "description": "Returns the audiobooks requested for a document. Listing never starts or resumes one.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of audiobooks; listing never starts or resumes one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Audiobook"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createAudiobook",
+        "tags": [
+          "Audiobooks"
+        ],
+        "summary": "Create an audiobook",
+        "x-required-scope": "audio:generate",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "audio:generate"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The matching file is ready.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Audiobook"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Preparation, generation or assembly is pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Audiobook"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DOCUMENT_PREPARING: retry after the indicated delay while PDF parsing completes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudiobookRequest"
+              },
+              "examples": {
+                "saved": {
+                  "summary": "Saved voice as MP3",
+                  "value": {
+                    "format": "mp3",
+                    "speed": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Uses saved settings unless explicit settings are provided. Signed-in whole-book requests advance after the tab closes. Guests advance on their own requests. Repeated matching requests reuse the same identity; retrySkipped is for whole books only."
+      }
+    },
+    "/documents/{id}/audiobooks/lookup": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "lookupAudiobook",
+        "tags": [
+          "Audiobooks"
+        ],
+        "summary": "Look up an audiobook",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current state; no audiobook request is created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Audiobook"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DOCUMENT_PREPARING: the PDF has not been parsed yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudiobookRequest"
+              },
+              "examples": {
+                "saved": {
+                  "summary": "Saved voice as MP3",
+                  "value": {
+                    "format": "mp3",
+                    "speed": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Never starts or adopts work. A PDF that has not been parsed returns DOCUMENT_PREPARING when saved settings need its parsed language."
+      }
+    },
+    "/documents/{id}/audiobooks/{audiobookId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "audiobookId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAudiobook",
+        "tags": [
+          "Audiobooks"
+        ],
+        "summary": "Get an audiobook",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current audiobook state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Audiobook"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request is unknown, settled more than 7 days ago, or names a chapter the document no longer has.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Only a caller with the audio:generate scope also advances the request, for example starting a limited compile that reported waiting. A documents:read caller only observes."
+      },
+      "delete": {
+        "operationId": "deleteAudiobook",
+        "tags": [
+          "Audiobooks"
+        ],
+        "summary": "Delete an audiobook",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Completed; no response body."
+          },
+          "409": {
+            "description": "AUDIOBOOK_BUILDING: its file is still being built; delete it once it is ready.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Removes the request and its built file. The document's generated audio stays cached, so requesting the same audiobook again reuses it and generates only what was missing. A run no other format shares is stopped first."
+      }
+    },
+    "/documents/{id}/audiobooks/{audiobookId}/cancel": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "audiobookId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "cancelAudiobook",
+        "tags": [
+          "Audiobooks"
+        ],
+        "summary": "Cancel an audiobook",
+        "x-required-scope": "audio:generate",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "audio:generate"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled state, which later reads also report. Chapter cancel is rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Audiobook"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Formats and speeds of the same settings share one generation run, so stopping it also cancels the other whole-book requests that share it. POST to the collection with the same settings resumes from the cached audio."
+      }
+    },
+    "/documents/{id}/cached-voices": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listCachedVoices",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "List cached voices",
+        "description": "Returns voices whose generated audio this document can reuse. Request an audiobook with the same provider, model, voice and `modelSpeed` to reuse it.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Voices whose cached audio this document can reuse with its current reading settings, newest first. Requesting one of them, with its modelSpeed, reuses that audio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachedVoiceList"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/chapters": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listDocumentChapters",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List chapters",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chapters in reading order, with a segment key for reader goto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentChapterList"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DOCUMENT_PREPARING: retry after retryAfterMs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Uses the reader reading plan and saved settings. Preparing a new plan uses compute limits and returns immediately while work is pending. Audiobook chapter boundaries are unchanged and can differ from these contents."
+      }
+    },
+    "/documents/{id}/search": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "q",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": "Text to find. Matching ignores case, accents and runs of whitespace, and may span sentences."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 20
+          }
+        }
+      ],
+      "get": {
+        "operationId": "searchDocument",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Search a document",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matches in reading order. truncated is true when more matches exist than limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSearchResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "DOCUMENT_PREPARING: the document is still being prepared for reading. Search again after retryAfterMs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Searches the same reading plan the reader uses, so each match is a sentence the reader can open at. A document never opened before is prepared first, as opening it would; that work is admitted against the user's compute limits, and this request does not wait for it."
+      }
+    },
+    "/documents/{id}/audiobooks/events": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "opId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAudiobookEvents",
+        "tags": [
+          "Audiobooks"
+        ],
+        "summary": "Follow an audiobook",
+        "description": "Streams progress for an audiobook as server-sent events. Pass its generation or artifact `operationId` as `opId`.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE snapshot frames from the authorized operation. Reconnect after disconnect; streams are bounded to 300 seconds.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/audiobooks/files/{artifactId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "artifactId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{8,128}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAudiobookFile",
+        "tags": [
+          "Audiobooks"
+        ],
+        "summary": "Download an audiobook",
+        "description": "Downloads a finished audiobook. Use the `downloadUrl` of the audiobook instead of building this address.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File bytes in proxy mode, always sent as an attachment.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "Follow the short-lived signed storage URL; never persist it.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "description": "Existing Better Auth session on HTTP deployments."
+      },
+      "secureSessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Secure-better-auth.session_token",
+        "description": "Existing Better Auth session on HTTPS deployments. Browsers send cookies automatically."
+      },
+      "oauth": {
+        "type": "oauth2",
+        "description": "Authorization code with S256 PKCE. Discover issuer metadata at /.well-known/oauth-authorization-server/api/auth and resource metadata at /.well-known/oauth-protected-resource/api/v1. Request the /api/v1 resource explicitly. The same token endpoint also supports the advertised OAuth device grant.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "/api/auth/oauth2/authorize",
+            "tokenUrl": "/api/auth/oauth2/token",
+            "refreshUrl": "/api/auth/oauth2/token",
+            "scopes": {
+              "documents:read": "Read your documents, folders, voices and audiobooks",
+              "documents:write": "Add, rename, move and delete your documents and folders",
+              "audio:generate": "Generate speech and audiobooks using your speech providers and compute limits",
+              "reader:read": "See which document you have open, where you are, and text you select",
+              "reader:control": "Move your open reader and play or pause it",
+              "offline_access": "Keep access when you are away, until you disconnect this app"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "DocumentChapterList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "startOrdinal": {
+                  "type": "integer"
+                },
+                "endOrdinal": {
+                  "type": "integer"
+                },
+                "depth": {
+                  "type": "integer"
+                },
+                "segmentKey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "page": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "webUrl": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "startOrdinal",
+                "endOrdinal",
+                "depth",
+                "segmentKey",
+                "page",
+                "webUrl"
+              ]
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "DocumentSearchResult": {
+        "type": "object",
+        "properties": {
+          "truncated": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ordinal": {
+                  "type": "integer"
+                },
+                "segmentKey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Content identity of the sentence the match starts in. Pass it as at= on a reader URL to open there."
+                },
+                "snippet": {
+                  "type": "string"
+                },
+                "matchStart": {
+                  "type": "integer",
+                  "description": "Start of the match inside snippet."
+                },
+                "matchEnd": {
+                  "type": "integer",
+                  "description": "End of the match inside snippet, exclusive."
+                },
+                "page": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The PDF page the match is on; null for other formats."
+                },
+                "webUrl": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "Opens the reader at this match."
+                }
+              },
+              "required": [
+                "ordinal",
+                "segmentKey",
+                "snippet",
+                "matchStart",
+                "matchEnd",
+                "page",
+                "webUrl"
+              ]
+            }
+          }
+        },
+        "required": [
+          "truncated",
+          "data"
+        ]
+      },
+      "ReaderCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "goto"
+              },
+              "documentId": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "The document to open."
+              },
+              "at": {
+                "type": "string",
+                "maxLength": 512,
+                "description": "A sentence key from search or the reader."
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999999,
+                "description": "A PDF page, used when at is absent or not in the plan."
+              }
+            },
+            "required": [
+              "type",
+              "documentId"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "play",
+                  "pause"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          }
+        ]
+      },
+      "ReaderCommandResult": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "done",
+              "sent",
+              "needs_user_gesture",
+              "not_found",
+              "failed",
+              "not_open"
+            ]
+          },
+          "webUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "goto: opens the reader at the target."
+          }
+        },
+        "required": [
+          "outcome",
+          "webUrl"
+        ]
+      },
+      "ReaderContext": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "live",
+              "saved"
+            ]
+          },
+          "open": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "reader",
+              "library",
+              null
+            ],
+            "description": "What an open OpenReader tab shows: a shared book (reader), the library or another page (library), or nothing an app may see (null)."
+          },
+          "document": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "pdf",
+                  "epub",
+                  "docx",
+                  "html"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "type"
+            ]
+          },
+          "segmentKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sentence the reader is at. Pass it as at= on a reader URL to open there."
+          },
+          "segmentOrdinal": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The PDF page shown; null for other formats and saved state."
+          },
+          "sentence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Text of the sentence the reader is at; live state only."
+          },
+          "selection": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000,
+            "description": "Text the user has selected; live state only."
+          },
+          "playback": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "playing",
+              "paused",
+              "preparing",
+              null
+            ],
+            "description": "Live state only."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Saved reading progress from 0 to 1; saved state only."
+          },
+          "updatedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "webUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Opens the reader at this position."
+          }
+        },
+        "required": [
+          "source",
+          "open",
+          "document",
+          "segmentKey",
+          "segmentOrdinal",
+          "page",
+          "sentence",
+          "selection",
+          "playback",
+          "progress",
+          "updatedAt",
+          "webUrl"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryAfterMs": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "DocumentMetadata": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "lastModified": {
+            "type": "number"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "epub",
+              "docx",
+              "html"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "user"
+            ]
+          },
+          "folderId": {
+            "type": "string"
+          },
+          "recentlyOpenedAt": {
+            "type": "number"
+          },
+          "contentVersion": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "readingProgress": {
+            "type": "object",
+            "properties": {
+              "fraction": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "updatedAtMs": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "fraction",
+              "updatedAtMs"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "size",
+          "lastModified",
+          "type"
+        ]
+      },
+      "Document": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DocumentMetadata"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "not_started",
+                  "processing",
+                  "ready",
+                  "failed",
+                  "unknown"
+                ],
+                "description": "not_started: a PDF has not been parsed yet and reading or generating will start it. unknown: the compute worker could not be reached; retry."
+              },
+              "operationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "webUrl": {
+                "type": "string",
+                "format": "uri"
+              },
+              "fileUrl": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "operationId",
+              "error",
+              "webUrl",
+              "fileUrl"
+            ]
+          }
+        ]
+      },
+      "DocumentList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentMetadata"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "CreateDocument": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "text"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "type",
+                  "text"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "url"
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "A public link. A PDF, EPUB, DOCX, Markdown or text file is kept as that file, up to the upload limit; a web page becomes Markdown."
+                  }
+                },
+                "required": [
+                  "type",
+                  "url"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "upload"
+                  },
+                  "uploadId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "type",
+                  "uploadId"
+                ]
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "folderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "PreparedUpload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "headers",
+          "expiresAt"
+        ]
+      },
+      "Upload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "ready",
+              "failed"
+            ]
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Document"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statusUrl": {
+            "type": "string"
+          },
+          "eventsUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "document",
+          "operationId",
+          "error",
+          "statusUrl",
+          "eventsUrl"
+        ]
+      },
+      "Folder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9-]{1,100}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "position",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ProviderList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "defaultModel": {
+                  "type": "string"
+                },
+                "selected": {
+                  "type": "boolean"
+                },
+                "selectedModel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "models": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  }
+                },
+                "acceptsCustomModel": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "type",
+                "defaultModel",
+                "selected",
+                "selectedModel",
+                "models",
+                "acceptsCustomModel"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "VoiceList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "listed",
+              "defaults",
+              "unreachable"
+            ],
+            "description": "listed: the provider named these voices. defaults: it has no voice list, so these are its standard voices. unreachable: it did not answer, so they are unconfirmed."
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor",
+          "provider",
+          "model",
+          "status"
+        ]
+      },
+      "CachedVoiceList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "voice": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "modelSpeed": {
+                  "type": "number",
+                  "description": "Speaking rate the cached audio was generated at."
+                },
+                "segments": {
+                  "type": "integer"
+                },
+                "durationMs": {
+                  "type": "integer",
+                  "description": "Cached narration at 1x."
+                },
+                "updatedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "provider",
+                "model",
+                "voice",
+                "name",
+                "modelSpeed",
+                "segments",
+                "durationMs",
+                "updatedAt"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "isAnonymous": {
+            "type": "boolean"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "documents:read",
+                "documents:write",
+                "audio:generate",
+                "reader:read",
+                "reader:control"
+              ]
+            }
+          },
+          "computeLimits": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "allowed": {
+                "type": "boolean"
+              },
+              "currentCount": {
+                "type": "number"
+              },
+              "limit": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "remainingChars": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "resetTimeMs": {
+                "type": "number"
+              },
+              "userType": {
+                "type": "string",
+                "enum": [
+                  "anonymous",
+                  "authenticated"
+                ]
+              },
+              "storageLimit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "enabled",
+              "allowed",
+              "currentCount",
+              "limit",
+              "remainingChars",
+              "resetTimeMs",
+              "userType"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "isAnonymous",
+          "scopes",
+          "computeLimits"
+        ]
+      },
+      "PlaybackSettings": {
+        "type": "object",
+        "properties": {
+          "providerRef": {
+            "type": "string"
+          },
+          "providerType": {
+            "type": "string"
+          },
+          "ttsModel": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "nativeSpeed": {
+            "type": "number"
+          },
+          "ttsInstructions": {
+            "type": "string"
+          },
+          "ttsModelOptions": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "language": {
+            "type": "string"
+          },
+          "speechText": {
+            "type": "object",
+            "properties": {
+              "citations": {
+                "type": "boolean"
+              },
+              "brackets": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "square",
+                  "parentheses",
+                  "both"
+                ]
+              }
+            },
+            "required": [
+              "citations",
+              "brackets"
+            ]
+          },
+          "voiceCustomization": {
+            "type": "object",
+            "properties": {
+              "pieceCharacterLimit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 50,
+                "maximum": 450
+              },
+              "piecePauseMilliseconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2000
+              },
+              "blockPauseMilliseconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 2000
+              }
+            },
+            "required": []
+          }
+        },
+        "required": [
+          "providerRef",
+          "providerType",
+          "ttsModel",
+          "voice",
+          "nativeSpeed"
+        ]
+      },
+      "SpeechRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The text to speak. Surrounding whitespace is trimmed first, and the trimmed text must be 1 to 2000 UTF-16 code units (characters outside the Basic Multilingual Plane, such as emoji, count as 2)."
+          },
+          "provider": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Shared provider slug. Omit to use the saved provider."
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Model ID, at most 256 UTF-16 code units (emoji count as 2). Omit to use the saved model, or the default model of the named provider."
+          },
+          "voice": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Voice ID within that provider and model, at most 512 UTF-16 code units. Omit to use the saved voice, or the first voice of the named provider. A named voice must be one the provider lists."
+          },
+          "modelSpeed": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 3,
+            "description": "Speaking rate the model generates at, for models that support one. Omit to use the saved voice speed."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "AudiobookRequest": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Shared provider slug. Omit to use the saved provider."
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Model ID. Omit to use the saved model, or the default model of the named provider."
+          },
+          "voice": {
+            "type": "string",
+            "description": "Voice ID within that provider and model. Omit to use the saved voice, or the first voice of the named provider. A named voice must be one the provider lists."
+          },
+          "modelSpeed": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 3,
+            "description": "Speaking rate the model generates at, for models that support one. Omit to use the saved voice speed. Unlike speed, it changes the generated audio."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "mp3",
+              "m4b"
+            ],
+            "default": "mp3"
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 3,
+            "default": 1
+          },
+          "chapter": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Zero-based index. A chapter builds already-settled audio; it does not start generation."
+          },
+          "retrySkipped": {
+            "type": "boolean",
+            "description": "Retry skipped segments of a whole book."
+          },
+          "includeProgress": {
+            "type": "boolean",
+            "default": true
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PlaybackSettings",
+            "description": "Advanced explicit settings used by the web app. Omit to use saved preferences."
+          },
+          "planning": {
+            "type": "object",
+            "properties": {
+              "maxBlockLength": {
+                "type": "integer"
+              },
+              "language": {
+                "type": "string"
+              },
+              "skipBlockKinds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "abstract",
+                    "algorithm",
+                    "aside_text",
+                    "chart",
+                    "content",
+                    "formula",
+                    "doc_title",
+                    "figure_title",
+                    "footer",
+                    "footnote",
+                    "formula_number",
+                    "header",
+                    "image",
+                    "number",
+                    "paragraph_title",
+                    "reference",
+                    "reference_content",
+                    "seal",
+                    "table",
+                    "text",
+                    "vision_footnote"
+                  ]
+                }
+              }
+            },
+            "required": []
+          },
+          "planObjectKey": {
+            "type": "string"
+          }
+        },
+        "required": []
+      },
+      "Audiobook": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "preparing",
+              "queued",
+              "generating",
+              "complete",
+              "stopped",
+              "usage_limited",
+              "interrupted",
+              "failed",
+              "building",
+              "waiting",
+              "ready",
+              "cancelled"
+            ],
+            "description": "cancelled: someone stopped the request. A POST with the same settings resumes it from the cached audio."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "provider": {
+            "type": "string",
+            "description": "Speech provider, as a request names it."
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "modelSpeed": {
+            "type": "number",
+            "description": "The rate the model speaks at; speed is the finished file's playback speed."
+          },
+          "requestedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last requested or cancelled; null when nobody has asked for it."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "mp3",
+              "m4b"
+            ]
+          },
+          "speed": {
+            "type": "number"
+          },
+          "chapter": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "downloadUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filename": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "webUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "webDownloadUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "retryAfterMs": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "generation": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "idle",
+                  "preparing",
+                  "queued",
+                  "generating",
+                  "complete",
+                  "stopped",
+                  "usage_limited",
+                  "interrupted",
+                  "failed"
+                ]
+              },
+              "operationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "message": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "operationId",
+              "issue"
+            ]
+          },
+          "segments": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "plannedSegments": {
+                    "type": "integer"
+                  },
+                  "completedSegments": {
+                    "type": "integer"
+                  },
+                  "skippedSegments": {
+                    "type": "integer"
+                  },
+                  "lastSkipIssue": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "message": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "chapters": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "index": {
+                          "type": "integer"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "spineHref": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "page": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "plannedSegments": {
+                          "type": "integer"
+                        },
+                        "completedSegments": {
+                          "type": "integer"
+                        },
+                        "skippedSegments": {
+                          "type": "integer"
+                        },
+                        "generatingSegments": {
+                          "type": "integer"
+                        },
+                        "durationMs": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "title",
+                        "spineHref",
+                        "page",
+                        "plannedSegments",
+                        "completedSegments",
+                        "skippedSegments",
+                        "generatingSegments",
+                        "durationMs"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "plannedSegments",
+                  "completedSegments",
+                  "skippedSegments",
+                  "lastSkipIssue",
+                  "chapters"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifact": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "building",
+                  "waiting",
+                  "ready",
+                  "stale",
+                  "failed"
+                ]
+              },
+              "operationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issue": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "message": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "operationId",
+              "issue"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "documentId",
+          "status",
+          "progress",
+          "provider",
+          "model",
+          "voice",
+          "modelSpeed",
+          "requestedAt",
+          "format",
+          "speed",
+          "chapter",
+          "downloadUrl",
+          "filename",
+          "webUrl",
+          "webDownloadUrl",
+          "retryAfterMs",
+          "generation",
+          "segments",
+          "artifact"
+        ]
+      }
+    }
+  }
+}

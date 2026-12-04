@@ -1,4 +1,6 @@
-.docusaurus
-build
+.next
+.source
+next-env.d.ts
+*.tsbuildinfo
 node_modules
-static/changelog
+/build

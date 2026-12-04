@@ -54,3 +54,24 @@ test('document statuses and upload fields match what the server sends and accept
   expect(uploads.properties).not.toHaveProperty('contentType');
   expect(JSON.stringify(publicApiSpec.components.schemas.Document)).toContain('not_started');
 });
+
+test('every operation has a description and a declared tag, and request examples match their schemas', () => {
+  const declared = publicApiSpec.tags.map(({ name }) => name as string);
+  type Operation = { operationId?: string; tags?: string[]; description?: string; requestBody?: { content: Record<string, { schema: Record<string, unknown>; examples?: Record<string, { value: unknown }> }> } };
+  for (const item of Object.values(publicApiSpec.paths)) {
+    for (const operation of Object.values(item) as Operation[]) {
+      if (!operation.operationId) continue;
+      expect(operation.description, operation.operationId).toBeTruthy();
+      expect(declared, operation.operationId).toContain(operation.tags?.[0]);
+      for (const { schema, examples } of Object.values(operation.requestBody?.content ?? {})) {
+        for (const [name, { value }] of Object.entries(examples ?? {})) expect(schemaProblems(schema, value), `${operation.operationId} ${name}`).toEqual([]);
+      }
+    }
+  }
+});
+
+// The docs site builds from this file. To rewrite it:
+// pnpm vitest run tests/unit/public-api-openapi.vitest.spec.ts -u
+test('the specification the docs site builds from is current', async () => {
+  await expect(`${JSON.stringify(publicApiSpec, null, 2)}\n`).toMatchFileSnapshot('../../docs-site/generated/openapi.json');
+});

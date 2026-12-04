@@ -1,0 +1,30 @@
+{
+  "title": "Self-host",
+  "root": true,
+  "icon": "Server",
+  "pages": [
+    "---Install---",
+    "docker-quick-start",
+    "deploy/docker-compose",
+    "deploy/vercel-deployment",
+    "deploy/compute-worker",
+    "deploy/upgrade-from-v4",
+    "---Administer---",
+    "configure/admin-panel",
+    "configure/auth",
+    "configure/instance-settings",
+    "configure/compute-rate-limiting",
+    "configure/maintenance",
+    "---Voices---",
+    "configure/tts-providers",
+    "configure/tts-provider-guides",
+    "---Infrastructure---",
+    "reference/environment-variables",
+    "configure/database",
+    "configure/object-blob-storage",
+    "configure/server-library-import",
+    "---Contribute---",
+    "deploy/local-development",
+    "reference/stack"
+  ]
+}

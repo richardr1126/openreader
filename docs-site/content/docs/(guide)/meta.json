@@ -1,0 +1,21 @@
+{
+  "title": "Guide",
+  "root": true,
+  "icon": "BookOpen",
+  "pages": [
+    "index",
+    "desktop-app",
+    "---Using OpenReader---",
+    "guide/library",
+    "guide/reading-and-listening",
+    "guide/voices",
+    "guide/reader-settings",
+    "guide/bookmarks-and-highlights",
+    "guide/audiobook-export",
+    "guide/keyboard-shortcuts",
+    "---About---",
+    "about/support-and-contributing",
+    "about/acknowledgements",
+    "about/license"
+  ]
+}

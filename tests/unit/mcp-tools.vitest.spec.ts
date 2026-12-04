@@ -103,6 +103,15 @@ test('each tool lists its commands in _meta.cli, so a client can route a command
   expect(docs._meta.cli.input).toBe('input');
 });
 
+// The docs site builds from this file. To rewrite it:
+// pnpm vitest run tests/unit/mcp-tools.vitest.spec.ts -u
+test('the tool list the docs site builds from is current', async () => {
+  const { tools } = await rpc('tools/list');
+  const published = tools.map(({ name, description, _meta }: { name: string; description: string; _meta: { cli: unknown } }) => ({
+    name, summary: description.split(' Commands:\n')[0], cli: _meta.cli }));
+  await expect(`${JSON.stringify(published, null, 2)}\n`).toMatchFileSnapshot('../../docs-site/generated/mcp-tools.json');
+});
+
 test('help lists commands, and a wrong line explains itself without doing any work', async () => {
   expect((await run('openreader', 'help')).content[0].text).toContain('audiobook view <id>');
   expect((await run('openreader_audio', 'audiobook create --help')).content[0].text).toContain('--model-speed');

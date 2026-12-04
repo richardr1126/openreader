@@ -1,0 +1,86 @@
+---
+title: Connected Apps
+description: Connect AI assistants and other apps to your library, and disconnect them.
+---
+
+Connected apps can work with your library on your behalf. An AI assistant can add an article you mention and turn it into an audiobook, for example. You approve each app, and you can disconnect it at any time.
+
+You need a registered account. Guests cannot approve apps.
+
+## Connect an assistant
+
+<Steps>
+<Step>
+
+### Copy the address
+
+Open **Settings → Connected apps** and copy the MCP address, or the ready-made setup for Claude Code or a JSON config file.
+
+</Step>
+<Step>
+
+### Add it to the assistant
+
+Add a remote MCP server with that address. [Setup differs between assistants](/reference/mcp#connect-a-client). Other apps start from their own sign-in button.
+
+</Step>
+<Step>
+
+### Allow access
+
+Your browser opens; sign in if you are asked to. Check the app's name, whether it is verified, and what it asks to do. Then choose **Allow access**.
+
+</Step>
+</Steps>
+
+### In the desktop app
+
+- The browser shows **Open OpenReader Desktop** instead of a sign-in form. Choose it, then allow the app in the OpenReader window. The same applies to device codes.
+- The address starts with `http://127.0.0.1`, so only assistants on the same computer can use it. Hosted connectors, such as claude.ai's, need a public HTTPS address.
+- The address stays the same unless another program has taken its port when the app starts. If it changes, copy the new one into each app's settings and connect again.
+
+### With a code
+
+Some apps show a code instead of opening a browser. Enter it on your instance's device page, or follow the link the app gives you, and make sure the code matches.
+
+<Callout type="warn" title="Only allow your own codes">
+
+Never allow a code someone sent you. It connects their device to your library.
+
+</Callout>
+
+## Before you allow access
+
+| On the screen | What it means |
+| --- | --- |
+| **Verified as** | The domain that controls the app's identity, with the full address of its client ID. A domain that hosts files for many people doesn't tell you who made the app, so check the address. Only verified apps can show a logo. |
+| **Unverified app** | OpenReader can't confirm who made it, because apps choose their own names. Allow it only if you just started connecting it. |
+| **Returns to** | Where your browser goes next |
+| **Signed in as** | The account the app will use. **Switch account** changes it. The desktop app has one owner, so it skips this. |
+
+### What an app can ask for
+
+- Read your documents, folders, voices and audiobooks
+- Add, rename, move and delete your documents and folders
+- Generate audiobooks using your speech providers and compute limits
+- See which document you have open, where you are, and text you select
+- Move your open reader and play or pause it
+- Keep access when you are away, until you disconnect it
+
+Untick anything you don't want before you choose **Allow access**. An app that needs it later has to ask again. Approving a code from another device approves everything it asked for.
+
+Apps can't see provider keys or administer the instance. Audio an app generates counts toward your limits and storage.
+
+## Sharing your reader
+
+When an app can see your reader, an eye button appears in the reader's header and lists the apps that can see or move it.
+
+Turn off **Share this document** to keep a document from them on every device, until you turn it back on:
+
+- apps can't see it while it's open,
+- it's skipped when they ask what you last read,
+- they can't open it in your reader.
+
+## Disconnect an app
+
+Go to **Settings → Connected apps** and choose **Disconnect**. It takes effect immediately, and your reader stops sharing with that app.

@@ -1,0 +1,12 @@
+{
+  "title": "API reference",
+  "pages": [
+    "discovery",
+    "documents",
+    "uploads",
+    "folders",
+    "speech",
+    "audiobooks",
+    "reader"
+  ]
+}

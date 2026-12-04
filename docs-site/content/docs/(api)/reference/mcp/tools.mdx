@@ -1,0 +1,74 @@
+---
+title: MCP Tools
+description: Every command of OpenReader's six MCP tools.
+---
+
+`help` lists a tool's commands, and `--help` after a command describes its flags. No two tools share a command.
+
+Arguments are quoted as in a shell. After `--` every word is an argument, so `folders create -- --drafts` names a folder `--drafts`.
+
+## openreader
+
+Scope: `documents:read`
+
+<McpTools name="openreader" />
+
+## openreader_docs
+
+Scope: `documents:write`
+
+<McpTools name="openreader_docs" />
+
+## openreader_delete
+
+Scope: `documents:write`. Marked destructive.
+
+<McpTools name="openreader_delete" />
+
+## openreader_audio
+
+Scope: `audio:generate`
+
+<McpTools name="openreader_audio" />
+
+## openreader_reader
+
+Scope: `reader:read`
+
+<McpTools name="openreader_reader" />
+
+## openreader_control
+
+Scope: `reader:control`. `reader play` also needs `audio:generate`.
+
+<McpTools name="openreader_control" />
+
+## Read the commands from a client
+
+Each tool lists its commands in `_meta.cli`, so a client can send a command line to the tool that runs it without reading descriptions.
+
+```json title="Part of openreader_docs"
+{
+  "cli": {
+    "commands": [
+      {
+        "name": "docs add",
+        "usage": "docs add <source> [--name <value>] [--folder <value>]",
+        "summary": "Add a document from a public URL, \"-\" to save the text sent in input, ...",
+        "args": ["source"],
+        "flags": {
+          "name": { "type": "string", "description": "Document name. ..." },
+          "folder": { "type": "string", "description": "ID of the folder to add it to." }
+        }
+      }
+    ],
+    "input": "input"
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `args` | Positional arguments in order. One ending in `...` takes the rest of the line. |
+| `flags` | Each flag's `type` is `string`, `number` or `integer`. |
+| `input` | `openreader_docs` only. The tool argument that takes a command's text, such as the Markdown for `docs add -`. |
