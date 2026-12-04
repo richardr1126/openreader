@@ -4,16 +4,37 @@ description: Where document files and generated audio are stored, and how browse
 ---
 
 
-Document files, generated audio, audiobooks and preview images live in object storage. The [database](/configure/database) holds only their records.
+Documents, generated audio, audiobooks and previews are kept in object storage. The [database](/configure/database) holds their records.
 
 ## Embedded or external
 
-| Backend | When it is used |
-| --- | --- |
-| **Embedded SeaweedFS** (default) | OpenReader starts `weed mini` itself and stores data under `docstore`. Its S3 endpoint listens on port `8333` inside the container; browsers never need to reach it. |
-| **External S3-compatible** | Set `USE_EMBEDDED_WEED_MINI=false` with `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `S3_INTERNAL_ENDPOINT` (for AWS, `https://s3.<region>.amazonaws.com`), plus a [browser transport](#how-browsers-reach-files). Works with AWS S3, Cloudflare R2, MinIO, an external SeaweedFS and similar. |
+<Tabs groupId="storage-backend" items={['Embedded', 'External']}>
+<Tab value="Embedded">
 
-Every variable is listed in [Environment Variables](/reference/environment-variables#database-and-object-blob-storage).
+Nothing to set. OpenReader starts SeaweedFS itself and keeps its data under `docstore`. Browsers never connect to it.
+
+</Tab>
+<Tab value="External">
+
+For AWS S3, Cloudflare R2, MinIO, your own SeaweedFS and similar services:
+
+```dotenv
+USE_EMBEDDED_WEED_MINI=false
+S3_BUCKET=your-bucket
+S3_REGION=us-east-1
+S3_ACCESS_KEY_ID=your-access-key
+S3_SECRET_ACCESS_KEY=your-secret-key
+S3_INTERNAL_ENDPOINT=https://s3.us-east-1.amazonaws.com
+S3_BROWSER_TRANSPORT=proxy
+# S3_FORCE_PATH_STYLE=true   # many non-AWS services need this
+```
+
+To let browsers reach the bucket directly, see [below](#how-browsers-reach-files). Vercel requires it.
+
+</Tab>
+</Tabs>
+
+[Environment Variables](/reference/environment-variables#database-and-object-blob-storage) lists every setting.
 
 ### Persist and back up `docstore`
 
@@ -23,23 +44,27 @@ In Docker, mount a volume at `/app/docstore`:
 -v openreader_docstore:/app/docstore
 ```
 
-It holds the embedded storage, the SQLite database and temporary files. Embedded SeaweedFS encrypts every object with a key kept in the same directory (`.mini_sse_kek`), so back up the whole volume. The object files cannot be read without that key.
+Back up the whole volume. It also holds the SQLite database and the key that encrypts the stored files; without that key they cannot be read.
 
 The full Compose stacks keep storage in the `seaweedfs-data` volume instead. Back it up together with `examples/docker/.env`, which may hold its key as `WEED_S3_SSE_KEK` (see [Docker Compose](/deploy/docker-compose#full-stacks-from-530-or-earlier)).
 
 ## How browsers reach files
 
-`S3_BROWSER_TRANSPORT` decides how browsers upload and download files:
+Set `S3_BROWSER_TRANSPORT`:
 
 | Value | Behavior |
 | --- | --- |
-| `proxy` | Browsers go through OpenReader's own routes. The default for embedded storage. |
-| `presigned` | Browsers use signed URLs to `S3_PUBLIC_ENDPOINT` directly. The app and worker still use `S3_INTERNAL_ENDPOINT`. |
-| `auto` | `proxy` for embedded storage; otherwise `presigned`, which requires a public HTTPS `S3_PUBLIC_ENDPOINT`. |
+| `proxy` | Files go through OpenReader. Not available on Vercel. |
+| `presigned` | Browsers use signed URLs to `S3_PUBLIC_ENDPOINT`. The app and worker still use `S3_INTERNAL_ENDPOINT`. |
+| `auto` | The default: `proxy` for embedded storage, `presigned` for external. |
 
-A failed direct transfer is not retried through the proxy.
+### Set up presigned transfers
 
-For `presigned`, give the bucket its own HTTPS hostname, such as `s3.reader.example`, rather than a path like `/s3`. Your reverse proxy must keep the signed path, query string, `Host` and signed headers unchanged. Configure CORS for the OpenReader address with `GET`, `HEAD`, `PUT` and `OPTIONS`, allowing the `Content-Type` and `x-amz-server-side-encryption` headers.
+- **Address:** set `S3_PUBLIC_ENDPOINT` to an HTTPS hostname of its own, such as `https://s3.reader.example`, not a path like `/s3`. External storage does not start without it unless you use `proxy`.
+- **Reverse proxy:** keep the path, query string, `Host` and signed headers unchanged.
+- **CORS:** allow the OpenReader address to use `GET`, `HEAD`, `PUT` and `OPTIONS` with the `Content-Type` and `x-amz-server-side-encryption` headers.
+
+A failed direct transfer is not retried through OpenReader.
 
 ## What is stored
 
@@ -47,16 +72,20 @@ All keys are under `S3_PREFIX`.
 
 | Prefix | Contents | Kept until |
 | --- | --- | --- |
-| `documents_v1/` | Uploaded documents, named by SHA-256 so identical files are stored once. Each upload is read back and its hash checked before it is added to the library. | No document references it ([Clean up unowned documents](/configure/maintenance#scheduled-tasks)). |
-| `document_uploads_temp_v1/` | Uploads in progress. | Finished, or expired ([Clean up expired files](/configure/maintenance#scheduled-tasks)). |
-| `document_previews_v1/` | Library thumbnails for PDF and EPUB. | The document is deleted. They can be regenerated. |
+| `documents_v1/` | Uploaded documents, named by SHA-256 so identical files are stored once, and parsed PDF layouts under `parsed_v2/`. | No one's library has the document. |
+| `document_previews_v1/` | Library thumbnails. | The same. They can be made again. |
+| `document_uploads_temp_v1/` | Unfinished uploads. | One day. |
+| `document_conversions_v1/` | PDFs converted from DOCX. | One day. |
 | `tts_playback_segments_audio_v1/` | Generated speech, one file per segment. | The user clears audio or deletes the document. |
-| `tts_playback_segments_v1/`, `tts_playback_plan_v1/` | Word timings and the playback plan for each document and voice. | Same as the audio. |
-| `tts_playback_exports_v1/` | Finished audiobooks and temporary account export ZIPs. | Audiobooks: until audio is cleared. Export ZIPs: seven days. |
+| `tts_playback_segments_v1/` | Segment durations and word timings. | The same. |
+| `tts_playback_plan_v1/` | How a document is split into segments, shared by every voice. | The user clears its audio, or no library has the document. |
+| `tts_playback_exports_v1/` | Audiobooks. | The user deletes them, clears audio or deletes the document. |
+| `cloned_voices_v1/` | [Personal voice](/configure/tts-providers#personal-voices) samples. | The user removes the voice. |
+| `account_exports_v1/` | Account export ZIPs. | Seven days. |
 
-Deleting an account removes its documents, previews and audio first. If that fails, the account is kept so the deletion can be retried.
+Files are removed by [scheduled tasks](/configure/maintenance#scheduled-tasks).
 
-Browsers also keep copies of documents, previews and audio in Cache Storage (`openreader-blobs-v1`) to load faster. It is only a cache; clearing it loses nothing.
+Browsers also keep copies of documents, previews and audio to load faster. Clearing them loses nothing.
 
 ## Inspect playback audio
 
