@@ -3,14 +3,14 @@ import { apiCatchResponse, apiErrorResponse } from '@/lib/server/api/responses';
 import { requireAuthContext } from '@/lib/server/auth/auth';
 import { getComputeWorkerClient } from '@/lib/server/compute-worker/client';
 import { createRequestLogger } from '@/lib/server/logger';
-import { readerUserKey } from '@/lib/server/reader/presence';
+import { readerSharingApps, readerUserKey } from '@/lib/server/reader/presence';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 // The reader reconnects when the platform ends the stream.
 export const maxDuration = 300;
 
-/** Commands that connected apps send to this reader view, proxied from the worker. */
+/** What connected apps ask of this page: questions and commands, proxied from the worker. */
 export async function GET(request: NextRequest) {
   const { logger } = createRequestLogger({ route: '/api/reader/presence/commands', request });
   try {
@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
     if (auth instanceof Response) return auth;
     const readerId = request.nextUrl.searchParams.get('readerId') ?? '';
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(readerId)) return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid reader ID.');
+    // A page still open after the last reader app was disconnected stops reconnecting.
+    if ((await readerSharingApps(auth.userId!)).length === 0) return apiErrorResponse(409, 'READER_SHARING_OFF', 'No connected app can see your reader.');
     const upstream = await getComputeWorkerClient().openReaderCommands(readerUserKey(auth.userId!), readerId, request.signal);
     if (!upstream.ok || !upstream.body) {
       await upstream.body?.cancel().catch(() => undefined);

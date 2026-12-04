@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useState } from 'react';
-import type { Book, NavItem, Rendition } from 'epubjs';
+import type { Book, Contents, NavItem, Rendition } from 'epubjs';
 import { useTTS, useTTSHighlight } from '@/contexts/TTSContext';
 import { useEPUBTheme } from '@/hooks/epub/useEPUBTheme';
 import { useEpubSavedHighlights } from '@/hooks/epub/useEpubSavedHighlights';
@@ -9,6 +9,7 @@ import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { useEPUBResize } from '@/hooks/epub/useEPUBResize';
 import type { EpubDocumentState } from '@/app/(app)/epub/[id]/useEpubDocument';
 import { hardenEpubSection } from '@/lib/client/epub/epub-section-hardening';
+import { unlockPageAudioOnGesture } from '@/lib/client/tts/page-audio';
 import { relayEpubKeyDown } from '@/hooks/audio/usePlaybackKeyboardControls';
 
 interface EPUBViewerProps {
@@ -72,6 +73,7 @@ function EpubRenditionHost({
           height: '100%',
           allowScriptedContent: true,
         });
+        rendition.hooks.content.register((contents: Contents) => { unlockPageAudioOnGesture(contents.document); });
         rendition.on('keydown', relayEpubKeyDown);
         reportRendition(rendition);
         // Deliberately do not call display here. The document controller waits

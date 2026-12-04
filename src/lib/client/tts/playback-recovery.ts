@@ -1,5 +1,5 @@
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
-import { isPlaybackStartBufferReady } from '@/lib/client/tts/playback-control';
+import { isPlaybackStartBufferReady, resumePlaybackMedia } from '@/lib/client/tts/playback-control';
 import { isPlaybackSlotPlayable, PLAYBACK_RECOVERY_BUFFER_WALL_MS } from '@openreader/tts/playback-buffer';
 
 /** Watch the local media clock; readiness comes from the existing SSE read model. */
@@ -70,6 +70,7 @@ export function createTtsMediaRecovery(input: {
   getLayout: () => TtsPlaybackSeekLayout | null;
   setStreamBase: (seconds: number) => void;
   onBuffering: () => void;
+  onBlocked: () => void;
   onExhausted: () => void;
   onTerminalFailure: () => void;
 }) {
@@ -97,7 +98,8 @@ export function createTtsMediaRecovery(input: {
       input.audio.load();
       input.audio.currentTime = Math.max(0, documentTime - slot.startMs / 1000);
       input.onBuffering();
-      void input.audio.play().catch(() => undefined);
+      void resumePlaybackMedia(() => input.audio.play(), input.isCurrent)
+        .then((result) => { if (result.status === 'blocked') input.onBlocked(); });
     },
     onExhausted: input.onExhausted,
     onTerminalFailure: input.onTerminalFailure,

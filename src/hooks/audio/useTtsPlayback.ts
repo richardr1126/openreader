@@ -208,6 +208,21 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       if (!(error instanceof PlaybackSessionGoneError) && isCurrent()) expirePendingSeek();
     });
   }, [expirePendingSeek]);
+  // The prepared session and position stay, so Play resumes them.
+  const onBlocked = useCallback(() => {
+    isPlayingRef.current = false;
+    unlockedAudioRef.current?.pause();
+    setWorkerPlaybackActive(false);
+    stopPlaybackProjectionLoop();
+    stopPlaybackForegroundSync();
+    playbackInFlightRef.current = false;
+    setIsPlaying(false);
+    setPlaybackPhase('ready');
+    toast.error('Press Play to start audio.', { id: 'tts-playback-error' });
+  }, [
+    isPlayingRef, setIsPlaying, setWorkerPlaybackActive,
+    stopPlaybackForegroundSync, stopPlaybackProjectionLoop, unlockedAudioRef,
+  ]);
   const {
     cancelPendingSeek,
     getPendingSeekOrdinal,
@@ -222,6 +237,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     audioSpeed,
     isPlayingRef,
     onPendingSeekExpired,
+    onBlocked,
     playbackActiveRef,
     playbackRunIdRef,
     playbackSeekLayout,
@@ -502,6 +518,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         onBuffering: () => {
           setPlaybackPhase('buffering');
         },
+        onBlocked,
         onExhausted: () => {
           pauseActivePlayback();
           resetPlaybackSession({ preservePosition: true });
@@ -528,6 +545,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         runId === playbackRunIdRef.current && isPlayingRef.current
       ));
       if (started.status === 'stale') checkRecovery();
+      else if (started.status === 'blocked') onBlocked();
       if (runId === playbackRunIdRef.current && !audio.paused && !audio.ended) {
         startPlaybackProjectionLoop(audio, runId);
       }
@@ -565,6 +583,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     getPendingSeekOffsetSec,
     isPlayingRef,
     onAdvance,
+    onBlocked,
     onPlanLayoutChanged,
     pauseActivePlayback,
     playbackCursorOrdinalRef,
@@ -652,6 +671,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     playbackInFlightRef,
     playbackRunIdRef,
     checkRecovery,
+    onBlocked,
     setIsPlaying,
     setPlaybackPhase,
     activatePreparedSession,
@@ -729,11 +749,11 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     void playWorkerPlaybackStream();
   }, [canStartPlayback, isPlaying, playWorkerPlaybackStream]);
 
+  // A start still in flight must not reach the audio element the next reader uses.
   useEffect(() => () => {
-    stopPlaybackRecovery();
-    abortPlaybackRequest();
+    invalidatePlaybackRun();
     stopPlaybackForegroundSync();
-  }, [abortPlaybackRequest, stopPlaybackForegroundSync, stopPlaybackRecovery]);
+  }, [invalidatePlaybackRun, stopPlaybackForegroundSync]);
 
   useEffect(() => {
     const onVisibilityChange = () => {

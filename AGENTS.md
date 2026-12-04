@@ -141,7 +141,7 @@ Current Playwright policy:
   one playback journey runs per browser.
 - True playback cases do not run in GitHub CI because CI lacks the external TTS
   service; ordinary browser journeys still run there.
-- As of 2026-12-02 the expected clean result is 2085 Vitest tests and 131 local
+- As of 2026-12-02 the expected clean result is 2092 Vitest tests and 131 local
   Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
   playback cases). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
@@ -273,9 +273,9 @@ caused conflicts, high CPU, misleading failures, and overheating.
   before this shape, so no older tool names need keeping.
 - Connected apps with `reader:read` see the open reader (`/api/v1/reader`), and
   with `reader:control` move, play or pause it (`/api/v1/reader/commands`; play
-  also needs `audio:generate`). Live reader state lives
-  only in the worker's memory-only NATS KV, never in SQL; `src/lib/server/reader/presence.ts`
-  owns it. See `knowledge-docs/READER_AGENT_CONTEXT.md`.
+  also needs `audio:generate`). Live reader state is
+  never stored: the worker asks the open tabs over plain NATS when an app asks;
+  `src/lib/server/reader/presence.ts` owns it. See `knowledge-docs/READER_AGENT_CONTEXT.md`.
 - Chapters come from the worker-extracted outline (EPUB nav/NCX, PDF bookmarks,
   Markdown headings), stored as a sidecar beside each plan. They serve the reader,
   `GET /documents/{id}/chapters`, MCP `docs chapters` and audiobook titles.

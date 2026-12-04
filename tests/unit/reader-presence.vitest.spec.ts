@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   db: null as unknown, sqlite: null as unknown as import('better-sqlite3').Database, userId: 'owner' as string | null,
-  apps: vi.fn(), send: vi.fn(), approve: vi.fn(), publish: vi.fn(), read: vi.fn(), remove: vi.fn(), workerAvailable: true,
+  apps: vi.fn(), send: vi.fn(), stream: vi.fn(), approve: vi.fn(), answer: vi.fn(), outcome: vi.fn(), read: vi.fn(), workerAvailable: true,
 }));
 vi.mock('@openreader/database', () => ({ get db() { return state.db; } }));
 vi.mock('@/lib/server/auth/auth', () => {
@@ -22,26 +22,33 @@ vi.mock('@/lib/server/compute-worker/client', () => ({
   isComputeWorkerAvailable: () => state.workerAvailable,
   isComputeWorkerInvalidRequestError: (error: { status?: number }) => error.status === 400,
   isComputeWorkerUnavailableError: () => false,
-  getComputeWorkerClient: () => ({ askReaderApproval: state.approve, sendReaderCommand: state.send, publishReaderPresence: state.publish, getReaderPresence: state.read, removeReaderPresence: state.remove }),
+  getComputeWorkerClient: () => ({ askReaderApproval: state.approve, sendReaderCommand: state.send, answerReaderQuery: state.answer, reportReaderOutcome: state.outcome, getReaderPresence: state.read, openReaderCommands: state.stream }),
 }));
 
-import { DELETE, GET, PUT } from '@/app/api/reader/presence/route';
+import { GET, POST, PUT } from '@/app/api/reader/presence/route';
+import { GET as openStream } from '@/app/api/reader/presence/commands/route';
 import { GET as getReader } from '@/app/api/v1/reader/route';
 import { POST as commandReader } from '@/app/api/v1/reader/commands/route';
 import { commandReader as sendCommand, readerUserKey } from '@/lib/server/reader/presence';
 
 const reader = { id: 'r', name: 'Reading agent', scopes: ['documents:read', 'reader:read'] };
 const live = { readerId: 'view12345', documentId: 'pdf1', readerType: 'pdf', segmentKey: null, segmentOrdinal: null, page: 4,
-  sentence: null, selection: 'the spice', playback: 'paused', lastCommand: null, updatedAt: 1000 };
+  sentence: null, selection: 'the spice', playback: 'paused', updatedAt: 1000 };
+const answered = (overrides: object = {}) => {
+  const { readerId, updatedAt, ...shown } = live;
+  return { queryId: 'query1234', readerId, state: { ...shown, idleMs: updatedAt, ...overrides } };
+};
+const nothing = { readerId: 'view12345', state: null };
 
 beforeEach(() => {
   state.userId = 'owner'; state.workerAvailable = true;
   state.apps.mockReset().mockResolvedValue({ data: [reader, { id: 'o', name: 'Library app', scopes: ['documents:read'] }] });
   state.send.mockReset().mockResolvedValue({ readerId: 'view12345', outcome: 'done' });
-  state.publish.mockReset().mockResolvedValue(undefined);
+  state.answer.mockReset().mockResolvedValue(undefined);
+  state.outcome.mockReset().mockResolvedValue(undefined);
+  state.stream.mockReset().mockImplementation(async () => new Response('retry: 1\n\n'));
   state.approve.mockReset().mockResolvedValue({ delivered: false, answered: false });
   state.read.mockReset().mockResolvedValue(null);
-  state.remove.mockReset().mockResolvedValue(undefined);
   state.sqlite = new Database(':memory:');
   state.sqlite.exec(`
     create table documents (id text, user_id text, name text, type text, recently_opened_at integer, primary key(id,user_id));
@@ -76,46 +83,69 @@ test('the reader lists only apps with a reader scope, and none without a worker'
   expect(await (await GET(new NextRequest('http://localhost/api/reader/presence'))).json()).toEqual({ apps: [] });
 });
 
-test('a reader view publishes under a hashed user key only while an app can see it', async () => {
-  expect((await put(live)).status).toBe(204);
-  expect(state.publish).toHaveBeenCalledWith(readerUserKey('owner'), live);
+test('a page answers a question under a hashed user key only while an app can see it', async () => {
+  const { queryId, ...body } = answered();
+  expect((await put(answered())).status).toBe(204);
+  expect(state.answer).toHaveBeenLastCalledWith(readerUserKey('owner'), queryId, body);
   expect(readerUserKey('owner')).toMatch(/^[0-9a-f]{64}$/);
   expect(readerUserKey('owner')).not.toContain('owner');
 
   state.apps.mockResolvedValue({ data: [] });
-  expect(await (await put(live)).json()).toMatchObject({ error: { code: 'READER_SHARING_OFF' } });
+  expect(await (await put(answered())).json()).toMatchObject({ error: { code: 'READER_SHARING_OFF' } });
+  expect(state.answer).toHaveBeenLastCalledWith(readerUserKey('owner'), queryId, nothing);
+
+  state.answer.mockClear();
   expect((await put('{')).status).toBe(400);
   expect((await put('null')).status).toBe(400);
+  expect((await put({ ...answered(), queryId: '../x' })).status).toBe(400);
+  expect((await put({ ...answered(), state: undefined })).status).toBe(400);
   expect((await put('x'.repeat(17 * 1024))).status).toBe(413);
-  expect(state.publish).toHaveBeenCalledTimes(1);
+  expect(state.answer).not.toHaveBeenCalled();
 
   state.apps.mockResolvedValue({ data: [reader] });
-  state.publish.mockRejectedValueOnce(Object.assign(new Error('bad'), { status: 400 }));
-  expect(await (await put(live)).json()).toMatchObject({ error: { code: 'REQUEST_INVALID' } });
+  state.answer.mockRejectedValueOnce(Object.assign(new Error('bad'), { status: 400 }));
+  expect(await (await put(answered())).json()).toMatchObject({ error: { code: 'REQUEST_INVALID' } });
 
   state.userId = null;
-  expect((await put(live)).status).toBe(401);
+  expect((await put(answered())).status).toBe(401);
 });
 
-test('a reader view of a document kept from apps publishes nothing and withdraws its state', async () => {
-  state.sqlite.prepare('insert into document_settings values (?,?,?)').run('pdf1', 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps: false }));
-  expect(await (await put(live)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
-  expect(state.remove).toHaveBeenCalledWith(readerUserKey('owner'), 'view12345');
-  expect(await (await put({ ...live, documentId: 'other' })).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_FOUND' } });
-  expect(state.publish).not.toHaveBeenCalled();
+test('a page that shares nothing answers so, and the state of a refused one never reaches the worker', async () => {
+  expect((await put({ queryId: 'query1234', ...nothing })).status).toBe(204);
+  setBookSharing('pdf1', false);
+  expect(await (await put(answered())).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(await (await put(answered({ documentId: 'other' }))).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_FOUND' } });
+  expect(state.answer.mock.calls).toEqual(Array(3).fill([readerUserKey('owner'), 'query1234', nothing]));
+});
+
+test('a page reports what it did with a command', async () => {
+  const report = (body: object) => POST(new NextRequest('http://localhost/api/reader/presence', { method: 'POST', body: JSON.stringify(body) }));
+  expect((await report({ commandId: 'command1', outcome: 'done' })).status).toBe(204);
+  expect(state.outcome).toHaveBeenCalledWith(readerUserKey('owner'), 'command1', { outcome: 'done' });
+  expect((await report({ commandId: 'a/b', outcome: 'done' })).status).toBe(400);
+});
+
+test('the stream opens only while an app can see the reader', async () => {
+  const open = () => openStream(new NextRequest('http://localhost/api/reader/presence/commands?readerId=view12345'));
+  expect((await open()).status).toBe(200);
+  state.stream.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  expect((await open()).status).toBe(503);
+  state.apps.mockResolvedValue({ data: [] });
+  expect(await (await open()).json()).toMatchObject({ error: { code: 'READER_SHARING_OFF' } });
+  expect(state.stream).toHaveBeenCalledTimes(2);
 });
 
 test('a book left alone follows the sharing default, and its own switch wins', async () => {
   for (const fallback of [null, 'ask', 'private']) {
     setSharingDefault(fallback);
-    expect(await (await put(live)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+    expect(await (await put(answered())).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
     expect(await (await v1()).json()).toMatchObject({ error: { code: fallback === 'private' ? 'READER_NOT_SHARED' : 'READER_NEEDS_APPROVAL' } });
   }
   setBookSharing('pdf1', true);
-  expect((await put(live)).status).toBe(204);
+  expect((await put(answered())).status).toBe(204);
   setSharingDefault('share');
   setBookSharing('pdf1', false);
-  expect(await (await put(live)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(await (await put(answered())).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
   expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'epub1' } });
 });
 
@@ -144,8 +174,9 @@ test('an unanswered question leaves nothing shared, and says whether a page was 
 });
 
 test('a tab on the library is shown to apps only when the user shares by default', async () => {
-  const library = { ...live, documentId: null, readerType: null, page: null, selection: null };
-  expect((await put(library)).status).toBe(204);
+  const away = { documentId: null, readerType: null, page: null, selection: null };
+  const library = { ...live, ...away };
+  expect((await put(answered(away))).status).toBe(204);
   state.read.mockResolvedValue(library);
   expect(await (await v1()).json()).toMatchObject({ source: 'saved', open: 'library', document: { id: 'epub1' } });
   // play and pause need a book on screen; the library takes only goto.
@@ -154,15 +185,9 @@ test('a tab on the library is shown to apps only when the user shares by default
 
   setSharingDefault('private');
   setBookSharing('epub1', true);
-  expect(await (await put(library)).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
-  expect(state.remove).toHaveBeenCalledWith(readerUserKey('owner'), 'view12345');
+  expect(await (await put(answered(away))).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(state.answer).toHaveBeenLastCalledWith(readerUserKey('owner'), 'query1234', nothing);
   expect(await (await v1()).json()).toMatchObject({ source: 'saved', open: null });
-});
-
-test('deleting removes one view, or every view without a reader ID', async () => {
-  await DELETE(new NextRequest('http://localhost/api/reader/presence?readerId=view12345', { method: 'DELETE' }));
-  await DELETE(new NextRequest('http://localhost/api/reader/presence', { method: 'DELETE' }));
-  expect(state.remove.mock.calls).toEqual([[readerUserKey('owner'), 'view12345'], [readerUserKey('owner'), null]]);
 });
 
 test('v1 reader returns the live view, else where the user last left off', async () => {
@@ -181,11 +206,29 @@ test('v1 reader returns the live view, else where the user last left off', async
   expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_EMPTY' } });
 });
 
+test('a sharing default changed while the open tabs are asked applies to the answer', async () => {
+  state.read.mockImplementation(async () => {
+    setSharingDefault('private');
+    return null;
+  });
+  expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_NOT_SHARED' } });
+
+  setSharingDefault('share');
+  const book = 'd'.repeat(64);
+  state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run(book, 'owner', 'Book.txt', 'txt', 1);
+  state.read.mockImplementation(async () => {
+    setSharingDefault('private');
+    return live;
+  });
+  expect(await (await command({ type: 'goto', documentId: book })).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(state.send).not.toHaveBeenCalled();
+});
+
 test('a document kept from connected apps never shows, live or saved, and goto refuses it', async () => {
   const keepPrivate = (documentId: string) => state.sqlite.prepare('insert into document_settings values (?,?,?)')
     .run(documentId, 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps: false }));
   keepPrivate('pdf1');
-  // A view still publishing a document just made private falls back to saved state.
+  // A view that answered just before its document was made private falls back to saved state.
   state.read.mockResolvedValue(live);
   expect(await (await v1()).json()).toMatchObject({ source: 'saved', document: { id: 'epub1' } });
 
@@ -215,10 +258,14 @@ const bookId = 'a'.repeat(64);
 
 test('goto checks the document, sends it to the open reader, and always returns where it leads', async () => {
   state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run(bookId, 'owner', 'Notes.docx', 'docx', 1);
+  expect(await (await command({ type: 'goto', documentId: bookId, at: 'k2' })).json()).toEqual({ outcome: 'not_open', webUrl: `http://localhost/docx/${bookId}?at=k2` });
+  expect(state.send).not.toHaveBeenCalled();
+  state.read.mockResolvedValue(live);
   expect(await (await command({ type: 'goto', documentId: bookId, at: 'k2', page: 4 })).json())
     .toEqual({ outcome: 'done', webUrl: `http://localhost/docx/${bookId}?at=k2` });
-  const [userKey, sent] = state.send.mock.calls[0];
+  const [userKey, readerId, sent] = state.send.mock.calls[0];
   expect(userKey).toBe(readerUserKey('owner'));
+  expect(readerId).toBe('view12345');
   // A non-PDF reader ignores a page; a DOCX opens in the HTML reader.
   expect(sent).toEqual({ id: expect.stringMatching(/^[A-Za-z0-9_-]{16}$/), type: 'goto', documentId: bookId, readerType: 'html', segmentKey: 'k2', page: null });
 
@@ -234,7 +281,7 @@ test('play and pause name the shared document the open reader shows, and the out
   state.read.mockResolvedValue(live);
   state.send.mockResolvedValueOnce({ readerId: 'view12345', outcome: 'needs_user_gesture' });
   expect(await (await command({ type: 'play' })).json()).toEqual({ outcome: 'needs_user_gesture', webUrl: null });
-  expect(state.send.mock.calls[0][1]).toEqual({ id: expect.any(String), type: 'play', documentId: 'pdf1' });
+  expect(state.send.mock.calls[0][2]).toEqual({ id: expect.any(String), type: 'play', documentId: 'pdf1' });
 
   // Sharing turned off on another device: the stale view is not steered.
   state.sqlite.prepare('insert into document_settings values (?,?,?)').run('pdf1', 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps: false }));

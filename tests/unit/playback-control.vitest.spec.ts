@@ -61,6 +61,12 @@ describe('playback media resume', () => {
       () => true,
     )).resolves.toEqual({ status: 'resumed' });
   });
+
+  test('a browser refusing sound without a gesture is blocked, not a dead stream', async () => {
+    const refused = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+    await expect(resumePlaybackMedia(refused, () => true)).resolves.toEqual({ status: 'blocked' });
+    await expect(resumePlaybackMedia(refused, () => false)).resolves.toEqual({ status: 'cancelled' });
+  });
 });
 
 describe('browser media positioning', () => {

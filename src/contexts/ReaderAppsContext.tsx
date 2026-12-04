@@ -8,6 +8,7 @@ import { useConfig } from '@/contexts/ConfigContext';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useLatestRef } from '@/hooks/useLatestRef';
 import { queryKeys } from '@/lib/client/query-keys';
+import { unlockPageAudioOnGesture } from '@/lib/client/tts/page-audio';
 import { createClientId } from '@/lib/client/id';
 import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import type { ReaderType } from '@/types/user-state';
@@ -15,7 +16,7 @@ import type { ReaderType } from '@/types/user-state';
 /**
  * The page's link to the connected apps that can see or control the reader.
  * One per tab, in every app page: it finds those apps, holds the tab's
- * command stream, and asks the sharing question the first time an app calls
+ * stream, answers what they ask of it, and asks the sharing question the first time an app calls
  * before the user has chosen a default.
  */
 export type ReaderSharingApp = { id: string; name: string; scopes: string[] };
@@ -27,7 +28,25 @@ export type ReaderCommand =
 
 export type ReaderCommandOutcome = 'done' | 'needs_user_gesture' | 'not_found' | 'failed';
 
-type CommandHandler = (command: ReaderCommand) => void;
+/** What a page shows an app that asks. */
+export type ReaderState = {
+  documentId: string | null;
+  readerType: ReaderType | null;
+  segmentKey: string | null;
+  segmentOrdinal: number | null;
+  page: number | null;
+  sentence: string | null;
+  selection: string | null;
+  playback: 'playing' | 'paused' | 'preparing';
+};
+
+/** The reader view in this tab. Its answers are read only when an app asks. */
+export type ReaderView = {
+  /** Null while the book is kept from apps. */
+  state: () => { state: ReaderState; onNotShared: () => void } | null;
+  /** Null when the view does not apply a command, which then goes unreported. */
+  command: ((command: ReaderCommand) => ReaderCommandOutcome) | null;
+};
 
 /** Where a goto command opens its book. */
 export function readerCommandUrl(command: Extract<ReaderCommand, { type: 'goto' }>): string {
@@ -38,24 +57,38 @@ export function readerCommandUrl(command: Extract<ReaderCommand, { type: 'goto' 
   return `/${command.readerType}/${encodeURIComponent(command.documentId)}${query ? `?${query}` : ''}`;
 }
 
-const HEARTBEAT_MS = 60_000;
-const PUBLISH_DEBOUNCE_MS = 400;
-/** Reader pages publish their own state; every other app page stands for the library. */
+/** Reader pages answer for themselves; every other app page stands for the library. */
 const READER_PATH = /^\/(pdf|epub|html)\//;
 
 type ReaderAppsContextValue = {
-  readerId: string;
   apps: ReaderSharingApp[];
-  /** The last app with a reader scope went away. */
-  appsGone: () => void;
-  /** The reader view that applies commands; null when it closes. */
-  setCommandHandler: (handler: CommandHandler | null) => void;
+  /** The reader view that answers for this tab; null when it closes. */
+  setView: (view: ReaderView | null) => void;
 };
 
 const ReaderAppsContext = createContext<ReaderAppsContextValue | null>(null);
 
-/** How long a closed command stream waits before reconnecting, after the browser gives up on it. */
-const COMMANDS_RECONNECT_MS = 10_000;
+/** How long a refused stream waits before reconnecting, doubling while it keeps being refused. */
+const STREAM_RECONNECT_MS = 10_000;
+const STREAM_RECONNECT_MAX_MS = 60_000;
+
+const LIBRARY_STATE: ReaderState = { documentId: null, readerType: null, segmentKey: null, segmentOrdinal: null, page: null,
+  sentence: null, selection: null, playback: 'paused' };
+
+/** How long ago the user last looked at this tab. */
+function useIdleTime(): () => number {
+  const lastActive = useRef(0);
+  useEffect(() => {
+    const active = () => { lastActive.current = Date.now(); };
+    active();
+    const listeners = new AbortController();
+    // Leaving the tab marks the moment too, as it was in front until then.
+    for (const type of ['focus', 'blur']) window.addEventListener(type, active, { signal: listeners.signal });
+    document.addEventListener('visibilitychange', active, { signal: listeners.signal });
+    return () => listeners.abort();
+  }, []);
+  return useCallback(() => (document.hasFocus() ? 0 : Math.max(0, Date.now() - lastActive.current)), []);
+}
 
 function SharingQuestion({ appName, onDone }: { appName: string; onDone: () => void }) {
   const { updateConfigKey } = useConfig();
@@ -87,23 +120,34 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const { readerSharing, preferencesReady } = useConfig();
   const queryClient = useQueryClient();
   const [readerId] = useState(createClientId);
-  const [apps, setApps] = useState<ReaderSharingApp[]>([]);
+  // Kept with the account they belong to, so the next one to sign in never sees them.
+  const [found, setFound] = useState<{ sessionId: string; apps: ReaderSharingApp[] } | null>(null);
+  const apps = found?.sessionId === sessionId ? found.apps : [];
   const [question, setQuestion] = useState<{ id: string; appName: string } | null>(null);
-  const handlerRef = useRef<CommandHandler | null>(null);
+  const viewRef = useRef<ReaderView | null>(null);
+  const idleTime = useIdleTime();
   const askingRef = useLatestRef(preferencesReady && readerSharing === 'ask');
 
+  useEffect(() => unlockPageAudioOnGesture(document), []);
+
   // Apps approved or disconnected in another tab show up when this one is next shown.
+  // Each look replaces the one before, so a late answer cannot undo a newer one.
+  const lookRef = useRef<AbortController | null>(null);
+  const discover = useCallback(() => {
+    lookRef.current?.abort();
+    const look = new AbortController();
+    lookRef.current = look;
+    void fetch('/api/reader/presence', { signal: look.signal, cache: 'no-store' })
+      // A failed look keeps what is known, so a server restart does not end the stream.
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = await response.json() as { apps: ReaderSharingApp[] };
+        if (!look.signal.aborted) setFound({ sessionId, apps: body.apps });
+      })
+      .catch(() => undefined);
+  }, [sessionId]);
   useEffect(() => {
     if (!signedIn) return;
-    let controller = new AbortController();
-    const discover = () => {
-      controller.abort();
-      controller = new AbortController();
-      void fetch('/api/reader/presence', { signal: controller.signal, cache: 'no-store' })
-        .then(response => (response.ok ? response.json() as Promise<{ apps: ReaderSharingApp[] }> : { apps: [] }))
-        .then(body => setApps(body.apps))
-        .catch(() => undefined);
-    };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') discover();
     };
@@ -111,9 +155,9 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
-      controller.abort();
+      lookRef.current?.abort();
     };
-  }, [signedIn]);
+  }, [discover, signedIn]);
 
   const linked = signedIn && apps.length > 0;
   const pathname = usePathname();
@@ -121,58 +165,51 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const inReader = READER_PATH.test(pathname ?? '');
   // Away from a book, apps see only that OpenReader is open, and only when the user shares by default.
   const libraryShared = linked && !inReader && preferencesReady && readerSharing === 'share';
-  const lastCommandRef = useRef<{ id: string; outcome: ReaderCommandOutcome } | null>(null);
 
-  /** `force` marks a command's outcome, which must arrive even as the command navigates away. */
-  const publishLibrary = useCallback(async (force = false) => {
+  /** What this tab shows now, asked for by an app. */
+  const answer = useLatestRef(async (queryId: string) => {
+    const shown = viewRef.current?.state() ?? null;
+    const state = shown?.state ?? (libraryShared ? LIBRARY_STATE : null);
     const response = await fetch('/api/reader/presence', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ readerId, documentId: null, readerType: null, segmentKey: null, segmentOrdinal: null, page: null,
-        sentence: null, selection: null, playback: 'paused', lastCommand: lastCommandRef.current,
-        background: document.visibilityState !== 'visible' }),
-      keepalive: force,
+      body: JSON.stringify({ queryId, readerId, state: state && { ...state, idleMs: state.playback === 'playing' ? 0 : idleTime() } }),
     }).catch(() => null);
-    if (response?.status === 409) {
-      const code = await response.json().then((body: { error?: { code?: string } }) => body.error?.code, () => undefined);
-      if (code === 'READER_SHARING_OFF') setApps([]);
-    }
-  }, [readerId]);
+    if (response?.status !== 409) return;
+    const code = await response.json().then((body: { error?: { code?: string } }) => body.error?.code, () => undefined);
+    if (code === 'DOCUMENT_NOT_SHARED') shown?.onNotShared();
+    // No app was connected when this was sent; one may have connected since.
+    else if (code === 'READER_SHARING_OFF') discover();
+  });
 
-  useEffect(() => {
-    if (!libraryShared) return;
-    const first = window.setTimeout(() => void publishLibrary(), PUBLISH_DEBOUNCE_MS);
-    const heartbeat = window.setInterval(() => void publishLibrary(), HEARTBEAT_MS);
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') void publishLibrary();
-    };
-    const onPageHide = () => {
-      void fetch(`/api/reader/presence?readerId=${readerId}`, { method: 'DELETE', keepalive: true }).catch(() => undefined);
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', onPageHide);
-    // Commands reach the library only for books: goto opens one here.
-    handlerRef.current = (command) => {
-      const outcome: ReaderCommandOutcome = command.type === 'goto' ? 'done' : 'not_found';
+  const apply = useLatestRef((command: ReaderCommand) => {
+    let outcome: ReaderCommandOutcome;
+    if (viewRef.current) {
+      if (!viewRef.current.command) return;
+      try {
+        outcome = viewRef.current.command(command);
+      } catch {
+        outcome = 'failed';
+      }
+    } else if (libraryShared) {
+      // Commands reach the library only for books: goto opens one here.
+      outcome = command.type === 'goto' ? 'done' : 'not_found';
       if (command.type === 'goto') router.push(readerCommandUrl(command));
-      lastCommandRef.current = { id: command.id, outcome };
-      void publishLibrary(true);
-    };
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(heartbeat);
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', onPageHide);
-      handlerRef.current = null;
-      // A reader view taking over publishes its own state shortly after; a private book publishes none.
-      onPageHide();
-    };
-  }, [libraryShared, publishLibrary, readerId, router]);
+    } else return;
+    // keepalive: the outcome still arrives when the command navigates away.
+    void fetch('/api/reader/presence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commandId: command.id, outcome }),
+      keepalive: true,
+    }).catch(() => undefined);
+  });
 
   useEffect(() => {
     if (!linked) return;
     let source: EventSource | null = null;
     let retry: number | undefined;
+    let delay = STREAM_RECONNECT_MS;
     const parse = <T,>(event: Event): T | null => {
       try {
         return JSON.parse((event as MessageEvent<string>).data) as T;
@@ -182,9 +219,14 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
     };
     const connect = () => {
       source = new EventSource(`/api/reader/presence/commands?readerId=${readerId}`);
+      source.addEventListener('open', () => { delay = STREAM_RECONNECT_MS; });
+      source.addEventListener('query', (event) => {
+        const query = parse<{ id: string }>(event);
+        if (query) void answer.current(query.id);
+      });
       source.addEventListener('command', (event) => {
         const command = parse<ReaderCommand>(event);
-        if (command) handlerRef.current?.(command);
+        if (command) apply.current(command);
       });
       source.addEventListener('approval', (event) => {
         const request = parse<{ id: string; appName: string }>(event);
@@ -198,7 +240,10 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
       // The browser retries a dropped stream itself; an error response closes it for good.
       source.onerror = () => {
         if (source?.readyState !== EventSource.CLOSED) return;
-        retry = window.setTimeout(connect, COMMANDS_RECONNECT_MS);
+        // Refused: perhaps the last reader app is gone, which ends this stream for good.
+        discover();
+        retry = window.setTimeout(connect, delay);
+        delay = Math.min(delay * 2, STREAM_RECONNECT_MAX_MS);
       };
     };
     connect();
@@ -206,12 +251,11 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(retry);
       source?.close();
     };
-  }, [askingRef, linked, queryClient, readerId, sessionId]);
+  }, [answer, apply, askingRef, discover, linked, queryClient, readerId, sessionId]);
 
-  const appsGone = useCallback(() => setApps([]), []);
-  const setCommandHandler = useCallback((handler: CommandHandler | null) => { handlerRef.current = handler; }, []);
+  const setView = useCallback((view: ReaderView | null) => { viewRef.current = view; }, []);
 
-  return <ReaderAppsContext.Provider value={{ readerId, apps: linked ? apps : [], appsGone, setCommandHandler }}>
+  return <ReaderAppsContext.Provider value={{ apps: linked ? apps : [], setView }}>
     {children}
     {question && <SharingQuestion key={question.id} appName={question.appName} onDone={() => setQuestion(null)} />}
   </ReaderAppsContext.Provider>;

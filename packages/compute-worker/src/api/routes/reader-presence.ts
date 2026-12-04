@@ -3,12 +3,14 @@ import { encodeSseFrame } from '../../operations/sse';
 import {
   ReaderNotOpenError,
   READER_APPROVAL_TIMEOUT_MS,
+  messageIdSchema,
+  readerAnswerSchema,
   readerApprovalRequestSchema,
   readerApprovalResultSchema,
   readerCommandResultSchema,
   readerCommandSchema,
   readerIdSchema,
-  readerPresenceInputSchema,
+  readerOutcomeSchema,
   readerPresenceSchema,
   readerUserKeySchema,
   type ReaderPresenceStore,
@@ -22,7 +24,8 @@ const RECONNECT_HINT_MS = 5_000;
 const errorResponseSchema = jsonSchema(apiErrorResponseSchema);
 const userParams = z.object({ userKey: readerUserKeySchema });
 const readerParams = userParams.extend({ readerId: readerIdSchema });
-const removeQuery = z.object({ readerId: readerIdSchema.optional() });
+const queryParams = userParams.extend({ queryId: messageIdSchema });
+const commandParams = userParams.extend({ commandId: messageIdSchema });
 /**
  * Each handler parses its input with Zod. Fastify's Ajv would coerce a null
  * selection to an empty string first, so the JSON schemas here only document.
@@ -36,18 +39,33 @@ const zodValidates = () => (data: unknown) => ({ value: data });
 export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext, store: ReaderPresenceStore) {
   const { app, releaseHttp, onActiveSseChanged, markActivity } = context;
 
-  app.put('/v1/reader-presence/:userKey', {
+  app.put('/v1/reader-presence/:userKey/answers/:queryId', {
     validatorCompiler: zodValidates,
     schema: {
-      params: jsonSchema(userParams),
-      body: jsonSchema(readerPresenceInputSchema),
+      params: jsonSchema(queryParams),
+      body: jsonSchema(readerAnswerSchema),
       response: { 204: { type: 'null' }, 400: errorResponseSchema },
     },
   }, async (request, reply) => {
-    const params = userParams.safeParse(request.params);
-    const body = readerPresenceInputSchema.safeParse(request.body);
-    if (!params.success || !body.success) return reply.code(400).send({ error: 'Invalid reader presence' });
-    await store.publish(params.data.userKey, body.data);
+    const params = queryParams.safeParse(request.params);
+    const body = readerAnswerSchema.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'Invalid reader answer' });
+    await store.answer(params.data.userKey, params.data.queryId, body.data);
+    return reply.code(204).send();
+  });
+
+  app.put('/v1/reader-presence/:userKey/outcomes/:commandId', {
+    validatorCompiler: zodValidates,
+    schema: {
+      params: jsonSchema(commandParams),
+      body: jsonSchema(readerOutcomeSchema),
+      response: { 204: { type: 'null' }, 400: errorResponseSchema },
+    },
+  }, async (request, reply) => {
+    const params = commandParams.safeParse(request.params);
+    const body = readerOutcomeSchema.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'Invalid reader outcome' });
+    await store.outcome(params.data.userKey, params.data.commandId, body.data.outcome);
     return reply.code(204).send();
   });
 
@@ -65,34 +83,19 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
     return presence;
   });
 
-  app.delete('/v1/reader-presence/:userKey', {
+  app.post('/v1/reader-presence/:userKey/readers/:readerId/commands', {
     validatorCompiler: zodValidates,
     schema: {
-      params: jsonSchema(userParams),
-      querystring: jsonSchema(removeQuery),
-      response: { 204: { type: 'null' }, 400: errorResponseSchema },
-    },
-  }, async (request, reply) => {
-    const params = userParams.safeParse(request.params);
-    const query = removeQuery.safeParse(request.query);
-    if (!params.success || !query.success) return reply.code(400).send({ error: 'Invalid reader' });
-    await store.remove(params.data.userKey, query.data.readerId ?? null);
-    return reply.code(204).send();
-  });
-
-  app.post('/v1/reader-presence/:userKey/commands', {
-    validatorCompiler: zodValidates,
-    schema: {
-      params: jsonSchema(userParams),
+      params: jsonSchema(readerParams),
       body: jsonSchema(readerCommandSchema),
       response: { 200: jsonSchema(readerCommandResultSchema), 400: errorResponseSchema, 404: errorResponseSchema },
     },
   }, async (request, reply) => {
-    const params = userParams.safeParse(request.params);
+    const params = readerParams.safeParse(request.params);
     const body = readerCommandSchema.safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ error: 'Invalid reader command' });
     try {
-      return await store.command(params.data.userKey, body.data);
+      return await store.command(params.data.userKey, params.data.readerId, body.data);
     } catch (error) {
       if (error instanceof ReaderNotOpenError) return reply.code(404).send({ error: error.message, code: 'READER_NOT_OPEN' });
       throw error;
@@ -132,23 +135,15 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
       response: {
         200: { description: 'Server-sent reader command stream', content: { 'text/event-stream': { schema: { type: 'string' } } } },
         400: errorResponseSchema,
+        503: errorResponseSchema,
       },
     },
   }, async (request, reply) => {
     const params = readerParams.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: 'Invalid reader' });
 
-    reply.hijack();
-    releaseHttp(request);
-    onActiveSseChanged(1);
-    markActivity('reader_commands_started');
-    reply.raw.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
-    reply.raw.setHeader('Connection', 'keep-alive');
-    reply.raw.setHeader('X-Accel-Buffering', 'no');
-    reply.raw.write(encodeSseFrame({ retry: RECONNECT_HINT_MS }));
-
     let closed = false;
+    let streaming = false;
     let keepalive: ReturnType<typeof setInterval> | null = null;
     let unsubscribe: (() => void) | null = null;
     const close = () => {
@@ -156,17 +151,24 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
       closed = true;
       if (keepalive) clearInterval(keepalive);
       unsubscribe?.();
+      if (!streaming) return;
       onActiveSseChanged(-1);
       if (!reply.raw.writableEnded) reply.raw.end();
     };
-    request.raw.on('close', close);
+    reply.raw.on('close', close);
 
+    const send = (event: string, data: unknown) => {
+      if (closed || !streaming || reply.raw.writableEnded) return false;
+      return reply.raw.write(encodeSseFrame({ event, data })) || !reply.raw.destroyed;
+    };
+    // Subscribing first lets a failure answer 503 rather than a stream that closes at once and is retried.
+    let subscription: Awaited<ReturnType<ReaderPresenceStore['subscribe']>>;
     try {
-      const send = (event: string, data: unknown) => {
-        if (closed || reply.raw.writableEnded) return false;
-        return reply.raw.write(encodeSseFrame({ event, data })) || !reply.raw.destroyed;
-      };
-      const subscription = await store.subscribe(params.data.userKey, params.data.readerId, {
+      subscription = await store.subscribe(params.data.userKey, params.data.readerId, {
+        onQuery: async (query) => {
+          markActivity('reader_query');
+          return send('query', query);
+        },
         onCommand: async (command) => {
           markActivity('reader_command');
           return send('command', command);
@@ -174,21 +176,31 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
         onApproval: async (approval) => send('approval', approval),
         onAnswered: () => { send('answered', {}); },
       });
-      if (closed) {
-        subscription.unsubscribe();
-        return reply;
-      }
-      unsubscribe = () => subscription.unsubscribe();
-      // A replaced NATS connection ends this stream, and the reader reconnects to the new one.
-      void subscription.closed.then(close, close);
-      reply.raw.write(': ready\n\n');
-      keepalive = setInterval(() => {
-        if (!closed && !reply.raw.writableEnded) reply.raw.write(': keepalive\n\n');
-      }, KEEPALIVE_MS);
     } catch (error) {
       app.log.warn({ error: toErrorMessage(error) }, 'reader command stream failed');
-      close();
+      return reply.code(503).send({ error: 'Reader commands are unavailable' });
     }
+    unsubscribe = () => subscription.unsubscribe();
+    reply.hijack();
+    releaseHttp(request);
+    if (closed) {
+      subscription.unsubscribe();
+      return reply;
+    }
+    streaming = true;
+    onActiveSseChanged(1);
+    markActivity('reader_commands_started');
+    reply.raw.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
+    reply.raw.setHeader('Connection', 'keep-alive');
+    reply.raw.setHeader('X-Accel-Buffering', 'no');
+    reply.raw.write(encodeSseFrame({ retry: RECONNECT_HINT_MS }));
+    reply.raw.write(': ready\n\n');
+    // A replaced NATS connection ends this stream, and the reader reconnects to the new one.
+    void subscription.closed.then(close, close);
+    keepalive = setInterval(() => {
+      if (!closed && !reply.raw.writableEnded) reply.raw.write(': keepalive\n\n');
+    }, KEEPALIVE_MS);
     return reply;
   });
 }

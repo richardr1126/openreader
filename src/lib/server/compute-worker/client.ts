@@ -42,7 +42,8 @@ import type {
   ReaderCommand,
   ReaderCommandResult,
   ReaderPresence,
-  ReaderPresenceInput,
+  ReaderAnswer,
+  ReaderOutcomeReport,
 } from './protocol';
 import { WORKER_STORAGE_TIMEOUT_MS } from './protocol';
 
@@ -474,29 +475,29 @@ export class ComputeWorkerClient {
     });
   }
 
-  async publishReaderPresence(userKey: string, presence: ReaderPresenceInput): Promise<void> {
-    await this.requestJson('PUT', `/v1/reader-presence/${userKey}`, presence);
+  /** One open tab's answer to the question it was asked. */
+  async answerReaderQuery(userKey: string, queryId: string, answer: ReaderAnswer): Promise<void> {
+    await this.requestJson('PUT', `/v1/reader-presence/${userKey}/answers/${encodeURIComponent(queryId)}`, answer);
   }
 
+  async reportReaderOutcome(userKey: string, commandId: string, report: ReaderOutcomeReport): Promise<void> {
+    await this.requestJson('PUT', `/v1/reader-presence/${userKey}/outcomes/${encodeURIComponent(commandId)}`, report);
+  }
+
+  /** Asks the user's open tabs; null when none is open and sharing. */
   async getReaderPresence(userKey: string): Promise<ReaderPresence | null> {
     try {
-      return await this.requestJson('GET', `/v1/reader-presence/${userKey}`);
+      return await this.requestJson('GET', `/v1/reader-presence/${userKey}`, undefined, { signal: AbortSignal.timeout(15_000) });
     } catch (error) {
       if (error instanceof WorkerHttpError && error.status === 404) return null;
       throw error;
     }
   }
 
-  /** Without a reader ID, the user's entry goes whichever view wrote it. */
-  async removeReaderPresence(userKey: string, readerId: string | null): Promise<void> {
-    const suffix = readerId !== null ? `?readerId=${encodeURIComponent(readerId)}` : '';
-    await this.requestJson('DELETE', `/v1/reader-presence/${userKey}${suffix}`);
-  }
-
-  /** Null when no reader view is open and sharing. */
-  async sendReaderCommand(userKey: string, command: ReaderCommand): Promise<ReaderCommandResult | null> {
+  /** Null when that reader view is no longer open. */
+  async sendReaderCommand(userKey: string, readerId: string, command: ReaderCommand): Promise<ReaderCommandResult | null> {
     try {
-      return await this.requestJson('POST', `/v1/reader-presence/${userKey}/commands`, command, { signal: AbortSignal.timeout(15_000) });
+      return await this.requestJson('POST', `/v1/reader-presence/${userKey}/readers/${encodeURIComponent(readerId)}/commands`, command, { signal: AbortSignal.timeout(15_000) });
     } catch (error) {
       if (error instanceof WorkerHttpError && error.status === 404) return null;
       throw error;

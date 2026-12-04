@@ -13,11 +13,12 @@ export function usePlaybackMediaResume(input: {
   activatePreparedSession: () => void;
   startPlaybackForegroundSync: (runId: number) => void;
   checkRecovery: () => void;
+  onBlocked: () => void;
 }) {
   const {
     isPlayingRef, playbackInFlightRef,
     playbackRunIdRef, setIsPlaying, setPlaybackPhase,
-    activatePreparedSession, startPlaybackForegroundSync, checkRecovery,
+    activatePreparedSession, startPlaybackForegroundSync, checkRecovery, onBlocked,
   } = input;
   return useCallback((audio: HTMLAudioElement) => {
     const runId = playbackRunIdRef.current;
@@ -31,10 +32,13 @@ export function usePlaybackMediaResume(input: {
     // replaces the playback session or discards the generated-cache timeline.
     void resumePlaybackMedia(() => audio.play(), () => (
       runId === playbackRunIdRef.current && isPlayingRef.current
-    )).then((result) => { if (result.status === 'stale') checkRecovery(); });
+    )).then((result) => {
+      if (result.status === 'stale') checkRecovery();
+      else if (result.status === 'blocked') onBlocked();
+    });
   }, [
     isPlayingRef, playbackInFlightRef,
     playbackRunIdRef, setIsPlaying, setPlaybackPhase,
-    activatePreparedSession, startPlaybackForegroundSync, checkRecovery,
+    activatePreparedSession, startPlaybackForegroundSync, checkRecovery, onBlocked,
   ]);
 }
