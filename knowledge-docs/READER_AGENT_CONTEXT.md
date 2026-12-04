@@ -184,10 +184,12 @@ Shape:
 
 Known risks:
 
-- Browsers may block `play()` without a user gesture (WebKit especially).
-  A view the user has never interacted with reports `needs_user_gesture`
-  (`navigator.userActivation`) instead of starting, so it never shows
-  "playing" during a blocked start.
+- Browsers block `play()` without a user gesture, and Safari decides it per
+  audio element. The tab has one element (`src/lib/client/tts/page-audio.ts`),
+  which the first click, tap or key on any app page or EPUB section unlocks for
+  every reader it opens. Until then, as after a reload, `play` reports
+  `needs_user_gesture` without starting. A start the browser still refuses
+  stops at once and asks the user to press Play.
 - One more SSE per reader view. Plain-HTTP self-hosted deployments are on
   HTTP/1.1, which limits each origin to six connections.
 

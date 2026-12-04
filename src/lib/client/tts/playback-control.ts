@@ -71,11 +71,13 @@ export function isPlaybackAbortError(error: unknown): boolean {
 export type PlaybackMediaResumeResult =
   | { status: 'resumed' }
   | { status: 'cancelled' }
+  | { status: 'blocked' }
   | { status: 'stale'; error: unknown };
 
 /**
  * A failed media resume may reconnect only while it still owns playback
  * intent. A pause or replacement run that wins meanwhile cancels recovery.
+ * A browser that refuses sound without a gesture is blocked: only Play helps.
  */
 export async function resumePlaybackMedia(
   play: () => Promise<void> | void,
@@ -85,7 +87,9 @@ export async function resumePlaybackMedia(
     await play();
     return isCurrent() ? { status: 'resumed' } : { status: 'cancelled' };
   } catch (error) {
-    return isCurrent() ? { status: 'stale', error } : { status: 'cancelled' };
+    if (!isCurrent()) return { status: 'cancelled' };
+    return (error as { name?: unknown } | null)?.name === 'NotAllowedError'
+      ? { status: 'blocked' } : { status: 'stale', error };
   }
 }
 

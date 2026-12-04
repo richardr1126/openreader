@@ -427,8 +427,10 @@ identity and are not serialized into worker requests.
 - The in-flight playback guard and false-to-true playback driver edge.
 
 `usePlaybackAudioElement` owns the browser media primitive: creating and reusing
-the `<audio>` element, Safari/iOS gesture unlocking, playback-rate updates,
-source clearing, and unmount cleanup. Session, seek, and recovery policy remain
+the `<audio>` element (one per tab, from `page-audio.ts`), Safari/iOS gesture
+unlocking, playback-rate updates, source clearing, and unmount cleanup. A
+`NotAllowedError` from `play()` pauses at the same session and position instead
+of entering stalled-stream recovery, since only a gesture can help. Session, seek, and recovery policy remain
 in the media controller and do not leak into this browser-specific hook.
 
 `usePlaybackSeek` owns document-time targeting, generated-buffer checks, and one

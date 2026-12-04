@@ -8,6 +8,7 @@ import { useConfig } from '@/contexts/ConfigContext';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useLatestRef } from '@/hooks/useLatestRef';
 import { queryKeys } from '@/lib/client/query-keys';
+import { unlockPageAudioOnGesture } from '@/lib/client/tts/page-audio';
 import { createClientId } from '@/lib/client/id';
 import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import type { ReaderType } from '@/types/user-state';
@@ -124,6 +125,8 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const viewRef = useRef<ReaderView | null>(null);
   const idleTime = useIdleTime();
   const askingRef = useLatestRef(preferencesReady && readerSharing === 'ask');
+
+  useEffect(() => unlockPageAudioOnGesture(document), []);
 
   // Apps approved or disconnected in another tab show up when this one is next shown.
   const discover = useCallback((signal?: AbortSignal) => {

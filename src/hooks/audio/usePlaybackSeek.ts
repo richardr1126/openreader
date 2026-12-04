@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type MutableRefObject } from 'react';
 
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
-import { createPlaybackReadinessDeadline, isPlaybackStartBufferReady } from '@/lib/client/tts/playback-control';
+import { createPlaybackReadinessDeadline, isPlaybackStartBufferReady, resumePlaybackMedia } from '@/lib/client/tts/playback-control';
 import type { PlaybackSessionState } from '@/hooks/audio/usePlaybackProjection';
 import { isPlaybackSlotPlayable } from '@openreader/tts/playback-buffer';
 import type { TTSSegmentLocator } from '@/types/client';
@@ -23,6 +23,7 @@ type UsePlaybackSeekInput = {
   isPlayingRef: MutableRefObject<boolean>;
   /** `isCurrent` stays true until a later seek or playback run replaces this one. */
   onPendingSeekExpired: (isCurrent: () => boolean) => void;
+  onBlocked: () => void;
   playbackActiveRef: MutableRefObject<boolean>;
   playbackRunIdRef: MutableRefObject<number>;
   playbackSeekLayout: TtsPlaybackSeekLayout | null;
@@ -49,6 +50,7 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     playbackRunIdRef, playbackSeekLayout, playbackSessionRef, cancelMediaPosition,
     projectPlaybackTime, publishPlaybackTimeSec, setAudioDocumentTime,
     setPlaybackPhase, setSelectedOrdinal, syncPlaybackLocator, updateWorkerPlaybackCursor,
+    onBlocked,
   } = input;
   const [pendingSeek, setPendingSeekState] = useState<PendingSeek | null>(null);
   const pendingSeekRef = useRef<PendingSeek | null>(null);
@@ -142,9 +144,11 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
         }
         setPlaybackPhase('buffering');
         // A later seek or pause owns both the position and any play() rejection.
-        void audio.play().catch(() => {
-          if (seekSequenceRef.current === sequence && isPlayingRef.current) expirePendingSeek();
-        });
+        void resumePlaybackMedia(() => audio.play(), () => seekSequenceRef.current === sequence && isPlayingRef.current)
+          .then((result) => {
+            if (result.status === 'blocked') onBlocked();
+            else if (result.status === 'stale') expirePendingSeek();
+          });
       } catch {
         if (pendingSeekRef.current !== pendingSeek) return;
         setPendingSeek(null);
@@ -154,7 +158,7 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
       }
     })();
   }, [
-    audioRef, audioSpeed, isPlayingRef, expirePendingSeek, pendingSeek,
+    audioRef, audioSpeed, isPlayingRef, expirePendingSeek, onBlocked, pendingSeek,
     playbackActiveRef, playbackRunIdRef, playbackSeekLayout, playbackSessionRef,
     projectPlaybackTime, publishPlaybackTimeSec, setAudioDocumentTime, setPendingSeek, setPlaybackPhase,
   ]);

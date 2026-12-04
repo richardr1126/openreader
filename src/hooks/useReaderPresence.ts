@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { readerCommandUrl, useReaderApps, type ReaderCommand, type ReaderCommandOutcome as CommandOutcome, type ReaderState } from '@/contexts/ReaderAppsContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { useLatestRef } from '@/hooks/useLatestRef';
+import { isPageAudioUnlocked } from '@/lib/client/tts/page-audio';
 import { linkedSegment } from '@/lib/shared/reading-position';
 import type { ReaderType } from '@/types/user-state';
 
@@ -82,9 +83,9 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
       return 'done';
     }
     if (command.type === 'play') {
-      // Browsers start audio only after the user has interacted with the page.
-      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return 'needs_user_gesture';
-      if (!isPlaying) togglePlay();
+      if (isPlaying) return 'done';
+      if (!isPageAudioUnlocked()) return 'needs_user_gesture';
+      togglePlay();
       return 'done';
     }
     const link = { segmentKey: command.segmentKey, page: command.page };

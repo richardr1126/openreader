@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
+import { pageAudio } from '@/lib/client/tts/page-audio';
 
 // Tiny silent WAV used to unlock HTML5 audio on iOS/Safari.
 const SILENT_WAV_DATA_URI =
@@ -26,14 +27,8 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     let audio = audioRef.current;
     if (audio) return audio;
 
-    audio = new Audio();
-    audio.preload = 'auto';
+    audio = pageAudio();
     applyPlaybackRate(audio, audioSpeedRef.current);
-    try {
-      audio.setAttribute('playsinline', 'true');
-    } catch {
-      // Some media shims do not implement DOM attributes.
-    }
     audioRef.current = audio;
     return audio;
   }, []);

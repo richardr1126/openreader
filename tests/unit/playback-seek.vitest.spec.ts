@@ -33,7 +33,7 @@ async function fixture() {
   const play = vi.fn(async () => undefined);
   const input: Parameters<typeof usePlaybackSeek>[0] = {
     audioRef: { current: { src: 'http://localhost/audio', error: null, play, pause: vi.fn() } as unknown as HTMLAudioElement },
-    audioSpeed: 1, isPlayingRef: { current: true }, onPendingSeekExpired: vi.fn(),
+    audioSpeed: 1, isPlayingRef: { current: true }, onPendingSeekExpired: vi.fn(), onBlocked: vi.fn(),
     playbackActiveRef: { current: true }, playbackRunIdRef: { current: 1 }, playbackSeekLayout: layout(),
     playbackSessionRef: { current: { sessionId: 'session', sessionInstanceId: 'instance', planId: 'plan', audioUrl: '/audio', timelineUrl: '/timeline' } },
     cancelMediaPosition: vi.fn(), projectPlaybackTime: vi.fn(), publishPlaybackTimeSec: vi.fn(),

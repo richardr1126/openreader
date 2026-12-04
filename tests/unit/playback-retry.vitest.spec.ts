@@ -2,6 +2,7 @@ import { act, createElement, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import toast from 'react-hot-toast';
 import { useTtsPlayback } from '@/hooks/audio/useTtsPlayback';
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
 import type { TtsPlaybackPlan } from '@/lib/shared/playback-plan';
@@ -370,4 +371,23 @@ test('a late canceled snapshot leaves a live session playing', async () => {
   expect(mocks.activity).toHaveBeenCalledWith(true, true);
   expect(mocks.createSession).toHaveBeenCalledTimes(1);
   expect(f.playback.playbackPhase).toBe('playing');
+});
+
+test('a start the browser refuses stops at once and Play resumes the same session', async () => {
+  const play = vi.spyOn(TestAudio.prototype, 'play');
+  try {
+    // The silent unlock and the stream are both refused, as in Safari without a gesture.
+    play.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    const f = await fixture();
+    await act(async () => f.playback.togglePlay());
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Press Play to start audio.', expect.anything()));
+    expect(f.playback.playbackPhase).toBe('ready');
+    expect(mocks.recovery.mock.results[0].value.check).not.toHaveBeenCalled();
+    play.mockRestore();
+    await act(async () => f.playback.togglePlay());
+    expect(f.playback.playbackPhase).toBe('playing');
+    expect(mocks.createSession).toHaveBeenCalledTimes(1);
+  } finally {
+    play.mockRestore();
+  }
 });
