@@ -6,6 +6,7 @@ export interface PdfTextItem {
   y: number;
   width: number;
   height: number;
+  baseline?: number;
 }
 
 export interface LayoutRegion {
@@ -47,15 +48,47 @@ function contains(region: LayoutRegion, item: PdfTextItem): boolean {
   return c.x >= region.bbox[0] && c.x <= region.bbox[2] && c.y >= region.bbox[1] && c.y <= region.bbox[3];
 }
 
-function sortReadingOrder(items: PdfTextItem[]): PdfTextItem[] {
-  const tolerance = 2;
-  return [...items].sort((a, b) => {
-    if (Math.abs(a.y - b.y) <= tolerance) return a.x - b.x;
-    return a.y - b.y;
-  });
+function sortIntoLines(items: PdfTextItem[]): PdfTextItem[][] {
+  const baselineTolerance = 2;
+  const lines: Array<{ anchor: PdfTextItem; items: PdfTextItem[] }> = [];
+  let active: typeof lines = [];
+
+  for (const item of [...items].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    active = active.filter(({ anchor }) => item.y <= anchor.y + anchor.height + baselineTolerance);
+    let best: (typeof lines)[number] | undefined;
+    let bestDistance = Infinity;
+    for (const line of active) {
+      const { anchor } = line;
+      const distance = Math.abs(
+        (item.baseline ?? item.y + item.height) - (anchor.baseline ?? anchor.y + anchor.height),
+      );
+      const overlap = Math.min(anchor.y + anchor.height, item.y + item.height) - Math.max(anchor.y, item.y);
+      // Font ascent changes the box top even on a shared baseline. Raised and
+      // lowered runs can have different baselines but still share the line band.
+      if (distance > baselineTolerance && overlap < Math.min(anchor.height, item.height) / 2) continue;
+      if (distance < bestDistance) {
+        best = line;
+        bestDistance = distance;
+      }
+    }
+
+    if (best) {
+      best.items.push(item);
+      // Prefer a body-sized run over a drop cap or a script. Do not grow the
+      // band to the union of the boxes: offsets could then chain adjacent rows.
+      const sizeRatio = item.height / best.anchor.height;
+      if (sizeRatio < 0.5 || (sizeRatio > 1.25 && sizeRatio <= 2)) best.anchor = item;
+    } else {
+      const line = { anchor: item, items: [item] };
+      lines.push(line);
+      active.push(line);
+    }
+  }
+
+  return lines.map((line) => line.items.sort((a, b) => a.x - b.x));
 }
 
-function joinText(items: PdfTextItem[]): string {
+function joinLine(items: PdfTextItem[]): string {
   let out = '';
   let prev: PdfTextItem | null = null;
   for (const item of items) {
@@ -66,18 +99,12 @@ function joinText(items: PdfTextItem[]): string {
     }
     const prevEndX = prev.x + prev.width;
     const gap = item.x - prevEndX;
-    const lineJump = item.y - prev.y;
-    const prevBottom = prev.y + prev.height;
-    const itemBottom = item.y + item.height;
-    const verticalOverlap = Math.max(0, Math.min(prevBottom, itemBottom) - Math.max(prev.y, item.y));
-    const sharesLineBand = verticalOverlap >= Math.max(1, Math.min(prev.height, item.height) * 0.5);
-    const lineBreak = !sharesLineBand && lineJump > Math.max(2, Math.min(prev.height, item.height) * 0.6);
     const avgCharWidth = item.width / Math.max(1, item.text.length);
-    const needsSpace = lineBreak || gap > Math.max(avgCharWidth * 0.3, 2);
+    const needsSpace = gap > Math.max(avgCharWidth * 0.3, 2);
     out += needsSpace ? ` ${item.text}` : item.text;
     prev = item;
   }
-  return out.replace(/\s+/g, ' ').trim();
+  return out;
 }
 
 function regionArea(region: LayoutRegion): number {
@@ -141,15 +168,15 @@ export function mergeTextWithRegions(regions: LayoutRegion[], textItems: PdfText
     const region = regions[regionIndex];
     if (!region) continue;
     if (assignedItems.length === 0) continue;
-    const ordered = sortReadingOrder(assignedItems);
-    const text = joinText(ordered);
+    const lines = sortIntoLines(assignedItems);
+    const text = lines.map(joinLine).join(' ').replace(/\s+/g, ' ').trim();
     if (!text) continue;
 
     out.push({
       region,
       text,
-      items: ordered,
-      sourceOrder: chunkSourceOrder(ordered),
+      items: lines.flat(),
+      sourceOrder: chunkSourceOrder(assignedItems),
     });
   }
 

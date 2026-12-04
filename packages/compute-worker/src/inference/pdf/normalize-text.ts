@@ -82,6 +82,7 @@ export function normalizeTextItemsForLayout(
         y,
         width,
         height,
+        baseline: origin.y,
       };
     });
 }

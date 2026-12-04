@@ -32,6 +32,10 @@ text item to one region:
   block, so the overlay can still show it.
 - Rotated text, such as a sideways chart axis title, is not extracted.
 
+Within a region, the parser groups runs by their PDF baseline and overlapping
+line bands before ordering each line left to right. Font ascent and raised or
+lowered inline math can shift a box's top without changing its reading line.
+
 `stitchCrossPageBlocks` (`stitch.ts`) joins a sentence that runs across a page
 break. It stops at a hard boundary and at a graphic block that has text, since
 moving the next page's opening text in front of a table would change the spoken
