@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { verifyReaderCommandsToken } from '@openreader/tts/playback-token';
+import { requireEnv } from '../../infrastructure/config';
 import { encodeSseFrame } from '../../operations/sse';
 import {
   ReaderNotOpenError,
@@ -20,10 +22,10 @@ import { toErrorMessage } from '../route-context';
 import { apiErrorResponseSchema, jsonSchema } from '../schemas';
 
 const KEEPALIVE_MS = 15_000;
-const RECONNECT_HINT_MS = 5_000;
 const errorResponseSchema = jsonSchema(apiErrorResponseSchema);
 const userParams = z.object({ userKey: readerUserKeySchema });
 const readerParams = userParams.extend({ readerId: readerIdSchema });
+const streamQuery = z.object({ token: z.string().min(1).max(1_000) });
 const queryParams = userParams.extend({ queryId: messageIdSchema });
 const commandParams = userParams.extend({ commandId: messageIdSchema });
 /**
@@ -34,7 +36,9 @@ const zodValidates = () => (data: unknown) => ({ value: data });
 
 /**
  * Reader presence and commands for connected apps. Next.js has authorized the
- * user and the app's consent before any of these run.
+ * user and the app's consent before any of these run. The one exception is the
+ * tab's own command stream, which the browser opens here with a short-lived
+ * token Next.js signed, so a page left open holds no function on the app's host.
  */
 export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext, store: ReaderPresenceStore) {
   const { app, releaseHttp, onActiveSseChanged, markActivity } = context;
@@ -126,20 +130,38 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
     return reply.code(204).send();
   });
 
-  app.get('/v1/reader-presence/:userKey/readers/:readerId/commands', {
+  app.get('/v1/reader-commands/stream', {
     // A HEAD request would open a subscription in the queue group and swallow a command.
     exposeHeadRoute: false,
     validatorCompiler: zodValidates,
     schema: {
-      params: jsonSchema(readerParams),
+      security: [],
+      querystring: jsonSchema(streamQuery),
       response: {
         200: { description: 'Server-sent reader command stream', content: { 'text/event-stream': { schema: { type: 'string' } } } },
         400: errorResponseSchema,
+        403: errorResponseSchema,
         503: errorResponseSchema,
       },
     },
   }, async (request, reply) => {
-    const params = readerParams.safeParse(request.params);
+    // The token is the credential, not a cookie, so any origin may read the stream it opens.
+    reply.header('Access-Control-Allow-Origin', '*');
+    const query = streamQuery.safeParse(request.query);
+    if (!query.success) return reply.code(400).send({ error: 'Invalid reader' });
+    let secret: string;
+    try {
+      secret = requireEnv('TTS_PLAYBACK_TOKEN_SECRET');
+    } catch {
+      return reply.code(503).send({ error: 'Reader commands are unavailable' });
+    }
+    let claims: ReturnType<typeof verifyReaderCommandsToken>;
+    try {
+      claims = verifyReaderCommandsToken(query.data.token, secret);
+    } catch {
+      return reply.code(403).send({ error: 'Invalid reader token' });
+    }
+    const params = readerParams.safeParse(claims);
     if (!params.success) return reply.code(400).send({ error: 'Invalid reader' });
 
     let closed = false;
@@ -190,11 +212,11 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
     streaming = true;
     onActiveSseChanged(1);
     markActivity('reader_commands_started');
+    reply.raw.setHeader('Access-Control-Allow-Origin', '*');
     reply.raw.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
     reply.raw.setHeader('Connection', 'keep-alive');
     reply.raw.setHeader('X-Accel-Buffering', 'no');
-    reply.raw.write(encodeSseFrame({ retry: RECONNECT_HINT_MS }));
     reply.raw.write(': ready\n\n');
     // A replaced NATS connection ends this stream, and the reader reconnects to the new one.
     void subscription.closed.then(close, close);

@@ -1,11 +1,15 @@
 import Fastify from 'fastify';
 import { NoRespondersError, TimeoutError, type NatsConnection } from '@nats-io/transport-node';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { createReaderCommandsToken, createTtsPlaybackToken } from '@openreader/tts/playback-token';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { registerReaderPresenceRoutes } from '../../src/api/routes/reader-presence';
 import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
 import { createReaderPresenceStore, type ReaderAnswer, type ReaderCommand, type ReaderPresenceStore, type ReaderStreamHandlers } from '../../src/reader/presence';
 
 const USER = 'a'.repeat(64);
+const SECRET = 'playback-secret';
+const streamUrl = (claims: { userKey?: string; readerId?: string; exp?: number } = {}, secret = SECRET) =>
+  `/v1/reader-commands/stream?token=${createReaderCommandsToken({ userKey: USER, readerId: 'reader-one', exp: Date.now() + 60_000, ...claims }, secret)}`;
 
 type Message = { json: () => unknown; string: () => string; headers?: { code: number }; respond: (data: string) => void };
 type Subscriber = { subject: string; queue?: string; push: (message: Message) => void };
@@ -249,11 +253,15 @@ describe('reader sharing approval', () => {
 describe('reader presence routes', () => {
   const apps: ReturnType<typeof Fastify>[] = [];
   let controller: AbortController;
-  beforeEach(() => { controller = new AbortController(); });
+  beforeEach(() => {
+    controller = new AbortController();
+    vi.stubEnv('TTS_PLAYBACK_TOKEN_SECRET', SECRET);
+  });
   afterEach(async () => {
     // An assertion may fail with a stream still open, which would hold up closing.
     controller.abort();
     await Promise.all(apps.splice(0).map((app) => app.close()));
+    vi.unstubAllEnvs();
   });
 
   const build = (store: ReaderPresenceStore) => {
@@ -275,7 +283,8 @@ describe('reader presence routes', () => {
     await expect(app.inject({ method: 'GET', url })).resolves.toMatchObject({ statusCode: 404 });
 
     const base = await app.listen({ port: 0, host: '127.0.0.1' });
-    const stream = await fetch(`${base}${url}/readers/reader-one/commands`, { signal: controller.signal });
+    const stream = await fetch(`${base}${streamUrl()}`, { signal: controller.signal });
+    expect(stream.headers.get('access-control-allow-origin')).toBe('*');
     const streamed = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
     const query = (async () => {
       let text = '';
@@ -299,13 +308,34 @@ describe('reader presence routes', () => {
 
   test('a stream that cannot subscribe answers 503 and counts as no activity', async () => {
     const { app, activity } = build(createReaderPresenceStore({ connection: async () => { throw new Error('no NATS'); } }));
-    await expect(app.inject({ method: 'GET', url: `/v1/reader-presence/${USER}/readers/reader-one/commands` })).resolves.toMatchObject({ statusCode: 503 });
+    await expect(app.inject({ method: 'GET', url: streamUrl() })).resolves.toMatchObject({ statusCode: 503 });
     expect(activity).toEqual([]);
   });
 
   test('the command feed answers GET only', async () => {
     const { app } = build(worker(fakeNats()));
-    await expect(app.inject({ method: 'HEAD', url: `/v1/reader-presence/${USER}/readers/reader-one/commands` })).resolves.toMatchObject({ statusCode: 404 });
+    await expect(app.inject({ method: 'HEAD', url: streamUrl() })).resolves.toMatchObject({ statusCode: 404 });
+  });
+
+  test('the browser opens its stream only with a fresh token signed for reader commands', async () => {
+    const { app, activity } = build(worker(fakeNats()));
+    const audio = createTtsPlaybackToken({ sessionId: 's', userId: 'u', storageUserId: 'u', documentId: 'd', exp: Date.now() + 60_000 }, SECRET);
+    for (const url of [
+      streamUrl({ exp: Date.now() - 1 }),
+      streamUrl({}, 'other-secret'),
+      `/v1/reader-commands/stream?token=${audio}`,
+    ]) {
+      const response = await app.inject({ method: 'GET', url });
+      expect(response.statusCode).toBe(403);
+      expect(response.headers['access-control-allow-origin']).toBe('*');
+    }
+    await expect(app.inject({ method: 'GET', url: streamUrl({ userKey: 'user-1' }) })).resolves.toMatchObject({ statusCode: 400 });
+    await expect(app.inject({ method: 'GET', url: '/v1/reader-commands/stream' })).resolves.toMatchObject({ statusCode: 400 });
+    vi.stubEnv('TTS_PLAYBACK_TOKEN_SECRET', '');
+    const unset = await app.inject({ method: 'GET', url: streamUrl() });
+    expect(unset.statusCode).toBe(503);
+    expect(unset.body).not.toContain('TTS_PLAYBACK_TOKEN_SECRET');
+    expect(activity).toEqual([]);
   });
 
   test('rejects a user key that is not a hash', async () => {

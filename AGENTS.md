@@ -39,7 +39,8 @@ version or tag a release unless asked.
 - Keep the six authentication boundaries distinct:
   1. browser to Next.js: Better Auth session/cookie;
   2. Next.js to worker: `COMPUTE_WORKER_TOKEN`;
-  3. browser to worker audio: short-lived HMAC playback token;
+  3. browser to worker audio and reader command stream: short-lived HMAC
+     playback token, signed differently for each;
   4. worker to app broker: `COMPUTE_CREDENTIAL_BROKER_TOKEN`;
   5. desktop shell to Next.js: per-launch `DESKTOP_LAUNCH_TOKEN`, exchanged once
      at `POST /api/auth/desktop/session` for a boundary-1 session for the single
@@ -244,7 +245,8 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - With the embedded worker, `TTS_PLAYBACK_TOKEN_SECRET` is derived from
   `AUTH_SECRET` when unset (an explicit value wins). External workers cannot
   derive it and need the explicit shared value. It only signs short-lived audio
-  URLs: rotating it breaks open players until they reconnect, not cached audio.
+  and reader-stream URLs: rotating it breaks open players and reader streams
+  until they reconnect, not cached audio.
 - Keep the v4 upgrade page, the bootstrap notice, and the env reference in sync
   when upgrade behavior changes. Never reference pre-v5 storage prefixes from v5
   runtime code; `runV4Decommission` alone owns the legacy purge.

@@ -69,7 +69,7 @@ export function evaluateStartupConfig(env, { hasNatsBinary = true } = {}) {
     for (const [name, why] of [
       ['COMPUTE_WORKER_TOKEN', 'authenticates this app to the external worker'],
       ['COMPUTE_CREDENTIAL_BROKER_TOKEN', 'authenticates the worker when it asks this app for provider credentials'],
-      ['TTS_PLAYBACK_TOKEN_SECRET', 'signs the audio URLs the browser loads from the worker'],
+      ['TTS_PLAYBACK_TOKEN_SECRET', 'signs the audio and reader URLs the browser loads from the worker'],
     ]) {
       if (isBlank(env[name])) {
         errors.push({
