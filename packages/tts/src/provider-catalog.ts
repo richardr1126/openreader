@@ -169,7 +169,7 @@ export const TTS_PROVIDER_DEFINITIONS: TtsProviderDefinition[] = [
   {
     id: 'custom-openai',
     kind: 'external',
-    name: 'Custom OpenAI-Like',
+    name: 'OpenAI-compatible server',
     supportsCustomModel: true,
     models: () => CUSTOM_OPENAI_MODELS,
   },

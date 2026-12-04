@@ -132,7 +132,7 @@ async function checkProviders(deps: SystemCheckDeps): Promise<SystemCheckItem> {
       id: 'providers',
       label,
       status: 'warn',
-      detail: 'No shared provider is enabled, so users need their own provider settings to generate audio.',
+      detail: 'No shared provider is enabled, so nobody can generate audio.',
       fix: 'Add and enable a provider in Settings → Admin → Providers.',
     };
   } catch (error) {

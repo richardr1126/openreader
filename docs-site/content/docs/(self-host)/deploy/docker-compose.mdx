@@ -39,14 +39,13 @@ Put these in `examples/docker/.env`. Compose reads the `.env` next to the Compos
 
 ```dotenv title="examples/docker/.env"
 AUTH_SECRET=<openssl rand -base64 32>
-TTS_PLAYBACK_TOKEN_SECRET=<openssl rand -base64 32>
 
 # New installs: the first administrator
 BOOTSTRAP_ADMIN_EMAIL=owner@example.com
 BOOTSTRAP_ADMIN_PASSWORD=<unique-initial-password-at-least-16-characters>
 ```
 
-The slim stack generates its worker tokens on each start.
+The slim stack generates its worker tokens on each start, and derives the playback secret from `AUTH_SECRET`.
 
 </Tab>
 <Tab value="Full">

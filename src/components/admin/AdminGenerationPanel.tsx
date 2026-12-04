@@ -43,7 +43,7 @@ export function AdminGenerationPanel() {
           key: 'showAllProviderModels',
           label: 'Show all provider models',
           icon: <CubeIcon />,
-          info: 'Offer every model a provider reports, not only the recommended ones.',
+          info: 'Let users choose any model a provider offers. When off, each provider uses its default model.',
         })}
       </Section>
 
