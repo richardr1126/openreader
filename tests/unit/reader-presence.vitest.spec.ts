@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   db: null as unknown, sqlite: null as unknown as import('better-sqlite3').Database, userId: 'owner' as string | null,
-  apps: vi.fn(), send: vi.fn(), stream: vi.fn(), approve: vi.fn(), answer: vi.fn(), outcome: vi.fn(), read: vi.fn(), workerAvailable: true,
+  apps: vi.fn(), send: vi.fn(), approve: vi.fn(), answer: vi.fn(), outcome: vi.fn(), read: vi.fn(), workerAvailable: true,
 }));
 vi.mock('@openreader/database', () => ({ get db() { return state.db; } }));
 vi.mock('@/lib/server/auth/auth', () => {
@@ -22,8 +22,11 @@ vi.mock('@/lib/server/compute-worker/client', () => ({
   isComputeWorkerAvailable: () => state.workerAvailable,
   isComputeWorkerInvalidRequestError: (error: { status?: number }) => error.status === 400,
   isComputeWorkerUnavailableError: () => false,
-  getComputeWorkerClient: () => ({ askReaderApproval: state.approve, sendReaderCommand: state.send, answerReaderQuery: state.answer, reportReaderOutcome: state.outcome, getReaderPresence: state.read, openReaderCommands: state.stream }),
+  getComputeWorkerClient: () => ({ askReaderApproval: state.approve, sendReaderCommand: state.send, answerReaderQuery: state.answer, reportReaderOutcome: state.outcome, getReaderPresence: state.read }),
+  getComputeWorkerPublicBaseUrl: () => 'https://worker.example',
 }));
+
+import { verifyReaderCommandsToken } from '@openreader/tts/playback-token';
 
 import { GET, POST, PUT } from '@/app/api/reader/presence/route';
 import { GET as openStream } from '@/app/api/reader/presence/commands/route';
@@ -46,7 +49,6 @@ beforeEach(() => {
   state.send.mockReset().mockResolvedValue({ readerId: 'view12345', outcome: 'done' });
   state.answer.mockReset().mockResolvedValue(undefined);
   state.outcome.mockReset().mockResolvedValue(undefined);
-  state.stream.mockReset().mockImplementation(async () => new Response('retry: 1\n\n'));
   state.approve.mockReset().mockResolvedValue({ delivered: false, answered: false });
   state.read.mockReset().mockResolvedValue(null);
   state.sqlite = new Database(':memory:');
@@ -63,7 +65,10 @@ beforeEach(() => {
   state.sqlite.prepare('insert into user_document_progress values (?,?,?,?,?,?)').run('owner', 'epub1', 'k7', 7, 0.25, 900);
   state.db = drizzle(state.sqlite);
 });
-afterEach(() => state.sqlite.close());
+afterEach(() => {
+  state.sqlite.close();
+  vi.unstubAllEnvs();
+});
 
 function setSharingDefault(readerSharing: string | null) {
   state.sqlite.prepare('insert or replace into user_preferences values (?,?)').run('owner', JSON.stringify(readerSharing ? { readerSharing } : {}));
@@ -125,14 +130,17 @@ test('a page reports what it did with a command', async () => {
   expect((await report({ commandId: 'a/b', outcome: 'done' })).status).toBe(400);
 });
 
-test('the stream opens only while an app can see the reader', async () => {
+test('a page gets a short-lived worker address for its stream only while an app can see the reader', async () => {
+  vi.stubEnv('TTS_PLAYBACK_TOKEN_SECRET', 'playback-secret');
   const open = () => openStream(new NextRequest('http://localhost/api/reader/presence/commands?readerId=view12345'));
-  expect((await open()).status).toBe(200);
-  state.stream.mockResolvedValueOnce(new Response(null, { status: 503 }));
-  expect((await open()).status).toBe(503);
+  const { url } = await (await open()).json() as { url: string };
+  const address = new URL(url);
+  expect(address.origin + address.pathname).toBe('https://worker.example/v1/reader-commands/stream');
+  const claims = verifyReaderCommandsToken(address.searchParams.get('token')!, 'playback-secret');
+  expect(claims).toMatchObject({ userKey: readerUserKey('owner'), readerId: 'view12345' });
+  expect(claims.exp - Date.now()).toBeLessThanOrEqual(60_000);
   state.apps.mockResolvedValue({ data: [] });
   expect(await (await open()).json()).toMatchObject({ error: { code: 'READER_SHARING_OFF' } });
-  expect(state.stream).toHaveBeenCalledTimes(2);
 });
 
 test('a book left alone follows the sharing default, and its own switch wins', async () => {

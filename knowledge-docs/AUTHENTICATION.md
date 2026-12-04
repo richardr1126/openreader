@@ -44,7 +44,7 @@ the desktop app (`knowledge-docs/DESKTOP_SINGLE_OWNER.md`).
 | --- | --- | --- |
 | Browser to Next.js | Better Auth session/cookie | User identity, document ownership, admin access, quota decisions |
 | Next.js to compute worker | `COMPUTE_WORKER_TOKEN` bearer token | Create, inspect, update, and clean up worker operations |
-| Browser to worker audio | Short-lived `TTS_PLAYBACK_TOKEN_SECRET` HMAC token | Read one playback session scoped to one user and document |
+| Browser to worker audio and reader stream | Short-lived `TTS_PLAYBACK_TOKEN_SECRET` HMAC token, signed over a different message for each so neither passes as the other | Audio: read one playback session scoped to one user and document. Reader stream (one-minute token): open one reader tab's command stream for one user; Next.js issues it only while a connected app can see the reader, and the worker ends each stream after five minutes so the session is checked again |
 | Compute worker to Next.js broker | `COMPUTE_CREDENTIAL_BROKER_TOKEN` bearer token | Resolve one enabled TTS provider, and run the bounded SQL steps the worker needs (below) |
 | Desktop shell to Next.js | Per-launch `DESKTOP_LAUNCH_TOKEN` bearer token | Obtain one boundary-1 session for the single desktop owner |
 | External app to Next.js v1 | Scoped OAuth access token with the instance's `/api/v1` audience | User-approved library and audiobook operations only; no private/admin or worker access |
@@ -98,7 +98,8 @@ not `BASE_URL` loses nothing in the app itself: only links the app hands out
 ### Next.js to compute worker
 
 `COMPUTE_WORKER_TOKEN` continues protecting every worker control route except
-health checks and the intentionally browser-reachable playback audio route.
+health checks and the two intentionally browser-reachable routes: playback
+audio and the reader command stream, which take their own signed tokens.
 The app sends this token only in the `Authorization` header.
 
 The token must never appear in:
@@ -386,7 +387,7 @@ Each secret has a distinct operational effect:
 | `AUTH_SECRET` | Existing Better Auth sessions and stored provider ciphertext are affected under the existing v4 contract |
 | `COMPUTE_WORKER_TOKEN` | App-to-worker control calls fail until app and worker agree |
 | `COMPUTE_CREDENTIAL_BROKER_TOKEN` | Worker credential resolution fails until app and worker agree |
-| `TTS_PLAYBACK_TOKEN_SECRET` | Existing signed playback URLs become invalid until new sessions issue new URLs; segment text fingerprints also rotate and may be regenerated |
+| `TTS_PLAYBACK_TOKEN_SECRET` | Existing signed playback URLs become invalid until new sessions issue new URLs; open reader streams reconnect with new tokens; segment text fingerprints also rotate and may be regenerated |
 
 Rotation is coordinated configuration replacement followed by app and
 worker restart. Dual-token acceptance is not added preemptively. If zero-downtime

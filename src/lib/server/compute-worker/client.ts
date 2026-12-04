@@ -514,15 +514,6 @@ export class ComputeWorkerClient {
     await this.requestJson('POST', `/v1/reader-presence/${userKey}/answered`);
   }
 
-  openReaderCommands(userKey: string, readerId: string, signal?: AbortSignal): Promise<Response> {
-    return fetch(`${this.baseUrl}/v1/reader-presence/${userKey}/readers/${encodeURIComponent(readerId)}/commands`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${this.token}`, Accept: 'text/event-stream' },
-      cache: 'no-store',
-      signal,
-    });
-  }
-
   private async requestJson<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
