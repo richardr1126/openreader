@@ -70,7 +70,7 @@ const ReaderAppsContext = createContext<ReaderAppsContextValue | null>(null);
 
 /** How long a refused stream waits before reconnecting, doubling while it keeps being refused. */
 const STREAM_RECONNECT_MS = 10_000;
-const STREAM_RECONNECT_MAX_MS = 5 * 60_000;
+const STREAM_RECONNECT_MAX_MS = 60_000;
 
 const LIBRARY_STATE: ReaderState = { documentId: null, readerType: null, segmentKey: null, segmentOrdinal: null, page: null,
   sentence: null, selection: null, playback: 'paused' };
@@ -120,7 +120,9 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const { readerSharing, preferencesReady } = useConfig();
   const queryClient = useQueryClient();
   const [readerId] = useState(createClientId);
-  const [apps, setApps] = useState<ReaderSharingApp[]>([]);
+  // Kept with the account they belong to, so the next one to sign in never sees them.
+  const [found, setFound] = useState<{ sessionId: string; apps: ReaderSharingApp[] } | null>(null);
+  const apps = found?.sessionId === sessionId ? found.apps : [];
   const [question, setQuestion] = useState<{ id: string; appName: string } | null>(null);
   const viewRef = useRef<ReaderView | null>(null);
   const idleTime = useIdleTime();
@@ -139,11 +141,11 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
       // A failed look keeps what is known, so a server restart does not end the stream.
       .then(async (response) => {
         if (!response.ok) return;
-        const found = await response.json() as { apps: ReaderSharingApp[] };
-        if (!look.signal.aborted) setApps(found.apps);
+        const body = await response.json() as { apps: ReaderSharingApp[] };
+        if (!look.signal.aborted) setFound({ sessionId, apps: body.apps });
       })
       .catch(() => undefined);
-  }, []);
+  }, [sessionId]);
   useEffect(() => {
     if (!signedIn) return;
     const onVisibility = () => {
