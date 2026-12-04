@@ -72,6 +72,7 @@ describe('normalizeTextItemsForLayout', () => {
     expect(normalized).toHaveLength(1);
     expect(normalized[0]?.x).toBeCloseTo(74.0648, 4);
     expect(normalized[0]?.y).toBeCloseTo(68.1356, 2);
+    expect(normalized[0]?.baseline).toBeCloseTo(76.1522, 4);
   });
 
   test('uses font ascent to place decorative initials closer to the visible glyph top', () => {

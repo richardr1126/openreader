@@ -52,11 +52,44 @@ describe('mergeTextWithRegions', () => {
     const textItems = [
       { text: 'I', x: 0, y: 10, width: 12, height: 60 },
       { text: 't’s funny,', x: 12, y: 40, width: 50, height: 12 },
+      { text: 'said the reader.', x: 5, y: 55, width: 70, height: 12 },
     ];
 
     const merged = mergeTextWithRegions(regions, textItems);
     expect(merged).toHaveLength(1);
-    expect(merged[0].text).toBe('It’s funny,');
+    expect(merged[0].text).toBe('It’s funny, said the reader.');
+  });
+
+  test('keeps different font ascents and raised or lowered math runs in their visual line', () => {
+    const region: LayoutRegion = { bbox: box(0, 0, 400, 150), label: 'text' };
+    const run = (text: string, x: number, y: number, width: number, height: number, baseline: number) => ({
+      ...item(text, x, y, width, height),
+      baseline: baseline * S,
+    });
+    const [block] = mergeTextWithRegions([region], [
+      run('A', 10, 30, 7, 11, 39),
+      run('specifies', 103, 30, 35, 11, 39),
+      run('quantum money scheme', 21, 32, 78, 11, 39),
+      run('Let', 10, 44, 13, 11, 53),
+      run('x', 27, 46, 6, 11, 53),
+      run('be the result.', 57, 44, 59, 11, 53),
+      run('2', 33, 43, 4, 7, 48),
+      run('+y', 37, 46, 11, 11, 53),
+      run('1', 48, 51, 4, 7, 56),
+      run('The next line.', 10, 58, 60, 11, 67),
+    ]);
+
+    expect(block?.text).toBe('A quantum money scheme specifies Let x2+y1 be the result. The next line.');
+  });
+
+  test('keeps overlapping boxes on separate baselines in top-to-bottom order', () => {
+    const region: LayoutRegion = { bbox: box(0, 0, 200, 200), label: 'text' };
+    const [block] = mergeTextWithRegions([region], [
+      { ...item('First', 80, 100, 24, 12), baseline: 110 * S },
+      { ...item('Second', 10, 104, 58, 24), baseline: 124 * S },
+    ]);
+
+    expect(block?.text).toBe('First Second');
   });
 
   test('keeps selectable text inside detected graphic regions under the graphic kind', () => {

@@ -110,6 +110,7 @@ export async function parsePdf(input: ParsePdfInput): Promise<ParsedPdfDocument>
         y: item.y * scaleY,
         width: item.width * scaleX,
         height: item.height * scaleY,
+        baseline: item.baseline === undefined ? undefined : item.baseline * scaleY,
       }));
       const regions = await runLayoutModel({
         pageWidth: rendered.width,
