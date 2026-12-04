@@ -4,36 +4,30 @@ description: A step-by-step checklist for upgrading a v4.4 OpenReader instance t
 ---
 
 
-Follow this page top to bottom. Steps 1–5 cover a single-container `docker run` install and the
-Docker Compose stacks. A Vercel deployment follows [Vercel and other app-only deployments](#vercel-and-other-app-only-deployments) instead. If you are starting fresh, use the [Docker Quick Start](/docker-quick-start) instead.
+Upgrade a Docker install in five steps. Vercel and other app-only deployments have [their own list](#vercel-and-other-app-only-deployments). Starting fresh? Use the [Docker Quick Start](/docker-quick-start).
 
 <Callout type="error" title="There is no downgrade without a backup">
 
-The first v5 start applies database migrations that **cannot be reversed**, and permanently deletes
-data v5 does not use (see [What is deleted](#what-is-deleted)). Once it has run, going back to v4
-means restoring the backup from step 2. Do not skip it.
+The first v5 start runs migrations that **cannot be reversed** and permanently deletes [data v5 does not use](#what-is-deleted). Going back to v4 means restoring the backup from step 2.
 
 </Callout>
+
 ## What changes
 
-| | v4 | v5 |
-| --- | --- | --- |
-| Playback audio | Served by the app on port `3003` | Served by the compute worker on port **`8081`**, which browsers must be able to reach |
-| Admin access | `ADMIN_EMAILS` | Granted in **Settings → Admin → Users**. `ADMIN_EMAILS` is ignored; existing admins keep their access |
-| Off-localhost setups | Only `BASE_URL` | Also set **`COMPUTE_WORKER_PUBLIC_URL`** to the address browsers use for port `8081` |
-| Storage endpoint | `S3_ENDPOINT` | Embedded storage needs none. External storage uses **`S3_INTERNAL_ENDPOINT`**, plus `S3_PUBLIC_ENDPOINT` for presigned browser transfers. `S3_ENDPOINT` still works but is deprecated, and **Maintenance** flags it |
-| Secrets | `AUTH_SECRET` | `AUTH_SECRET` only, in a single container. Worker, broker, and playback secrets are generated or derived. External workers still need explicit shared values |
-| Audiobooks | Stored in v4 format | Old audiobooks are deleted. Regenerate them from the reader |
-| TTS audio cache | v4 cache | Deleted and rebuilt as you listen |
+Your users, documents, folders, preferences and reading status are kept. EPUBs reopen at the start, as does any document whose saved position cannot be converted.
 
-Your users, documents, reading progress, folders, preferences, and shared providers are kept.
-When a saved position cannot be carried over (always for EPUB books), the document keeps its
-reading status but reopens at the start.
+| | v4 | v5 | What to do |
+| --- | --- | --- | --- |
+| **Audio** | Port `3003` | Served by the worker on port `8081` | Publish `8081`. Off localhost, set `COMPUTE_WORKER_PUBLIC_URL`. |
+| **Admins** | `ADMIN_EMAILS` | **Settings → Admin → Users** | Remove the variable. Existing admins keep access. |
+| **Storage endpoint** | `S3_ENDPOINT` | `S3_INTERNAL_ENDPOINT`, external storage only | Remove it, or rename it. |
+| **Audiobooks** | v4 format | New format | Download the ones you want first. |
+| **Generated audio** | v4 cache | New cache | Nothing. It is rebuilt as you listen. |
+| **DeepInfra and Speech SDK** | Provider types | Removed | Add [another provider](/configure/tts-providers). Their saved keys are deleted. |
 
 ## 1. Export audiobooks you want to keep
 
-v5 deletes v4 audiobooks. While v4 is still running, open each audiobook you want to keep and
-download it. You can regenerate audiobooks in v5, but generation costs time and TTS usage.
+While v4 is still running, open each audiobook you want to keep and download it. v5 deletes them.
 
 ## 2. Back up
 
@@ -88,29 +82,32 @@ docker run --name openreader \
   ghcr.io/richardr1126/openreader:latest
 ```
 
-- Add **`-p 8081:8081`**. Without it the app loads but audio never plays, because browsers reach the worker on that port.
-- Images before v5.1 also need **`-e COMPUTE_WORKER_HOST=0.0.0.0`**: their embedded worker listens on the container's loopback, so a published port cannot reach it. Later images set it already, and keeping the line does no harm.
-- Keep `AUTH_SECRET` identical. It also decrypts your saved provider keys.
-- Off localhost, add `-e COMPUTE_WORKER_PUBLIC_URL=http://<your-host>:8081` (or your HTTPS worker URL).
-- Keep any `API_BASE` / `API_KEY` lines you had. They only seed a shared provider on first boot.
-- Remove `-e ADMIN_EMAILS=...`. It does nothing in v5.
-- Remove `-e S3_ENDPOINT=...`. Embedded storage needs no endpoint in v5. With external S3 storage, rename it to `-e S3_INTERNAL_ENDPOINT=...` instead.
+| Option | Why |
+| --- | --- |
+| `-p 8081:8081` | Browsers load audio from this port. Without it the app opens but never plays. |
+| The same `AUTH_SECRET` | It decrypts your saved provider keys. |
+| `COMPUTE_WORKER_HOST=0.0.0.0` | Only v5.0 images need it. It does no harm later. |
+
+- **Off localhost:** add `-e COMPUTE_WORKER_PUBLIC_URL=http://<your-host>:8081`, or your HTTPS worker address.
+- **Keep:** any `API_BASE` and `API_KEY` options. They add a provider only while there are none.
+- **Remove:** `-e ADMIN_EMAILS` and `-e S3_ENDPOINT`. With external storage, rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT`.
 
 </Tab>
 <Tab value="Docker Compose">
 
-Pull the latest example files, keep your `.env` values for `AUTH_SECRET` and `BASE_URL`, and remove
-`ADMIN_EMAILS` and `S3_ENDPOINT`. With external S3 storage, rename `S3_ENDPOINT` to
-`S3_INTERNAL_ENDPOINT` instead. If browsers do not reach the host as `localhost`, set the worker address:
+Pull the latest example files. In `.env`:
+
+- **Keep:** `AUTH_SECRET` and `BASE_URL`.
+- **Remove:** `ADMIN_EMAILS` and `S3_ENDPOINT`. With external storage, rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT`.
+- **Leave unset:** `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`.
+
+If browsers do not reach the host as `localhost`, set the worker address:
 
 ```dotenv
 COMPUTE_WORKER_PUBLIC_URL=http://192.168.0.XXX:8081
 ```
 
 Replace `192.168.0.XXX` with your Docker host's address and allow inbound TCP ports `3003` and `8081`.
-
-Do not set `BOOTSTRAP_ADMIN_EMAIL` or `BOOTSTRAP_ADMIN_PASSWORD` for an upgrade; your existing admins
-are preserved.
 
 </Tab>
 </Tabs>
@@ -143,43 +140,67 @@ Use `compose.full.yml` for the full stack, and first [copy its storage key](/dep
 </Tab>
 </Tabs>
 
-On the first start the logs print an **Upgrading from OpenReader v4** notice, then run the
-migrations. If configuration is wrong, the container stops and lists every problem at once with the
-fix for each. Fix them all, then start it again.
+If a required setting is missing, the container stops before changing anything and lists every problem with its fix. Otherwise the logs print **Upgrading from OpenReader v4** and run the migrations.
 
 ## 5. Verify
 
-1. Sign in at your `BASE_URL`. Your library and progress should be there.
-2. Open **Settings → Admin → Maintenance**. Every row should read **OK**. Each **Check** or **Fix** row
-   says what is wrong and how to correct it. The most common ones:
-   - *Address you opened* differs from `BASE_URL`: use the address in `BASE_URL`, or add the other one to `AUTH_TRUSTED_ORIGINS`.
-   - *Playback audio URL (this browser)* fails: publish port `8081` and set `COMPUTE_WORKER_PUBLIC_URL`.
-3. Open a document and press play. Audio should start after a short preparation.
+<Steps>
+<Step>
+
+### Sign in
+
+Your library and reading status should be there.
+
+</Step>
+<Step>
+
+### Run the system check
+
+Open **Settings → Admin → Maintenance**. Every row should read **OK**; the others say how to fix them.
+
+| Row | Usual fix |
+| --- | --- |
+| **Address you opened** | Open the address in `BASE_URL`, or add this one to `AUTH_TRUSTED_ORIGINS`. |
+| **Playback audio URL** | Publish port `8081` and set `COMPUTE_WORKER_PUBLIC_URL`. |
+
+</Step>
+<Step>
+
+### Press play
+
+Open a document and press play. Audio should start after a short preparation.
+
+</Step>
+</Steps>
 
 ## What is deleted
 
 The first v5 start removes:
 
 - v4 audiobooks (`audiobooks_v1/` in storage and the old audiobook tables).
-- The v4 TTS audio cache (`tts_segments_v1/`, `tts_segments_v2/`).
+- The v4 audio cache (`tts_segments_v1/`, `tts_segments_v2/`).
+- DeepInfra and Speech SDK providers with their saved keys, clearing the default provider if it was one of them.
 
-To skip the storage purge, set `RUN_V4_DECOMMISSION=false`. Database migrations still run. See
+To keep the storage folders, set `RUN_V4_DECOMMISSION=false`. Database migrations still run. See
 [Database and Migrations](/configure/database#schema-history) for the full history.
 
 ## Vercel and other app-only deployments
 
-Deployments without OpenReader's startup process, including Vercel, run both steps by hand:
+These do not run OpenReader's startup process, so run its two upgrade steps by hand:
 
 1. Export any audiobooks you want to keep (step 1 above).
 2. Take the v4 app offline, then back up Postgres and the S3 bucket.
 3. From a v5 checkout, with the production `POSTGRES_URL` set, run `pnpm migrate`.
-4. Rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT` wherever it is set (Vercel, the worker host, your shell), and set `S3_PUBLIC_ENDPOINT` on Vercel to the HTTPS address browsers download from. `S3_ENDPOINT` still works but is deprecated. With the production S3 settings set (`S3_INTERNAL_ENDPOINT`, bucket, region, keys, `S3_FORCE_PATH_STYLE` and `S3_PREFIX`), run `pnpm migrate-decommission` once. It deletes only the folders listed above and is safe to run again.
-5. Deploy the v5 [compute worker](/deploy/compute-worker), then the app, as described in [Vercel + External Worker](/deploy/vercel-deployment).
-6. Check the deployment (step 5 above) before restoring traffic.
+4. Rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT` wherever it is set. On Vercel, also set `S3_PUBLIC_ENDPOINT` to the HTTPS address browsers download from.
+5. With the production S3 settings (`S3_INTERNAL_ENDPOINT`, bucket, region, keys, `S3_FORCE_PATH_STYLE` and `S3_PREFIX`) in your shell, run `pnpm migrate-decommission`. It deletes only the storage folders listed above and is safe to run again.
+6. Deploy the v5 [compute worker](/deploy/compute-worker), then the app, as described in [Vercel + External Worker](/deploy/vercel-deployment).
+7. [Verify](#5-verify) the deployment before restoring traffic.
 
 ## If something goes wrong
 
-- **Container exits immediately:** read the logs; the message lists what to fix.
-- **App loads but audio does not play:** port `8081` is not published, or `COMPUTE_WORKER_PUBLIC_URL` is wrong. **Settings → Admin → Maintenance** shows which.
-- **Cannot sign in as an admin:** the account is unchanged in v5. Confirm you kept the same `AUTH_SECRET` and database volume.
-- **Want to go back to v4:** stop v5, restore the backup from step 2, and start the v4 image.
+| Problem | Cause |
+| --- | --- |
+| **The container exits immediately** | A setting is missing. The log lists what to fix. |
+| **The app loads but audio does not play** | Port `8081` is not published, or `COMPUTE_WORKER_PUBLIC_URL` is wrong. |
+| **You cannot sign in as an admin** | The database volume is not the one v4 used. |
+| **You want v4 back** | Stop v5, restore the backup from step 2, and start the v4 image. |
