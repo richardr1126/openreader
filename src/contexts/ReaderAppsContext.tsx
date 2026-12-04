@@ -129,28 +129,31 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   useEffect(() => unlockPageAudioOnGesture(document), []);
 
   // Apps approved or disconnected in another tab show up when this one is next shown.
-  const discover = useCallback((signal?: AbortSignal) => {
-    void fetch('/api/reader/presence', { signal, cache: 'no-store' })
+  // Each look replaces the one before, so a late answer cannot undo a newer one.
+  const lookRef = useRef<AbortController | null>(null);
+  const discover = useCallback(() => {
+    lookRef.current?.abort();
+    const look = new AbortController();
+    lookRef.current = look;
+    void fetch('/api/reader/presence', { signal: look.signal, cache: 'no-store' })
       // A failed look keeps what is known, so a server restart does not end the stream.
-      .then(async (response) => { if (response.ok) setApps((await response.json() as { apps: ReaderSharingApp[] }).apps); })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const found = await response.json() as { apps: ReaderSharingApp[] };
+        if (!look.signal.aborted) setApps(found.apps);
+      })
       .catch(() => undefined);
   }, []);
   useEffect(() => {
     if (!signedIn) return;
-    let controller = new AbortController();
-    const refresh = () => {
-      controller.abort();
-      controller = new AbortController();
-      discover(controller.signal);
-    };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') refresh();
+      if (document.visibilityState === 'visible') discover();
     };
-    refresh();
+    discover();
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
-      controller.abort();
+      lookRef.current?.abort();
     };
   }, [discover, signedIn]);
 
