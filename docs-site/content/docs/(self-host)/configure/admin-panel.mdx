@@ -3,7 +3,7 @@ title: Administration
 description: Create the first administrator and find each admin setting in Settings → Admin.
 ---
 
-A server install is administered from **Settings → Admin**, which appears for administrators only. Almost everything an admin configures lives there and takes effect without a restart or redeploy. Environment variables cover infrastructure (addresses, secrets, database and storage) and can seed admin settings on first start. See [Environment Variables](/reference/environment-variables).
+Administrators run a server install from **Settings → Admin**. Changes there take effect without a restart. Addresses, secrets, database and storage are set with [environment variables](/reference/environment-variables).
 
 | Settings → Admin tab | What it manages | Page |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ In the [desktop app](/desktop-app) you are the only user and always an admin. Th
 
 ## Create the first administrator
 
-A new server install has no accounts. Before the first start, set a one-time first-admin credential in your `.env`:
+Signing up never makes someone an administrator, so the first one comes from your configuration. Set these, ideally before the first start:
 
 ```dotenv
 BOOTSTRAP_ADMIN_EMAIL=owner@example.com
@@ -27,22 +27,65 @@ BOOTSTRAP_ADMIN_PASSWORD=<unique-initial-password-at-least-16-characters>
 
 Use `BOOTSTRAP_ADMIN_PASSWORD_FILE` instead of the password to read it from a mounted secret file.
 
-1. Start OpenReader. It creates this account once, even if sign-ups are closed.
-2. Sign in with it. If [account email](/configure/auth#account-email) is already enabled, follow the verification link it sends first.
-3. Change the password in **Settings → Account**. The **Admin** tab appears once you do, and the initial password stops working.
+<Steps>
+<Step>
 
-Setup is then complete, with no restart or configuration change. Removing the two values from `.env` afterward is optional tidying.
+### Start OpenReader
 
-The email is not an allowlist. It never makes a later sign-up an admin, and the seed never replaces an existing administrator. Deleting the account does not create it again. Grant more admins in **Settings → Admin → Users**. When [upgrading from v4](/deploy/upgrade-from-v4), leave these values unset: existing admins keep their role, and `ADMIN_EMAILS` is no longer used.
+It creates the account once, even if sign-ups are closed.
+
+</Step>
+<Step>
+
+### Sign in with it
+
+If [account email](/configure/auth#account-email) is already enabled, follow the verification link it sends first.
+
+</Step>
+<Step>
+
+### Change the password
+
+Do this in **Settings → Account**. The **Admin** tab then appears, and the initial password stops working.
+
+</Step>
+</Steps>
+
+You can leave the two values in `.env` or remove them; they are not used again.
+
+<Accordions>
+<Accordion title="I already started without them">
+
+Set them and restart. This works as long as the instance has no administrator. Use an email that has not signed up; an existing account is never promoted.
+
+</Accordion>
+<Accordion title="Sign-in fails after I set them">
+
+A short password, an invalid email, an email that is already registered, or setting both the password and the password file makes sign-in fail until you fix it. The server log says which.
+
+</Accordion>
+<Accordion title="Adding more administrators">
+
+Grant them in **Settings → Admin → Users**. The email is not an allowlist, and deleting the account does not create it again.
+
+</Accordion>
+<Accordion title="Upgrading from v4">
+
+Leave both unset: existing administrators keep their role. `ADMIN_EMAILS` is no longer used. See [Upgrade from v4](/deploy/upgrade-from-v4).
+
+</Accordion>
+</Accordions>
 
 ## Settings from seeds and from the admin panel
 
 Some admin settings can be given starting values at deploy time:
 
-- `API_BASE`, `API_KEY` and `API_MODEL_NAME` create one shared provider on first start (see [TTS Providers](/configure/tts-providers#seed-a-provider-from-the-environment)).
+- `API_BASE`, `API_KEY` and `API_MODEL_NAME` create one shared provider while there are none (see [TTS Providers](/configure/tts-providers#seed-a-provider-from-the-environment)).
 - `RUNTIME_SEED_JSON` or `RUNTIME_SEED_JSON_PATH` seeds instance settings, compute limits, shared providers, account email and the Project Gutenberg server (see [Environment Variables](/reference/environment-variables#runtime-json-seed)).
 
-Seeds only fill in values that are not set yet. After that, the admin panel is the source of truth, and changing the variables does nothing. Each instance setting shows where its value came from (**From seed**, **From env**, or **Set by admin**). **Reset** returns it to the built-in default.
+Seeds run on every start but only fill in what is missing, so a value set in the admin panel always wins. Each instance setting shows where its value came from: **From seed**, **From env** or **Set by admin**.
+
+**Reset** returns a setting to its built-in default. If a seed still lists it, the seeded value returns on the next start.
 
 ## How saved keys are protected
 

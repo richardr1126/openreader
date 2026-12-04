@@ -67,15 +67,23 @@ In `.env`, set:
 ```dotenv
 BASE_URL=http://localhost:3003
 AUTH_SECRET=<output of: openssl rand -base64 32>
+
+# Your administrator account, created on the first start
+BOOTSTRAP_ADMIN_EMAIL=owner@example.com
+BOOTSTRAP_ADMIN_PASSWORD=<at least 16 characters>
 ```
 
-That is a complete configuration. The app starts its own storage, queue and compute worker, and generates or derives the worker and playback secrets. Keep `AUTH_SECRET` stable: it also encrypts saved provider keys.
+The app starts its own storage, queue and compute worker, and generates their secrets. Keep `AUTH_SECRET` the same from then on: it also encrypts saved provider keys.
+
+`.env.example` sets `API_BASE=http://localhost:8880/v1`, which adds a Kokoro-FastAPI provider at that address. Remove the line if you don't run one; you can use the built-in Kokoro instead.
 
 ```bash
 pnpm dev
 ```
 
-Open [http://localhost:3003](http://localhost:3003). If anything is missing or misconfigured, startup lists every problem at once and exits.
+Open [http://localhost:3003](http://localhost:3003) and sign in. Change the password in **Settings → Account** and the **Admin** tab appears ([details](/configure/admin-panel#create-the-first-administrator)). Then turn on a voice in **Settings → Admin → Providers**.
+
+If a required value is missing, startup lists every problem and exits.
 
 To run a production build instead, use `pnpm build` then `pnpm start`. The build compiles the worker to JavaScript; `pnpm dev` runs it from its TypeScript sources.
 
@@ -85,14 +93,9 @@ Migrations and [scheduled tasks](/configure/maintenance#scheduled-tasks) run aut
 
 Add any of these to the same `.env`.
 
-**First administrator.** Create an admin account on first boot, then sign in and change the password ([details](/configure/admin-panel#create-the-first-administrator)):
+### A TTS server you already run
 
-```dotenv
-BOOTSTRAP_ADMIN_EMAIL=owner@example.com
-BOOTSTRAP_ADMIN_PASSWORD=<unique-initial-password-at-least-16-characters>
-```
-
-**A TTS server you already run.** Adds it as a shared provider on first boot; manage it afterwards in **Settings → Admin → Providers** ([which address to use](/configure/tts-providers#self-hosted-provider-addresses)):
+Added as a shared provider while there are none. After that, edit it in **Settings → Admin → Providers** ([which address to use](/configure/tts-providers#self-hosted-provider-addresses)).
 
 ```dotenv
 API_BASE=http://127.0.0.1:8880/v1
@@ -100,7 +103,9 @@ API_MODEL_NAME=kokoro
 # API_KEY=<only if your server requires one>
 ```
 
-**External S3** instead of the embedded SeaweedFS ([details](/configure/object-blob-storage)):
+### External S3
+
+Replaces the embedded SeaweedFS ([details](/configure/object-blob-storage)). Change the matching lines in `.env`:
 
 ```dotenv
 USE_EMBEDDED_WEED_MINI=false
@@ -115,9 +120,13 @@ S3_BROWSER_TRANSPORT=proxy
 # Non-AWS providers that need path-style URLs: S3_FORCE_PATH_STYLE=true
 ```
 
-**An external worker** instead of the embedded one. Set `COMPUTE_WORKER_URL` and the three shared values described in [Compute Worker](/deploy/compute-worker#shared-values).
+### An external worker
 
-After signing in as an admin, **Settings → Admin → Maintenance** confirms the worker, storage and providers are healthy.
+Replaces the embedded one. Set `COMPUTE_WORKER_URL` and the three shared values described in [Compute Worker](/deploy/compute-worker#shared-values).
+
+### Check it
+
+**Settings → Admin → Maintenance** confirms the worker, storage and providers are healthy.
 
 ## Run the tests
 
