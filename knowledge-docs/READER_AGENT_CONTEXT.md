@@ -172,7 +172,9 @@ Shape:
   owns reconnecting, each time with a new token: at once after a stream that
   stayed open, and with a growing delay after a refusal or one that dropped at
   once. The worker answers 403 for a bad or expired token and 503 when it
-  cannot subscribe. The answers and outcomes stay short Next.js calls. A
+  cannot subscribe. It checks the token only on opening, so it ends each stream
+  after five minutes and the reconnect checks the session and the app's consent
+  again. The answers and outcomes stay short Next.js calls. A
   command is a NATS request to the one view the question found; the worker then
   waits up to five seconds for the view to report its outcome
   (`POST /api/reader/presence`), and answers `sent` if it does not.

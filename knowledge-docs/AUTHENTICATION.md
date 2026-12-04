@@ -45,7 +45,7 @@ the desktop app (`knowledge-docs/DESKTOP_SINGLE_OWNER.md`).
 | Browser to Next.js | Better Auth session/cookie | User identity, document ownership, admin access, quota decisions |
 | Next.js to compute worker | `COMPUTE_WORKER_TOKEN` bearer token | Create, inspect, update, and clean up worker operations |
 | Browser to worker audio | Short-lived `TTS_PLAYBACK_TOKEN_SECRET` HMAC token | Read one playback session scoped to one user and document |
-| Browser to worker reader stream | One-minute `TTS_PLAYBACK_TOKEN_SECRET` HMAC token, signed over a different message than audio tokens | Open one reader tab's command stream for one user; Next.js issues it only while a connected app can see the reader |
+| Browser to worker reader stream | One-minute `TTS_PLAYBACK_TOKEN_SECRET` HMAC token, signed over a different message than audio tokens | Open one reader tab's command stream for one user; Next.js issues it only while a connected app can see the reader; the worker ends each stream after five minutes so the session is checked again |
 | Compute worker to Next.js broker | `COMPUTE_CREDENTIAL_BROKER_TOKEN` bearer token | Resolve one enabled TTS provider, and run the bounded SQL steps the worker needs (below) |
 | Desktop shell to Next.js | Per-launch `DESKTOP_LAUNCH_TOKEN` bearer token | Obtain one boundary-1 session for the single desktop owner |
 | External app to Next.js v1 | Scoped OAuth access token with the instance's `/api/v1` audience | User-approved library and audiobook operations only; no private/admin or worker access |

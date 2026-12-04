@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import { NoRespondersError, TimeoutError, type NatsConnection } from '@nats-io/transport-node';
 import { createReaderCommandsToken, createTtsPlaybackToken } from '@openreader/tts/playback-token';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { registerReaderPresenceRoutes } from '../../src/api/routes/reader-presence';
+import { READER_STREAM_LIFETIME_MS, registerReaderPresenceRoutes } from '../../src/api/routes/reader-presence';
 import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
 import { createReaderPresenceStore, type ReaderAnswer, type ReaderCommand, type ReaderPresenceStore, type ReaderStreamHandlers } from '../../src/reader/presence';
 
@@ -304,6 +304,24 @@ describe('reader presence routes', () => {
     await expect(answer({ readerId: 'reader-one', state: state(), userId: 'u1' })).resolves.toMatchObject({ statusCode: 400 });
     await expect(answer({ readerId: 'reader-one', state: state() })).resolves.toMatchObject({ statusCode: 204 });
     expect(await (await read).json()).toMatchObject({ readerId: 'reader-one', documentId: 'doc-1', updatedAt: 42 });
+  });
+
+  test('a stream ends after its lifetime, so the tab reconnects through the session check', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      const { app, activity } = build(worker(fakeNats()));
+      let ended = false;
+      const response = app.inject({ method: 'GET', url: streamUrl() }).finally(() => { ended = true; });
+      await vi.advanceTimersByTimeAsync(READER_STREAM_LIFETIME_MS - 1_000);
+      expect(ended).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const result = await response;
+      expect(result.statusCode).toBe(200);
+      expect(result.payload).toContain(': ready');
+      expect(activity).toEqual(expect.arrayContaining(['sse 1', 'sse -1']));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('a stream that cannot subscribe answers 503 and counts as no activity', async () => {

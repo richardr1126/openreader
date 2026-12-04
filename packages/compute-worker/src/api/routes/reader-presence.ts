@@ -22,6 +22,12 @@ import { toErrorMessage } from '../route-context';
 import { apiErrorResponseSchema, jsonSchema } from '../schemas';
 
 const KEEPALIVE_MS = 15_000;
+/**
+ * The token is checked only when the stream opens, so the stream ends after
+ * this long and the tab reconnects through Next.js, which checks the session
+ * and the app's consent again. A revoked session loses the stream within it.
+ */
+export const READER_STREAM_LIFETIME_MS = 5 * 60_000;
 const errorResponseSchema = jsonSchema(apiErrorResponseSchema);
 const userParams = z.object({ userKey: readerUserKeySchema });
 const readerParams = userParams.extend({ readerId: readerIdSchema });
@@ -167,11 +173,13 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
     let closed = false;
     let streaming = false;
     let keepalive: ReturnType<typeof setInterval> | null = null;
+    let lifetime: ReturnType<typeof setTimeout> | null = null;
     let unsubscribe: (() => void) | null = null;
     const close = () => {
       if (closed) return;
       closed = true;
       if (keepalive) clearInterval(keepalive);
+      if (lifetime) clearTimeout(lifetime);
       unsubscribe?.();
       if (!streaming) return;
       onActiveSseChanged(-1);
@@ -223,6 +231,7 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
     keepalive = setInterval(() => {
       if (!closed && !reply.raw.writableEnded) reply.raw.write(': keepalive\n\n');
     }, KEEPALIVE_MS);
+    lifetime = setTimeout(close, READER_STREAM_LIFETIME_MS);
     return reply;
   });
 }
