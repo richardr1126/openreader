@@ -22,6 +22,8 @@ export type {
  * version is added here rather than replacing the old one.
  */
 export const PDF_PARSER_VERSIONS = [
+  // Keeps subscripts with their word when a citation marker sits higher on the line.
+  'pp-doclayoutv3-onnx@800+pdfjs@4.8.69+graphic-text-v1+visual-lines-v2',
   // Keeps mixed-font runs and inline math in their visual line (#263).
   'pp-doclayoutv3-onnx@800+pdfjs@4.8.69+graphic-text-v1+visual-lines-v1',
   // Keeps selectable text inside detected tables, charts and figures (#243).

@@ -92,6 +92,32 @@ describe('mergeTextWithRegions', () => {
     expect(block?.text).toBe('First Second');
   });
 
+  test('keeps a subscript with its word when a raised citation marker shares the line', () => {
+    // Runs from Wikipedia's "Carbon dioxide" page at the render scale. On the second line
+    // the smaller "[17]" marker has the highest top, so it is the first run sorted into it.
+    const run = (text: string, x: number, y: number, width: number, height: number, baseline: number) => (
+      { text, x, y, width, height, baseline }
+    );
+    const [block] = mergeTextWithRegions([{ bbox: [60, 50, 470, 130], label: 'text' }], [
+      run('result in the', 172.2, 55.9, 93, 18, 71.9),
+      run('CO', 273.7, 55.9, 25, 18, 71.9),
+      run('2', 298.7, 64.2, 7.2, 14.4, 77),
+      run('being released back', 314.5, 55.9, 149.9, 18, 71.9),
+      run('into the atmosphere.', 65.2, 82.1, 148.4, 18, 98.2),
+      run('[', 213.6, 78.2, 4.8, 14.4, 91.1),
+      run('17', 218.4, 78.2, 14.4, 14.4, 91.1),
+      run(']', 232.8, 78.2, 4.8, 14.4, 91.1),
+      run('CO', 243.1, 82.1, 25, 18, 98.2),
+      run(', or the carbon it holds, is', 275.3, 82.1, 189.1, 18, 98.2),
+      run('2', 268.1, 90.4, 7.2, 14.4, 103.2),
+      run('eventually', 65.2, 108.8, 74.9, 18, 124.8),
+    ]);
+
+    expect(block?.text).toBe(
+      'result in the CO2 being released back into the atmosphere.[17] CO2, or the carbon it holds, is eventually',
+    );
+  });
+
   test('keeps selectable text inside detected graphic regions under the graphic kind', () => {
     const regions: LayoutRegion[] = [
       { bbox: box(55, 100, 400, 120), label: 'paragraph_title' },
