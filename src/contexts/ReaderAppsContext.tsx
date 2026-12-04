@@ -176,8 +176,8 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
     if (response?.status !== 409) return;
     const code = await response.json().then((body: { error?: { code?: string } }) => body.error?.code, () => undefined);
     if (code === 'DOCUMENT_NOT_SHARED') shown?.onNotShared();
-    // The last app with a reader scope was disconnected.
-    else if (code === 'READER_SHARING_OFF') setApps([]);
+    // No app was connected when this was sent; one may have connected since.
+    else if (code === 'READER_SHARING_OFF') discover();
   });
 
   const apply = useLatestRef((command: ReaderCommand) => {
