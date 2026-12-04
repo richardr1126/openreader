@@ -81,10 +81,11 @@ function sortIntoLines(items: PdfTextItem[]): PdfTextItem[][] {
 
     if (best) {
       best.items.push(item);
-      // Prefer a body-sized run over a drop cap or a script. Do not grow the
+      // Prefer a body-sized run over a drop cap or a smaller script, including a
+      // citation marker only a little smaller than the text. Do not grow the
       // band to the union of the boxes: offsets could then chain adjacent rows.
       const sizeRatio = item.height / best.anchor.height;
-      if (sizeRatio < 0.5 || (sizeRatio > 1.25 && sizeRatio <= 2)) best.anchor = item;
+      if (sizeRatio < 0.5 || (sizeRatio > 1 && sizeRatio <= 2)) best.anchor = item;
     } else {
       const line = { anchor: item, items: [item] };
       lines.push(line);
