@@ -13,7 +13,7 @@ export default function proxy(request: NextRequest) {
   });
 }
 
-// Pages only: no framework assets, route handlers or files.
+// Pages only: no framework assets, route handlers, files or older versions.
 export const config = {
-  matcher: ['/((?!_next/|api/|og/|llms\\.mdx/|changelog/|.*\\.[a-z0-9]+$).*)'],
+  matcher: ['/((?!_next/|api/|og/|llms\\.mdx/|changelog/|assets/|v\\d|.*\\.[a-z0-9]+$).*)'],
 };

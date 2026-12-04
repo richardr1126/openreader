@@ -15,13 +15,11 @@ In progress on a branch named `docs-refresh`.
   `(api)`, so existing URLs stay the same.
 - **Ask AI and a docs MCP:** not in this PR.
 
-## To confirm
-
-- **Old versions:** the 32 snapshots (926 files) are built once with Docusaurus
-  and frozen at their existing URLs, outside the new app's build. Per-release
-  snapshots stop, so `docs-version-on-tag.yml` goes away. The archive host is
-  open: its Docusaurus output uses root-relative assets, so a proxy must cover
-  those paths as well as `/v*/`.
+- **Old versions:** the last GitHub Pages deployment of the Docusaurus site stays
+  as a frozen archive, with no further deploys. The docs app rewrites `/v<x.y.z>/…`
+  and that build's root-relative `/assets/…` to it, and lists the versions on
+  **About → Older Versions**. v5.6.0 was that site's root, so only v5.5.4 and
+  older are archived. `/next/…` and `/search` redirect to the new pages.
 
 ## URLs that must keep working
 
@@ -56,19 +54,21 @@ general cross-origin access.
 1. Done: spec tags, descriptions and examples; app shell, theme, server routes,
    changelog feed; API & Apps section; home, reading, voices, reader settings,
    bookmarks, Docker pages. Every other page is converted but not rewritten.
-2. Rewrite the rest, one task per page: a short opening, steps for procedures,
-   tabs for choices, callouts for limits, screenshots in the user guides.
-   Done: environment variables, admin, TTS providers, auth, features, limits,
-   maintenance, database, storage, compute worker and v4 upgrade, each checked
-   against the code. Left: a light pass on library, desktop, Vercel, stack, local
-   development and the provider guides, and screenshots.
-3. Version archive; remove `versioned_docs/`, the Docusaurus workflows and
-   `scripts/build-changelog-feed.mjs`; update root `docs:*` scripts and the
-   remaining docs workflows.
+2. Done: every page rewritten and checked against the code, with screenshots in
+   the user and admin guides.
+3. Done: version archive; `versioned_docs/`, the Docusaurus workflows and
+   `scripts/build-changelog-feed.mjs` removed; root `docs:*` scripts and Docs
+   Check (typecheck and build) updated.
 4. Compare every old URL and fragment against the preview; CodeRabbit; full tests.
 
 ## Deployment, owner-coordinated
 
 Create the Vercel project with root directory `docs-site`, set `GITHUB_TOKEN` for
-the changelog feed (it refreshes every 10 minutes), check the preview, point the docs DNS at
-Vercel, confirm the feed from an installed app, then retire GitHub Pages.
+the changelog feed (it refreshes every 10 minutes), and check the preview. Then
+remove the custom domain from GitHub Pages, so the archive answers at
+`richardr1126.github.io/openreader` instead of redirecting to the docs domain,
+point the docs DNS at Vercel, and confirm the feed from an installed app. Keep the
+Pages site published: it is the archive.
+
+Once this merges, nothing redeploys GitHub Pages, so its changelog feed stops
+updating. Switch the DNS before the next release.

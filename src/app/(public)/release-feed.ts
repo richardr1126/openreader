@@ -4,8 +4,8 @@ import { LINKS } from './links';
 
 /**
  * The public pages read the official docs changelog feed
- * (scripts/build-changelog-feed.mjs), never the GitHub API: CI makes the only
- * GitHub calls, and every instance reads one static, cached file. It is the
+ * (docs-site/src/lib/releases.ts), never the GitHub API: the docs site makes the
+ * only GitHub calls, and every instance reads one cached file. It is the
  * project's feed regardless of the instance's own changelog setting, because the
  * desktop builds are the project's. Any failure renders without it.
  */

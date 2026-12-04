@@ -37,8 +37,6 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules",
-    "versioned_docs",
-    ".docusaurus"
+    "node_modules"
   ]
 }

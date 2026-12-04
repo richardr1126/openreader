@@ -15,7 +15,7 @@ export interface ChangelogManifestEntry {
   html_url: string;
   prerelease: boolean;
   body_path: string;
-  /** Written by scripts/build-changelog-feed.mjs; absent from older feeds. */
+  /** Written by the docs site's changelog feed; absent from older feeds. */
   desktop_installers?: DesktopInstaller[];
 }
 
