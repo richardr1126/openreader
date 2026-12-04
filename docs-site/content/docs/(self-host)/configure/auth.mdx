@@ -3,99 +3,143 @@ title: Users and Sign-in
 description: Sign-in methods, sign-up policy, guest sessions, account email, and managing users.
 ---
 
-Every server install requires an account. This page covers how people sign in and how admins manage accounts. To create the first administrator, see [Administration](/configure/admin-panel#create-the-first-administrator). The desktop app has a single owner who is signed in automatically, so none of this applies there.
-
-## Required settings
-
-| Variable | Purpose |
-| --- | --- |
-| `BASE_URL` | The address people open in the browser, for example `https://reader.example.com`. |
-| `AUTH_SECRET` | Signs sessions and encrypts saved keys. Generate it once with `openssl rand -base64 32` and [keep it stable](/configure/admin-panel#how-saved-keys-are-protected). |
-| `AUTH_TRUSTED_ORIGINS` | Optional. Other addresses allowed to sign in, comma-separated. Leave empty to trust only `BASE_URL`. |
+Everyone signs in to a server install. This page covers sign-in methods, who may join, and managing accounts. Start by [creating the first administrator](/configure/admin-panel#create-the-first-administrator). None of this applies to the desktop app, which signs in its one owner automatically.
 
 ## Sign-in methods
 
-Email and password sign-in is always available. You can add single sign-on; each button appears on the sign-in page only when it is configured.
+Email and password always works. Add GitHub, an OpenID Connect provider, or both; each gets a button on the sign-in page. Set their [variables](/reference/environment-variables#single-sign-on) and restart.
 
 ### GitHub
 
-Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Register `<BASE_URL>/api/auth/callback/github` as the callback URL in your GitHub OAuth app.
+In your GitHub OAuth app, register this callback URL:
+
+```text
+<BASE_URL>/api/auth/callback/github
+```
+
+Then set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
 ### OpenID Connect
 
-For a self-hosted identity provider such as Pocket ID, Authelia, Authentik or Keycloak:
+For Pocket ID, Authelia, Authentik, Keycloak or another provider. Register this callback URL:
+
+```text
+<BASE_URL>/api/auth/callback/oidc
+```
+
+Then set:
 
 ```dotenv
 OIDC_CLIENT_ID=your-client-id
 OIDC_CLIENT_SECRET=your-client-secret
 OIDC_DISCOVERY_URL=https://auth.example.com/.well-known/openid-configuration
-OIDC_PROVIDER_NAME=Pocket ID
+OIDC_PROVIDER_NAME=Pocket ID   # the button label
 ```
 
-- Register `<BASE_URL>/api/auth/callback/oidc` as the callback URL. If you set `OIDC_PROVIDER_ID`, use that value instead of `oidc`.
-- `OIDC_PROVIDER_NAME` labels the button (default `SSO`). `OIDC_SCOPES` overrides the requested scopes (default `openid profile email`).
-- `OIDC_DISCOVERY_URL` must use `https://`. Plain `http://` is accepted only for `localhost`.
+The discovery URL must be `https://`, except on localhost. If you set `OIDC_PROVIDER_ID`, use it instead of `oidc` in the callback URL.
 
-**Linking existing accounts.** Someone who signed up with a password and later uses your identity provider with the same email keeps their account, but only when both sides are verified. Your provider must send `email_verified: true`, and their OpenReader email must be verified, which needs [account email](#account-email). Providers differ: Pocket ID follows its email-verification setting, Authentik 2025.10 and later sends `false` unless you add a scope mapping, and Keycloak uses each user's flag. If either side is unverified, the person is asked to sign in with their password instead. People without an existing account sign up through the provider, subject to the **New account sign-ups** setting below.
+### Link single sign-on to an existing account
+
+Someone who signed up with a password and later uses your provider with the same email keeps their account when **both** emails are verified:
+
+- **In OpenReader:** they verified it, which needs [account email](#account-email).
+- **At your provider:** it sends `email_verified: true`.
+
+Otherwise they are asked to sign in with their password.
+
+| Provider | `email_verified` |
+| --- | --- |
+| Pocket ID | Follows its email-verification setting. |
+| Authentik 2025.10 and later | `false` unless you add a scope mapping. |
+| Keycloak | Follows each user's flag. |
+
+People without an account sign up through the provider, subject to the sign-up setting below.
 
 ## Sign-ups and guests
 
-Sign-up asks for a display name, and the app identifies accounts by it. Email addresses stay hidden until revealed in **Settings → Account** and **Settings → Admin → Users**.
-
 Both settings are in **Settings → Admin → Access**.
 
-- **New account sign-ups**:
-  - **Open** lets anyone register.
-  - **Approve** creates pending accounts that can sign in only after an admin approves them in **Users**. Approval does not verify email ownership. If that matters, turn on account email and check that the address is verified before approving.
-  - **Closed** refuses new accounts.
+### New account sign-ups
 
-  None of these block the [first-admin](/configure/admin-panel#create-the-first-administrator) account.
-- **Guest sessions** (off by default) add a **Continue as guest** button to the sign-in page, so visitors can use the app without an account. A guest who later signs up can keep their documents and progress. Turning it off refuses new guest sessions and signs existing guests out on their next page load.
+| Choice | What happens |
+| --- | --- |
+| **Open** (default) | Anyone can register. |
+| **Approve** | New accounts wait until an admin approves them in **Users**. |
+| **Closed** | New accounts are refused. |
+
+Approval does not prove someone owns their email. If that matters, turn on [account email](#account-email) and check that the address is verified first.
+
+### Guest sessions
+
+Off by default. Turning them on adds **Continue as guest** to the sign-in page. A guest who later signs up can keep their documents and progress.
+
+Turning them off refuses new guests and signs existing ones out on their next page load.
 
 ## Managing users
 
-**Settings → Admin → Users** lists registered and guest accounts with search and filters. Expanding a user shows their activity, sessions, email verification, documents, storage and TTS usage.
+**Settings → Admin → Users** lists accounts and guests. Expand one for its activity, email verification, storage and TTS usage. Email addresses stay hidden until you reveal them.
 
-Admins can approve pending accounts, suspend or restore them, grant or remove admin access, and delete accounts. Deleting an account first removes its documents and audio; if that cleanup fails, the account is kept so you can try again. Role and access changes sign the affected user out.
+| Action | Effect |
+| --- | --- |
+| **Approve** | Lets a pending account sign in. |
+| **Suspend** or **restore** | Suspending signs the person out and blocks sign-in. |
+| **Grant** or **remove admin** | Signs the person out so the change applies. |
+| **Delete** | Signs the person out at once, then removes their files, then the account. It reads **Deletion pending** until done, and is [retried](/configure/maintenance#scheduled-tasks) if it fails. |
 
-You cannot remove the last administrator, and you cannot demote, suspend or delete yourself.
+The last administrator cannot be removed, and you cannot demote, suspend or delete yourself here. Delete your own account in **Settings → Account**.
 
 ## Connected apps
 
-Third-party clients can request scoped access to a signed-in user's library and
-audiobooks through [OAuth](/reference/oauth), including assistants that use
-[MCP](/reference/mcp). Consent shows the app's
-self-reported name, actual destination, requested permissions, the account being
-used, and either the domain that controls the client ID or an **Unverified app**
-warning. See [Connected Apps](/guide/connected-apps) for what users see. Guests cannot approve access. Apps share the user's existing compute
-limits and cannot change provider credentials or administer the instance.
+Users can let other apps, including [MCP](/reference/mcp) assistants, reach their library through [OAuth](/reference/oauth). Each user approves and disconnects their own in **Settings → Connected apps** (see [Connected Apps](/guide/connected-apps)).
 
-Users disconnect apps in **Settings → Connected apps**. Disconnect takes
-effect immediately, including for already-issued access tokens. Signing out of
-the browser does not disconnect apps with offline access.
+- Apps share the user's limits, and cannot change providers or administer the instance.
+- Guests cannot connect apps.
+- Disconnecting takes effect at once, even for tokens already issued. Signing out of the browser does not disconnect apps.
 
-**Settings → Admin → Features → Open OAuth client registration** is on by default.
-Turning it off stops new registrations while keeping existing connections usable.
+To stop new apps from registering, turn off **Settings → Admin → Features → Open OAuth client registration**. Existing connections keep working.
 
 ## Account email
 
-Account email is off by default. When it is on, OpenReader sends verification and password-reset emails through [Resend](https://resend.com).
+Off by default. When on, OpenReader sends verification and password-reset emails through [Resend](https://resend.com).
 
-To set it up in **Settings → Admin → Access → Account email**:
+<Steps>
+<Step>
 
-1. Verify your sending domain in Resend.
-2. Create a sending-only API key, ideally restricted to that domain.
-3. Enter the sender name, sender email, an optional reply-to address and the API key, then save.
-4. Send a test and wait for **Accepted by Resend**. This means Resend accepted the request, not that it reached the inbox.
-5. Turn on **Enable account emails** and save.
+### Prepare Resend
 
-Removing the API key turns account email off.
+Verify your sending domain, and create a sending-only API key, ideally limited to that domain.
 
-While it is on:
+</Step>
+<Step>
 
-- New password accounts must follow a verification link (valid for one hour) before they can sign in. Unverified existing accounts are asked to verify on their next sign-in.
-- **Forgot password?** sends a reset link, valid for one hour. The page shows the same message whether or not the address exists. A reset signs out every other session.
-- People can change their email in **Settings → Account**. The change applies once they follow the link sent to the new address.
-- GitHub sign-in and existing sessions are unaffected.
+### Save the settings
 
-While it is off, verification, email changes and password recovery are unavailable, and queued messages are not sent. People can still change a password they know in **Settings → Account**. Changing a password always signs out other sessions.
+In **Settings → Admin → Access → Account email**, enter the sender name, sender email and API key. Reply-to is optional.
+
+</Step>
+<Step>
+
+### Send a test
+
+Wait for **Accepted by Resend**. This confirms Resend took the message, not that it reached the inbox.
+
+</Step>
+<Step>
+
+### Turn it on
+
+Turn on **Enable account emails** and save. Removing the API key later turns it off.
+
+</Step>
+</Steps>
+
+### What changes
+
+| | On | Off |
+| --- | --- | --- |
+| **Signing in with a password** | Needs a verified email. Unverified accounts get a link, valid for one hour. | No verification. |
+| **Forgot password?** | Sends a reset link, valid for one hour. A reset signs out every other session. | Not available. |
+| **Changing email** | Applies after following the link sent to the new address. | Not available. |
+| **Changing a known password** | Works, and signs out other sessions. | The same. |
+
+The reset page shows the same message whether or not the address exists. GitHub sign-in and existing sessions are unaffected.
