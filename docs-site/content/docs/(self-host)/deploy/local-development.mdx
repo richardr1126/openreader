@@ -39,8 +39,7 @@ curl -fsSL https://github.com/seaweedfs/seaweedfs/releases/download/4.48/linux_a
 install -m 0755 weed "$HOME/.local/bin/weed"
 
 # NATS
-curl -fsSLO https://github.com/nats-io/nats-server/releases/download/v2.12.1/nats-server-v2.12.1-linux-amd64.zip
-unzip -j nats-server-v2.12.1-linux-amd64.zip '*/nats-server'
+curl -fsSL https://github.com/nats-io/nats-server/releases/download/v2.12.1/nats-server-v2.12.1-linux-amd64.tar.gz | tar -xz --strip-components=1 nats-server-v2.12.1-linux-amd64/nats-server
 install -m 0755 nats-server "$HOME/.local/bin/nats-server"
 
 sudo apt install -y libreoffice   # optional

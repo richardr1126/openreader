@@ -35,7 +35,7 @@ BASE_URL=http://192.168.0.XXX:3003
 COMPUTE_WORKER_PUBLIC_URL=http://192.168.0.XXX:8081
 ```
 
-If `BASE_URL` is HTTPS, the worker address must be too.
+With `pnpm start`, also set `COMPUTE_WORKER_HOST=0.0.0.0` so the worker listens beyond this machine; the Docker image already does. If `BASE_URL` is HTTPS, the worker address must be too.
 
 </Tab>
 <Tab value="Vercel">

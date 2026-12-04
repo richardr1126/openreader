@@ -14,6 +14,8 @@ docker run -d --name kittentts-fastapi --restart unless-stopped \
   ghcr.io/richardr1126/kittentts-fastapi-cpu
 ```
 
+The server has no authentication. Keep port `8005` on a private network or behind a firewall rather than publishing it to the internet.
+
 ## Connect OpenReader
 
 1. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI-compatible server**.
