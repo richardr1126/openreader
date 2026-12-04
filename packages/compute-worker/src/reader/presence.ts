@@ -198,14 +198,15 @@ export function createReaderPresenceStore(input: {
       let received = 0;
       let settled = false;
       let finish!: () => void;
-      const finished = new Promise<void>((resolve) => { finish = resolve; });
+      let fail!: (error: Error) => void;
+      const finished = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
       const check = () => { if (settled && answers.size >= received) finish(); };
       let settle: ReturnType<typeof setTimeout> | undefined;
 
       const receiptSubject = `${answerSubject(userKey, id)}.received`;
       const receipts = nc.subscribe(receiptSubject, {
         callback: (error, message) => {
-          if (error) return finish();
+          if (error) return fail(error);
           // NATS answers at once that no tab is open.
           if (message.headers?.code === 503) return finish();
           if (message.string() !== 'ok') return;
@@ -218,7 +219,7 @@ export function createReaderPresenceStore(input: {
       });
       const incoming = nc.subscribe(answerSubject(userKey, id), {
         callback: (error, message) => {
-          if (error) return finish();
+          if (error) return fail(error);
           const answer = parseMessage(readerAnswerSchema, message);
           if (!answer) return;
           answers.set(answer.readerId, answer);

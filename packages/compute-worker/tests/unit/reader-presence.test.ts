@@ -28,7 +28,7 @@ function fakeNats() {
   };
   const connection = (faults: { flush?: () => Promise<void>; refuse?: string } = {}) => {
     const nc = {
-      subscribe: (subject: string, options: { queue?: string; max?: number; callback?: (error: null, message: Message) => void } = {}) => {
+      subscribe: (subject: string, options: { queue?: string; max?: number; callback?: (error: Error | null, message: Message) => void } = {}) => {
         const pending: Message[] = [];
         let wake: (() => void) | null = null;
         let done = false;
@@ -45,7 +45,10 @@ function fakeNats() {
         } };
         subscribers.add(subscriber);
         // As the client does when the server denies a subscription.
-        if (faults.refuse && subject.endsWith(faults.refuse)) unsubscribe();
+        if (faults.refuse && subject.endsWith(faults.refuse)) {
+          options.callback?.(new Error('refused'), {} as Message);
+          unsubscribe();
+        }
         return { unsubscribe, closed, isClosed: () => done, async *[Symbol.asyncIterator]() {
           while (!done || pending.length > 0) {
             const next = pending.shift();
@@ -172,6 +175,13 @@ describe('asking the open tabs', () => {
     const nc = nats.connection(faults);
     await expect(openTab(createReaderPresenceStore({ connection: async () => nc }), 'reader-one', state())).rejects.toThrow();
     expect(nats.open()).toBe(0);
+  });
+
+  test('a question NATS refuses is an error, not a user with no tab open', async () => {
+    const nats = fakeNats();
+    await openTab(worker(nats), 'reader-one', state());
+    const nc = nats.connection({ refuse: '.received' });
+    await expect(createReaderPresenceStore({ connection: async () => nc }).read(USER)).rejects.toThrow('refused');
   });
 
   test('a reconnecting tab is asked once while its old stream overlaps', async () => {
