@@ -57,11 +57,14 @@ general cross-origin access.
    changelog feed; API & Apps section; home, reading, voices, reader settings,
    bookmarks, Docker pages. Every other page is converted but not rewritten.
 2. Rewrite the rest, one task per page: a short opening, steps for procedures,
-   tabs for choices, callouts for limits, screenshots in the user guides. Next are
-   TTS providers, environment variables, auth, limits and v4 upgrade.
+   tabs for choices, callouts for limits, screenshots in the user guides.
+   Done: environment variables, admin, TTS providers, auth, features, limits,
+   maintenance, database, storage, compute worker and v4 upgrade, each checked
+   against the code. Left: a light pass on library, desktop, Vercel, stack, local
+   development and the provider guides, and screenshots.
 3. Version archive; remove `versioned_docs/`, the Docusaurus workflows and
-   `scripts/build-changelog-feed.mjs`; update root `docs:*` scripts, the remaining
-   docs workflows and the environment variable page's docs build section.
+   `scripts/build-changelog-feed.mjs`; update root `docs:*` scripts and the
+   remaining docs workflows.
 4. Compare every old URL and fragment against the preview; CodeRabbit; full tests.
 
 ## Deployment, owner-coordinated
