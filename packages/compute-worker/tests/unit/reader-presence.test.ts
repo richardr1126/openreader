@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { NoRespondersError, TimeoutError, type NatsConnection } from '@nats-io/transport-node';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { registerReaderPresenceRoutes } from '../../src/api/routes/reader-presence';
 import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
 import { createReaderPresenceStore, type ReaderAnswer, type ReaderCommand, type ReaderPresenceStore, type ReaderStreamHandlers } from '../../src/reader/presence';
@@ -26,7 +26,7 @@ function fakeNats() {
     }
     return targets.length;
   };
-  const connection = () => {
+  const connection = (faults: { flush?: () => Promise<void>; refuse?: string } = {}) => {
     const nc = {
       subscribe: (subject: string, options: { queue?: string; max?: number; callback?: (error: null, message: Message) => void } = {}) => {
         const pending: Message[] = [];
@@ -44,7 +44,9 @@ function fakeNats() {
           wake?.();
         } };
         subscribers.add(subscriber);
-        return { unsubscribe, closed, async *[Symbol.asyncIterator]() {
+        // As the client does when the server denies a subscription.
+        if (faults.refuse && subject.endsWith(faults.refuse)) unsubscribe();
+        return { unsubscribe, closed, isClosed: () => done, async *[Symbol.asyncIterator]() {
           while (!done || pending.length > 0) {
             const next = pending.shift();
             if (!next) await new Promise<void>((resolve) => { wake = resolve; });
@@ -58,7 +60,7 @@ function fakeNats() {
       publish: (subject: string, data = '', options: { reply?: string } = {}) => {
         if (deliver(subject, data, options.reply) === 0 && options.reply) deliver(options.reply, '', undefined, 503);
       },
-      flush: async () => undefined,
+      flush: faults.flush ?? (async () => undefined),
       request: (subject: string, data: string, { timeout }: { timeout: number }) => new Promise((resolve, reject) => {
         const inbox = `_INBOX.${Math.random()}`;
         const timer = setTimeout(() => { subscribers.delete(subscriber); reject(new TimeoutError()); }, timeout);
@@ -76,7 +78,7 @@ function fakeNats() {
     };
     return nc as unknown as NatsConnection;
   };
-  return { connection };
+  return { connection, open: () => subscribers.size };
 }
 
 const worker = (nats: ReturnType<typeof fakeNats>, now = () => 42) => {
@@ -153,6 +155,25 @@ describe('asking the open tabs', () => {
     await expect(worker(nats).read(USER)).resolves.toMatchObject({ readerId: 'reader-one' });
   });
 
+  test('a broker that stops answering does not hold the question past its deadline', async () => {
+    const nats = fakeNats();
+    await openTab(worker(nats), 'reader-asleep', 'asleep');
+    const nc = nats.connection({ flush: () => new Promise(() => undefined) });
+    const open = nats.open();
+    await expect(createReaderPresenceStore({ connection: async () => nc }).read(USER)).resolves.toBeNull();
+    expect(nats.open()).toBe(open);
+  });
+
+  test.each([
+    ['the connection drops', { flush: async () => { throw new Error('dropped'); } }],
+    ['NATS refuses a subscription', { refuse: '.queries' }],
+  ])('a stream leaves nothing subscribed when %s', async (_reason, faults) => {
+    const nats = fakeNats();
+    const nc = nats.connection(faults);
+    await expect(openTab(createReaderPresenceStore({ connection: async () => nc }), 'reader-one', state())).rejects.toThrow();
+    expect(nats.open()).toBe(0);
+  });
+
   test('a reconnecting tab is asked once while its old stream overlaps', async () => {
     const nats = fakeNats();
     const old = await openTab(worker(nats), 'reader-one', state());
@@ -217,7 +238,11 @@ describe('reader sharing approval', () => {
 
 describe('reader presence routes', () => {
   const apps: ReturnType<typeof Fastify>[] = [];
+  let controller: AbortController;
+  beforeEach(() => { controller = new AbortController(); });
   afterEach(async () => {
+    // An assertion may fail with a stream still open, which would hold up closing.
+    controller.abort();
     await Promise.all(apps.splice(0).map((app) => app.close()));
   });
 
@@ -240,7 +265,6 @@ describe('reader presence routes', () => {
     await expect(app.inject({ method: 'GET', url })).resolves.toMatchObject({ statusCode: 404 });
 
     const base = await app.listen({ port: 0, host: '127.0.0.1' });
-    const controller = new AbortController();
     const stream = await fetch(`${base}${url}/readers/reader-one/commands`, { signal: controller.signal });
     const streamed = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
     const query = (async () => {
@@ -253,14 +277,14 @@ describe('reader presence routes', () => {
         if (match) return JSON.parse(match[1]) as { id: string };
       }
     })();
-    const read = fetch(`${base}${url}`);
+    const read = fetch(`${base}${url}`, { signal: controller.signal });
+    read.catch(() => undefined);
     const { id } = await query;
     const answer = (payload: unknown) => app.inject({ method: 'PUT', url: `${url}/answers/${id}`, payload: payload as object });
     await expect(answer({ readerId: 'reader-one', state: state({ selection: 'x'.repeat(2_001) }) })).resolves.toMatchObject({ statusCode: 400 });
     await expect(answer({ readerId: 'reader-one', state: state(), userId: 'u1' })).resolves.toMatchObject({ statusCode: 400 });
     await expect(answer({ readerId: 'reader-one', state: state() })).resolves.toMatchObject({ statusCode: 204 });
     expect(await (await read).json()).toMatchObject({ readerId: 'reader-one', documentId: 'doc-1', updatedAt: 42 });
-    controller.abort();
   });
 
   test('a stream that cannot subscribe answers 503 and counts as no activity', async () => {

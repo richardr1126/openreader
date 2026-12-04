@@ -227,9 +227,8 @@ export function createReaderPresenceStore(input: {
       });
       const deadline = setTimeout(finish, QUERY_TIMEOUT_MS);
       try {
-        // Listening starts before the question goes out, so a quick answer is not missed.
+        // Same connection, so NATS has the subscriptions first. No flush: it would not obey the deadline.
         nc.publish(querySubject(userKey), JSON.stringify({ id }), { reply: receiptSubject });
-        await nc.flush();
         await finished;
       } finally {
         clearTimeout(deadline);
@@ -283,11 +282,18 @@ export function createReaderPresenceStore(input: {
       void (async () => {
         for await (const _ of answered) handlers.onAnswered();
       })().catch(() => undefined);
-      // A stream reported ready is one NATS already routes to.
-      await nc.flush();
       const all = [queries, commands, approvals, answered];
+      const unsubscribe = () => all.forEach(subscription => subscription.unsubscribe());
+      try {
+        // A stream reported ready is one NATS already routes to. A refused subscription is closed by then.
+        await nc.flush();
+        if (all.some(subscription => subscription.isClosed())) throw new Error('NATS refused a reader subscription');
+      } catch (error) {
+        unsubscribe();
+        throw error;
+      }
       return {
-        unsubscribe: () => all.forEach(subscription => subscription.unsubscribe()),
+        unsubscribe,
         closed: Promise.race(all.map(subscription => subscription.closed)),
       };
     },

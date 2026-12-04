@@ -212,6 +212,16 @@ test('a sharing default changed while the open tabs are asked applies to the ans
     return null;
   });
   expect(await (await v1()).json()).toMatchObject({ error: { code: 'READER_NOT_SHARED' } });
+
+  setSharingDefault('share');
+  const book = 'd'.repeat(64);
+  state.sqlite.prepare('insert into documents values (?,?,?,?,?)').run(book, 'owner', 'Book.txt', 'txt', 1);
+  state.read.mockImplementation(async () => {
+    setSharingDefault('private');
+    return live;
+  });
+  expect(await (await command({ type: 'goto', documentId: book })).json()).toMatchObject({ error: { code: 'DOCUMENT_NOT_SHARED' } });
+  expect(state.send).not.toHaveBeenCalled();
 });
 
 test('a document kept from connected apps never shows, live or saved, and goto refuses it', async () => {

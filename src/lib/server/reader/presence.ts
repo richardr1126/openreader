@@ -223,12 +223,13 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
   let command: ReaderCommand;
   const id = randomBytes(12).toString('base64url');
   if (input.type === 'goto') {
-    const document = await underSharingDefault(principal, async () => null, fallback => sharedDocument(principal.userId, input.documentId, fallback),
-      found => found === null || found.shared);
+    const document = await underSharingDefault(principal, () => readLiveReader(principal.userId), async (fallback, live) => {
+      readerId = live?.readerId;
+      return sharedDocument(principal.userId, input.documentId, fallback);
+    }, found => found === null || found.shared);
     if (!document) throw new ApiRequestError(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
     if (!document.shared) throw new ApiRequestError(403, 'DOCUMENT_NOT_SHARED', 'The user keeps this document from connected apps.');
     webUrl = readerPositionUrl(document, input.segmentKey, input.page);
-    readerId = (await readLiveReader(principal.userId))?.readerId;
     const readerType = document.type === 'pdf' || document.type === 'epub' ? document.type : 'html';
     command = { id, type: 'goto', documentId: document.id, readerType, segmentKey: input.segmentKey, page: document.type === 'pdf' ? input.page : null };
   } else {
