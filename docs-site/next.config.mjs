@@ -15,7 +15,8 @@ const config = {
   async redirects() {
     return [
       // The previous site's unreleased docs and search page.
-      { source: '/next/:path*', destination: '/:path*', permanent: true },
+      { source: '/next', destination: '/', permanent: true },
+      { source: '/next/:path+', destination: '/:path+', permanent: true },
       { source: '/search', destination: '/', permanent: true },
     ];
   },
