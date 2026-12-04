@@ -1,38 +1,36 @@
 ---
 title: Orpheus-FastAPI
+description: Run Orpheus voices on your own server.
 ---
 
-Run [Orpheus-FastAPI](https://github.com/Lex-au/Orpheus-FastAPI) locally and connect it to OpenReader using the `Custom OpenAI-Like` provider.
+[Orpheus-FastAPI](https://github.com/Lex-au/Orpheus-FastAPI) serves the Orpheus model, with Docker Compose files for NVIDIA, AMD and CPU. Install it by following its README.
 
-## Run Orpheus
+## Connect OpenReader
 
-Refer to the upstream repository for Docker instructions: [Lex-au/Orpheus-FastAPI](https://github.com/Lex-au/Orpheus-FastAPI).
+1. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI-compatible server**.
+2. Set the **Base URL** from the table. Leave **API key** blank.
+3. Set **Default model** to **Orpheus**.
+4. Choose **Check**, then save.
 
-## Connect to OpenReader
+| Setup | Base URL |
+| --- | --- |
+| OpenReader in Docker, server on that Docker host | `http://host.docker.internal:5005/v1` |
+| OpenReader in the same Compose project | `http://orpheus-fastapi:5005/v1` |
+| Both on the same machine, without Docker | `http://127.0.0.1:5005/v1` |
 
-In **Settings → Admin → Providers**:
+A remote worker needs an address it can reach; see [Self-hosted provider addresses](/configure/tts-providers#self-hosted-provider-addresses).
 
-1. Add a provider with type **Custom OpenAI-like**.
-2. Set the base URL for your deployment topology (Docker-to-host:
-   `http://host.docker.internal:8000/v1`; native same-host: `http://127.0.0.1:8000/v1`).
-3. Leave API key blank unless required by your deployment.
-4. Set default model to `Orpheus` (or your backend model id).
-
-**Or seed it on first boot** (see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment)):
+<Accordions>
+<Accordion title="Add it from the environment instead">
 
 ```dotenv
-API_BASE=http://host.docker.internal:8000/v1
+API_BASE=http://host.docker.internal:5005/v1
+API_MODEL_NAME=orpheus
 ```
 
-> Use `host.docker.internal` only when OpenReader/its embedded worker run in Docker and Orpheus runs
-> on that Docker host. In Compose, use the provider service name on the shared network. A remote
-> worker needs a public/private-network URL it can reach. See the
-> [provider address table](/configure/tts-providers#self-hosted-provider-addresses).
+This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
-Users choose the provider, model and voice in **Settings → Model & Voice**.
+</Accordion>
+</Accordions>
 
-## References
-
-- [Lex-au/Orpheus-FastAPI](https://github.com/Lex-au/Orpheus-FastAPI)
-- [TTS Providers](/configure/tts-providers)
-- [TTS Environment Variables](/reference/environment-variables#tts-provider-and-request-behavior)
+`5005` is the server's default port. In Compose, use your own service name in place of `orpheus-fastapi`.

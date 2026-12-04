@@ -1,52 +1,36 @@
 ---
-title: Other
+title: Other Servers
+description: Connect any server with an OpenAI-compatible speech endpoint.
 ---
 
-Use any OpenAI-compatible TTS service with OpenReader, including self-hosted servers not covered by a dedicated guide.
+Any server that answers `POST /v1/audio/speech` works. [Custom server requirements](/configure/tts-providers#custom-server-requirements) has the details.
 
-## Requirements
+## Connect OpenReader
 
-Your service only needs an OpenAI-compatible speech endpoint:
+1. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI-compatible server**.
+2. Set the **Base URL**, typically ending in `/v1`, and the **API key** if the server needs one.
+3. For **Default model**, choose **Other** and enter the server's model ID.
+4. Choose **Check**, then save.
 
-- `POST /v1/audio/speech` — **required**.
-- Voice listing is **optional** and auto-discovered from `/v1/audio/voices`, `/v1/voices`, or `/v1/styles`. If none respond, OpenReader falls back to default voices — the Kokoro voice set for Kokoro models, otherwise the standard OpenAI voices (`alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer`).
+The app and the compute worker must both [reach the address](/configure/tts-providers#self-hosted-provider-addresses).
 
-The endpoint may return `mp3`, `wav`, `ogg`, or `flac` — OpenReader normalizes non-mp3 audio to mp3 automatically. An API key is optional.
-
-Known compatible implementations: [Kokoro-FastAPI](/configure/tts-provider-guides/kokoro-fastapi), [KittenTTS-FastAPI](/configure/tts-provider-guides/kitten-tts-fastapi), [Orpheus-FastAPI](/configure/tts-provider-guides/orpheus-fastapi), [Supertonic](/configure/tts-provider-guides/supertonic).
-
-## Setup
-
-In **Settings → Admin → Providers**:
-
-1. Add a provider with type **Custom OpenAI-like**.
-2. Set `API_BASE` to your service base URL (typically ending in `/v1`).
-3. Set API key if your service requires authentication.
-4. Set a default model/voice supported by your backend.
-
-**Or seed it on first boot** (see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment)):
+<Accordions>
+<Accordion title="Add it from the environment instead">
 
 ```dotenv
 API_BASE=http://your-tts-server/v1
-# API_KEY=optional-key-if-required
 API_MODEL_NAME=your-model-name
+# API_KEY=only-if-required
 ```
 
-Users choose the provider, model and voice in **Settings → Model & Voice**.
+This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
-<Callout type="warn" title="Provider reachability">
+</Accordion>
+</Accordions>
 
-Speech synthesis runs in the compute worker, while optional voice discovery runs in the Next.js app
-server. The provider URL should be reachable from both. See the
-[provider address table](/configure/tts-providers#self-hosted-provider-addresses) for native, Docker,
-Compose, and remote-worker examples.
-
-</Callout>
 ## Troubleshooting
 
-If voices don't load, confirm the server is reachable from the Next.js runtime and that at least one of `/v1/audio/voices`, `/v1/voices`, or `/v1/styles` returns a valid response. If none do, OpenReader falls back to default voices. If synthesis fails, confirm the same provider URL is reachable from the compute worker and that `POST /v1/audio/speech` succeeds.
-
-## References
-
-- [TTS Providers](/configure/tts-providers)
-- [TTS Environment Variables](/reference/environment-variables#tts-provider-and-request-behavior)
+| Problem | Check |
+| --- | --- |
+| **Only default voices are listed** | The app server can reach the address, and it answers one of `/v1/audio/voices`, `/v1/voices` or `/v1/styles`. Without a list, Kokoro models get Kokoro's voices and others get OpenAI's original six. |
+| **Speech fails** | The compute worker can reach the same address, and `POST /v1/audio/speech` works. |

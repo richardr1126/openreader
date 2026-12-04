@@ -3,7 +3,7 @@ title: Vercel + External Worker
 description: Run the OpenReader app on Vercel with Postgres, S3 storage and a separately hosted compute worker.
 ---
 
-On Vercel, the app runs as serverless functions, so everything long-running happens elsewhere:
+Vercel runs the app as serverless functions. Everything long-running happens elsewhere:
 
 | Piece | Where it runs |
 | --- | --- |
@@ -21,7 +21,7 @@ Set up the worker, its NATS connection and storage first, following [Compute Wor
 
 ## 2. Set the app's environment variables
 
-```bash
+```dotenv
 # Database and storage
 POSTGRES_URL=postgres://...
 USE_EMBEDDED_WEED_MINI=false
@@ -39,7 +39,7 @@ S3_PUBLIC_ENDPOINT=https://s3.example
 # Sign-in
 BASE_URL=https://your-app.vercel.app
 AUTH_SECRET=...                 # openssl rand -base64 32; keep it stable
-BOOTSTRAP_ADMIN_EMAIL=...       # new database only
+BOOTSTRAP_ADMIN_EMAIL=...       # until an administrator exists
 BOOTSTRAP_ADMIN_PASSWORD=...    # at least 16 characters
 CRON_SECRET=...                 # openssl rand -base64 32
 
@@ -54,7 +54,7 @@ LOG_FORMAT=json
 LOG_LEVEL=info
 ```
 
-The worker reaches the app at `https://<your-app-domain>/api/internal/compute/tts-credentials` to fetch provider keys, so set that as the worker's `COMPUTE_CREDENTIAL_BROKER_URL`.
+On the worker, set `COMPUTE_CREDENTIAL_BROKER_URL` to `https://<your-app-domain>/api/internal/compute/tts-credentials`.
 
 Every variable is described in [Environment Variables](/reference/environment-variables).
 

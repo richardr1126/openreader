@@ -1,44 +1,43 @@
 ---
 title: KittenTTS-FastAPI
+description: Run the lightweight KittenTTS voices on a CPU.
 ---
 
-Run [KittenTTS-FastAPI](https://github.com/richardr1126/KittenTTS-FastAPI) locally and connect it to OpenReader using the `Custom OpenAI-Like` provider. Lightweight and CPU-friendly.
+[KittenTTS-FastAPI](https://github.com/richardr1126/KittenTTS-FastAPI) serves KittenTTS, a small model that runs well on a CPU.
 
-## Run KittenTTS
+## Run it
 
 ```bash
-docker run -it --rm \
-  --name kittentts-fastapi \
+docker run -d --name kittentts-fastapi --restart unless-stopped \
   -e KITTEN_MODEL_REPO_ID="KittenML/kitten-tts-nano-0.8-fp32" \
   -p 8005:8005 \
   ghcr.io/richardr1126/kittentts-fastapi-cpu
 ```
 
-## Connect to OpenReader
+## Connect OpenReader
 
-In **Settings → Admin → Providers**:
+1. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI-compatible server**.
+2. Set the **Base URL** from the table. Leave **API key** blank.
+3. Set **Default model** to **KittenTTS**.
+4. Choose **Check**, then save.
 
-1. Add a provider with type **Custom OpenAI-like**.
-2. Set the base URL for your deployment topology (Docker-to-host:
-   `http://host.docker.internal:8005/v1`; native same-host: `http://127.0.0.1:8005/v1`).
-3. Leave API key blank unless required by your deployment.
-4. Set default model to `kitten-tts` (or your backend model id).
+| Setup | Base URL |
+| --- | --- |
+| OpenReader in Docker, server on that Docker host | `http://host.docker.internal:8005/v1` |
+| OpenReader in the same Compose project | `http://kittentts-fastapi:8005/v1` |
+| Both on the same machine, without Docker | `http://127.0.0.1:8005/v1` |
 
-**Or seed it on first boot** (see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment)):
+A remote worker needs an address it can reach; see [Self-hosted provider addresses](/configure/tts-providers#self-hosted-provider-addresses).
+
+<Accordions>
+<Accordion title="Add it from the environment instead">
 
 ```dotenv
 API_BASE=http://host.docker.internal:8005/v1
+API_MODEL_NAME=kitten-tts
 ```
 
-> Use `host.docker.internal` only when OpenReader/its embedded worker run in Docker and KittenTTS
-> runs on that Docker host. In Compose, use the provider service name on the shared network. A
-> remote worker needs a public/private-network URL it can reach. See the
-> [provider address table](/configure/tts-providers#self-hosted-provider-addresses).
+This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
-Users choose the provider, model and voice in **Settings → Model & Voice**.
-
-## References
-
-- [richardr1126/KittenTTS-FastAPI](https://github.com/richardr1126/KittenTTS-FastAPI)
-- [TTS Providers](/configure/tts-providers)
-- [TTS Environment Variables](/reference/environment-variables#tts-provider-and-request-behavior)
+</Accordion>
+</Accordions>

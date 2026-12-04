@@ -1,35 +1,30 @@
 ---
 title: Replicate
+description: Use speech models hosted on Replicate.
 ---
 
-Use Replicate's hosted TTS models as your provider.
+## Connect OpenReader
 
-## Setup
+1. [Create an API token](https://replicate.com/account/api-tokens).
+2. In **Settings → Admin → Providers**, choose **Add provider**, then **Replicate**.
+3. Enter the token and choose a **Default model**.
+4. Choose **Check**, then save.
 
-In **Settings → Admin → Providers**:
+| Model | Native speed |
+| --- | --- |
+| `google/gemini-3.1-flash-tts` (default) | No |
+| `minimax/speech-2.8-turbo` | Yes |
+| `qwen/qwen3-tts` | No |
+| `inworld/realtime-tts-1.5-mini` | Yes |
+| **Other**: any ID, as `owner/model` or `owner/model:version` | Depends on the model |
 
-1. Add a provider with type **Replicate**.
-2. Enter your API key.
-3. Set default model to:
-   `google/gemini-3.1-flash-tts` (or your preferred model).
+Audio player speed works with every model.
 
-Users choose the provider, model and voice in **Settings → Model & Voice**.
+<Accordions>
+<Accordion title="Models that were renamed or removed">
 
-## Notes
+- `inworld/tts-1.5-mini` runs as the renamed model. Saved settings and audio keep working.
+- The hosted Kokoro model is retired. Saved audio still plays; choose another model to generate more. Kokoro runs [locally](/configure/tts-providers#local-models) instead.
 
-- Built-in Replicate models:
-  - `google/gemini-3.1-flash-tts`
-  - `minimax/speech-2.8-turbo`
-  - `qwen/qwen3-tts`
-  - `inworld/realtime-tts-1.5-mini`
-- Existing `inworld/tts-1.5-mini` settings run through the renamed model. Saved settings and audio cache identities are preserved; no migration is required.
-- The former hosted Kokoro option is retired because of slow cold starts. Existing selections require another model for new generation; saved audio and settings are retained. New Replicate setups default to Gemini 3.1 Flash TTS with Zephyr. Local Kokoro remains available; Google AI Studio offers direct Gemini speech.
-- You can also choose `Other` and enter any Replicate model ID (for example `owner/model-name` or `owner/model-name:version`).
-- Native model speed is not available on all Replicate models; OpenReader hides/disables native speed controls where unsupported.
-- Speech is requested by the compute worker, not the browser. The API key is never sent to browsers.
-
-## References
-
-- [Replicate](https://replicate.com/explore)
-- [TTS Providers](/configure/tts-providers)
-- [TTS Environment Variables](/reference/environment-variables#tts-provider-and-request-behavior)
+</Accordion>
+</Accordions>

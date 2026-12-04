@@ -1,34 +1,31 @@
 ---
 title: OpenAI
+description: Use OpenAI's speech models with an API key.
 ---
 
-Use the OpenAI TTS API as your provider.
+## Connect OpenReader
 
-## Setup
+1. [Create an API key](https://platform.openai.com/api-keys).
+2. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI**.
+3. Enter the key and choose a **Default model**.
+4. Choose **Check**, then save.
 
-In **Settings → Admin → Providers**:
+| Model | Voices | Instructions |
+| --- | --- | --- |
+| `tts-1`, `tts-1-hd` | 6 | No |
+| `gpt-4o-mini-tts` | 9 | Yes |
 
-1. Add a provider with type **OpenAI**.
-2. Keep base URL as `https://api.openai.com/v1`.
-3. Enter your API key.
-4. Set your preferred default model/voice.
+[OpenAI's pricing](https://platform.openai.com/docs/pricing) lists what each model costs.
 
-**Or seed it on first boot** (see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment)):
+<Accordions>
+<Accordion title="Add it from the environment instead">
 
 ```dotenv
 API_BASE=https://api.openai.com/v1
 API_KEY=sk-...
 ```
 
-Users choose the provider, model and voice in **Settings → Model & Voice**.
+This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
-## Notes
-
-- Models: `tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`
-- Speech is requested by the compute worker, not the browser. The API key is never sent to browsers.
-
-## References
-
-- [OpenAI TTS pricing](https://platform.openai.com/docs/pricing#transcription-and-speech)
-- [TTS Providers](/configure/tts-providers)
-- [TTS Environment Variables](/reference/environment-variables#tts-provider-and-request-behavior)
+</Accordion>
+</Accordions>
