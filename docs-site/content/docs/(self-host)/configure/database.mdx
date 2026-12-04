@@ -18,7 +18,7 @@ Back up the database together with object storage, since each refers to the othe
 
 | Database | How |
 | --- | --- |
-| **SQLite** | Stop OpenReader, then copy `docstore`, or the whole Docker volume. |
+| **SQLite** | Stop OpenReader, then copy `docstore`, or the whole Docker volume, and the file at `SQLITE_DB_PATH` if you moved it. |
 | **Postgres** | `pg_dump`, or your provider's backups. |
 
 ## Migrations

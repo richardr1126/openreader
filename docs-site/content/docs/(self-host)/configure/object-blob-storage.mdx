@@ -62,7 +62,7 @@ Set `S3_BROWSER_TRANSPORT`:
 
 - **Address:** set `S3_PUBLIC_ENDPOINT` to an HTTPS hostname of its own, such as `https://s3.reader.example`, not a path like `/s3`. External storage does not start without it unless you use `proxy`.
 - **Reverse proxy:** keep the path, query string, `Host` and signed headers unchanged.
-- **CORS:** allow the OpenReader address to use `GET`, `HEAD`, `PUT` and `OPTIONS` with the `Content-Type` and `x-amz-server-side-encryption` headers.
+- **CORS:** allow the OpenReader address to use `GET`, `HEAD` and `PUT` with the `Content-Type` and `x-amz-server-side-encryption` headers. A reverse proxy in front of the storage must pass `OPTIONS` preflight requests through.
 
 A failed direct transfer is not retried through OpenReader.
 

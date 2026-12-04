@@ -37,7 +37,7 @@ See [Uploads](/reference/public-api/uploads).
 </Tab>
 </Tabs>
 
-Creation accepts an optional `folderId`; text and links also accept `author` and `language`. It returns `201`, a `Location` header and the document.
+Creation accepts an optional `folderId`; text and links also accept `author` and `language`. It returns `201`, a `Location` header and the document, except for a DOCX, which returns `202` with an upload resource while it converts (see [Uploads](/reference/public-api/uploads)).
 
 The ID is the SHA-256 of the canonical file, so reimporting the same bytes reuses it. HTML pages and inline text are limited to 2 MB, and JSON document requests to 3 MB.
 

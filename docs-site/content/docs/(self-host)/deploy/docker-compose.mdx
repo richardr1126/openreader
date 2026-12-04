@@ -157,11 +157,14 @@ Upgrading a v4 instance? Follow [Upgrade from v4](/deploy/upgrade-from-v4) first
 Those full stacks ran SeaweedFS 4.18; newer ones run 4.48, which keeps its encryption key differently. Before you pull, while the old stack is still running, copy the existing key into `examples/docker/.env`, or the update leaves your documents and audio unreadable:
 
 ```bash
-KEK=$(docker compose -f examples/docker/compose.full.yml exec -T seaweedfs wget -qO- http://127.0.0.1:8888/etc/s3/sse_kek)
-if [ "${#KEK}" -eq 64 ]; then echo "WEED_S3_SSE_KEK=$KEK" >> examples/docker/.env; else echo "No key found"; fi
+KEK=$(docker compose -f examples/docker/compose.full.yml exec -T seaweedfs wget -qO- http://127.0.0.1:8888/etc/s3/sse_kek 2>kek-error.txt)
+if [ "${#KEK}" -eq 64 ]; then echo "WEED_S3_SSE_KEK=$KEK" >> examples/docker/.env
+elif grep -q "404 Not Found" kek-error.txt; then echo "No key stored"
+else cat kek-error.txt; echo "Could not read the key; do not update yet"; fi
+rm -f kek-error.txt
 ```
 
-Then update as above, and keep the line in `.env` for good, like `AUTH_SECRET`. "No key found" means the stack never stored a file, so there is nothing to carry over.
+Then update as above, and keep the line in `.env` for good, like `AUTH_SECRET`. "No key stored" means the stack never stored a file, so there is nothing to carry over. Any other message means the key could not be read: check that the stack is running and try again before updating.
 
 New installs need nothing: SeaweedFS creates its key in the `seaweedfs-data` volume.
 

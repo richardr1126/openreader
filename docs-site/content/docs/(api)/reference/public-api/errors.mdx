@@ -14,7 +14,7 @@ description: Error shape, retries, and how files are served.
 | `409 DOCUMENT_PREPARING` | After `retryAfterMs` |
 | `409 AUDIOBOOK_BUILDING` | Once the file is ready |
 | `429` | After the `Retry-After` header, in seconds |
-| `503` | The worker is unavailable. Usually includes a retry hint. |
+| `503` | The worker or a voice provider can't be reached. After `Retry-After` when the response has one |
 | `503 AUDIOBOOK_BUSY` | Another request for the same document's audiobooks is still running |
 
 ## Ownership
