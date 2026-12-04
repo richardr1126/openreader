@@ -175,9 +175,6 @@ export function UploadMenuDialog({
       {/* TAB 1: File Uploader */}
       {activeTab === 'file' && (
         <div className="h-full flex flex-col gap-4 animate-fade-in">
-          <p className="text-xs text-soft leading-relaxed shrink-0">
-            Select files from your computer or drag and drop them anywhere. Supported formats include PDF, EPUB, TXT, and MD.
-          </p>
           <DocumentUploader
             folderId={folderId}
             className="flex-1 flex flex-col justify-center border-2 border-dashed border-line rounded-lg bg-surface-sunken hover:bg-surface-solid transition-colors duration-base"
