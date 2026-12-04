@@ -64,8 +64,15 @@ function sortIntoLines(items: PdfTextItem[]): PdfTextItem[][] {
       );
       const overlap = Math.min(anchor.y + anchor.height, item.y + item.height) - Math.max(anchor.y, item.y);
       // Font ascent changes the box top even on a shared baseline. Raised and
-      // lowered runs can have different baselines but still share the line band.
-      if (distance > baselineTolerance && overlap < Math.min(anchor.height, item.height) / 2) continue;
+      // lowered runs can share a line despite a smaller baseline offset. Tall
+      // drop caps are the exception when they touch the start of the body run.
+      const [tall, short] = item.height > anchor.height ? [item, anchor] : [anchor, item];
+      const touchesDropCap = tall.height > 2 * short.height
+        && tall.x <= short.x
+        && short.x - (tall.x + tall.width) <= baselineTolerance;
+      const sharesLineBand = overlap >= short.height / 2
+        && (distance <= short.height || touchesDropCap);
+      if (distance > baselineTolerance && !sharesLineBand) continue;
       if (distance < bestDistance) {
         best = line;
         bestDistance = distance;

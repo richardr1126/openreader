@@ -82,6 +82,16 @@ describe('mergeTextWithRegions', () => {
     expect(block?.text).toBe('A quantum money scheme specifies Let x2+y1 be the result. The next line.');
   });
 
+  test('keeps overlapping boxes on separate baselines in top-to-bottom order', () => {
+    const region: LayoutRegion = { bbox: box(0, 0, 200, 200), label: 'text' };
+    const [block] = mergeTextWithRegions([region], [
+      { ...item('First', 80, 100, 24, 12), baseline: 110 * S },
+      { ...item('Second', 10, 104, 58, 24), baseline: 124 * S },
+    ]);
+
+    expect(block?.text).toBe('First Second');
+  });
+
   test('keeps selectable text inside detected graphic regions under the graphic kind', () => {
     const regions: LayoutRegion[] = [
       { bbox: box(55, 100, 400, 120), label: 'paragraph_title' },
