@@ -59,7 +59,8 @@ general cross-origin access.
 3. Done: version archive; `versioned_docs/`, the Docusaurus workflows and
    `scripts/build-changelog-feed.mjs` removed; root `docs:*` scripts and Docs
    Check (typecheck and build) updated.
-4. Compare every old URL and fragment against the preview; CodeRabbit; full tests.
+4. Done: every old URL and fragment checked against a local build, CodeRabbit,
+   full Vitest and Playwright. Left: check the Vercel preview before the DNS switch.
 
 ## Deployment, owner-coordinated
 
