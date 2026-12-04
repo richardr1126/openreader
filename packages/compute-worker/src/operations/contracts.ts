@@ -22,6 +22,8 @@ export type {
  * version is added here rather than replacing the old one.
  */
 export const PDF_PARSER_VERSIONS = [
+  // Reads text that a page's /Rotate turns upright, as on landscape pages.
+  'pp-doclayoutv3-onnx@800+pdfjs@4.8.69+graphic-text-v1+visual-lines-v2+page-rotation-v1',
   // Keeps subscripts with their word when a citation marker sits higher on the line.
   'pp-doclayoutv3-onnx@800+pdfjs@4.8.69+graphic-text-v1+visual-lines-v2',
   // Keeps mixed-font runs and inline math in their visual line (#263).
