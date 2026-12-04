@@ -136,7 +136,7 @@ Adding a `cluster` block to a standalone server does not move its streams.
 
 1. Stop the worker.
 2. Back up every stream except `KV_OPENREADER_READER_PRESENCE`, which is no longer used.
-3. Restore each into the new cluster: `nats stream restore --replicas 3`. Check the replica counts.
+3. Restore each backup into the new cluster: `nats stream restore <backup-directory> --replicas 3`. Check the replica counts.
 4. Point the worker at the new cluster, then start it.
 
 </Accordion>

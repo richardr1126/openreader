@@ -22,7 +22,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ### Follow it
 
-Read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` until `downloadUrl` is present.
+Read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` until `downloadUrl` is present. If generation stops (see [Progress](#progress)), POST again to resume.
 
 </Step>
 <Step>

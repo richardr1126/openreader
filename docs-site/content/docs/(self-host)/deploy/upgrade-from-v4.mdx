@@ -73,7 +73,7 @@ Replace your old command with this one. Keep the same volume, `BASE_URL`, and `A
 ```bash
 docker pull ghcr.io/richardr1126/openreader:latest
 docker rm openreader   # removes the old container only; the volume is kept
-docker run --name openreader \
+docker run -d --name openreader \
   --restart unless-stopped \
   -p 3003:3003 \
   -p 8081:8081 \
@@ -91,7 +91,7 @@ docker run --name openreader \
 | `COMPUTE_WORKER_HOST=0.0.0.0` | Only v5.0 images need it. It does no harm later. |
 
 - **Off localhost:** add `-e COMPUTE_WORKER_PUBLIC_URL=http://<your-host>:8081`, or your HTTPS worker address.
-- **Keep:** any `API_BASE` and `API_KEY` options. They add a provider only while there are none.
+- **Keep:** any `POSTGRES_URL` and other `S3_*` options for an external database or storage, and any `API_BASE` and `API_KEY` options (they add a provider only while there are none).
 - **Remove:** `-e ADMIN_EMAILS` and `-e S3_ENDPOINT`. With external storage, rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT`.
 
 </Tab>

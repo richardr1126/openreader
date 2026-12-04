@@ -89,7 +89,9 @@ Browsers also keep copies of documents, previews and audio to load faster. Clear
 
 ## Inspect playback audio
 
-<Tabs groupId="tts-segment-storage-access-cli" items={['AWS S3', 'Embedded / MinIO / R2 / etc']}>
+With external storage, list a document's cached audio with the AWS CLI, using your `S3_*` values and the same keys as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+
+<Tabs groupId="tts-segment-storage-access-cli" items={['AWS S3', 'MinIO / R2 / etc']}>
   <Tab value="AWS S3">
 
 ```bash
@@ -97,7 +99,7 @@ aws s3 ls "s3://$S3_BUCKET/$S3_PREFIX/tts_playback_segments_audio_v1/" --recursi
 ```
 
   </Tab>
-  <Tab value="Embedded / MinIO / R2 / etc">
+  <Tab value="MinIO / R2 / etc">
 
 ```bash
 aws s3 ls "s3://$S3_BUCKET/$S3_PREFIX/tts_playback_segments_audio_v1/" --recursive --endpoint-url "$S3_INTERNAL_ENDPOINT" | grep "/docs/<document-id>/"

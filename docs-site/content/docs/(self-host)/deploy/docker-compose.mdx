@@ -121,12 +121,11 @@ In the full stacks, the worker shares the OpenReader container's network, so the
 
 ## Open it from other devices
 
-Set both addresses to your Docker host's LAN IP, in `.env` or on the command line:
+Set both addresses to your Docker host's LAN IP in `examples/docker/.env`, so every later `up` keeps them, then run `up -d` again:
 
-```bash
-BASE_URL=http://192.168.0.XXX:3003 \
-COMPUTE_WORKER_PUBLIC_URL=http://192.168.0.XXX:8081 \
-docker compose -f examples/docker/compose.yml up -d
+```dotenv
+BASE_URL=http://192.168.0.XXX:3003
+COMPUTE_WORKER_PUBLIC_URL=http://192.168.0.XXX:8081
 ```
 
 Allow inbound TCP `3003` and `8081`. Behind HTTPS, both addresses must be HTTPS, or browsers block the audio.
@@ -142,7 +141,7 @@ docker compose -f examples/docker/compose.yml pull
 docker compose -f examples/docker/compose.yml up -d
 ```
 
-For the local builds, run `up -d --build` instead of `pull`.
+For the local builds, update the checkout with `git pull`, then run `up -d --build` instead of `pull`.
 
 <Callout type="error" title="Never use docker compose down -v">
 
@@ -158,7 +157,7 @@ Those full stacks ran SeaweedFS 4.18; newer ones run 4.48, which keeps its encry
 
 ```bash
 KEK=$(docker compose -f examples/docker/compose.full.yml exec -T seaweedfs wget -qO- http://127.0.0.1:8888/etc/s3/sse_kek 2>kek-error.txt)
-if [ "${#KEK}" -eq 64 ]; then echo "WEED_S3_SSE_KEK=$KEK" >> examples/docker/.env
+if [ "${#KEK}" -eq 64 ]; then printf '\nWEED_S3_SSE_KEK=%s\n' "$KEK" >> examples/docker/.env
 elif grep -q "404 Not Found" kek-error.txt; then echo "No key stored"
 else cat kek-error.txt; echo "Could not read the key; do not update yet"; fi
 rm -f kek-error.txt
@@ -178,7 +177,7 @@ WRAPPED=$($F exec -T seaweedfs wget -qO- http://127.0.0.1:8888/etc/s3/sse_kek)
 PASSPHRASE=$($F exec -T seaweedfs cat /data/.mini_kek_passphrase)
 KEK=$($F exec -T openreader node --input-type=module -e "import { unwrapWeedFilerKek } from '/opt/openreader/bootstrap/src/embedded-seaweedfs.mjs'; console.log(unwrapWeedFilerKek(process.argv[1], process.argv[2]))" "$WRAPPED" "$PASSPHRASE")
 if [ "${#KEK}" -eq 64 ]; then
-  echo "WEED_S3_SSE_KEK=$KEK" >> examples/docker/.env
+  printf '\nWEED_S3_SSE_KEK=%s\n' "$KEK" >> examples/docker/.env
   $F up -d
 else
   echo "Recovery failed; .env was not changed"
