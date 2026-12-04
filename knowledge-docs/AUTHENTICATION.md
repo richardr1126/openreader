@@ -309,11 +309,6 @@ POSTGRES_URL
 SQLITE_DB_PATH
 ```
 
-The worker derives a domain-separated segment-text fingerprint subkey from
-`TTS_PLAYBACK_TOKEN_SECRET`. This replaces the former incidental use of
-`AUTH_SECRET` without adding another deployment secret or reusing the playback
-token directly as the text HMAC key.
-
 ### Embedded worker
 
 Bootstrap supplies the embedded worker child process with the local broker URL
@@ -386,7 +381,7 @@ Each secret has a distinct operational effect:
 | `AUTH_SECRET` | Existing Better Auth sessions and stored provider ciphertext are affected under the existing v4 contract |
 | `COMPUTE_WORKER_TOKEN` | App-to-worker control calls fail until app and worker agree |
 | `COMPUTE_CREDENTIAL_BROKER_TOKEN` | Worker credential resolution fails until app and worker agree |
-| `TTS_PLAYBACK_TOKEN_SECRET` | Existing signed playback URLs become invalid until new sessions issue new URLs; segment text fingerprints also rotate and may be regenerated |
+| `TTS_PLAYBACK_TOKEN_SECRET` | Existing signed playback URLs become invalid until new sessions issue new URLs; cached audio is unaffected |
 
 Rotation is coordinated configuration replacement followed by app and
 worker restart. Dual-token acceptance is not added preemptively. If zero-downtime

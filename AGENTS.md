@@ -17,7 +17,7 @@ intermediate implementation. v5.0.0 has shipped (tagged 2026-09-17), so released
 v5 data and behavior now need the same care as v4: do not break stored data or the
 documented upgrade path. Still delete superseded code rather than retaining
 duplicate logic or dead fallback paths. Preserve released v4 data and the
-documented v4-to-v5 upgrade (`docs-site/docs/deploy/upgrade-from-v4.md`).
+documented v4-to-v5 upgrade (`docs-site/content/docs/(self-host)/deploy/upgrade-from-v4.mdx`).
 
 The owner creates version bumps, tags, and releases. Do not bump the root package
 version or tag a release unless asked.
