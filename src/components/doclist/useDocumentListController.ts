@@ -124,10 +124,12 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     });
   }, [preferencesKey, queryClient]);
 
+  const sidebarNavigation = useRef(0);
   const updateListState = useCallback((
     patch: Partial<NormalizedDocumentListState>,
     persistImmediately = false,
   ) => {
+    if (patch.sidebarFilter !== undefined) sidebarNavigation.current++;
     queryClient.setQueryData<PreferencesResponse>(preferencesKey, (previous) => ({
       preferences: {
         ...(previous?.preferences ?? {}),
@@ -192,10 +194,11 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   }, [folderState.move, selection]);
 
   const dropOnFolder = useCallback(async (folderId: string, item: DocumentDragItem) => {
+    const navigation = ++sidebarNavigation.current;
     selection.clear();
     try {
       await folderState.move.mutateAsync({ documentIds: item.docs.map((document) => document.id), folderId });
-      updateListState({ sidebarFilter: `folder:${folderId}` });
+      if (navigation === sidebarNavigation.current) updateListState({ sidebarFilter: `folder:${folderId}` });
     } catch (error) {
       console.error('Failed to move documents:', error);
     }
@@ -221,13 +224,14 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       || suggestFolderName(pendingMerge.sources[0], pendingMerge.target);
     const documentIds = [...pendingMerge.sources, pendingMerge.target].map((document) => document.id);
     const folderId = createClientId();
+    const navigation = ++sidebarNavigation.current;
     setPendingMerge(null);
     setNewFolderName('');
     selection.clear();
     try {
       // Fetch the destination only after the folder and its documents are committed.
       await folderState.create.mutateAsync({ id: folderId, name, documentIds });
-      updateListState({ sidebarFilter: `folder:${folderId}` });
+      if (navigation === sidebarNavigation.current) updateListState({ sidebarFilter: `folder:${folderId}` });
     } catch (error) {
       console.error('Failed to create folder:', error);
     }
@@ -253,11 +257,12 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       return;
     }
     const folderId = createClientId();
+    const navigation = ++sidebarNavigation.current;
     selection.clear();
     try {
       // Fetch the destination only after the folder and its documents are committed.
       await folderState.create.mutateAsync({ id: folderId, name, documentIds });
-      updateListState({ sidebarFilter: `folder:${folderId}` });
+      if (navigation === sidebarNavigation.current) updateListState({ sidebarFilter: `folder:${folderId}` });
     } catch (error) {
       console.error('Failed to create folder:', error);
     }

@@ -96,3 +96,12 @@ test('browser sign-in uses PKCE and accepts only the exact callback and matching
     assert.equal(browserAuthorizationResult(pending, value), null);
   }
 });
+
+
+test('refresh keeps unchanged scopes only when the response omits scope', () => {
+  const previous = ['documents:read', 'documents:write'];
+  const token = { access_token: 'refreshed', expires_in: 900 };
+  assert.deepEqual(tokenRecord(token, 0, previous).scopes, previous);
+  assert.deepEqual(tokenRecord({ ...token, scope: 'documents:read' }, 0, previous).scopes, ['documents:read']);
+  assert.deepEqual(tokenRecord({ ...token, scope: '' }, 0, previous).scopes, []);
+});

@@ -40,7 +40,7 @@ async function startConnection(value, enableReader) {
     }
     const details = await browserAuthorization(endpoints, clientId, redirectUri, scopes, endpoints.scopeSelection && !enableReader);
     const reuse = old.origin === origin && old.clientId === clientId;
-    const next = { origin, endpoints, clientId, connectionKind: 'browser', token: reuse ? old.token : null, accountId: reuse ? old.accountId : null,
+    const next = { origin, endpoints, clientId, connectionKind: 'browser', token: reuse ? old.token : null, accountId: reuse ? old.accountId : null, connectionId: reuse ? old.connectionId : null,
       pending: { kind: 'browser', ...details, expires: Date.now() + 10 * 60 * 1000 } };
     await write(next);
     return publicState(next);
@@ -57,7 +57,16 @@ async function startConnection(value, enableReader) {
     if (typeof client.client_id !== 'string' || !client.client_id) throw new Error('OpenReader did not return a client ID.');
     clientId = client.client_id;
   }
-  const code = await request(origin, endpoints.device, { form: { client_id: clientId, scope: scopes.join(' '), resource: endpoints.resource } });
+  let code;
+  try {
+    code = await request(origin, endpoints.device, { form: { client_id: clientId, scope: scopes.join(' '), resource: endpoints.resource } });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'invalid_client' && old.origin === origin && old.clientId === clientId) {
+      await write({ origin });
+      throw new Error('This OpenReader connection ended. Connect again to register a new one.');
+    }
+    throw error;
+  }
   if (typeof code.device_code !== 'string' || typeof code.user_code !== 'string' ||
       typeof code.verification_uri !== 'string' || !Number.isFinite(code.expires_in) || code.expires_in <= 0) {
     throw new Error('OpenReader did not return a usable sign-in code.');
@@ -73,6 +82,7 @@ async function startConnection(value, enableReader) {
   const nextState = { origin, endpoints, clientId, connectionKind: 'device',
     token: reuse ? old.token : null,
     accountId: reuse ? old.accountId : null,
+    connectionId: reuse ? old.connectionId : null,
     pending: { deviceCode: code.device_code, userCode: code.user_code,
       verifyUrl: verifyUrl.href,
       expires: now + code.expires_in * 1000, interval, next: now + interval } };
@@ -87,7 +97,7 @@ async function acceptToken(state, token, connectionKind) {
     const me = await request(state.origin, '/api/v1/me', { accessToken: credentials.value }).catch(() => null);
     if (typeof me?.id === 'string') accountId = me.id;
   }
-  const next = { ...state, pending: null, connectionProblem: null, connectionKind, token: credentials, accountId };
+  const next = { ...state, pending: null, connectionProblem: null, connectionKind, token: credentials, accountId, connectionId: crypto.randomUUID() };
   await write(next);
   return publicState(next);
 }
@@ -150,27 +160,41 @@ async function poll() {
       await write({ ...state, pending: { ...pending, interval, next: Date.now() + interval } });
       return publicState(state);
     }
-    if (error instanceof ApiError && error.status < 500) await write({ ...state, pending: null });
+    if (error instanceof ApiError && error.status < 500) {
+      if (error.code === 'invalid_client' && clientId !== EXTENSION_CLIENT_ID) await write({ origin });
+      else await write({ ...state, pending: null });
+    }
     throw error;
   }
 }
 
-function access(force = false) {
+function requireSameConnection(state, expected) {
+  if (!expected) return;
+  if (state.origin !== expected.origin || (state.accountId ?? null) !== (expected.accountId ?? null)
+      || ('clientId' in expected && state.clientId !== expected.clientId)
+      || ('connectionId' in expected && (state.connectionId ?? null) !== (expected.connectionId ?? null))) {
+    throw new Error('The active connection changed. Try again.');
+  }
+}
+
+function access(expected, rejectedToken) {
   return serial(async () => {
     const state = await read();
+    requireSameConnection(state, expected);
     if (!state.token) throw new Error('Connect to OpenReader first.');
-    if (!force && state.token.expires > Date.now() + 30000) return state;
+    if (state.token.value !== rejectedToken && state.token.expires > Date.now() + 30000) return state;
     if (!state.token.refresh) throw new Error('Your session expired. Disconnect and sign in again.');
     try {
       const token = await request(state.origin, state.endpoints.token, { form: {
         client_id: state.clientId, grant_type: 'refresh_token', resource: state.endpoints.resource, refresh_token: state.token.refresh,
       } });
-      const next = { ...state, token: tokenRecord(token) };
+      const next = { ...state, token: tokenRecord(token, Date.now(), state.token.scopes) };
       await write(next);
       return next;
     } catch (error) {
       if (error instanceof ApiError && ['invalid_grant', 'invalid_client'].includes(error.code)) {
-        await write({ ...state, token: null, accountId: null });
+        const clientId = error.code === 'invalid_client' && state.clientId !== EXTENSION_CLIENT_ID ? null : state.clientId;
+        await write({ ...state, clientId, pending: null, token: null, accountId: null, connectionId: null });
         throw new Error('Your OpenReader authorization ended. Connect again.');
       }
       throw error;
@@ -179,18 +203,13 @@ function access(force = false) {
 }
 
 async function apiCall(path, json, expected) {
-  let connection = await access();
-  if (expected && (connection.origin !== expected.origin || (connection.accountId ?? null) !== expected.accountId)) {
-    throw new Error('The active connection changed. Try again.');
-  }
-  const call = () => request(connection.origin, '/api/v1' + path, { accessToken: connection.token.value, json });
-  try { return await call(); } catch (error) {
+  const original = await access(expected);
+  const call = connection => request(connection.origin, '/api/v1' + path, { accessToken: connection.token.value, json });
+  try { return await call(original); } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
-    const current = await read();
-    if (current.origin !== connection.origin || current.clientId !== connection.clientId ||
-        current.accountId !== connection.accountId || !current.token) throw new Error('The active connection changed. Try again.');
-    connection = await access(current.token.value === connection.token.value);
-    return call();
+    // Check identity inside the same queue that rotates credentials.
+    const current = await access({ ...original, connectionId: original.connectionId ?? null }, original.token.value);
+    return call(current);
   }
 }
 
@@ -207,28 +226,29 @@ const handlers = {
     const state = { origin: old.origin, clientId: old.clientId, connectionKind: old.connectionKind };
     await write(state); return publicState(state);
   }),
-  folders: async () => {
+  folders: async ({ origin, accountId, connectionId }) => {
     const data = [];
     let cursor;
     for (let page = 0; page < 10; page += 1) {
-      const result = await apiCall('/folders?limit=100' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+      const result = await apiCall('/folders?limit=100' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), undefined, { origin, accountId, connectionId });
       data.push(...result.data);
       if (!result.nextCursor || result.nextCursor === cursor) break;
       cursor = result.nextCursor;
     }
     return data;
   },
-  recentlyAdded: async ({ origin, accountId }) => {
-    const page = await apiCall('/documents?sort=added&limit=5', undefined, { origin, accountId });
+  recentlyAdded: async ({ origin, accountId, connectionId }) => {
+    const page = await apiCall('/documents?sort=added&limit=5', undefined, { origin, accountId, connectionId });
     // Pre-sort instances ignore unknown query parameters. Never present their
     // ID-ordered results as the most recent documents.
     return page.sort === 'added' && Array.isArray(page.data) ? page.data.slice(0, 5) : [];
   },
-  preparePdf: async ({ file, origin, accountId }) => {
+  preparePdf: async ({ file, origin, accountId, connectionId }) => {
     if (typeof file?.name !== 'string' || !/\.pdf$/i.test(file.name) || !Number.isSafeInteger(file.size) || file.size <= 0) {
       throw new Error('Choose a non-empty PDF.');
     }
-    const prepared = await apiCall('/uploads', file, { origin, accountId });
+    const expected = { origin, accountId, connectionId };
+    const prepared = await apiCall('/uploads', file, expected);
     const url = new URL(prepared.url, origin);
     if (url.username || url.password || !(url.origin === origin || url.protocol === 'https:')) throw new Error('OpenReader returned an unsafe upload address.');
     const headers = { 'Content-Type': prepared.headers?.['Content-Type'] || 'application/pdf' };
@@ -236,23 +256,22 @@ const handlers = {
       if (url.pathname !== '/api/v1/uploads/' + encodeURIComponent(prepared.id) + '/file' || url.search || url.hash) {
         throw new Error('OpenReader returned an invalid upload path.');
       }
-      const connection = await access();
-      if (connection.origin !== origin || (connection.accountId ?? null) !== accountId) throw new Error('The active connection changed. Try again.');
+      const connection = await access(expected);
       headers.Authorization = 'Bearer ' + connection.token.value;
     }
     return { id: prepared.id, url: url.href, headers };
   },
-  save: async ({ document, origin, accountId }) => {
-    const expected = { origin, accountId };
+  save: async ({ document, origin, accountId, connectionId }) => {
+    const expected = { origin, accountId, connectionId };
     const saved = await apiCall('/documents', document, expected);
     if (!saved.id || saved.statusUrl) throw new Error('OpenReader hasn’t finished preparing this document. Check your library.');
     try { return await apiCall('/documents/' + encodeURIComponent(saved.id), undefined, expected); }
     catch { return saved; } // Creation succeeded; discovery failure must not suggest retrying the write.
   },
-  reader: () => apiCall('/reader'),
-  command: async ({ command, documentId, origin, accountId }) => {
+  reader: ({ origin, accountId, connectionId }) => apiCall('/reader', undefined, { origin, accountId, connectionId }),
+  command: async ({ command, documentId, origin, accountId, connectionId }) => {
     if (!['play', 'pause'].includes(command)) throw new Error('Unknown playback command.');
-    const expected = { origin, accountId };
+    const expected = { origin, accountId, connectionId };
     const current = await apiCall('/reader', undefined, expected);
     if (current.source !== 'live' || current.open !== 'reader' || current.document?.id !== documentId) return { outcome: 'not_open' };
     return apiCall('/reader/commands', { type: command }, expected);

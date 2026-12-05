@@ -47,6 +47,15 @@ class ViewController: NSViewController, WKNavigationDelegate, WKScriptMessageHan
 
         SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionBundleIdentifier) { error in
             DispatchQueue.main.async {
+                if let error {
+                    let alert = NSAlert(error: error)
+                    if let window = self.view.window {
+                        alert.beginSheetModal(for: window)
+                    } else {
+                        alert.runModal()
+                    }
+                    return
+                }
                 NSApplication.shared.terminate(nil)
             }
         }

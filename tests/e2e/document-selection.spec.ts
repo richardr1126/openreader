@@ -63,3 +63,34 @@ test('anonymous user selects documents, moves them into a folder, and deletes in
   await expect(page.getByRole('status').filter({ hasText: 'items' })).toContainText('0 items');
   await expect(bar).toBeHidden();
 });
+
+test('a folder write does not override later sidebar navigation', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, [resolve('tests/files/sample.md')]);
+
+  let releaseSave!: () => void;
+  let requestStarted!: () => void;
+  const pending = new Promise<void>(resolve => { releaseSave = resolve; });
+  const intercepted = new Promise<void>(resolve => { requestStarted = resolve; });
+  await page.route('**/api/v1/folders', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    requestStarted();
+    await pending;
+    await route.continue();
+  });
+
+  await page.getByRole('checkbox', { name: 'Select sample.md', exact: true }).click();
+  await page.getByRole('toolbar', { name: 'Selected documents' }).getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New folder…', exact: true }).click();
+  await page.getByRole('textbox').fill('Later folder');
+  try {
+    await page.keyboard.press('Enter');
+    await intercepted;
+    await page.getByRole('button', { name: 'PDF', exact: true }).click();
+  } finally { releaseSave(); }
+
+  await expect(page.getByRole('button', { name: 'Later folder 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'sample.md', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Later folder 1', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'sample.md', exact: true })).toBeVisible();
+});

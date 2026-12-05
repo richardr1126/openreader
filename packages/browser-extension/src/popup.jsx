@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DEFAULT_ORIGIN, readerControls } from './api.js';
 import { createImport } from './capture-model.js';
@@ -39,7 +39,9 @@ function Popup() {
   const [pdfFile, setPdfFile] = useState(null);
   const [saved, setSaved] = useState(null);
   const [recentlyAdded, setRecentlyAdded] = useState(null);
-  const [reader, setReader] = useState(null);
+  const [readerResult, setReader] = useState(null);
+  const readerRequest = useRef(0);
+  const captureEdits = useRef({});
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
   const [notice, setNotice] = useState('');
@@ -66,11 +68,12 @@ function Popup() {
     activeCapture().then(value => {
       if (!alive) return;
       setCapture(value);
-      const initial = value.initialMode || (value.article ? 'article' : value.selection ? 'selection' : 'link');
-      setMode(initial);
-      setTitle(value.title || '');
-      setUrl(value.url || '');
-      setDraft(initial === 'selection' ? value.selection || '' : value.article || '');
+      const edited = captureEdits.current;
+      const initial = edited.mode || value.initialMode || (value.article ? 'article' : value.selection ? 'selection' : 'link');
+      if (!edited.mode) setMode(initial);
+      if (!edited.title) setTitle(value.title || '');
+      if (!edited.url) setUrl(value.url || '');
+      if (!edited.draft) setDraft(initial === 'selection' ? value.selection || '' : value.article || '');
     }).catch(error => { if (alive) { setCapture({}); setProblem(errorText(error)); } });
     return () => { alive = false; };
   }, [screen, session?.connected, capture]);
@@ -78,13 +81,14 @@ function Popup() {
     if (!session?.connected) { setFolders([]); return; }
     let alive = true;
     setFolderError('');
-    Promise.all([rpc('folders'), preferredFolder(session).catch(() => '')]).then(([items, previous]) => {
+    setFolders([]); setFolder('');
+    Promise.all([rpc('folders', { origin: session.origin, accountId: session.accountId, connectionId: session.connectionId }), preferredFolder(session).catch(() => '')]).then(([items, previous]) => {
       if (alive) { setFolders(items); setFolder(items.some(item => item.id === previous) ? previous : ''); }
     }).catch(error => {
       if (alive) { setFolders([]); setFolderError(errorText(error)); }
     });
     return () => { alive = false; };
-  }, [session?.connected, session?.origin, session?.accountId]);
+  }, [session?.connected, session?.origin, session?.accountId, session?.connectionId]);
   useEffect(() => {
     if (!session?.pending) return;
     let alive = true;
@@ -106,28 +110,41 @@ function Popup() {
     return () => { alive = false; clearInterval(timer); };
   }, [Boolean(session?.pending), session?.origin]);
 
-  async function loadReader() { setReader(null); setReader(await rpc('reader')); }
+  const instance = session?.origin || DEFAULT_ORIGIN;
+  const accountId = session?.accountId ?? null;
+  const connectionId = session?.connectionId ?? null;
+  const readerKey = JSON.stringify([instance, accountId, connectionId]);
+  const reader = readerResult?.key === readerKey ? readerResult.value : null;
+  async function loadReader() {
+    const id = ++readerRequest.current;
+    setReader(null);
+    try {
+      const value = await rpc('reader', { origin: instance, accountId, connectionId });
+      if (id === readerRequest.current) setReader({ key: readerKey, value });
+    } catch (error) {
+      if (id === readerRequest.current) throw error;
+    }
+  }
   useEffect(() => {
     if (screen !== 'reader' || !session?.readerEnabled || session.pending) return;
     let active = true;
-    rpc('reader').then(value => { if (active) setReader(value); }).catch(error => { if (active) setProblem(errorText(error)); });
-    return () => { active = false; };
-  }, [screen, session?.readerEnabled, Boolean(session?.pending)]);
+    loadReader().catch(error => { if (active) setProblem(errorText(error)); });
+    return () => { active = false; readerRequest.current++; };
+  }, [screen, session?.readerEnabled, Boolean(session?.pending), readerKey]);
 
-  const instance = session?.origin || DEFAULT_ORIGIN;
-  const accountId = session?.accountId;
   const canListRecent = session?.connected && !session.pending && screen === 'save' && !!accountId;
   useEffect(() => {
     if (!canListRecent) return;
     let active = true;
-    const show = documents => { if (active) setRecentlyAdded({ instance, accountId, documents }); };
-    rpc('recentlyAdded', { origin: instance, accountId }).then(documents => show(documents ?? [])).catch(() => show([]));
+    const show = documents => { if (active) setRecentlyAdded({ key: readerKey, documents }); };
+    rpc('recentlyAdded', { origin: instance, accountId, connectionId }).then(documents => show(documents ?? [])).catch(() => show([]));
     return () => { active = false; };
-  }, [accountId, canListRecent, instance, saved]);
-  const recentDocuments = canListRecent && recentlyAdded?.instance === instance && recentlyAdded.accountId === accountId
+  }, [accountId, canListRecent, connectionId, instance, readerKey, saved]);
+  const recentDocuments = canListRecent && recentlyAdded?.key === readerKey
     ? recentlyAdded.documents : [];
 
   function changeMode(choice) {
+    captureEdits.current.mode = choice;
     setMode(choice); setDraft(choice === 'selection' ? capture?.selection || '' : capture?.article || '');
     if (choice !== 'pdf') setPdfFile(null);
     setProblem(''); setNotice(''); setSaved(null);
@@ -142,7 +159,7 @@ function Popup() {
   const commit = listen => run('save', async () => {
     const uploadId = mode === 'pdf' && pdfFile ? await uploadPdf(session, pdfFile, title) : null;
     const document = createImport({ mode: uploadId ? 'file' : mode, name: title, text: draft, url, folderId: folder, uploadId });
-    const result = await rpc('save', { document, origin: instance, accountId: session.accountId });
+    const result = await rpc('save', { document, origin: instance, accountId, connectionId });
     setSaved(result);
     void preferredFolder(session, folder).catch(() => {});
     if (listen) {
@@ -152,7 +169,7 @@ function Popup() {
   });
   const control = () => run('reader', async () => {
     const command = reader?.playback === 'playing' ? 'pause' : 'play';
-    const { outcome } = await rpc('command', { command, documentId: reader.document.id, origin: instance, accountId: session.accountId });
+    const { outcome } = await rpc('command', { command, documentId: reader.document.id, origin: instance, accountId, connectionId });
     if (outcome === 'needs_user_gesture') {
       setNotice('Your browser needs a click in the OpenReader tab. Press Play there.');
       await openInstance(instance, reader.webUrl, true);
@@ -222,13 +239,13 @@ function Popup() {
         {!capture && <p className="muted" role="status">Checking this tab…</p>}
         {capture?.notice && <p className="muted">{capture.notice}</p>}
         {hasText && capture && !draft && <p className="muted">No {mode === 'selection' ? 'selection' : 'article text'} found. You can paste text in Preview or switch to Link.</p>}
-        {(mode === 'link' || mode === 'pdf' && !pdfFile) && <label>{mode === 'pdf' ? 'Public PDF URL' : 'Web URL'}<input type="url" value={url} placeholder="https://…" onChange={event => setUrl(event.target.value)} /></label>}
+        {(mode === 'link' || mode === 'pdf' && !pdfFile) && <label>{mode === 'pdf' ? 'Public PDF URL' : 'Web URL'}<input type="url" value={url} placeholder="https://…" onChange={event => { captureEdits.current.url = true; setUrl(event.target.value); }} /></label>}
         {mode === 'pdf' && <label>Or choose a PDF file<input type="file" accept=".pdf,application/pdf" onChange={event => {
           const file = event.target.files?.[0] ?? null;
           setPdfFile(file);
-          if (file) setTitle(file.name.replace(/\.pdf$/i, ''));
+          if (file) { captureEdits.current.title = true; setTitle(file.name.replace(/\.pdf$/i, '')); }
         }} /></label>}
-        <label>Title<input value={title} maxLength={180} placeholder="Document title" onChange={event => setTitle(event.target.value)} /></label>
+        <label>Title<input value={title} maxLength={180} placeholder="Document title" onChange={event => { captureEdits.current.title = true; setTitle(event.target.value); }} /></label>
         <label>Folder
           <span className="folder-picker">
             <select value={folder} onChange={event => setFolder(event.target.value)}>
@@ -241,7 +258,7 @@ function Popup() {
         {folderError && <p className="muted">Couldn’t load folders: {folderError}</p>}
         {hasText && <button className="quiet preview" aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? 'Hide' : 'Preview and edit'}{!preview && draft ? ' · ' + draft.length.toLocaleString() + ' characters' : ''}</button>}
         {hasText && preview && <>
-          <label>Text to save<textarea rows="6" value={draft} onChange={event => setDraft(event.target.value)}
+          <label>Text to save<textarea rows="6" value={draft} onChange={event => { captureEdits.current.draft = true; setDraft(event.target.value); }}
             aria-describedby={mode === 'article' && draft.includes('![') ? 'image-preview-note' : undefined} /></label>
           {mode === 'article' && draft.includes('![') && <p id="image-preview-note" className="muted">Images are shown as links here. OpenReader can display them in the saved article.</p>}
         </>}

@@ -103,17 +103,18 @@ export async function discover(origin) {
   };
 }
 
-export function tokenRecord(token, now = Date.now()) {
+export function tokenRecord(token, now = Date.now(), previousScopes = []) {
   if (typeof token.access_token !== 'string' || !Number.isFinite(token.expires_in) || token.expires_in <= 0) {
     throw new Error('OpenReader returned an invalid session.');
   }
   return { value: token.access_token, refresh: token.refresh_token ?? null,
-    expires: now + token.expires_in * 1000, scopes: String(token.scope ?? '').split(/\s+/).filter(Boolean) };
+    expires: now + token.expires_in * 1000, scopes: typeof token.scope === 'string' ? token.scope.split(/\s+/).filter(Boolean) : [...previousScopes] };
 }
 
 export const publicState = state => ({
   origin: state.origin, connected: Boolean(state.token),
   accountId: state.accountId ?? null,
+  connectionId: state.connectionId ?? null,
   saveEnabled: Boolean(state.token && SAVE_SCOPES.every(scope => state.token.scopes.includes(scope))),
   connectionProblem: state.connectionProblem ?? null,
   readerEnabled: Boolean(state.token && READER_SCOPES.every(scope => state.token.scopes.includes(scope))),

@@ -121,9 +121,9 @@ export async function preferredFolder(session, value) {
 
 export async function uploadPdf(session, file, title) {
   if (isPreview) return 'preview';
-  const { origin, accountId } = session;
+  const { origin, accountId, connectionId } = session;
   const name = (title.trim().replace(/\.pdf$/i, '') || file.name.replace(/\.pdf$/i, '')) + '.pdf';
-  const upload = await rpc('preparePdf', { origin, accountId, file: { name, size: file.size, lastModified: file.lastModified } });
+  const upload = await rpc('preparePdf', { origin, accountId, connectionId, file: { name, size: file.size, lastModified: file.lastModified } });
   const url = new URL(upload.url);
   // Never forward an instance bearer token to a separate storage origin.
   if (upload.headers.Authorization && url.origin !== origin) throw new Error('The transfer address changed.');
