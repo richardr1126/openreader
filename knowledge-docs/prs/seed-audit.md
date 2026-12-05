@@ -30,24 +30,22 @@ the environment variable reference.
 
 ## Problems found
 
-1. **The full example pins a default to a provider it doesn't create.**
-   `examples/openreader-seed.json` sets `defaultTtsProvider` to `custom-openai`,
-   the schema's placeholder, while its only provider is `default-openai`. Without
-   the row, `resolveImplicitDefaultTtsProvider` would pick `default-openai`; with
-   it, the default points at nothing.
-2. **The two instructions on copying the example disagree.** The reference says
-   "Include only what you want to change". `.env.example` says to set
-   `RUNTIME_SEED_JSON` to "the complete JSON". Copying the whole file stores
-   every default as a `json-seed` row, so later changes to a default (the
-   changelog feed URL, the compute limit policy) never reach that instance.
-   Nothing marks the file as a reference rather than a starting point.
+1. Fixed on `docs-refresh`: `examples/openreader-seed.json` set
+   `defaultTtsProvider` to the schema placeholder `custom-openai` while its only
+   provider is `default-openai`; it now names `default-openai`.
+2. Partly fixed on `docs-refresh`: `.env.example` said to paste "the complete
+   JSON", against the reference's "Include only what you want to change". It now
+   says to copy only the sections you need. Copying the whole file stores every
+   default as a `json-seed` row, so later changes to a default (the changelog
+   feed URL, the compute limit policy) never reach that instance; the example
+   file itself still doesn't say it is a reference, not a starting point.
 3. **The OpenAI guide's env seed makes the wrong provider type.** `API_BASE` at
    `api.openai.com` creates an **OpenAI-compatible server**, not the **OpenAI**
    type, so it misses that type's models, voices and instructions support. The
    env seed can only make `custom-openai`; the JSON seed can make any type, and no
    guide shows it.
-4. **`.env.example`'s seed comment is out of date.** It lists runtime config,
-   providers and account email, not the Project Gutenberg server.
+4. Fixed on `docs-refresh`: `.env.example`'s seed comment left out the Project
+   Gutenberg server and called the seed "first-boot"; it runs on every start.
 5. **Two mechanisms with an interaction most readers miss.** A `providers` key,
    even `[]`, turns the env seed off. Each guide documents only the env seed, so a
    reader with a JSON seed for other settings can't tell why `API_BASE` stopped
@@ -77,8 +75,8 @@ Decide first, with the owner:
 
 Then, in either case:
 
-1. Fix the example: `defaultTtsProvider` names the provider it seeds, and the
-   docs and `.env.example` say to copy only the sections you need.
+1. Say on the reference and in the example's own context that it lists every
+   section for reference.
 2. Consider a test that every seeded `defaultTtsProvider` in the example and the
    Compose files names a provider in the same seed.
 3. Replace the guides' env accordions with a JSON `providers` entry per guide,
