@@ -1,4 +1,5 @@
 @import 'tailwindcss' source('../');
+@import './theme-colors.css';
 
 @plugin "@tailwindcss/typography";
 
@@ -163,13 +164,6 @@
 
 :root,
 html.light {
-  --background: #ffffff;
-  --foreground: #2d3748;
-  --base: #f7fafc;
-  --offbase: #e2e8f0;
-  --accent: #ef4444;
-  --secondary-accent: #ed6868;
-  --muted: #718096;
   --prism-gradient: linear-gradient(90deg,
     #fecaca,
     #f87171,
@@ -178,13 +172,6 @@ html.light {
 }
 
 html.dark {
-  --background: #111111;
-  --foreground: #ededed;
-  --base: #171717;
-  --offbase: #343434;
-  --accent: #f87171;
-  --secondary-accent: #eb6262;
-  --muted: #a3a3a3;
   --prism-gradient: linear-gradient(90deg,
     #fca5a5,
     #fb7185,
@@ -361,25 +348,6 @@ html.custom {
 
 :root {
   --shadow-rgb: 15 23 42;
-
-  --surface: var(--base);
-  --surface-solid: color-mix(in srgb, var(--base) 96%, var(--background));
-  --surface-sunken: color-mix(in srgb, var(--base) 80%, var(--background));
-
-  --line: color-mix(in srgb, var(--offbase) 70%, transparent);
-  --line-soft: color-mix(in srgb, var(--offbase) 45%, transparent);
-  --line-strong: var(--offbase);
-
-  --soft: color-mix(in srgb, var(--foreground) 74%, var(--muted));
-  --faint: color-mix(in srgb, var(--foreground) 52%, var(--muted));
-
-  --accent-wash: color-mix(in srgb, var(--accent) 12%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
-  --accent-strong: color-mix(in srgb, var(--accent) 88%, var(--foreground));
-
-  --danger: #dc2626;
-  --danger-strong: #b91c1c;
-  --danger-wash: color-mix(in srgb, var(--danger) 12%, transparent);
 
   --elev-1: 0 1px 2px rgb(var(--shadow-rgb) / 0.10);
   --elev-2: 0 6px 16px rgb(var(--shadow-rgb) / 0.16);

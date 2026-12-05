@@ -130,7 +130,7 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
 test('a verified app shows its logo from our domain, and falls back to no image', async ({ page }) => {
   const logoUrl = '/api/oauth/client-logo?client_id=connector';
   await page.route('**/api/oauth/request**', route => route.fulfill({ json: { clientId: 'https://connector.example/client.json', name: 'Connector',
-    scopes: ['documents:read'], apis: ['Public API'], destination: null, verifiedDomain: 'connector.example', logoUrl } }));
+    scopes: ['documents:read'], apis: ['Public API'], uncheckedScopes: [], destination: null, verifiedDomain: 'connector.example', logoUrl } }));
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
   let logoAvailable = true;
   await page.route(`**${logoUrl}`, route => logoAvailable ? route.fulfill({ contentType: 'image/png', body: png }) : route.fulfill({ status: 404 }));

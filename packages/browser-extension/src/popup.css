@@ -1,0 +1,76 @@
+@import '../../../src/app/theme-colors.css';
+
+@font-face {
+  font-family: Figtree;
+  src: url('../../../src/app/fonts/figtree.ttf') format('truetype');
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  font: 14px/1.45 Figtree, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+* { box-sizing: border-box; }
+/* Safari measures the document to choose the popover size. A viewport-relative
+   max-width can feed the initial narrow viewport back into that measurement. */
+html { min-width: 365px; background: var(--background); color: var(--foreground); }
+body { margin: 0; width: 365px; min-height: 128px; background: var(--background); color: var(--foreground); }
+#root { max-height: 535px; overflow: auto; background: var(--background); }
+p, h1, h2 { margin: 0; }
+h1 { font-size: 16px; line-height: 1.25; } h2 { font-size: 13px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, input, select, textarea { border: 1px solid var(--line); border-radius: 8px; background: var(--background); }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 5px 10px; cursor: pointer; font-weight: 600; }
+button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+button:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input, select, textarea { display: block; min-width: 0; width: 100%; padding: 7px 9px; margin-top: 4px; }
+textarea { resize: vertical; min-height: 95px; }
+label { display: block; font-size: 12px; font-weight: 600; } label input, label select, label textarea { font-weight: 400; font-size: 13px; }
+.shell { padding: 12px; display: grid; gap: 10px; }
+.top, .brand, .row { display: flex; align-items: center; gap: 8px; }
+.top { justify-content: space-between; }
+.mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; font-weight: 800; background: var(--accent-wash); color: var(--accent); border: 1px solid var(--line); }
+.brand-icon { display: block; width: 26px; height: 26px; }
+.badge { font-size: 10px; text-transform: uppercase; color: var(--soft); }
+.stack { display: grid; gap: 9px; }
+.card { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.quiet { border-color: transparent; background: transparent; min-height: 28px; }
+.library-shortcut { color: var(--soft); font-size: 11px; font-weight: 550; gap: 3px; padding-inline: 7px; white-space: nowrap; }
+.library-shortcut svg { width: 13px; height: 13px; flex: none; }
+.saved-shortcut { justify-self: start; }
+.recent-library { gap: 4px; }
+.recent-library ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.recent-library li { min-width: 0; }
+.recent-library button { width: 100%; justify-content: space-between; font-size: 12px; text-align: start; padding-inline: 6px; }
+.recent-library button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-library button svg { width: 13px; height: 13px; flex: none; }
+.primary, .transport { background: var(--accent); border-color: var(--accent); color: var(--background); }
+.primary:hover:not(:disabled) { background: var(--secondary-accent); border-color: var(--secondary-accent); color: var(--background); }
+.tabs, .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; gap: 3px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: 9px; }
+.tabs button, .segments button { min-height: 28px; padding: 3px 0; border-color: transparent; background: transparent; color: var(--soft); font-size: 12px; }
+.tabs button[aria-current="page"], .segments button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--background);
+}
+.muted { color: var(--soft); font-size: 12px; }
+.source { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.preview { justify-self: start; margin-left: -8px; }
+.folder-picker { display: block; position: relative; }
+.folder-picker select { appearance: none; background: var(--surface-sunken); min-height: 40px; padding-inline: 11px 34px; cursor: pointer; }
+.folder-picker svg {
+  position: absolute; inset-inline-end: 10px; top: 50%; transform: translateY(-50%);
+  width: 17px; height: 17px; color: var(--soft); pointer-events: none;
+}
+.cta { display: grid; grid-template-columns: minmax(75px, 1fr) 2fr; gap: 8px; }
+.cta button { min-height: 40px; }
+.cta svg { width: 17px; height: 17px; flex: none; }
+.feedback { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 8px 10px; font-size: 12px; overflow-wrap: anywhere; }
+.error { border-color: var(--danger); color: var(--foreground); background: var(--danger-wash); }
+.code { font: 700 21px/1.4 ui-monospace, monospace; letter-spacing: .12em; }
+.player { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.player .transport { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; background: var(--accent-wash); border-color: transparent; color: var(--accent); }
+.transport:hover:not(:disabled) { border-color: var(--accent); }
+.reading-line { margin: 0; padding: 9px 10px; border-inline-start: 3px solid var(--accent); border-radius: 0 7px 7px 0; background: var(--accent-wash); overflow-wrap: anywhere; font-size: 13px; }

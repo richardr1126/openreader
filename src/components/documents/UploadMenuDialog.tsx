@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { useDocuments } from '@/contexts/DocumentContext';
@@ -26,6 +27,7 @@ import { DocumentUploader } from './DocumentUploader';
 import { GutenbergCatalogPanel } from './GutenbergCatalogPanel';
 import { useLibraryImport } from './useLibraryImport';
 import { StorageLimitMessage } from '@/components/StorageLimitMessage';
+import { useBrowserExtensionBeta } from '@/hooks/useBrowserExtensionBeta';
 
 interface UploadMenuDialogProps {
   isOpen: boolean;
@@ -62,6 +64,7 @@ export function UploadMenuDialog({
   const { gutenbergCatalogEnabled, installProfile } = useRuntimeConfig();
   // On desktop the mounted library is a folder in OpenReader's data folder.
   const onDevice = installProfile === 'desktop';
+  const { available: extensionAvailable } = useBrowserExtensionBeta();
   const sections = SIDEBAR_SECTIONS
     .filter((section) => gutenbergCatalogEnabled || section.id !== 'gutenberg')
     .map((section) => (onDevice && section.id === 'library' ? { ...section, label: 'Library Folder' } : section));
@@ -330,6 +333,16 @@ export function UploadMenuDialog({
                       <p className="text-xs mt-1 text-danger-strong overflow-hidden text-ellipsis leading-relaxed">
                         <StorageLimitMessage message={importError || 'An unknown error occurred.'} />
                       </p>
+                      {/Failed to fetch the link \(status (401|403)\)/.test(importError || '') && (
+                        <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-foreground">
+                          <p>The site didn’t let OpenReader fetch that page. Open it in your browser first.</p>
+                          {extensionAvailable && <p><Link href="/extension" className="font-semibold text-accent underline" target="_blank" rel="noopener noreferrer">Get the Browser Extension</Link> to save the page while it’s open.</p>}
+                          <button type="button" className="font-semibold text-accent underline" onClick={() => {
+                            setDocName(webTitle.trim());
+                            handleTabChange('create');
+                          }}>Paste the text instead</button>
+                        </div>
+                      )}
                       <button
                         onClick={() => setImportStep('idle')}
                         className="text-[11px] font-medium text-accent hover:underline mt-2 flex items-center gap-1"

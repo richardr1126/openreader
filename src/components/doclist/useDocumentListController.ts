@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocuments } from '@/contexts/DocumentContext';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useFolders } from '@/hooks/useFolders';
@@ -10,6 +10,7 @@ import { putUserPreferences, type PreferencesResponse } from '@/lib/client/api/u
 import { queryKeys } from '@/lib/client/query-keys';
 import { createClientId } from '@/lib/client/id';
 import { combineQueryStates, deriveQueryState } from '@/lib/client/query/query-state';
+import { fetchLibraryPage } from '@/lib/client/api/documents';
 import type { DocumentListDocument, ReadingStatusFilter } from '@/types/documents';
 import { useDocumentSelection } from './dnd/DocumentSelectionContext';
 import type { DocumentDragItem } from './dnd/dndTypes';
@@ -36,6 +37,7 @@ export type UploadRequest = { folderId: string | null };
 export function useDocumentListController({ uploadTo }: { uploadTo?: UploadRequest } = {}) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   // Like the search query, the status filter is session-only (see ReadingStatusFilter).
   const [statusFilter, setStatusFilter] = useState<ReadingStatusFilter>('any');
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
@@ -52,10 +54,6 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   const selection = useDocumentSelection();
   const queryClient = useQueryClient();
   const {
-    pdfDocs,
-    epubDocs,
-    htmlDocs,
-    queryState: documentsQueryState,
     deleteDocuments,
     refreshDocuments,
     uploadSummary,
@@ -77,6 +75,26 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     () => normalizeDocumentListState(preferencesQuery.data?.preferences.documentListState),
     [preferencesQuery.data?.preferences.documentListState],
   );
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchTerm(query.trim().slice(0, 512)), 180);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const libraryQuery = { q: searchTerm, sidebar: listState.sidebarFilter, sort: listState.sortBy,
+    direction: listState.sortDirection, status: statusFilter };
+  const documentsQuery = useInfiniteQuery({
+    queryKey: [...queryKeys.documents(sessionId), 'finder', libraryQuery],
+    queryFn: ({ pageParam, signal }) => fetchLibraryPage(libraryQuery, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: page => libraryQuery.sidebar === 'recents' ? undefined : page.nextCursor ?? undefined,
+    enabled: !isSessionPending && !preferencesQuery.isPending,
+  });
+  const documentsQueryState = deriveQueryState({
+    hasData: documentsQuery.data !== undefined,
+    isFetching: isSessionPending || preferencesQuery.isPending || documentsQuery.isFetching,
+    isError: documentsQuery.isError,
+    error: documentsQuery.error,
+  });
 
   const persistLatestListState = useCallback(() => {
     const latest = queryClient.getQueryData<PreferencesResponse>(preferencesKey);
@@ -147,27 +165,12 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     if (isNarrow) setMobileSidebarOpen(false);
   }
 
-  const model = useMemo(() => deriveDocumentListModel({
-    pdfDocuments: pdfDocs,
-    epubDocuments: epubDocs,
-    htmlDocuments: htmlDocs,
-    serverFolders: folderState.query.data ?? [],
-    sidebarFilter: listState.sidebarFilter,
-    statusFilter,
-    query,
-    sortBy: listState.sortBy,
-    sortDirection: listState.sortDirection,
-  }), [
-    epubDocs,
-    folderState.query.data,
-    htmlDocs,
-    listState.sidebarFilter,
-    listState.sortBy,
-    listState.sortDirection,
-    pdfDocs,
-    query,
-    statusFilter,
-  ]);
+  const pages = documentsQuery.data?.pages;
+  const model = useMemo(() => deriveDocumentListModel(
+    pages?.flatMap(page => page.data) ?? [],
+    folderState.query.data ?? [],
+    pages?.[0]?.summary,
+  ), [pages, folderState.query.data]);
 
   const requestDeleteDocuments = useCallback((documents: DocumentListDocument[]) => {
     if (documents.length > 0) setDocumentsToDelete(documents);
@@ -327,6 +330,10 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       if (isNarrow) setMobileSidebarOpen(false);
     },
     documentsQueryState: listQueryState,
+    hasMore: documentsQuery.hasNextPage,
+    loadingMore: documentsQuery.isFetchingNextPage,
+    loadMoreFailed: documentsQuery.isFetchNextPageError,
+    loadMore: () => { if (!documentsQuery.isFetching) void documentsQuery.fetchNextPage(); },
     retryQueries,
     requestDeleteDocuments,
     documentsToDelete,

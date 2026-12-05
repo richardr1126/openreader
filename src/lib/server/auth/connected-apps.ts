@@ -12,6 +12,7 @@ import { getRequiredAuthEnv } from './config';
 import { oauthUrls } from './oauth';
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider';
 import { OAUTH_SCOPES } from '@/lib/shared/api-scopes';
+import { EXTENSION_APP_NAME, EXTENSION_INITIAL_STATE_PREFIX, EXTENSION_READER_OPT_IN, EXTENSION_READER_SCOPES, EXTENSION_RETURN_PATH } from '@/lib/shared/extension-consent';
 import { fetchOAuthClientLogo } from './oauth-client-logo';
 import { oauthClientLogoUrl, oauthRedirectDestination, oauthStringArray, oauthVerifiedDomain } from './oauth-values';
 
@@ -63,6 +64,7 @@ export async function oauthRequestInfo(request: NextRequest) {
   let clientId: string;
   let scopes: string[];
   let resources: string[];
+  let initialExtensionBrowser = false;
   // A device flow has no redirect, so there is nothing for the person to check.
   let destination: string | null = null;
   const userCode = request.nextUrl.searchParams.get('user_code');
@@ -84,21 +86,30 @@ export async function oauthRequestInfo(request: NextRequest) {
     const parameters = new URLSearchParams(query);
     clientId = parameters.get('client_id') || '';
     scopes = parameters.get('scope')?.split(' ').filter(Boolean) ?? [];
-    resources = [...new Set(parameters.getAll('resource'))];
+    const requestedResources = parameters.getAll('resource');
+    resources = [...new Set(requestedResources)];
     const redirectUri = parameters.get('redirect_uri');
     if (!redirectUri) throw new ApiRequestError(400, 'OAUTH_REQUEST_INVALID', 'A redirect URI is required.');
     try { destination = oauthRedirectDestination(redirectUri); }
     catch { throw new ApiRequestError(400, 'OAUTH_REQUEST_INVALID', 'A valid redirect URI is required.'); }
+    initialExtensionBrowser = requestedResources.length === 1 && requestedResources[0] === urls.resource
+      && redirectUri === new URL(EXTENSION_RETURN_PATH, urls.resource).href
+      && (parameters.get('state')?.startsWith(EXTENSION_INITIAL_STATE_PREFIX) ?? false);
   }
   if (!scopes.length || scopes.some(scope => !(OAUTH_SCOPES as readonly string[]).includes(scope))) throw new ApiRequestError(400, 'OAUTH_REQUEST_INVALID', 'Unsupported requested scopes.');
   // Each API is named on the consent screen, so approving one is never taken as approving the other.
   const apiLabels: Record<string, string> = { [urls.resource]: 'Public API', [urls.mcpResource]: 'MCP server' };
   if (!resources.length || resources.some(target => !apiLabels[target])) throw new ApiRequestError(400, 'OAUTH_REQUEST_INVALID', 'Unsupported requested resource.');
   const apis = resources.map(target => apiLabels[target]);
-  const clients = await db.select({ name: schema.oauthClient.name, disabled: schema.oauthClient.disabled, clientDiscoveryId: schema.oauthClient.clientDiscoveryId, icon: schema.oauthClient.icon })
+  const clients = await db.select({ name: schema.oauthClient.name, disabled: schema.oauthClient.disabled, redirectUris: schema.oauthClient.redirectUris, clientDiscoveryId: schema.oauthClient.clientDiscoveryId, icon: schema.oauthClient.icon })
     .from(schema.oauthClient).where(eq(schema.oauthClient.clientId, clientId)).limit(1);
   if (!clients[0] || clients[0].disabled) throw new ApiRequestError(404, 'APP_NOT_FOUND', 'App not found.');
-  return { clientId, name: clients[0].name || 'Unnamed app', scopes, apis, destination, verifiedDomain: oauthVerifiedDomain(clientId), logoUrl: oauthClientLogoUrl({ clientId, ...clients[0] }) };
+  // Device registrations have no verified identity. This name is only a
+  // presentation hint for default checkboxes, never evidence of who made the app.
+  const extensionDevice = !!userCode && clients[0].name === EXTENSION_APP_NAME && !oauthStringArray(clients[0].redirectUris).length;
+  const defaultPlaybackOff = initialExtensionBrowser || (extensionDevice && request.nextUrl.searchParams.get(EXTENSION_READER_OPT_IN) !== '1');
+  const uncheckedScopes = defaultPlaybackOff ? scopes.filter(scope => (EXTENSION_READER_SCOPES as readonly string[]).includes(scope)) : [];
+  return { clientId, name: clients[0].name || 'Unnamed app', scopes, apis, uncheckedScopes, destination, verifiedDomain: oauthVerifiedDomain(clientId), logoUrl: oauthClientLogoUrl({ clientId, ...clients[0] }) };
 }
 
 export async function oauthClientLogo(clientId: string) {

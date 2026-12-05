@@ -35,7 +35,7 @@ import {
   DELETE as deleteBookmark,
   PATCH as renameBookmark,
 } from '@/app/api/documents/[id]/bookmarks/[bookmarkId]/route';
-import { listDocumentResources } from '@/lib/server/documents/resources';
+import { listDocumentResources } from '@/lib/server/documents/list';
 
 const PDF_ID = 'a'.repeat(64);
 const EPUB_ID = 'b'.repeat(64);

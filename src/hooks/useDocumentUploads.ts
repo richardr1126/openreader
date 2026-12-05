@@ -18,7 +18,6 @@ import {
   type DocumentUploadSummary,
 } from '@/lib/client/uploads/state';
 
-type SupportedDocument = BaseDocument & { type: 'pdf' | 'epub' | 'html' };
 type PublicUploadOptions = Pick<UploadOptions, 'folderId' | 'signal'>;
 
 type UploadRuntime = {
@@ -27,22 +26,6 @@ type UploadRuntime = {
 };
 
 const COMPLETION_VISIBILITY_MS = 1_500;
-
-function mergeStoredDocuments(
-  previous: SupportedDocument[] | undefined,
-  uploaded: BaseDocument[],
-): SupportedDocument[] {
-  const next = [...(previous ?? [])];
-
-  for (let index = uploaded.length - 1; index >= 0; index -= 1) {
-    const stored = uploaded[index];
-    if (stored.type !== 'pdf' && stored.type !== 'epub' && stored.type !== 'html') continue;
-    const withoutExisting = next.filter((document) => document.id !== stored.id);
-    next.splice(0, next.length, stored as SupportedDocument, ...withoutExisting);
-  }
-
-  return next;
-}
 
 function sourceType(file: File): 'pdf' | 'epub' | 'docx' | 'html' {
   const lowerName = file.name.toLowerCase();
@@ -123,9 +106,6 @@ export function useDocumentUploads(documentsQueryKey: QueryKey): DocumentUploads
           if (mappedEvent) dispatch({ type: 'progress', batchId: batch.id, event: mappedEvent });
         },
       });
-      queryClient.setQueryData<SupportedDocument[]>(documentsQueryKey, (previous) =>
-        mergeStoredDocuments(previous, stored),
-      );
       await cacheUploadedFiles(files, stored);
       dispatch({ type: 'progress', batchId: batch.id, event: { phase: 'complete' } });
       runtimesRef.current.delete(batch.id);

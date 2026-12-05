@@ -1,0 +1,191 @@
+name: Browser Extension
+
+# Like Desktop: PRs build without signing or publishing. Published releases
+# attach both browser assets. The docs site's cached release feed discovers them.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packages/browser-extension/**'
+      - '.github/workflows/browser-extension.yml'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'src/app/theme-colors.css'
+      - 'src/app/fonts/figtree.ttf'
+      - 'src/components/icons/Icons.tsx'
+      - 'src/lib/shared/extension-consent.ts'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing published release tag to build and attach the extension downloads to (blank never publishes)
+        required: false
+        type: string
+        default: ''
+      sign_safari:
+        description: Sign and notarize a test Safari DMG when no release tag is supplied
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-extension-${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+  cancel-in-progress: true
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+  SIGN_SAFARI: ${{ (github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.release_tag || inputs.sign_safari))) && 'true' || '' }}
+
+jobs:
+  chrome:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || (!inputs.release_tag && !inputs.sign_safari)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @openreader/browser-extension test
+      - run: node packages/browser-extension/scripts/build.mjs chrome
+      - name: Package the unpacked build
+        working-directory: packages/browser-extension/dist/chrome
+        run: |
+          zip -q -r ../OpenReader-Chrome.zip .
+          unzip -tq ../OpenReader-Chrome.zip
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Load and smoke-test the packaged ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          unpacked=$(mktemp -d "$RUNNER_TEMP/openreader-chrome.XXXXXX")
+          trap 'rm -rf "$unpacked"' EXIT
+          unzip -q packages/browser-extension/dist/OpenReader-Chrome.zip -d "$unpacked"
+          pnpm --filter @openreader/browser-extension test:browser "$unpacked"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: packages/browser-extension/dist/OpenReader-Chrome.zip
+          name: OpenReader-Chrome
+          if-no-files-found: error
+
+  safari:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || (!inputs.release_tag && !inputs.sign_safari)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    environment: ${{ (github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.release_tag || inputs.sign_safari))) && 'Release' || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      - name: Check the tagged app version before signing
+        if: env.RELEASE_TAG != ''
+        run: node --input-type=module -e "import { extensionBuildVersion } from './packages/browser-extension/scripts/version.mjs'; console.log(extensionBuildVersion())"
+      - if: env.SIGN_SAFARI != 'true'
+        run: pnpm --filter @openreader/browser-extension safari:build
+      - name: Sign and notarize the Safari distribution
+        if: env.SIGN_SAFARI == 'true'
+        env:
+          MAC_CERTS: ${{ secrets.MAC_CERTS }}
+          MAC_CERTS_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          temporary=$(mktemp -d "$RUNNER_TEMP/openreader-safari.XXXXXX")
+          keychain="$temporary/signing.keychain-db"
+          original_list=$(security list-keychains -d user)
+          original_keychains=()
+          while IFS= read -r original_keychain; do
+            [[ -z "$original_keychain" ]] || original_keychains+=("$original_keychain")
+          done < <(printf '%s\n' "$original_list" | sed -nE 's/^[[:space:]]*"(.+)"$/\1/p')
+          cleanup() {
+            security list-keychains -d user -s ${original_keychains[@]+"${original_keychains[@]}"} >/dev/null 2>&1 || true
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            rm -rf "$temporary"
+          }
+          trap cleanup EXIT
+          password=$(openssl rand -hex 24)
+          printf '%s' "$MAC_CERTS" | base64 --decode > "$temporary/signing.p12"
+          printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$temporary/AuthKey.p8"
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security import "$temporary/signing.p12" -k "$keychain" -f pkcs12 -P "$MAC_CERTS_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          export DEVELOPMENT_TEAM
+          DEVELOPMENT_TEAM=$(security find-certificate -c 'Developer ID Application' -p "$keychain" | openssl x509 -noout -subject -nameopt RFC2253 | sed -nE 's/.*OU=([A-Z0-9]{10})(,.*)?$/\1/p')
+          test "${#DEVELOPMENT_TEAM}" -eq 10
+          node packages/browser-extension/scripts/safari.mjs --release
+          app="$GITHUB_WORKSPACE/packages/browser-extension/dist/xcode/Build/Products/Release/OpenReader for Safari.app"
+          codesign --verify --deep --strict "$app"
+          notary=(--key "$temporary/AuthKey.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
+          ditto -c -k --keepParent "$app" "$temporary/app.zip"
+          xcrun notarytool submit "$temporary/app.zip" "${notary[@]}" --wait
+          xcrun stapler staple "$app"
+          spctl --assess --type execute -vv "$app"
+          mkdir -p "$temporary/dmg"
+          ditto "$app" "$temporary/dmg/OpenReader for Safari.app"
+          ln -s /Applications "$temporary/dmg/Applications"
+          dmg="$GITHUB_WORKSPACE/packages/browser-extension/dist/OpenReader-Safari.dmg"
+          hdiutil create -volname 'OpenReader for Safari' -srcfolder "$temporary/dmg" -format UDZO "$dmg"
+          codesign --sign 'Developer ID Application' --timestamp "$dmg"
+          xcrun notarytool submit "$dmg" "${notary[@]}" --wait
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+      - uses: actions/upload-artifact@v7
+        if: env.SIGN_SAFARI == 'true'
+        with:
+          path: packages/browser-extension/dist/OpenReader-Safari.dmg
+          name: OpenReader-Safari
+          if-no-files-found: error
+
+  publish:
+    name: Attach to release
+    needs: [chrome, safari]
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    environment: Release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OpenReader-Chrome
+          path: release-assets
+      - uses: actions/download-artifact@v8
+        with:
+          name: OpenReader-Safari
+          path: release-assets
+      - name: Attach both extension downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RELEASE_TAG"
+          test -s release-assets/OpenReader-Chrome.zip
+          test -s release-assets/OpenReader-Safari.dmg
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" != false ]; then
+            echo "::error::The target must be an existing published release."
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" release-assets/OpenReader-Chrome.zip release-assets/OpenReader-Safari.dmg --clobber --repo "$GITHUB_REPOSITORY"

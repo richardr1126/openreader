@@ -1,0 +1,64 @@
+/* Shared by /app and the extension popup. The app can override its theme;
+   the popup uses the system appearance. */
+:root {
+  --openreader-dark-background: #111111;
+  --openreader-dark-foreground: #ededed;
+  --openreader-dark-base: #171717;
+  --openreader-dark-offbase: #343434;
+  --openreader-dark-accent: #f87171;
+  --openreader-dark-secondary-accent: #eb6262;
+  --openreader-dark-muted: #a3a3a3;
+
+  --surface: var(--base);
+  --surface-solid: color-mix(in srgb, var(--base) 96%, var(--background));
+  --surface-sunken: color-mix(in srgb, var(--base) 80%, var(--background));
+
+  --line: color-mix(in srgb, var(--offbase) 70%, transparent);
+  --line-soft: color-mix(in srgb, var(--offbase) 45%, transparent);
+  --line-strong: var(--offbase);
+
+  --soft: color-mix(in srgb, var(--foreground) 74%, var(--muted));
+  --faint: color-mix(in srgb, var(--foreground) 52%, var(--muted));
+
+  --accent-wash: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
+  --accent-strong: color-mix(in srgb, var(--accent) 88%, var(--foreground));
+
+  --danger: #dc2626;
+  --danger-strong: #b91c1c;
+  --danger-wash: color-mix(in srgb, var(--danger) 12%, transparent);
+
+}
+
+:root,
+html.light {
+  --background: #ffffff;
+  --foreground: #2d3748;
+  --base: #f7fafc;
+  --offbase: #e2e8f0;
+  --accent: #ef4444;
+  --secondary-accent: #ed6868;
+  --muted: #718096;
+}
+
+html.dark {
+  --background: var(--openreader-dark-background);
+  --foreground: var(--openreader-dark-foreground);
+  --base: var(--openreader-dark-base);
+  --offbase: var(--openreader-dark-offbase);
+  --accent: var(--openreader-dark-accent);
+  --secondary-accent: var(--openreader-dark-secondary-accent);
+  --muted: var(--openreader-dark-muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-openreader-system-theme] {
+    --background: var(--openreader-dark-background);
+    --foreground: var(--openreader-dark-foreground);
+    --base: var(--openreader-dark-base);
+    --offbase: var(--openreader-dark-offbase);
+    --accent: var(--openreader-dark-accent);
+    --secondary-accent: var(--openreader-dark-secondary-accent);
+    --muted: var(--openreader-dark-muted);
+  }
+}

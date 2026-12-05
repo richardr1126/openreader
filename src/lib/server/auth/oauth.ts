@@ -4,6 +4,12 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { extendOAuthProvider, getOAuthProviderApi, oauthDeviceAuthorization, oauthProvider, DEVICE_CODE_GRANT_TYPE, type OAuthOptions } from '@better-auth/oauth-provider';
 import { cimd } from '@better-auth/cimd';
 import { fetchClientMetadataResource } from '@better-auth/cimd/node';
+import { randomUUID } from 'node:crypto';
+import { and, eq, gt } from 'drizzle-orm';
+import { runInDbTransaction } from '@openreader/database/run-in-transaction';
+import * as sqlite from '@openreader/database/schema-auth-sqlite';
+import * as postgres from '@openreader/database/schema-auth-postgres';
+import { oauthStringArray } from './oauth-values';
 import { OAUTH_SCOPES } from '@/lib/shared/api-scopes';
 
 export function oauthUrls(baseUrl: string) {
@@ -30,6 +36,49 @@ function assertRegistrationLimits(body: Record<string, unknown> | undefined) {
     const value = body?.[field];
     if (Array.isArray(value) && (value.length > count || value.some(item => typeof item === 'string' && item.length > limit))) throw invalid(field);
   }
+}
+
+/** Narrow the pending code and persist consent before the provider can redeem it. */
+async function approveDeviceGrant(userCode: string, userId: string, selection: string | null, resource: string) {
+  const usingPostgres = Boolean(process.env.POSTGRES_URL);
+  const { deviceCode, oauthConsent } = usingPostgres ? postgres : sqlite;
+  const invalid = (description: string) => new APIError('BAD_REQUEST', {
+    error: 'invalid_request', error_description: description,
+  });
+  if (!userCode || userCode.length > 64 || (selection && selection.length > 2048)) {
+    throw invalid('This device code cannot be approved.');
+  }
+  await runInDbTransaction(async tx => {
+    const now = new Date();
+    const match = and(eq(deviceCode.userCode, userCode), eq(deviceCode.userId, userId),
+      eq(deviceCode.status, 'pending'), gt(deviceCode.expiresAt, now));
+    const [code] = await tx.select({ id: deviceCode.id, clientId: deviceCode.oauthClientId, scope: deviceCode.scope,
+      resources: deviceCode.resources }).from(deviceCode).where(match).limit(1) as Array<{
+      id: string; clientId: string | null; scope: string | null; resources: unknown;
+    }>;
+    if (!code?.clientId || !oauthStringArray(code.resources).includes(resource)) {
+      throw invalid('This device code cannot be approved.');
+    }
+    const requested = code.scope?.trim().split(/\s+/).filter(Boolean) ?? [];
+    // Older clients approving out of band still grant their originally requested scopes.
+    const scopes = [...new Set(selection === null ? requested : selection.trim().split(/\s+/).filter(Boolean))];
+    if (!scopes.length || scopes.some(scope => !requested.includes(scope) || !(OAUTH_SCOPES as readonly string[]).includes(scope))) {
+      throw invalid('Select at least one of the requested permissions.');
+    }
+    const [approved] = await tx.update(deviceCode).set({ status: 'approved', scope: scopes.join(' ') })
+      .where(and(match, eq(deviceCode.id, code.id))).returning({ id: deviceCode.id });
+    if (!approved) throw invalid('This device code cannot be approved.');
+    const where = and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, code.clientId));
+    const [consent] = await tx.select({ id: oauthConsent.id }).from(oauthConsent).where(where).limit(1);
+    const encode = (values: string[]) => usingPostgres ? values : JSON.stringify(values);
+    if (consent) {
+      // Replace the complete grant with exactly the selected public API scopes.
+      await tx.update(oauthConsent).set({
+        scopes: encode(scopes), resources: encode([resource]), updatedAt: now,
+      }).where(eq(oauthConsent.id, consent.id));
+    } else await tx.insert(oauthConsent).values({ id: randomUUID(), userId, clientId: code.clientId,
+      scopes: encode(scopes), resources: encode([resource]), createdAt: now, updatedAt: now });
+  });
 }
 
 /** Grant identity makes deleting consent invalidate JWTs even after a later reconnect. */
@@ -106,25 +155,9 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
         assertOAuthUser(session?.user, requireVerifiedEmail);
         if (context.path === '/device/approve') {
           const userCode = typeof context.body?.userCode === 'string' ? context.body.userCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : '';
-          const code = await context.context.adapter.findOne<{ userId?: string; oauthClientId?: string; status: string; expiresAt: Date; scope?: string }>({
-            model: 'deviceCode', where: [{ field: 'userCode', value: userCode }],
-          });
-          if (!code || code.status !== 'pending' || code.userId !== session!.user.id || code.expiresAt <= new Date() || !code.oauthClientId) {
-            throw new APIError('BAD_REQUEST', { error: 'invalid_request', error_description: 'This device code cannot be approved.' });
-          }
-          // Persist explicit consent before making the code redeemable. The
-          // provider still owns approval validation and single-use redemption.
-          const where = [{ field: 'userId', value: session!.user.id }, { field: 'clientId', value: code.oauthClientId }];
-          const consent = await context.context.adapter.findOne<{ id: string }>({ model: 'oauthConsent', where });
-          const scopes = code.scope?.split(' ').filter(Boolean) ?? [];
-          const now = new Date();
-          // Write a whole, explicitly approved grant. Never combine scopes or
-          // audiences from different approvals in the shared consent row.
-          if (consent) await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }],
-            update: { scopes, resources: [resource], updatedAt: now } });
-          else await context.context.adapter.create({ model: 'oauthConsent', data: {
-            userId: session!.user.id, clientId: code.oauthClientId, scopes, resources: [resource], createdAt: now, updatedAt: now,
-          } });
+          const scope = context.request ? new URL(context.request.url).searchParams.get('scope') : null;
+          await approveDeviceGrant(userCode, session!.user.id, scope, resource);
+          return context.json({ success: true });
         }
       }),
     }], after: [{

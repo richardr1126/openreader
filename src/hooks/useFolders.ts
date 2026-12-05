@@ -5,7 +5,6 @@ import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { requestJson } from '@/lib/client/api/http';
 import { deriveQueryState } from '@/lib/client/query/query-state';
-import type { BaseDocument } from '@/types/documents';
 import type { FolderResource } from '@/types/folder-api';
 
 export type ServerFolder = FolderResource;
@@ -53,10 +52,8 @@ export function useFolders() {
       }
       return folder;
     },
-    onSuccess: (folder, input) => {
+    onSuccess: (folder) => {
       queryClient.setQueryData<ServerFolder[]>(foldersKey, (rows = []) => [...rows, folder]);
-      if (input.documentIds?.length) queryClient.setQueryData<BaseDocument[]>(documentsKey, (rows = []) =>
-        rows.map((doc) => input.documentIds!.includes(doc.id) ? { ...doc, folderId: folder.id } : doc));
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: foldersKey }),
@@ -72,14 +69,6 @@ export function useFolders() {
         });
       }
     },
-    onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey: documentsKey });
-      const previous = queryClient.getQueryData<BaseDocument[]>(documentsKey);
-      queryClient.setQueryData<BaseDocument[]>(documentsKey, (rows = []) =>
-        rows.map((doc) => input.documentIds.includes(doc.id) ? { ...doc, folderId: input.folderId ?? undefined } : doc));
-      return { previous };
-    },
-    onError: (_error, _input, context) => queryClient.setQueryData(documentsKey, context?.previous),
     onSettled: () => queryClient.invalidateQueries({ queryKey: documentsKey }),
   });
   const remove = useMutation({
@@ -90,14 +79,11 @@ export function useFolders() {
         queryClient.cancelQueries({ queryKey: documentsKey }),
       ]);
       const previousFolders = queryClient.getQueryData<ServerFolder[]>(foldersKey);
-      const previousDocuments = queryClient.getQueryData<BaseDocument[]>(documentsKey);
       queryClient.setQueryData<ServerFolder[]>(foldersKey, (rows = []) => rows.filter((folder) => folder.id !== id));
-      queryClient.setQueryData<BaseDocument[]>(documentsKey, (rows = []) => rows.map((doc) => doc.folderId === id ? { ...doc, folderId: undefined } : doc));
-      return { previousFolders, previousDocuments };
+      return { previousFolders };
     },
     onError: (_error, _id, context) => {
       queryClient.setQueryData(foldersKey, context?.previousFolders);
-      queryClient.setQueryData(documentsKey, context?.previousDocuments);
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: foldersKey }),
@@ -112,14 +98,11 @@ export function useFolders() {
         queryClient.cancelQueries({ queryKey: documentsKey }),
       ]);
       const previousFolders = queryClient.getQueryData<ServerFolder[]>(foldersKey);
-      const previousDocuments = queryClient.getQueryData<BaseDocument[]>(documentsKey);
       queryClient.setQueryData(foldersKey, []);
-      queryClient.setQueryData<BaseDocument[]>(documentsKey, (rows = []) => rows.map((doc) => ({ ...doc, folderId: undefined })));
-      return { previousFolders, previousDocuments };
+      return { previousFolders };
     },
     onError: (_error, _input, context) => {
       queryClient.setQueryData(foldersKey, context?.previousFolders);
-      queryClient.setQueryData(documentsKey, context?.previousDocuments);
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: foldersKey }),

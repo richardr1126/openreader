@@ -17,6 +17,13 @@ export interface ChangelogManifestEntry {
   body_path: string;
   /** Written by the docs site's changelog feed; absent from older feeds. */
   desktop_installers?: DesktopInstaller[];
+  browser_extensions?: BrowserExtensionInstaller[];
+}
+
+export interface BrowserExtensionInstaller {
+  browser: 'safari' | 'chrome';
+  url: string;
+  version?: string;
 }
 
 export interface ChangelogReleaseBody extends ChangelogManifestEntry {

@@ -1,6 +1,6 @@
-import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@openreader/database';
-import { documents, userDocumentProgress } from '@openreader/database/schema';
+import { documents } from '@openreader/database/schema';
 import type { ApiPrincipal } from '@/lib/server/api/principal';
 import { ApiRequestError } from '@/lib/server/api/responses';
 import { isComputeWorkerUnavailableError } from '@/lib/server/compute-worker/client';
@@ -20,33 +20,6 @@ export function documentId(value: string): string {
   const id = value.trim().toLowerCase();
   if (!isValidDocumentId(id)) throw new ApiRequestError(400, 'REQUEST_INVALID', 'Invalid document ID.');
   return id;
-}
-
-export async function listDocumentResources(principal: ApiPrincipal, query: URLSearchParams) {
-  const limit = Number(query.get('limit') ?? 100);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new ApiRequestError(400, 'REQUEST_INVALID', 'limit must be between 1 and 200.');
-  const cursor = query.get('cursor') ? documentId(query.get('cursor')!) : null;
-  const ids = query.has('ids') ? query.get('ids')!.split(',').map(documentId) : null;
-  if (ids && ids.length > 200) throw new ApiRequestError(400, 'REQUEST_INVALID', 'At most 200 document IDs are allowed.');
-  const q = query.get('q')?.trim() ?? '';
-  if (q.length > 512) throw new ApiRequestError(400, 'REQUEST_INVALID', 'Search is too long.');
-  const conditions = [eq(documents.userId, principal.userId),
-    ...(ids ? [inArray(documents.id, ids)] : []),
-    ...(cursor ? [gt(documents.id, cursor)] : []),
-    ...(q ? [sql`lower(${documents.name}) like ${`%${q.toLowerCase().replace(/[!%_]/g, '!$&')}%`} escape '!'`] : []),
-    ...(query.has('folderId') ? [query.get('folderId') ? eq(documents.folderId, query.get('folderId')!) : isNull(documents.folderId)] : []),
-  ];
-  const rows = await db.select({
-    id: documents.id, name: documents.name, type: documents.type, size: documents.size,
-    lastModified: documents.lastModified, folderId: documents.folderId, recentlyOpenedAt: documents.recentlyOpenedAt,
-    author: documents.author, language: documents.language,
-    progress: userDocumentProgress.progress, progressUpdatedAt: userDocumentProgress.updatedAt,
-    hasProgress: userDocumentProgress.documentId,
-  }).from(documents).leftJoin(userDocumentProgress, and(eq(userDocumentProgress.userId, documents.userId), eq(userDocumentProgress.documentId, documents.id)))
-    .where(and(...conditions)).orderBy(documents.id).limit(limit + 1) as Array<StoredDocumentRow & { progress: number | null; progressUpdatedAt: number | null; hasProgress: string | null }>;
-  const page = rows.slice(0, limit);
-  return { data: page.map(row => toBaseDocument(row, row.hasProgress ? { progress: row.progress, updatedAt: row.progressUpdatedAt } : null)),
-    nextCursor: rows.length > limit ? page.at(-1)!.id : null };
 }
 
 export async function requireDocument(principal: ApiPrincipal, id: string): Promise<BaseDocument> {

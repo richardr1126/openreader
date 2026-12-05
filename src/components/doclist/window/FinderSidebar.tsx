@@ -74,7 +74,7 @@ function FolderRow({
         onClick={onClick}
         icon={<FolderIcon className="w-3.5 h-3.5" />}
         label={folder.name}
-        count={folder.documents.length}
+        count={folder.count}
         countClassName="group-hover/folder:-translate-x-6 group-focus-within/folder:-translate-x-6"
         isDropTarget={isDropTarget}
       />

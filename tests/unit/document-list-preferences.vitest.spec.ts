@@ -15,6 +15,7 @@ describe('document-list preferences', () => {
       sortBy: 'date',
       sortDirection: 'desc',
       iosBannerDismissed: false,
+      browserExtensionBannerDismissed: false,
       viewMode: 'icons',
       iconSize: 'md',
       sidebarWidth: 220,
@@ -56,5 +57,13 @@ describe('document-list preferences', () => {
       sortBy: 'rating',
       sortDirection: 'asc',
     } as unknown as DocumentListState).sortBy).toBe('name');
+  });
+
+  test('keeps browser extension and iOS banner dismissals independent', () => {
+    const state = normalizeDocumentListState({
+      sortBy: 'name', sortDirection: 'asc', browserExtensionBannerDismissed: true,
+    });
+    expect(state.iosBannerDismissed).toBe(false);
+    expect(serializeDocumentListState(state).browserExtensionBannerDismissed).toBe(true);
   });
 });

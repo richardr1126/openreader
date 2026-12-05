@@ -1,5 +1,5 @@
 import { closeAppDatabase } from './helpers/close-app-database';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -9,7 +9,8 @@ import { beforeAll, afterAll, expect, test, vi } from 'vitest';
 import { runMigrations } from '@openreader/database/migrate';
 import type { JwtOptions } from 'better-auth/plugins';
 
-vi.mock('@better-auth/cimd/node', () => ({ fetchClientMetadataResource: async () => new Response(JSON.stringify({
+vi.mock('@better-auth/cimd/node', () => ({ fetchClientMetadataResource: async (url: URL) => new Response(String(url) === 'https://openreader.richardr.dev/oauth/browser-extension.json'
+  ? readFileSync(new URL('../../public/oauth/browser-extension.json', import.meta.url), 'utf8') : JSON.stringify({
   client_id: 'https://connector.example/client.json', client_name: 'Metadata connector', logo_uri: 'https://connector.example/logo.png', redirect_uris: ['http://127.0.0.1:43210/callback'],
   token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
 }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=3600' } }) }));
@@ -34,9 +35,9 @@ async function call(path: string, body?: unknown, session?: string, form = false
     ...(body === undefined ? { Accept: 'text/html' } : { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }),
   }, ...(body === undefined ? {} : { body: form ? new URLSearchParams(body as Record<string, string>) : JSON.stringify(body) }) }));
 }
-async function authorize(scopes = 'documents:read offline_access', target: string | string[] = resource, client = clientId) {
+async function authorize(scopes = 'documents:read offline_access', target: string | string[] = resource, client = clientId, returnTo = redirect) {
   const verifier = randomBytes(32).toString('hex');
-  const params = new URLSearchParams({ client_id: client, response_type: 'code', redirect_uri: redirect,
+  const params = new URLSearchParams({ client_id: client, response_type: 'code', redirect_uri: returnTo,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', scope: scopes, state: 'test-state', prompt: 'consent' });
   for (const value of [target].flat()) params.append('resource', value);
   const response = await call(`/oauth2/authorize?${params}`, undefined, cookie);
@@ -45,15 +46,15 @@ async function authorize(scopes = 'documents:read offline_access', target: strin
   expect(location.pathname).toBe('/oauth/consent');
   return { verifier, query: location.searchParams.toString() };
 }
-async function grant(scopes = 'documents:read offline_access', target = resource, client = clientId, accepted = scopes) {
-  const intent = await authorize(scopes, target, client);
+async function grant(scopes = 'documents:read offline_access', target = resource, client = clientId, accepted = scopes, returnTo = redirect) {
+  const intent = await authorize(scopes, target, client, returnTo);
   const consent = await call('/oauth2/consent', { accept: true, scope: accepted, oauth_query: intent.query }, cookie);
   const result = consent.headers.get('location') ? { url: consent.headers.get('location')! } : await consent.json();
   expect(typeof result.url).toBe('string');
   const callback = new URL(result.url);
-  expect(callback.origin + callback.pathname).toBe(redirect);
+  expect(callback.origin + callback.pathname).toBe(returnTo);
   const token = await call('/oauth2/token', { grant_type: 'authorization_code', client_id: client,
-    code: callback.searchParams.get('code')!, redirect_uri: redirect, code_verifier: intent.verifier, resource: target }, undefined, true);
+    code: callback.searchParams.get('code')!, redirect_uri: returnTo, code_verifier: intent.verifier, resource: target }, undefined, true);
   expect(token.status).toBe(200);
   return await token.json() as { access_token: string; refresh_token: string };
 }
@@ -164,6 +165,22 @@ test('wrong resource, redirect URI, missing PKCE and forged consent requests fai
   expect(tampered.status).toBe(400);
 });
 
+test('a browser extension can register for device-only authorization without a callback URL', async () => {
+  const deviceGrant = 'urn:ietf:params:oauth:grant-type:device_code';
+  const client = await call('/oauth2/register', {
+    client_name: 'Browser extension fixture', application_type: 'native', token_endpoint_auth_method: 'none',
+    grant_types: [deviceGrant, 'refresh_token'], response_types: [],
+    scope: 'documents:read documents:write offline_access', resources: [resource],
+  });
+  expect(client.status, await client.clone().text()).toBe(201);
+  const registered = await client.json();
+  const code = await call('/device/code', {
+    client_id: registered.client_id, scope: 'documents:read documents:write offline_access', resource,
+  }, undefined, true);
+  expect(code.status).toBe(200);
+  expect(await code.json()).toMatchObject({ user_code: expect.any(String), device_code: expect.any(String) });
+});
+
 test('device authorization issues scoped OAuth tokens and cannot issue a browser session', async () => {
   const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
   await disconnectApp(userId, clientId);
@@ -180,6 +197,32 @@ test('device authorization issues scoped OAuth tokens and cannot issue a browser
   expect(exchanged.status).toBe(200);
   const token = await exchanged.json();
   expect(await principal(token.access_token)).toMatchObject({ userId, scopes: ['documents:read'] });
+});
+
+test('device consent grants only checked scopes, even if the app already has broader consent', async () => {
+  const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
+  await disconnectApp(userId, clientId);
+  await grant('documents:read documents:write offline_access');
+  const requested = await call('/device/code', { client_id: clientId, scope: 'documents:read documents:write offline_access', resource }, undefined, true);
+  expect(requested.status).toBe(200);
+  const code = await requested.json();
+  await call(`/device?user_code=${encodeURIComponent(code.user_code)}`, undefined, cookie);
+  for (const scope of ['', 'documents:read reader:control']) {
+    expect((await call('/device/approve?' + new URLSearchParams({ scope }), { userCode: code.user_code }, cookie)).status).toBe(400);
+  }
+  const approvals = await Promise.all([
+    call('/device/approve?scope=documents%3Aread', { userCode: code.user_code }, cookie),
+    call('/device/approve?scope=documents%3Aread', { userCode: code.user_code }, cookie),
+  ]);
+  expect(approvals.map(response => response.status).sort()).toEqual([200, 400]);
+  const exchanged = await call('/oauth2/token', { grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+    client_id: clientId, device_code: code.device_code, resource }, undefined, true);
+  expect(exchanged.status).toBe(200);
+  const token = await exchanged.json();
+  expect(token.scope).toBe('documents:read');
+  expect(token.refresh_token).toBeUndefined();
+  expect(await principal(token.access_token)).toMatchObject({ userId, scopes: ['documents:read'] });
+  await disconnectApp(userId, clientId);
 });
 
 test('bearer checks reject wrong audiences, issuers, expiry, signatures and cookie fallback', async () => {
@@ -359,6 +402,20 @@ test('a client ID metadata document connects without registering and shows its d
   expect(info).toMatchObject({ apis: ['MCP server'], verifiedDomain: 'connector.example', destination: 'http://127.0.0.1:43210', logoUrl: `/api/oauth/client-logo?client_id=${encodeURIComponent(metadataUrl)}` });
   const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
   await disconnectApp(userId, metadataUrl);
+});
+
+test('the proposed extension metadata resolves as verified and authorizes the public API', async () => {
+  const client = 'https://openreader.richardr.dev/oauth/browser-extension.json';
+  const callback = 'https://openreader.richardr.dev/oauth/browser-extension-return.html';
+  const intent = await authorize('documents:read documents:write', resource, client, callback);
+  const { oauthRequestInfo, disconnectApp } = await import('@/lib/server/auth/connected-apps');
+  const info = await oauthRequestInfo(new NextRequest(`${origin}/api/oauth/request?${new URLSearchParams({ query: intent.query })}`));
+  expect(info).toMatchObject({ verifiedDomain: 'openreader.richardr.dev', name: 'OpenReader Browser Extension',
+    destination: 'https://openreader.richardr.dev', scopes: ['documents:read', 'documents:write'],
+    logoUrl: `/api/oauth/client-logo?client_id=${encodeURIComponent(client)}` });
+  const token = await grant('documents:read documents:write', resource, client, 'documents:read', callback);
+  expect(await principal(token.access_token)).toMatchObject({ userId, scopes: ['documents:read'] });
+  await disconnectApp(userId, client);
 });
 
 test('resources seeded before the reader scopes existed grant them once approved', async () => {

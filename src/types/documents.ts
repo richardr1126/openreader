@@ -51,7 +51,7 @@ export interface DocumentListDocument extends BaseDocument {
 export interface Folder {
   id: string;
   name: string;
-  documents: DocumentListDocument[];
+  count: number;
 }
 
 export type SortBy = 'name' | 'type' | 'date' | 'size' | 'author' | 'opened';
@@ -75,6 +75,7 @@ export interface DocumentListState {
   sortBy: SortBy;
   sortDirection: SortDirection;
   iosBannerDismissed?: boolean;
+  browserExtensionBannerDismissed?: boolean;
   viewMode?: ViewMode | 'grid';
   iconSize?: IconSize;
   sidebarWidth?: number;

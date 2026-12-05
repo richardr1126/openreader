@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/useAuthSession';
@@ -11,6 +12,7 @@ import { useAuthConfig } from '@/contexts/AuthRateLimitContext';
 import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import toast from 'react-hot-toast';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
+import { useBrowserExtensionBeta } from '@/hooks/useBrowserExtensionBeta';
 
 const SHARING_OPTIONS: Array<{ value: ReaderSharingDefault; label: string }> = [
   { value: 'ask', label: 'Ask' }, { value: 'share', label: 'Share' }, { value: 'private', label: 'Private' },
@@ -144,7 +146,9 @@ export function ConnectedAppsSettingsPanel() {
   const { data: session } = useAuthSession();
   const { baseUrl } = useAuthConfig();
   const canApprove = !!session?.user && !session.user.isAnonymous;
+  const { available: extensionAvailable } = useBrowserExtensionBeta();
   return <div className="space-y-2">
+    {extensionAvailable && <p className="rounded-md border border-line bg-surface px-3 py-2 text-sm">Save pages from the browser you already use. <Link href="/extension" className="font-semibold text-accent underline" target="_blank" rel="noopener noreferrer">Get the Browser Extension.</Link></p>}
     {baseUrl && <McpAddress baseUrl={baseUrl} canApprove={canApprove} />}
     {canApprove && <ApprovedApps />}
   </div>;

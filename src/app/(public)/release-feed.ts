@@ -1,4 +1,4 @@
-import type { ChangelogManifestEntry, DesktopInstaller } from '@/lib/shared/changelog';
+import type { BrowserExtensionInstaller, ChangelogManifestEntry, DesktopInstaller } from '@/lib/shared/changelog';
 import { sortManifestEntries } from '@/lib/shared/changelog';
 import { LINKS } from './links';
 
@@ -23,6 +23,7 @@ export interface ReleaseFeed {
   stars: number | null;
   /** Releases that carry desktop installers, newest first. */
   desktopReleases: DesktopRelease[];
+  browserExtensions: BrowserExtensionInstaller[];
 }
 
 interface FeedDocument {
@@ -44,6 +45,18 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
 
   const stars = doc?.repo?.stars;
   const releases = Array.isArray(doc?.releases) ? sortManifestEntries(doc.releases) : [];
+  const browserExtensions: BrowserExtensionInstaller[] = [];
+  for (const browser of ['safari', 'chrome'] as const) {
+    for (const release of releases) {
+      const entries = Array.isArray(release.browser_extensions) ? release.browser_extensions : [];
+      const file = browser === 'safari' ? 'OpenReader-Safari.dmg' : 'OpenReader-Chrome.zip';
+      const asset = entries.find((entry) => entry?.browser === browser &&
+        typeof entry.url === 'string' && entry.url === `${LINKS.releases}/download/${encodeURIComponent(release.tag_name)}/${file}`);
+      if (!asset) continue;
+      browserExtensions.push({ browser, url: asset.url, version: release.tag_name.replace(/^v/, '') });
+      break;
+    }
+  }
   return {
     stars: typeof stars === 'number' && Number.isFinite(stars) ? stars : null,
     desktopReleases: releases
@@ -54,5 +67,6 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
         notesUrl: r.html_url,
         installers: r.desktop_installers ?? [],
       })),
+    browserExtensions,
   };
 }
