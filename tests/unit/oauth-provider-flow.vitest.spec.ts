@@ -278,6 +278,10 @@ test('one consent can cover both APIs, and each token is still for one of them',
   await grant('documents:read offline_access', mcpResource);
   const stored = sql<{ resources: string }>('select resources from oauth_consent where user_id=? and client_id=?', userId, clientId)[0];
   expect(JSON.parse(stored.resources).sort()).toEqual([resource, mcpResource].sort());
+  // But approving more scopes for one API doesn't extend them to the other: it asks again.
+  await grant('documents:read documents:write offline_access', mcpResource);
+  const widened = sql<{ resources: string }>('select resources from oauth_consent where user_id=? and client_id=?', userId, clientId)[0];
+  expect(JSON.parse(widened.resources)).toEqual([mcpResource]);
   const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
   await disconnectApp(userId, clientId);
 });

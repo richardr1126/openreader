@@ -36,7 +36,7 @@ function assertRegistrationLimits(body: Record<string, unknown> | undefined) {
 function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpResource: string): BetterAuthPlugin {
   const grants = new WeakMap<Request, { id: string; options: OAuthOptions<string[]> }>();
   const deviceGrants = new WeakMap<Request, string>();
-  const consentedBefore = new WeakMap<Request, { userId: string; clientId: string; resources: string[] }>();
+  const consentedBefore = new WeakMap<Request, { id: string; userId: string; clientId: string; scopes: string[]; resources: string[] }>();
   return {
     id: 'openreader-oauth-grants',
     init(context) {
@@ -106,10 +106,10 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
         assertOAuthUser(session?.user, requireVerifiedEmail);
         if (context.path === '/oauth2/consent' && context.request) {
           const clientId = typeof context.body?.oauth_query === 'string' ? new URLSearchParams(context.body.oauth_query).get('client_id') : null;
-          const consent = clientId ? await context.context.adapter.findOne<{ resources?: string[] | null }>({ model: 'oauthConsent', where: [
+          const consent = clientId ? await context.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null }>({ model: 'oauthConsent', where: [
             { field: 'userId', value: session!.user.id }, { field: 'clientId', value: clientId },
           ] }) : null;
-          if (consent?.resources?.length) consentedBefore.set(context.request, { userId: session!.user.id, clientId: clientId!, resources: consent.resources });
+          if (consent?.resources?.length) consentedBefore.set(context.request, { id: consent.id, userId: session!.user.id, clientId: clientId!, scopes: consent.scopes, resources: consent.resources });
           return;
         }
         if (context.path === '/device/approve') {
@@ -135,16 +135,18 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
       }),
     }], after: [{
       // The provider replaces the consented resources with the latest request. Approving one API
-      // later must not take back the other, so keep what was approved before.
+      // later must not take back the other, so keep what was approved before, but only on the same
+      // consent (a disconnect in between stays disconnected) and only when this approval adds no
+      // scopes, which the earlier API was never approved for. Otherwise that API asks again.
       matcher: context => context.path === '/oauth2/consent',
       handler: createAuthMiddleware(async context => {
         const before = context.request ? consentedBefore.get(context.request) : undefined;
         if (!before) return;
         consentedBefore.delete(context.request!);
-        const consent = await context.context.adapter.findOne<{ id: string; resources?: string[] | null }>({ model: 'oauthConsent', where: [
+        const consent = await context.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null }>({ model: 'oauthConsent', where: [
           { field: 'userId', value: before.userId }, { field: 'clientId', value: before.clientId },
         ] });
-        if (!consent) return;
+        if (!consent || consent.id !== before.id || !consent.scopes.every(scope => before.scopes.includes(scope))) return;
         const resources = [...new Set([...before.resources, ...consent.resources ?? []])];
         if (resources.length !== (consent.resources ?? []).length) {
           await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }], update: { resources } });
