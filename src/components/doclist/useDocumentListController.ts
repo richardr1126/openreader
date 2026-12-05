@@ -191,10 +191,14 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     selection.clear();
   }, [folderState.move, selection]);
 
-  const dropOnFolder = useCallback((folderId: string, item: DocumentDragItem) => {
-    folderState.move.mutate({ documentIds: item.docs.map((document) => document.id), folderId });
-    updateListState({ sidebarFilter: `folder:${folderId}` });
+  const dropOnFolder = useCallback(async (folderId: string, item: DocumentDragItem) => {
     selection.clear();
+    try {
+      await folderState.move.mutateAsync({ documentIds: item.docs.map((document) => document.id), folderId });
+      updateListState({ sidebarFilter: `folder:${folderId}` });
+    } catch (error) {
+      console.error('Failed to move documents:', error);
+    }
   }, [folderState.move, selection, updateListState]);
 
   const requestMergeIntoFolder = useCallback((
@@ -219,13 +223,13 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     const folderId = createClientId();
     setPendingMerge(null);
     setNewFolderName('');
-    updateListState({ sidebarFilter: `folder:${folderId}` });
     selection.clear();
     try {
+      // Fetch the destination only after the folder and its documents are committed.
       await folderState.create.mutateAsync({ id: folderId, name, documentIds });
+      updateListState({ sidebarFilter: `folder:${folderId}` });
     } catch (error) {
       console.error('Failed to create folder:', error);
-      updateListState({ sidebarFilter: 'all' });
     }
   }, [folderState.create, newFolderName, pendingMerge, selection, updateListState]);
 
@@ -249,13 +253,13 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       return;
     }
     const folderId = createClientId();
-    updateListState({ sidebarFilter: `folder:${folderId}` });
     selection.clear();
     try {
+      // Fetch the destination only after the folder and its documents are committed.
       await folderState.create.mutateAsync({ id: folderId, name, documentIds });
+      updateListState({ sidebarFilter: `folder:${folderId}` });
     } catch (error) {
       console.error('Failed to create folder:', error);
-      updateListState({ sidebarFilter: 'all' });
     }
   }, [cancelManualFolder, folderState.create, manualFolderDocs, newFolderName, selection, updateListState]);
   const deleteFolder = useCallback((folderId: string) => {
