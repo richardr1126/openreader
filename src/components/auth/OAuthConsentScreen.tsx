@@ -14,7 +14,7 @@ import { getAuthClient } from '@/lib/client/auth-client';
 import { requestJson } from '@/lib/client/api/http';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
 
-type RequestInfo = { name: string; scopes: string[]; destination: string | null; clientId: string; logoUrl: string | null; verifiedDomain: string | null };
+type RequestInfo = { name: string; scopes: string[]; apis: string[]; destination: string | null; clientId: string; logoUrl: string | null; verifiedDomain: string | null };
 export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   const search = useSearchParams();
   const query = search.toString();
@@ -140,6 +140,12 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
               <InlineButton className="shrink-0 whitespace-nowrap" disabled={busy} onClick={clearCode}>Use a different code</InlineButton>
             </div>}
             {warning && <p className="text-sm text-soft">{warning}</p>}
+            <div>
+              <h2 className="mb-2 text-sm font-semibold text-foreground">{info.apis.length > 1 ? 'Through these APIs' : 'Through this API'}</h2>
+              <ul className="space-y-2">
+                {info.apis.map(api => <li key={api} className="flex gap-2 text-sm text-foreground"><CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-soft" /><span>{api}</span></li>)}
+              </ul>
+            </div>
             <div>
               <h2 className="mb-2 text-sm font-semibold text-foreground">{device ? 'This app will be able to' : 'Allow this app to'}</h2>
               <ul className="space-y-2">

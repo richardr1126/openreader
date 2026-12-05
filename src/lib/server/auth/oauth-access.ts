@@ -31,7 +31,7 @@ export async function resolveOAuthAccess(token: string, resource: string): Promi
     || (auth.options.emailAndPassword?.requireEmailVerification && !row.user.emailVerified)) return null;
   const scopes = payload.scope.split(' ');
   const approved = oauthStringArray(row.consent.scopes);
-  if (!scopes.every(scope => approved.includes(scope))) return null;
+  if (!oauthStringArray(row.consent.resources).includes(resource) || !scopes.every(scope => approved.includes(scope))) return null;
   // A delegated grant outlives the browser session that approved it. Its live
   // consent ID, account and client checks above own immediate revocation.
   return { userId: payload.sub, isAnonymous: false, clientId: payload.client_id, scopes: API_SCOPES.filter(scope => scopes.includes(scope)) };

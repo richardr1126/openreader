@@ -39,11 +39,16 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
   return {
     id: 'openreader-oauth-grants',
     init(context) {
-      extendOAuthProvider(context, { claims: { accessToken: async ({ ctx, opts, user, client, scopes, grantType, referenceId }) => {
+      extendOAuthProvider(context, { claims: { accessToken: async ({ ctx, opts, user, client, scopes, grantType, referenceId, resources }) => {
         assertOAuthUser(user, requireVerifiedEmail);
+        // A grant may cover both APIs, but each token is for one, so a leaked token can't reach the other.
+        if (new Set(resources ?? []).size !== 1) {
+          throw new APIError('BAD_REQUEST', { error: 'invalid_target', error_description: 'Name one resource per token request: the public API or the MCP server.' });
+        }
         const where = [{ field: 'userId', value: user!.id }, { field: 'clientId', value: client.clientId }];
-        const consent = await ctx.context.adapter.findOne<{ id: string; scopes: string[] }>({ model: 'oauthConsent', where });
-        if (!consent || !scopes.every(scope => consent.scopes.includes(scope))
+        const consent = await ctx.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null }>({ model: 'oauthConsent', where });
+        const [audience] = resources ?? [];
+        if (!consent || !audience || !consent.resources?.includes(audience) || !scopes.every(scope => consent.scopes.includes(scope))
           || (grantType === DEVICE_CODE_GRANT_TYPE && (!ctx.request || deviceGrants.get(ctx.request) !== consent.id))
           || (grantType === 'refresh_token' && referenceId !== consent.id)) {
           throw new APIError('FORBIDDEN', { error: 'access_denied', error_description: 'This app needs new consent.' });
@@ -77,9 +82,11 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
         }
         if (context.path === '/oauth2/authorize' || context.path === '/device/code') {
           const requested = context.path === '/oauth2/authorize' ? context.query?.resource : context.body?.resource;
-          const single = Array.isArray(requested) && requested.length === 1 ? requested[0] : requested;
-          // One audience per token. MCP connectors sign in through a browser, so the device flow stays on v1.
-          if (single !== resource && !(context.path === '/oauth2/authorize' && single === mcpResource)) {
+          const targets = [...new Set(Array.isArray(requested) ? requested : requested === undefined ? [] : [requested])];
+          // A browser sign-in may ask for both APIs on one consent screen; each token is still for one.
+          // MCP connectors sign in through a browser, so the device flow stays on v1.
+          const allowed = context.path === '/oauth2/authorize' ? [resource, mcpResource] : [resource];
+          if (!targets.length || targets.some(target => !allowed.includes(target))) {
             throw new APIError('BAD_REQUEST', { error: 'invalid_target', error_description: 'Request the public API or MCP resource explicitly.' });
           }
           if (context.path === '/device/code') {
@@ -108,11 +115,13 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
           // Persist explicit consent before making the code redeemable. The
           // provider still owns approval validation and single-use redemption.
           const where = [{ field: 'userId', value: session!.user.id }, { field: 'clientId', value: code.oauthClientId }];
-          const consent = await context.context.adapter.findOne<{ id: string; scopes: string[] }>({ model: 'oauthConsent', where });
+          const consent = await context.context.adapter.findOne<{ id: string }>({ model: 'oauthConsent', where });
           const scopes = code.scope?.split(' ').filter(Boolean) ?? [];
           const now = new Date();
+          // Write a whole, explicitly approved grant. Never combine scopes or
+          // audiences from different approvals in the shared consent row.
           if (consent) await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }],
-            update: { scopes: [...new Set([...consent.scopes, ...scopes])], updatedAt: now } });
+            update: { scopes, resources: [resource], updatedAt: now } });
           else await context.context.adapter.create({ model: 'oauthConsent', data: {
             userId: session!.user.id, clientId: code.oauthClientId, scopes, resources: [resource], createdAt: now, updatedAt: now,
           } });

@@ -20,7 +20,9 @@ The issuer is `BASE_URL/api/auth`. An unauthenticated v1 response includes a `WW
 
 ### Resources
 
-The resource identifier is exactly **`BASE_URL/api/v1`**, without a trailing slash. Request it in authorization, device-code and token requests. [MCP](/reference/mcp) has its own, **`BASE_URL/api/mcp`**. A token works only on the resource the user approved it for, and a refresh token stays on it.
+The resource identifier is exactly **`BASE_URL/api/v1`**, without a trailing slash. Request it in authorization, device-code and token requests. [MCP](/reference/mcp) has its own, **`BASE_URL/api/mcp`**. An access token works only on the one resource it was issued for. A refresh token works only for the resources the user approved in its grant.
+
+To use both APIs, send `resource` twice in the authorization request. The user approves both on one screen, and the grant covers both. Each access token is still for one: name one `resource` in every code exchange and refresh. To obtain the second API token from this grant, the client must support the refresh-token grant and the user must approve the requested `offline_access` scope. Use the refresh token with the other resource to get that API's token. A token request that names neither, while the grant covers both, gets `invalid_target`. A later approval for one API replaces the previous consent for that app. To keep using both APIs, request both together again.
 
 ## Authorization code with PKCE
 
@@ -44,7 +46,7 @@ Generate a fresh random state and PKCE verifier, and compute its SHA-256 base64u
 | `client_id` | Your client ID |
 | `redirect_uri` | Exactly as registered |
 | `scope` | The [scopes](#scopes) you need |
-| `resource` | `BASE_URL/api/v1` or `BASE_URL/api/mcp` |
+| `resource` | `BASE_URL/api/v1`, `BASE_URL/api/mcp`, or both as two parameters |
 | `state` | Your random state |
 | `code_challenge` | The challenge |
 | `code_challenge_method` | `S256` |
@@ -54,7 +56,7 @@ Generate a fresh random state and PKCE verifier, and compute its SHA-256 base64u
 
 ### The user approves
 
-They see the app, destination, scopes and account, and can switch account first. Denial returns an OAuth error to the redirect.
+They see the app, destination, the APIs it asked for, scopes and account, and can switch account first. Denial returns an OAuth error to the redirect.
 
 </Step>
 <Step>

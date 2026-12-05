@@ -34,10 +34,11 @@ async function call(path: string, body?: unknown, session?: string, form = false
     ...(body === undefined ? { Accept: 'text/html' } : { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }),
   }, ...(body === undefined ? {} : { body: form ? new URLSearchParams(body as Record<string, string>) : JSON.stringify(body) }) }));
 }
-async function authorize(scopes = 'documents:read offline_access', target = resource, client = clientId) {
+async function authorize(scopes = 'documents:read offline_access', target: string | string[] = resource, client = clientId) {
   const verifier = randomBytes(32).toString('hex');
   const params = new URLSearchParams({ client_id: client, response_type: 'code', redirect_uri: redirect,
-    code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', scope: scopes, resource: target, state: 'test-state', prompt: 'consent' });
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', scope: scopes, state: 'test-state', prompt: 'consent' });
+  for (const value of [target].flat()) params.append('resource', value);
   const response = await call(`/oauth2/authorize?${params}`, undefined, cookie);
   expect(response.status).toBe(302);
   const location = new URL(response.headers.get('location')!, origin);
@@ -240,6 +241,81 @@ test('MCP and v1 tokens only work on their own resource', async () => {
   expect((await mcp(token.access_token, 'tools/list')).status).toBe(401);
 });
 
+test('one consent can cover both APIs, and each token is still for one of them', async () => {
+  const intent = await authorize('documents:read offline_access', [resource, mcpResource]);
+  const { oauthRequestInfo } = await import('@/lib/server/auth/connected-apps');
+  const info = await oauthRequestInfo(new NextRequest(`${origin}/api/oauth/request?${new URLSearchParams({ query: intent.query })}`));
+  expect(info.apis).toEqual(['Public API', 'MCP server']);
+  const approve = async (query: string) => {
+    const response = await call('/oauth2/consent', { accept: true, scope: 'documents:read offline_access', oauth_query: query }, cookie);
+    return new URL(response.headers.get('location') ?? (await response.json()).url).searchParams.get('code')!;
+  };
+  const exchange = async (query: { verifier: string }, code: string, target?: string) => call('/oauth2/token', { grant_type: 'authorization_code',
+    client_id: clientId, code, redirect_uri: redirect, code_verifier: query.verifier, ...(target ? { resource: target } : {}) }, undefined, true);
+  // A token for both APIs at once is refused.
+  expect((await exchange(intent, await approve(intent.query))).status).toBe(400);
+
+  // The same approval again, now naming one API per token.
+  const again = await authorize('documents:read offline_access', [resource, mcpResource]);
+  const issued = await exchange(again, await approve(again.query), resource);
+  expect(issued.status).toBe(200);
+  const api = await issued.json() as { access_token: string; refresh_token: string };
+  expect(await principal(api.access_token)).toMatchObject({ scopes: ['documents:read'] });
+  expect((await mcp(api.access_token, 'tools/list')).status).toBe(401);
+
+  // The grant's refresh token mints the MCP token, and only names one API at a time.
+  const both = await call('/oauth2/token', { grant_type: 'refresh_token', client_id: clientId, refresh_token: api.refresh_token }, undefined, true);
+  expect(both.status).toBe(400);
+  const crossed = await call('/oauth2/token', { grant_type: 'refresh_token', client_id: clientId, refresh_token: api.refresh_token, resource: mcpResource }, undefined, true);
+  expect(crossed.status).toBe(200);
+  const tools = await crossed.json() as { access_token: string; refresh_token: string };
+  expect((await mcp(tools.access_token, 'tools/list')).status).toBe(200);
+  expect((await principal(tools.access_token) as Response).status).toBe(401);
+  const back = await call('/oauth2/token', { grant_type: 'refresh_token', client_id: clientId, refresh_token: tools.refresh_token, resource }, undefined, true);
+  expect(back.status).toBe(200);
+
+  // A new approval for one API replaces the old shared consent.
+  await grant('documents:read offline_access', mcpResource);
+  const stored = sql<{ resources: string }>('select resources from oauth_consent where user_id=? and client_id=?', userId, clientId)[0];
+  expect(JSON.parse(stored.resources)).toEqual([mcpResource]);
+  expect((await principal(api.access_token) as Response).status).toBe(401);
+  expect((await mcp(tools.access_token, 'tools/list')).status).toBe(200);
+  // But approving more scopes for one API doesn't extend them to the other: it asks again.
+  await grant('documents:read documents:write offline_access', mcpResource);
+  const widened = sql<{ resources: string }>('select resources from oauth_consent where user_id=? and client_id=?', userId, clientId)[0];
+  expect(JSON.parse(widened.resources)).toEqual([mcpResource]);
+  const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
+  await disconnectApp(userId, clientId);
+});
+
+test('new public API scopes never reach an MCP approval, by authorization code or device code', async () => {
+  // Where an authorization without prompt=consent lands: the consent page, or straight back to the app.
+  const lands = async (scopes: string, target: string, client: string) => {
+    const params = new URLSearchParams({ client_id: client, response_type: 'code', redirect_uri: redirect, scope: scopes, state: 'test-state',
+      code_challenge: createHash('sha256').update(randomBytes(32).toString('hex')).digest('base64url'), code_challenge_method: 'S256', resource: target });
+    const response = await call(`/oauth2/authorize?${params}`, undefined, cookie);
+    return new URL(response.headers.get('location')!, origin).pathname;
+  };
+  const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
+
+  // A metadata-document (CIMD) client, and any registered one, approves through the consent screen.
+  await grant('documents:read offline_access', mcpResource, metadataUrl);
+  await grant('documents:read documents:write offline_access', resource, metadataUrl);
+  expect(await lands('documents:read documents:write', mcpResource, metadataUrl)).toBe('/oauth/consent');
+  await disconnectApp(userId, metadataUrl);
+
+  // A device code is for the public API only.
+  await grant('documents:read offline_access', mcpResource);
+  const requested = await call('/device/code', { client_id: clientId, scope: 'documents:read documents:write offline_access', resource }, undefined, true);
+  const code = await requested.json();
+  await call(`/device?user_code=${encodeURIComponent(code.user_code)}`, undefined, cookie);
+  expect((await call('/device/approve', { userCode: code.user_code }, cookie)).status).toBe(200);
+  expect(await lands('documents:read documents:write', mcpResource, clientId)).toBe('/oauth/consent');
+  const stored = sql<{ resources: string }>('select resources from oauth_consent where user_id=? and client_id=?', userId, clientId)[0];
+  expect(JSON.parse(stored.resources)).toEqual([resource]);
+  await disconnectApp(userId, clientId);
+});
+
 test('MCP serves the 2026-07-28 protocol with the same tools and token rules', async () => {
   const version = '2026-07-28';
   const envelope = { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {} };
@@ -280,7 +356,7 @@ test('a client ID metadata document connects without registering and shows its d
   expect((await listConnectedApps(userId)).data).toEqual(expect.arrayContaining([expect.objectContaining({ id: metadataUrl, name: 'Metadata connector', verifiedDomain: 'connector.example', logoUrl: `/api/oauth/client-logo?client_id=${encodeURIComponent(metadataUrl)}` })]));
   const intent = await authorize('documents:read offline_access', mcpResource, metadataUrl);
   const info = await oauthRequestInfo(new NextRequest(`${origin}/api/oauth/request?${new URLSearchParams({ query: intent.query })}`));
-  expect(info).toMatchObject({ verifiedDomain: 'connector.example', destination: 'http://127.0.0.1:43210', logoUrl: `/api/oauth/client-logo?client_id=${encodeURIComponent(metadataUrl)}` });
+  expect(info).toMatchObject({ apis: ['MCP server'], verifiedDomain: 'connector.example', destination: 'http://127.0.0.1:43210', logoUrl: `/api/oauth/client-logo?client_id=${encodeURIComponent(metadataUrl)}` });
   const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
   await disconnectApp(userId, metadataUrl);
 });
