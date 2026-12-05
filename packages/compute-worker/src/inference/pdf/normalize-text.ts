@@ -28,6 +28,25 @@ function applyViewportTransform(
   };
 }
 
+// True for a heavily skewed or rotated text matrix, such as a vertical margin
+// label's or a diagonal watermark's.
+function isSkewed(matrix: readonly number[]): boolean {
+  return Math.abs(Number(matrix[1] ?? 0)) > 0.5 || Math.abs(Number(matrix[2] ?? 0)) > 0.5;
+}
+
+// A text run's matrix as the reader sees the page, after its /Rotate, with y
+// pointing up as in the PDF's own text matrix.
+function viewTextMatrix(text: readonly number[], view: readonly number[]): [number, number, number, number] {
+  const [a = 1, b = 0, c = 0, d = 1] = text;
+  const [va = 1, vb = 0, vc = 0, vd = 1] = view;
+  return [
+    (va * a) + (vc * b),
+    -((vb * a) + (vd * b)),
+    (va * c) + (vc * d),
+    -((vb * c) + (vd * d)),
+  ];
+}
+
 function resolveTopOffset(height: number, style: TextStyleLike | undefined): number {
   const ascent = Number(style?.ascent);
   if (Number.isFinite(ascent) && ascent > 0) {
@@ -55,11 +74,10 @@ export function normalizeTextItemsForLayout(
 
       // Reject heavily skewed/rotated text runs (e.g. vertical margin labels
       // such as arXiv metadata) so they do not get merged into body blocks.
-      const skewX = Number(transform[1] ?? 0);
-      const skewY = Number(transform[2] ?? 0);
-      if (Math.abs(skewX) > 0.5 || Math.abs(skewY) > 0.5) return false;
-
-      return true;
+      // Keep text that the page's /Rotate turns upright for the reader, as on
+      // LaTeX landscape pages, but not upside down or mirrored.
+      const view = viewTextMatrix(transform, viewport.transform);
+      return !isSkewed(transform) || (!isSkewed(view) && view[0] > 0 && view[3] > 0);
     })
     .map((item) => {
       const origin = applyViewportTransform(
@@ -68,7 +86,8 @@ export function normalizeTextItemsForLayout(
         viewport.transform,
       );
       const width = Math.max(0, Number(item.width ?? 0));
-      const height = Math.max(1, Math.abs(Number(item.transform[3] ?? 1)));
+      const matrix = isSkewed(item.transform) ? viewTextMatrix(item.transform, viewport.transform) : item.transform;
+      const height = Math.max(1, Math.abs(Number(matrix[3] ?? 1)));
       const topOffset = resolveTopOffset(height, styles[item.fontName ?? '']);
       // pdf.js text transforms are in PDF user-space and may include non-zero
       // page origins via the viewport transform. Map the text baseline into
