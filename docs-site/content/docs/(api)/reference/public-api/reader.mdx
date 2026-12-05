@@ -46,7 +46,7 @@ Starts reading aloud. Also needs `audio:generate`.
 </Tab>
 </Tabs>
 
-To play or pause the document you saw, send its `documentId` from `GET /api/v1/reader`. Without it, the command targets whichever document the server selects at dispatch, even if the reader switched documents after you checked.
+To play or pause the document you saw, read `document.id` from the `GET /api/v1/reader` response and send that value as the command's `documentId`. Without it, the command targets whichever document the server selects at dispatch, even if the reader switched documents after you checked.
 
 ### Outcomes
 
