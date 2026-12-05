@@ -32,20 +32,35 @@ section, keyed by task, with `enabled` and `intervalMs`, validated like
 `PATCH /api/admin/tasks/[key]` (including the deployment's minimum interval) and
 inserted only where no row exists, like the other sections.
 
+## Settings the admin panel shows but the worker ignores
+
+**Generation** in the admin panel (`AdminGenerationPanel.tsx`) has four settings
+whose help says they act on the worker: `ttsUpstreamMaxRetries`,
+`ttsUpstreamTimeoutMs`, `ttsCacheMaxSizeBytes` and `ttsCacheTtlMs`. The worker
+never receives them. The broker sends it only `computeLimitPolicies`
+(`/api/internal/compute/limits/policy`), so `packages/tts/src/generate.ts` runs on
+its built-in defaults, and segment generation passes the worker's own
+`COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS` as the upstream timeout. Changing them,
+or seeding them, does nothing. Fix this before anything moves into them.
+
 ## Environment variables that could move
 
-Read by the app or worker today, excluding `API_*`:
+The env reference says variables cover infrastructure (addresses, secrets,
+database, storage, the worker connection) and everything else is in
+**Settings → Admin**. These break that rule:
 
-| Variables | Move? | Why |
-| --- | --- | --- |
-| `USE_ANONYMOUS_AUTH_SESSIONS` | **Yes: deprecate** | It only seeds `allowAnonymousSessions`, which is already in the admin panel and the seed. Keep honouring it for released installs, flag it in Maintenance like `S3_ENDPOINT`, and document `runtimeConfig.allowAnonymousSessions` instead. |
-| `GITHUB_CLIENT_ID`/`SECRET`, `OIDC_*` | **Maybe, owner's call** | Sign-in providers fit beside account email (secret encrypted with `AUTH_SECRET`, test button). But Better Auth builds its social providers at startup in `src/lib/server/auth/auth.ts`, so this needs a runtime-configurable auth instance, and an admin could remove the only way they sign in. Needs a design first. |
-| `COMPUTE_WHISPER_TIMEOUT_MS`, `COMPUTE_PDF_TIMEOUT_MS`, `COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS`, `COMPUTE_PDF_JOB_ATTEMPTS`, `COMPUTE_OP_STALE_MS` | **Maybe** | The worker already refreshes `computeLimitPolicies.worker` from the broker every `policyRefreshSeconds`, so these could join that section. Against: they depend on the worker's hardware, and an external worker's operator may expect to set them on the worker. |
-| `COMPUTE_PREWARM_MODELS`, `WHISPER_MODEL_BASE_URL`, `PDF_LAYOUT_MODEL_BASE_URL` | No | Used while the worker starts, before it asks the broker. |
-| `IMPORT_LIBRARY_DIRS` | No | Server filesystem paths; an admin panel should not choose what the server reads from disk. |
-| `BASE_URL`, `AUTH_SECRET`, `AUTH_TRUSTED_ORIGINS`, `CRON_SECRET`, `BOOTSTRAP_ADMIN_*`, `POSTGRES_URL`, `SQLITE_DB_PATH`, `S3_*`, `NATS_*`, `EMBEDDED_*`, `WEED_MINI_*`, `COMPUTE_*` tokens and URLs, `TTS_PLAYBACK_TOKEN_SECRET` | No | Secrets, addresses and storage the app needs before it can read the database. |
-| `LOG_LEVEL`, `LOG_FORMAT`, `COMPUTE_LOG_LEVEL`, `FFMPEG_BIN`, `RUN_DRIZZLE_MIGRATIONS`, `RUN_V4_DECOMMISSION`, NATS stream sizes | No | Process and startup behaviour. |
-| `DISABLE_AUTH_RATE_LIMIT`, `RUNTIME_CONFIG_CACHE_TTL_MS`, `DESKTOP_LAUNCH_TOKEN`, `RICHARDRDEV_PRODUCTION` | No | Tests, internals and the official instance. |
+| Variables | Decision |
+| --- | --- |
+| `COMPUTE_WHISPER_TIMEOUT_MS`, `COMPUTE_PDF_TIMEOUT_MS`, `COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS`, `COMPUTE_PDF_JOB_ATTEMPTS`, `COMPUTE_OP_STALE_MS` | **Move.** Job policy, not infrastructure. The worker already refreshes `computeLimitPolicies.worker` (`maxExecutingPerWorker`, resources) from the broker every `policyRefreshSeconds`; these join it or the generation settings above. The segment timeout and `ttsUpstreamTimeoutMs` become one setting. Keep reading the variables for released installs, as a fallback below a stored value, until a major version. |
+| `GITHUB_CLIENT_ID`/`SECRET`, `OIDC_*` | **Move, design first.** Wanted in the admin panel beside account email: secrets encrypted with `AUTH_SECRET`, a check button, seedable. Better Auth builds social providers at startup (`src/lib/server/auth/auth.ts`), so it needs a runtime-configurable instance, and saving must not remove the only sign-in an admin has. Its own plan file. |
+| `USE_ANONYMOUS_AUTH_SESSIONS` | **Keep, quietly.** Unlike `S3_ENDPOINT`, it configures nothing itself: it seeds `allowAnonymousSessions` once, when no row exists, so it is harmless to leave set. No Maintenance row; the env reference calls it the older form of `runtimeConfig.allowAnonymousSessions`. |
+
+Staying as variables, because the worker or app needs them before it can ask the
+broker or read the database: the NATS stream sizes, replicas and
+`COMPUTE_NATS_DISCONNECT_WHEN_IDLE` (applied when streams are created),
+`COMPUTE_PREWARM_MODELS` and the model mirror URLs, `PORT`/hosts, logging,
+`FFMPEG_BIN`, `IMPORT_LIBRARY_DIRS` (server paths an admin panel should not
+choose), every secret, address and storage option, and test or internal flags.
 
 ## Docs problems found along the way
 
@@ -64,16 +79,19 @@ Read by the app or worker today, excluding `API_*`:
 
 ## Plan
 
-1. `scheduledTasks` seed section: parser, insert-if-absent, tests (a seeded task
+1. Deliver the generation settings to the worker through the broker, with a test
+   that a changed `ttsUpstreamTimeoutMs` reaches segment generation.
+2. Move the worker job timeouts and attempts into stored settings (variables as
+   fallback), merging the segment timeout into `ttsUpstreamTimeoutMs`.
+3. `scheduledTasks` seed section: parser, insert-if-absent, tests (a seeded task
    appears in Maintenance; an admin edit is not overwritten), the example, the
-   env reference table and `examples/openreader-seed.json`'s completeness test.
-2. Deprecate `USE_ANONYMOUS_AUTH_SESSIONS`: Maintenance row and test, env
-   reference, and the upgrade page if it mentions it.
-3. Provider guide JSON entries and the docs fixes above.
-4. Ask the owner about sign-in providers and the worker timeouts; record each
-   decision here, and split any accepted one into its own plan.
+   env reference table and the example's completeness test.
+4. Docs: provider guide JSON entries, the example-file note, the
+   `USE_ANONYMOUS_AUTH_SESSIONS` wording, and the worker tuning table.
+5. A separate plan for sign-in providers in the admin panel.
 
-No schema change is needed for 1 to 3: tasks already have their own table.
+No schema change for 1 to 4: settings live in `admin_settings` and tasks in
+`scheduled_tasks`. Ask the owner before 5 adds one.
 
 Before merge, fold what stays true into `knowledge-docs/CODEBASE_CONVENTIONS.md`
 and the env reference, and delete this file.
