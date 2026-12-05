@@ -14,7 +14,7 @@ docker run -d --name kittentts-fastapi --restart unless-stopped \
   ghcr.io/richardr1126/kittentts-fastapi-cpu
 ```
 
-The server has no authentication, so keep port `8005` off the internet. Docker's published ports bypass host firewalls such as UFW: use a private network, or publish it as `-p 127.0.0.1:8005:8005` when OpenReader runs on the same machine without Docker.
+The server has no authentication, so keep port `8005` off the internet. Docker's published ports bypass host firewalls such as UFW. If OpenReader reaches the server over a shared Docker network, drop the `-p` option. If OpenReader runs on the same machine without Docker, publish it as `-p 127.0.0.1:8005:8005` (Docker 28 or later keeps that from other hosts).
 
 ## Connect OpenReader
 

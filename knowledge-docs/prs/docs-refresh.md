@@ -69,8 +69,8 @@ Vercel's GitHub integration replaces the old Pages workflows: production from
 so no release relay is needed. Each project's `ignoreCommand` skips a build when
 nothing it serves changed since its last successful deployment on that branch
 (`VERCEL_GIT_PREVIOUS_SHA`): the root `vercel.json` ignores `docs-site/` and
-`knowledge-docs/`, and `docs-site/vercel.json` looks only at `docs-site/`. With
-no baseline, or one missing from the clone, both build.
+`knowledge-docs/`, and `docs-site/vercel.json` looks only at `docs-site/`. A
+project with no baseline, or one missing from the clone, builds.
 
 Create the Vercel project with root directory `docs-site`, set `GITHUB_TOKEN` for
 the changelog feed (read-only, public repositories), and check the preview. Then
