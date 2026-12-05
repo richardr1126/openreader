@@ -32,5 +32,5 @@ This works while there are no providers; see [Seed a provider from the environme
 
 | Problem | Check |
 | --- | --- |
-| **Only default voices are listed** | The app server can reach the address, and it answers one of `/v1/audio/voices`, `/v1/voices` or `/v1/styles`. Without a list, Kokoro models get Kokoro's voices and others get OpenAI's original six. |
+| **Only default voices are listed** | The app server can reach the address, and it answers one of `/v1/audio/voices`, `/v1/voices` or `/v1/styles`. Without a list, Kokoro models get Kokoro's voices and others get OpenAI's original six. Users can still enter any of the server's voices under [**Custom voice ID**](/guide/voices#choose-a-voice). |
 | **Speech fails** | The compute worker can reach the same address, and `POST /v1/audio/speech` works. |
