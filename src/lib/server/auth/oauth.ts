@@ -143,13 +143,16 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
         const before = context.request ? consentedBefore.get(context.request) : undefined;
         if (!before) return;
         consentedBefore.delete(context.request!);
-        const consent = await context.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null }>({ model: 'oauthConsent', where: [
+        const consent = await context.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null; updatedAt: Date }>({ model: 'oauthConsent', where: [
           { field: 'userId', value: before.userId }, { field: 'clientId', value: before.clientId },
         ] });
         if (!consent || consent.id !== before.id || !consent.scopes.every(scope => before.scopes.includes(scope))) return;
         const resources = [...new Set([...before.resources, ...consent.resources ?? []])];
         if (resources.length !== (consent.resources ?? []).length) {
-          await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }], update: { resources } });
+          // Only if the consent is still what was just checked: an approval that widened it in
+          // between must not get the earlier API back. The provider stamps every change with
+          // updatedAt (to the second), so two approvals in the same second aren't told apart.
+          await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }, { field: 'updatedAt', value: consent.updatedAt }], update: { resources } });
         }
       }),
     }, {
