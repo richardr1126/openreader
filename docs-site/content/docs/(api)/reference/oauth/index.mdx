@@ -22,6 +22,8 @@ The issuer is `BASE_URL/api/auth`. An unauthenticated v1 response includes a `WW
 
 The resource identifier is exactly **`BASE_URL/api/v1`**, without a trailing slash. Request it in authorization, device-code and token requests. [MCP](/reference/mcp) has its own, **`BASE_URL/api/mcp`**. A token works only on the resource the user approved it for, and a refresh token stays on it.
 
+To use both APIs, send `resource` twice in the authorization request. The user approves both on one screen, and the grant covers both. Each token is still for one: name one `resource` in every code exchange and refresh, and refresh the same refresh token with the other resource to get that API's token. A token request that names neither, while the grant covers both, gets `invalid_target`. Approving one resource later keeps the other approved.
+
 ## Authorization code with PKCE
 
 <Steps>
@@ -44,7 +46,7 @@ Generate a fresh random state and PKCE verifier, and compute its SHA-256 base64u
 | `client_id` | Your client ID |
 | `redirect_uri` | Exactly as registered |
 | `scope` | The [scopes](#scopes) you need |
-| `resource` | `BASE_URL/api/v1` or `BASE_URL/api/mcp` |
+| `resource` | `BASE_URL/api/v1`, `BASE_URL/api/mcp`, or both as two parameters |
 | `state` | Your random state |
 | `code_challenge` | The challenge |
 | `code_challenge_method` | `S256` |
@@ -54,7 +56,7 @@ Generate a fresh random state and PKCE verifier, and compute its SHA-256 base64u
 
 ### The user approves
 
-They see the app, destination, scopes and account, and can switch account first. Denial returns an OAuth error to the redirect.
+They see the app, destination, the APIs it asked for, scopes and account, and can switch account first. Denial returns an OAuth error to the redirect.
 
 </Step>
 <Step>

@@ -36,11 +36,16 @@ function assertRegistrationLimits(body: Record<string, unknown> | undefined) {
 function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpResource: string): BetterAuthPlugin {
   const grants = new WeakMap<Request, { id: string; options: OAuthOptions<string[]> }>();
   const deviceGrants = new WeakMap<Request, string>();
+  const consentedBefore = new WeakMap<Request, { userId: string; clientId: string; resources: string[] }>();
   return {
     id: 'openreader-oauth-grants',
     init(context) {
-      extendOAuthProvider(context, { claims: { accessToken: async ({ ctx, opts, user, client, scopes, grantType, referenceId }) => {
+      extendOAuthProvider(context, { claims: { accessToken: async ({ ctx, opts, user, client, scopes, grantType, referenceId, resources }) => {
         assertOAuthUser(user, requireVerifiedEmail);
+        // A grant may cover both APIs, but each token is for one, so a leaked token can't reach the other.
+        if (new Set(resources ?? []).size !== 1) {
+          throw new APIError('BAD_REQUEST', { error: 'invalid_target', error_description: 'Name one resource per token request: the public API or the MCP server.' });
+        }
         const where = [{ field: 'userId', value: user!.id }, { field: 'clientId', value: client.clientId }];
         const consent = await ctx.context.adapter.findOne<{ id: string; scopes: string[] }>({ model: 'oauthConsent', where });
         if (!consent || !scopes.every(scope => consent.scopes.includes(scope))
@@ -77,9 +82,11 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
         }
         if (context.path === '/oauth2/authorize' || context.path === '/device/code') {
           const requested = context.path === '/oauth2/authorize' ? context.query?.resource : context.body?.resource;
-          const single = Array.isArray(requested) && requested.length === 1 ? requested[0] : requested;
-          // One audience per token. MCP connectors sign in through a browser, so the device flow stays on v1.
-          if (single !== resource && !(context.path === '/oauth2/authorize' && single === mcpResource)) {
+          const targets = [...new Set(Array.isArray(requested) ? requested : requested === undefined ? [] : [requested])];
+          // A browser sign-in may ask for both APIs on one consent screen; each token is still for one.
+          // MCP connectors sign in through a browser, so the device flow stays on v1.
+          const allowed = context.path === '/oauth2/authorize' ? [resource, mcpResource] : [resource];
+          if (!targets.length || targets.some(target => !allowed.includes(target))) {
             throw new APIError('BAD_REQUEST', { error: 'invalid_target', error_description: 'Request the public API or MCP resource explicitly.' });
           }
           if (context.path === '/device/code') {
@@ -97,6 +104,14 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
         }
         const session = await getSessionFromCtx(context);
         assertOAuthUser(session?.user, requireVerifiedEmail);
+        if (context.path === '/oauth2/consent' && context.request) {
+          const clientId = typeof context.body?.oauth_query === 'string' ? new URLSearchParams(context.body.oauth_query).get('client_id') : null;
+          const consent = clientId ? await context.context.adapter.findOne<{ resources?: string[] | null }>({ model: 'oauthConsent', where: [
+            { field: 'userId', value: session!.user.id }, { field: 'clientId', value: clientId },
+          ] }) : null;
+          if (consent?.resources?.length) consentedBefore.set(context.request, { userId: session!.user.id, clientId: clientId!, resources: consent.resources });
+          return;
+        }
         if (context.path === '/device/approve') {
           const userCode = typeof context.body?.userCode === 'string' ? context.body.userCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : '';
           const code = await context.context.adapter.findOne<{ userId?: string; oauthClientId?: string; status: string; expiresAt: Date; scope?: string }>({
@@ -119,6 +134,23 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
         }
       }),
     }], after: [{
+      // The provider replaces the consented resources with the latest request. Approving one API
+      // later must not take back the other, so keep what was approved before.
+      matcher: context => context.path === '/oauth2/consent',
+      handler: createAuthMiddleware(async context => {
+        const before = context.request ? consentedBefore.get(context.request) : undefined;
+        if (!before) return;
+        consentedBefore.delete(context.request!);
+        const consent = await context.context.adapter.findOne<{ id: string; resources?: string[] | null }>({ model: 'oauthConsent', where: [
+          { field: 'userId', value: before.userId }, { field: 'clientId', value: before.clientId },
+        ] });
+        if (!consent) return;
+        const resources = [...new Set([...before.resources, ...consent.resources ?? []])];
+        if (resources.length !== (consent.resources ?? []).length) {
+          await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }], update: { resources } });
+        }
+      }),
+    }, {
       matcher: context => context.path === '/oauth2/token',
       handler: createAuthMiddleware(async context => {
         const returned = context.context.returned;
