@@ -1,0 +1,73 @@
+# Browser extension
+
+One WebExtension in `packages/browser-extension` builds the Chrome package and
+a standalone macOS Safari companion. The companion installs the extension; it
+does not contain a reader, server, or Electron integration. The configured
+OpenReader instance owns saved documents, folders, and playback.
+
+## Capture and library
+
+- Capture runs on demand in the selected tab. Article capture reads the rendered
+  page and produces Markdown; the server does not need to refetch article HTML.
+  This is different from saving a URL for server-side import. Do not send the
+  current page's contents to OpenReader until the user saves.
+- Keep image URLs, alt text and captions in saved article Markdown. Preview & Edit
+  is text-only, and the popup does not download or store images. The web reader's
+  existing remote-image setting controls display. Selection capture is text-only;
+  PDF capture uses the existing document upload flow.
+- The popup uses the app's shared light/dark theme tokens. Its compact Library
+  action opens the signed-in instance. Recently added reads the five newest
+  documents via the public API (`sort=added&limit=5`) when the Save view opens or a
+  save finishes. It only renders the section if the server confirms that sort.
+  There is no extension-owned save history.
+- Save & Listen opens the web reader. Remote playback operates on an eligible
+  reader tab via the scoped [reader API](READER_AGENT_CONTEXT.md). The popup
+  refreshes reader state on open, explicit refresh, or after its own command.
+  It does not own audio playback, subscribe to the private command stream, or
+  poll in the background.
+
+## Connection and permissions
+
+Device-code sign-in through the instance is the beta default. Extension
+requests target the Public API, not MCP. The browser and device consent screens
+share the editable permissions. On compatible instances, first approval shows
+all six, with only the saving and stay-connected permissions checked. Users can
+opt into playback immediately or approve it later. Older instances without
+editable device consent receive a saving-only initial request. The device
+registration name is only a hint for checkbox defaults, not verified identity.
+
+Device approval narrows the pending code and writes the selected Public API
+consent in the same database transaction. Code exchange is single-use; neither
+code nor tokens should inherit unchecked scopes. The browser PKCE path remains
+gated by `OPENREADER_BROWSER_OAUTH`. Do not enable it for hosted rollout until
+the HTTPS metadata and installed Chrome and Safari return paths have been
+verified, including denial and partial grants. The loopback test client is not
+the verified hosted identity. See [Authentication](AUTHENTICATION.md).
+
+## Discovery and release
+
+The landing page, `/extension`, library banner, Connected apps, and URL-import
+recovery use shared release availability. Offer downloads only once their
+assets exist. The library waits for availability before choosing an eligible
+extension banner or falling back to the iOS banner; each is dismissible.
+
+The Browser Extension workflow packages unsigned PR builds. A published
+release builds from its exact tag and attaches `OpenReader-Chrome.zip` and
+`OpenReader-Safari.dmg`. Fumadocs discovers them on release-feed revalidation;
+merging alone does not publish downloads. Before the first beta is released,
+run the protected, no-publish signing rehearsal and clean-install both
+artifacts. [Package README](../packages/browser-extension/README.md) owns the
+build commands, signing instructions, and release recovery procedure.
+
+## Regression checks
+
+- Use installed Chrome and real Safari for capture (including JS-rendered
+  articles), folder selection, save/open, and consent. Cover revoked or expired
+  connections, denied host permissions, private/closed readers, and actual
+  playback separately from mocked acknowledgements.
+- Check the painted Safari toolbar popup. The native container sizes from
+  the popup document; the minimum width and opaque background are required.
+- CI tests the unpacked Chrome extension against a disposable real
+  OpenReader stack and smoke-tests the actual release ZIP against a fixture.
+  Playwright WebKit is useful for web flows, but does not install the native
+  Safari companion.

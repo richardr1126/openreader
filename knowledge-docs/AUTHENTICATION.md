@@ -416,12 +416,14 @@ fallback.
 
 - OAuth is boundary six, implemented entirely in Next.js with Better Auth and
   `@better-auth/oauth-provider` 1.7.15. Authorization code with S256 PKCE and
-  device authorization issue scoped JWT access tokens for exactly
-  `BASE_URL/api/v1`. Refresh tokens rotate. No OAuth token becomes a browser
-  session or reaches private/admin, broker or worker routes. MCP is a separate
-  resource, `BASE_URL/api/mcp` (`PUBLIC_API.md`).
+  device authorization issue scoped JWT access tokens with one audience:
+  `BASE_URL/api/v1` or `BASE_URL/api/mcp`. Device approval is Public API only.
+  Browser authorization can cover both in one approval, but a token exchange
+  or refresh must target one. A later approval replaces the approved scopes
+  and audiences together. Refresh tokens rotate; OAuth tokens never become
+  browser sessions or reach private/admin, broker or worker routes.
 - JWT signature, type, issuer, audience and expiry are verified locally. Current
-  consent ID, approved scopes, account eligibility and client state are checked
+  consent ID, approved audience and scopes, account eligibility and client state are checked
   on every API request. Disconnect deletes consent, refresh/access rows and
   approved unexchanged device codes for that user/client. Token issuance binds
   refresh credentials to the same consent ID; reconnect cannot revive old grants.
