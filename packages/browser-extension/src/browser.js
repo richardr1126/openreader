@@ -127,9 +127,29 @@ export async function uploadPdf(session, file, title) {
   const url = new URL(upload.url);
   // Never forward an instance bearer token to a separate storage origin.
   if (upload.headers.Authorization && url.origin !== origin) throw new Error('The transfer address changed.');
+  const uploadOrigin = url.origin !== origin ? hostPermission(url.origin) : null;
+  if (!uploadOrigin || await browser.permissions.contains({ origins: [uploadOrigin] })) {
+    return transferPdf(upload, file);
+  }
+  // Permission requests require a fresh click. Keep the existing upload receipt
+  // so granting permission does not start a second intake operation.
+  const authorizeUpload = () => browser.permissions.request({ origins: [uploadOrigin] });
+  const resumeUpload = async () => {
+    const current = await rpc('status');
+    if (!current.connected || current.origin !== origin || current.accountId !== accountId || current.connectionId !== connectionId) {
+      throw new Error('The active connection changed. Try again.');
+    }
+    return transferPdf(upload, file);
+  };
+  throw Object.assign(new Error('Allow access to the storage host to transfer this PDF.'), {
+    uploadHost: url.host, authorizeUpload, resumeUpload,
+  });
+}
+
+async function transferPdf(upload, file) {
   let response;
   try {
-    response = await fetch(url, { method: 'PUT', headers: upload.headers, body: file,
+    response = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: file,
       credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(120000) });
   } catch {
     throw new Error('This browser couldn’t transfer the PDF. You can upload the same file from the OpenReader library.');

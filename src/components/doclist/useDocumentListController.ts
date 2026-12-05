@@ -125,6 +125,7 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   }, [preferencesKey, queryClient]);
 
   const sidebarNavigation = useRef(0);
+  useEffect(() => () => { sidebarNavigation.current++; }, []);
   const updateListState = useCallback((
     patch: Partial<NormalizedDocumentListState>,
     persistImmediately = false,
@@ -268,12 +269,15 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     }
   }, [cancelManualFolder, folderState.create, manualFolderDocs, newFolderName, selection, updateListState]);
   const deleteFolder = useCallback((folderId: string) => {
+    // Cancel delayed folder selection, including a destination not yet selected.
+    sidebarNavigation.current++;
     folderState.remove.mutate(folderId);
     if (listState.sidebarFilter === `folder:${folderId}`) {
       updateListState({ sidebarFilter: 'all' });
     }
   }, [folderState.remove, listState.sidebarFilter, updateListState]);
   const confirmClearFolders = useCallback(() => {
+    sidebarNavigation.current++;
     folderState.clear.mutate();
     if (listState.sidebarFilter.startsWith('folder:')) {
       updateListState({ sidebarFilter: 'all' });

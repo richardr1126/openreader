@@ -46,6 +46,8 @@ Starts reading aloud. Also needs `audio:generate`.
 </Tab>
 </Tabs>
 
+For play and pause, optionally send `documentId` to avoid controlling a different document if the reader moved. The result is `not_open` if the intended document is no longer open.
+
 ### Outcomes
 
 The response is `{ outcome, webUrl }`. For `goto`, `webUrl` opens the reader at the target.

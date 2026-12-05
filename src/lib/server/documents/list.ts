@@ -12,11 +12,22 @@ import { documentId } from './resources';
 const pattern = (value: string) => `%${value.replace(/[!%_]/g, '!$&')}%`;
 const invalidCursor = () => new ApiRequestError(400, 'REQUEST_INVALID', 'Invalid cursor for this document query.');
 
+// Use the same Unicode mark category as foldLibraryText without requiring unaccent.
+let unicodeMarks: string | undefined;
+function librarySearchMarks() {
+  if (unicodeMarks !== undefined) return unicodeMarks;
+  const mark = /\p{M}/u;
+  const characters: string[] = [];
+  for (let code = 0; code <= 0x10ffff; code++) {
+    const character = String.fromCodePoint(code);
+    if (mark.test(character)) characters.push(character);
+  }
+  return unicodeMarks = characters.join('');
+}
+
 function foldedText(value: SQL) {
-  // PostgreSQL normalize requires UTF-8. These blocks cover decomposed accents
-  // and extended combining marks without requiring the unaccent extension.
   return process.env.POSTGRES_URL
-    ? sql`lower(regexp_replace(normalize(${value}, NFD), ${'[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]'}, '', 'g'))`
+    ? sql`lower(translate(normalize(${value}, NFD), ${librarySearchMarks()}, ''))`
     : sql`openreader_fold(${value})`;
 }
 

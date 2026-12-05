@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
 import { createAccount } from './support/admin';
-import { declineOptionalCookies } from './support/onboarding';
+import { closeChangelog, declineOptionalCookies } from './support/onboarding';
 import { API_SCOPE_LABELS } from '../../src/lib/shared/api-scopes';
 import { EXTENSION_READER_SCOPES } from '../../src/lib/shared/extension-consent';
 
@@ -77,6 +77,15 @@ test(`the installed extension saves into the real reader with playback ${playbac
       const allScopes = [...saving, ...EXTENSION_READER_SCOPES].toSorted();
       expect(await grantedScopes()).toEqual(playbackOnFirstApproval ? allScopes : saving.toSorted());
 
+      const library = await context.newPage();
+      await library.goto(new URL('/app', instance).href);
+      const privacy = library.getByRole('dialog', { name: 'Privacy & Data Usage', exact: true });
+      await expect(privacy).toBeVisible();
+      await privacy.getByRole('checkbox', { name: 'I have read and agree to the' }).check();
+      await privacy.getByRole('button', { name: 'Continue', exact: true }).click();
+      await expect(privacy).toBeHidden();
+      await closeChangelog(library);
+
       const articleUrl = new URL('/extension-article-fixture', instance).href;
       const imageUrl = 'https://fixture-images.example.test/harbor.svg';
       let imageRequests = 0;
@@ -147,11 +156,6 @@ test(`the installed extension saves into the real reader with playback ${playbac
         // Load the connected-app grant in this tab. Headless Chromium does not
         // always deliver a visibility change when the tab is brought forward.
         await reader.reload();
-        const privacy = reader.getByRole('dialog', { name: 'Privacy & Data Usage' });
-        if (await privacy.isVisible()) {
-          await privacy.getByRole('checkbox', { name: 'I have read and agree to the' }).check();
-          await privacy.getByRole('button', { name: 'Continue' }).click();
-        }
         const ask = reader.getByRole('button', { name: 'Share', exact: true });
         if (await ask.isVisible()) await ask.click();
         else {
@@ -167,19 +171,26 @@ test(`the installed extension saves into the real reader with playback ${playbac
         await expect(reader.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
       }
 
-      // Changes made in the signed-in web app are reflected when the extension
-      // opens again, even though it never wrote them to local storage.
+      // An API metadata edit and changes via the signed-in library UI
+      // both appear when the extension reloads its recent documents.
       const documentApi = '/api/v1/documents/' + new URL(reader.url()).pathname.split('/').at(-1);
       const headers = { Origin: instance };
       expect((await reader.request.patch(documentApi, { headers, data: { name: 'Renamed harbor notes.md' } })).ok()).toBe(true);
       await popup.getByRole('navigation', { name: 'Extension sections' }).getByRole('button', { name: 'Save', exact: true }).click();
       await popup.reload();
       await expect(recents.getByRole('button', { name: 'Renamed harbor notes.md', exact: true })).toBeVisible();
-      const other = await reader.request.post('/api/v1/documents', {
-        headers, data: { name: 'Saved from the web.md', source: { type: 'text', text: 'A separate document from the web session.' } },
-      });
-      expect(other.status()).toBe(201);
-      expect((await reader.request.delete(documentApi, { headers })).status()).toBe(204);
+      await library.reload();
+      await library.getByRole('button', { name: 'Add Documents', exact: true }).click();
+      await library.getByRole('button', { name: 'Create Document', exact: true }).click();
+      await library.getByPlaceholder('Document title (e.g. notes)').fill('Saved from the web');
+      await library.getByRole('textbox').last().fill('A separate document from the web session.');
+      await library.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(library.getByRole('link', { name: 'Saved from the web.md', exact: true })).toBeVisible();
+      await library.getByRole('button', { name: 'Actions for Renamed harbor notes.md', exact: true }).click();
+      await library.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+      await library.getByRole('dialog', { name: 'Delete Document', exact: true })
+        .getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(library.getByRole('link', { name: 'Renamed harbor notes.md', exact: true })).toHaveCount(0);
       await popup.reload();
       await expect(recents.getByRole('button', { name: 'Saved from the web.md', exact: true })).toBeVisible();
       await expect(recents.getByRole('button', { name: 'Renamed harbor notes.md', exact: true })).toHaveCount(0);

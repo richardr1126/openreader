@@ -37,17 +37,19 @@ function Popup() {
   const [folderError, setFolderError] = useState('');
   const [preview, setPreview] = useState(false);
   const [pdfFile, setPdfFile] = useState(null);
+  const [pdfPermission, setPdfPermission] = useState(null);
   const [saved, setSaved] = useState(null);
   const [recentlyAdded, setRecentlyAdded] = useState(null);
   const [readerResult, setReader] = useState(null);
   const readerRequest = useRef(0);
   const captureEdits = useRef({});
+  const captureRequest = useRef(null);
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
   const [notice, setNotice] = useState('');
 
   const switchScreen = name => {
-    go(name); setProblem(''); setNotice('');
+    go(name); setProblem(''); setNotice(''); setPdfPermission(null);
     if (name === 'save' || name === 'reader') void preferredScreen(name).catch(() => {});
   };
   const run = async (label, fn) => {
@@ -65,7 +67,9 @@ function Popup() {
   useEffect(() => {
     if (screen !== 'save' || !session?.connected || capture) return;
     let alive = true;
-    activeCapture().then(value => {
+    // Keep the one-shot selection read across screen switches in this popup.
+    captureRequest.current ??= activeCapture();
+    captureRequest.current.then(value => {
       if (!alive) return;
       setCapture(value);
       const edited = captureEdits.current;
@@ -156,8 +160,18 @@ function Popup() {
     setFolder('');
     setSaved(null);
   });
-  const commit = listen => run('save', async () => {
-    const uploadId = mode === 'pdf' && pdfFile ? await uploadPdf(session, pdfFile, title) : null;
+  const commit = (listen, transfer) => run('save', async () => {
+    setPdfPermission(null);
+    let uploadId = null;
+    if (mode === 'pdf' && pdfFile) {
+      try {
+        uploadId = transfer ? await transfer() : await uploadPdf(session, pdfFile, title);
+      } catch (error) {
+        if (!error.authorizeUpload) throw error;
+        setPdfPermission({ error, file: pdfFile, title, connectionId, listen });
+        return;
+      }
+    }
     const document = createImport({ mode: uploadId ? 'file' : mode, name: title, text: draft, url, folderId: folder, uploadId });
     const result = await rpc('save', { document, origin: instance, accountId, connectionId });
     setSaved(result);
@@ -186,6 +200,16 @@ function Popup() {
 
   const connecting = session?.pending;
   const canRead = readerControls(reader, session?.readerEnabled);
+  const pdfPermissionRequest = mode === 'pdf' && pdfPermission && pdfPermission.file === pdfFile
+    && pdfPermission.title === title && pdfPermission.connectionId === connectionId ? pdfPermission : null;
+  function allowPdfUpload() {
+    // Invoke the browser permission API in the click handler before awaiting anything.
+    const permission = pdfPermissionRequest.error.authorizeUpload();
+    void commit(pdfPermissionRequest.listen, async () => {
+      if (!await permission) throw new Error('Storage access was not granted. You can upload the PDF from the OpenReader library.');
+      return pdfPermissionRequest.error.resumeUpload();
+    });
+  }
   const hasText = mode === 'article' || mode === 'selection';
   const canSave = (isPreview || session?.saveEnabled) &&
     (hasText ? Boolean(draft.trim()) : Boolean(url.trim() || mode === 'pdf' && pdfFile));
@@ -263,10 +287,14 @@ function Popup() {
           {mode === 'article' && draft.includes('![') && <p id="image-preview-note" className="muted">Images are shown as links here. OpenReader can display them in the saved article.</p>}
         </>}
         {hasText && url && <p className="source muted" title={url}>Source: {url}</p>}
-        <div className="cta">
+        {pdfPermissionRequest && <div className="stack">
+          <p className="muted" role="status">Allow access to {pdfPermissionRequest.error.uploadHost} to transfer this PDF.</p>
+          <button className="primary" disabled={Boolean(busy)} onClick={allowPdfUpload}>Allow storage access and save</button>
+        </div>}
+        {!pdfPermissionRequest && <div className="cta">
           <button disabled={Boolean(busy) || !canSave} onClick={() => commit(false)}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
           <button className="primary" disabled={Boolean(busy) || !canSave} onClick={() => commit(true)}><PlayIcon aria-hidden="true" />Save &amp; Listen</button>
-        </div>
+        </div>}
         {saved && <button className="quiet saved-shortcut" onClick={() => link(savedUrl(saved))}>Open saved document <Icon name="launch" /></button>}
     </section>}
 

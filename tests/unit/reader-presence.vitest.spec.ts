@@ -291,6 +291,10 @@ test('play and pause name the shared document the open reader shows, and the out
   expect(await (await command({ type: 'play' })).json()).toEqual({ outcome: 'needs_user_gesture', webUrl: null });
   expect(state.send.mock.calls[0][2]).toEqual({ id: expect.any(String), type: 'play', documentId: 'pdf1' });
 
+  // A command tied to an earlier document must not act on the current one.
+  expect(await (await command({ type: 'pause', documentId: 'a'.repeat(64) })).json())
+    .toEqual({ outcome: 'not_open', webUrl: null });
+
   // Sharing turned off on another device: the stale view is not steered.
   state.sqlite.prepare('insert into document_settings values (?,?,?)').run('pdf1', 'owner', JSON.stringify({ schemaVersion: 1, shareWithApps: false }));
   expect(await (await command({ type: 'pause' })).json()).toEqual({ outcome: 'not_open', webUrl: null });

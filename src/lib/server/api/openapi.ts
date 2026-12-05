@@ -241,7 +241,7 @@ export const publicApiSpec = {
         object({ type: { const: 'goto' }, documentId: { ...docId, description: 'The document to open.' },
           at: { ...string, maxLength: 512, description: 'A sentence key from search or the reader.' },
           page: { type: 'integer', minimum: 1, maximum: 999999, description: 'A PDF page, used when at is absent or not in the plan.' } }, ['type', 'documentId']),
-        object({ type: enumeration('play', 'pause') }, ['type']),
+        object({ type: enumeration('play', 'pause'), documentId: { ...docId, description: 'If supplied, the command applies only while this document is open.' } }, ['type']),
       ] },
       ReaderCommandResult: object({ outcome: enumeration('done', 'sent', 'needs_user_gesture', 'not_found', 'failed', 'not_open'),
         webUrl: { ...nullableString, description: 'goto: opens the reader at the target.' } }),

@@ -3443,6 +3443,11 @@
                   "play",
                   "pause"
                 ]
+              },
+              "documentId": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "If supplied, the command applies only while this document is open."
               }
             },
             "required": [

@@ -49,11 +49,10 @@ async function approveDeviceGrant(userCode: string, userId: string, selection: s
     throw invalid('This device code cannot be approved.');
   }
   await runInDbTransaction(async tx => {
-    const now = new Date();
     const match = and(eq(deviceCode.userCode, userCode), eq(deviceCode.userId, userId),
-      eq(deviceCode.status, 'pending'), gt(deviceCode.expiresAt, now));
+      eq(deviceCode.status, 'pending'));
     const [code] = await tx.select({ id: deviceCode.id, clientId: deviceCode.oauthClientId, scope: deviceCode.scope,
-      resources: deviceCode.resources }).from(deviceCode).where(match).limit(1) as Array<{
+      resources: deviceCode.resources }).from(deviceCode).where(and(match, gt(deviceCode.expiresAt, new Date()))).limit(1) as Array<{
       id: string; clientId: string | null; scope: string | null; resources: unknown;
     }>;
     if (!code?.clientId || !oauthStringArray(code.resources).includes(resource)) {
@@ -65,8 +64,9 @@ async function approveDeviceGrant(userCode: string, userId: string, selection: s
     if (!scopes.length || scopes.some(scope => !requested.includes(scope) || !(OAUTH_SCOPES as readonly string[]).includes(scope))) {
       throw invalid('Select at least one of the requested permissions.');
     }
+    const now = new Date();
     const [approved] = await tx.update(deviceCode).set({ status: 'approved', scope: scopes.join(' ') })
-      .where(and(match, eq(deviceCode.id, code.id))).returning({ id: deviceCode.id });
+      .where(and(match, eq(deviceCode.id, code.id), gt(deviceCode.expiresAt, now))).returning({ id: deviceCode.id });
     if (!approved) throw invalid('This device code cannot be approved.');
     const where = and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, code.clientId));
     const [consent] = await tx.select({ id: oauthConsent.id }).from(oauthConsent).where(where).limit(1);

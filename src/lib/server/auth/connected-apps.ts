@@ -51,10 +51,11 @@ export async function disconnectApp(userId: string, clientId: string) {
   if (!clientId || clientId.length > 512) throw new ApiRequestError(400, 'REQUEST_INVALID', 'Invalid client ID.');
   await runInDbTransaction(async tx => {
     const where = and(eq(schema.oauthConsent.userId, userId), eq(schema.oauthConsent.clientId, clientId));
+    // Match device approval: acquire device-code row locks before the consent row.
+    await tx.delete(schema.deviceCode).where(and(eq(schema.deviceCode.userId, userId), eq(schema.deviceCode.oauthClientId, clientId)));
     await tx.delete(schema.oauthConsent).where(where);
     await tx.delete(schema.oauthAccessToken).where(and(eq(schema.oauthAccessToken.userId, userId), eq(schema.oauthAccessToken.clientId, clientId)));
     await tx.delete(schema.oauthRefreshToken).where(and(eq(schema.oauthRefreshToken.userId, userId), eq(schema.oauthRefreshToken.clientId, clientId)));
-    await tx.delete(schema.deviceCode).where(and(eq(schema.deviceCode.userId, userId), eq(schema.deviceCode.oauthClientId, clientId)));
   });
 }
 

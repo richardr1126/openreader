@@ -213,8 +213,26 @@ async function apiCall(path, json, expected) {
   }
 }
 
+async function connectionStatus() {
+  const state = await read();
+  if (state.accountId || !state.token?.scopes.includes('documents:read')) return publicState(state);
+  const expected = { origin: state.origin, clientId: state.clientId, accountId: null, connectionId: state.connectionId ?? null };
+  const me = await apiCall('/me', undefined, expected).catch(() => null);
+  if (typeof me?.id !== 'string') return publicState(await read());
+  return serial(async () => {
+    const latest = await read();
+    // Do not attribute a discovery result to a connection that has since changed.
+    if (latest.token && latest.connectionId && latest.connectionId === expected.connectionId && !latest.accountId) {
+      const next = { ...latest, accountId: me.id };
+      await write(next);
+      return publicState(next);
+    }
+    return publicState(latest);
+  });
+}
+
 const handlers = {
-  status: async () => publicState(await read()),
+  status: connectionStatus,
   connect: ({ origin, reader }) => serial(() => startConnection(origin, reader)),
   poll: () => serial(poll),
   openApproval: () => serial(openApproval).then(() => true),
@@ -258,6 +276,11 @@ const handlers = {
       }
       const connection = await access(expected);
       headers.Authorization = 'Bearer ' + connection.token.value;
+    } else {
+      // Preserve signed headers without accepting credentials or arbitrary headers
+      // supplied by the instance for a distinct origin.
+      const encryption = new Headers(prepared.headers).get('x-amz-server-side-encryption');
+      if (encryption) headers['x-amz-server-side-encryption'] = encryption;
     }
     return { id: prepared.id, url: url.href, headers };
   },
@@ -274,7 +297,7 @@ const handlers = {
     const expected = { origin, accountId, connectionId };
     const current = await apiCall('/reader', undefined, expected);
     if (current.source !== 'live' || current.open !== 'reader' || current.document?.id !== documentId) return { outcome: 'not_open' };
-    return apiCall('/reader/commands', { type: command }, expected);
+    return apiCall('/reader/commands', { type: command, documentId }, expected);
   },
 };
 
