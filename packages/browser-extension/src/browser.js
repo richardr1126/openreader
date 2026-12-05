@@ -1,4 +1,4 @@
-import { DEFAULT_ORIGIN, hostPermission, instanceOrigin, instanceUrl } from './api.js';
+import { DEFAULT_ORIGIN, hostPermission, instanceOrigin, instanceUrl, sameConnection } from './api.js';
 import { webUrl } from './capture-model.js';
 
 const browser = globalThis.browser ?? globalThis.chrome;
@@ -136,8 +136,12 @@ export async function uploadPdf(session, file, title) {
   const authorizeUpload = () => browser.permissions.request({ origins: [uploadOrigin] });
   const resumeUpload = async () => {
     const current = await rpc('status');
-    if (!current.connected || current.origin !== origin || current.accountId !== accountId || current.connectionId !== connectionId) {
+    if (!current.connected || !sameConnection(current, { origin, accountId, connectionId })) {
       throw new Error('The active connection changed. Try again.');
+    }
+    if (Number.isFinite(upload.expiresAt) && upload.expiresAt <= Date.now()) {
+      // A new signed URL may use a different host, so check permission again.
+      return uploadPdf(current, file, title);
     }
     return transferPdf(upload, file);
   };

@@ -1,4 +1,4 @@
-import { ApiError, DEFAULT_ORIGIN, DEVICE_GRANT, CALLBACK_PATH, EXTENSION_CLIENT_ID, browserAuthorization, browserAuthorizationResult, connectionScopes, discover, instanceOrigin, instanceUrl, publicState, request, tokenRecord } from './api.js';
+import { ApiError, DEFAULT_ORIGIN, DEVICE_GRANT, CALLBACK_PATH, EXTENSION_CLIENT_ID, browserAuthorization, browserAuthorizationResult, connectionScopes, discover, instanceOrigin, instanceUrl, publicState, request, sameConnection, tokenRecord } from './api.js';
 import { EXTENSION_APP_NAME, EXTENSION_READER_OPT_IN } from '../../../src/lib/shared/extension-consent.ts';
 
 const browser = globalThis.browser ?? globalThis.chrome;
@@ -170,9 +170,7 @@ async function poll() {
 
 function requireSameConnection(state, expected) {
   if (!expected) return;
-  if (state.origin !== expected.origin || (state.accountId ?? null) !== (expected.accountId ?? null)
-      || ('clientId' in expected && state.clientId !== expected.clientId)
-      || ('connectionId' in expected && (state.connectionId ?? null) !== (expected.connectionId ?? null))) {
+  if (!sameConnection(state, expected)) {
     throw new Error('The active connection changed. Try again.');
   }
 }
@@ -282,7 +280,7 @@ const handlers = {
       const encryption = new Headers(prepared.headers).get('x-amz-server-side-encryption');
       if (encryption) headers['x-amz-server-side-encryption'] = encryption;
     }
-    return { id: prepared.id, url: url.href, headers };
+    return { id: prepared.id, url: url.href, headers, expiresAt: prepared.expiresAt };
   },
   save: async ({ document, origin, accountId, connectionId }) => {
     const expected = { origin, accountId, connectionId };

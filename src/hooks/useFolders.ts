@@ -41,6 +41,12 @@ export function useFolders() {
     isError: query.isError,
     error: query.error,
   });
+  const refreshDocumentsAfterWrite = async () => {
+    // A first fetch for a newly selected filter has no cached data yet.
+    // Invalidation alone may reuse that pending pre-write response.
+    await queryClient.cancelQueries({ queryKey: documentsKey });
+    await queryClient.invalidateQueries({ queryKey: documentsKey });
+  };
   const create = useMutation({
     mutationFn: async (input: { id?: string; name: string; documentIds?: string[] }) => {
       const folder = await jsonRequest<ServerFolder>('/api/v1/folders', {
@@ -57,7 +63,7 @@ export function useFolders() {
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: foldersKey }),
-      queryClient.invalidateQueries({ queryKey: documentsKey }),
+      refreshDocumentsAfterWrite(),
     ]),
   });
   const move = useMutation({
@@ -69,7 +75,7 @@ export function useFolders() {
         });
       }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: documentsKey }),
+    onSettled: refreshDocumentsAfterWrite,
   });
   const remove = useMutation({
     mutationFn: (id: string) => jsonRequest(`/api/v1/folders/${encodeURIComponent(id)}`, { method: 'DELETE' }),

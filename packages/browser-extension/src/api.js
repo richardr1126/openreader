@@ -53,6 +53,18 @@ export function instanceUrl(value, origin) {
   return url.href;
 }
 
+export function sameConnection(state, expected) {
+  const expectedId = expected.connectionId ?? null;
+  const nextId = state.connectionId ?? null;
+  const sameAccount = (state.accountId ?? null) === (expected.accountId ?? null);
+  // Discovering an account does not switch connections. Only a matching
+  // nonempty connection ID may admit a previously unknown account ID.
+  const discoveredAccount = expected.accountId == null && expectedId !== null && expectedId === nextId;
+  return state.origin === expected.origin && (sameAccount || discoveredAccount)
+    && (!('connectionId' in expected) || nextId === expectedId)
+    && (!('clientId' in expected) || state.clientId === expected.clientId);
+}
+
 export function hostPermission(origin) {
   const url = new URL(origin);
   return url.protocol + '//' + url.hostname + '/*';

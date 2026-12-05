@@ -72,6 +72,23 @@ test('a folder write does not override later sidebar navigation', async ({ page 
   let requestStarted!: () => void;
   const pending = new Promise<void>(resolve => { releaseSave = resolve; });
   const intercepted = new Promise<void>(resolve => { requestStarted = resolve; });
+  let releasePdfRead!: () => void;
+  let capturedPdfRead!: () => void;
+  const pendingPdfRead = new Promise<void>(resolve => { releasePdfRead = resolve; });
+  const pdfReadCaptured = new Promise<void>(resolve => { capturedPdfRead = resolve; });
+  await page.route(url => url.pathname === '/api/v1/documents' && url.searchParams.get('type') === 'pdf', async route => {
+    // Capture a real response from before the write committed, but hold its
+    // delivery until the new folder is visible. A post-write read must win.
+    const response = await route.fetch();
+    capturedPdfRead();
+    await pendingPdfRead;
+    try {
+      await route.fulfill({ response });
+    } catch (error) {
+      if (response.status() !== 200) throw error;
+      // The app can abort this stale request when it issues the new one.
+    }
+  }, { times: 1 });
   await page.route('**/api/v1/folders', async route => {
     if (route.request().method() !== 'POST') return route.fallback();
     requestStarted();
@@ -87,7 +104,13 @@ test('a folder write does not override later sidebar navigation', async ({ page 
     await page.keyboard.press('Enter');
     await intercepted;
     await page.getByRole('button', { name: 'PDF', exact: true }).click();
-  } finally { releaseSave(); }
+    await pdfReadCaptured;
+    releaseSave();
+    await expect(page.getByRole('button', { name: /^Later folder(?: 1)?$/ })).toBeVisible();
+  } finally {
+    releaseSave();
+    releasePdfRead();
+  }
 
   await expect(page.getByRole('button', { name: 'Later folder 1', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'sample.md', exact: true })).toHaveCount(0);
