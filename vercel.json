@@ -1,4 +1,5 @@
 {
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)docs-site' ':(exclude)knowledge-docs'",
   "crons": [
     {
       "path": "/api/admin/tasks/tick",

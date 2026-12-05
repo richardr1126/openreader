@@ -64,8 +64,16 @@ general cross-origin access.
 
 ## Deployment, owner-coordinated
 
+Vercel's GitHub integration replaces the old Pages workflows: production from
+`main` and a preview per PR. The changelog feed refreshes itself every 10 minutes,
+so no release relay is needed. Each project's `ignoreCommand` skips builds whose
+last commit didn't touch it: the root `vercel.json` ignores `docs-site/` and
+`knowledge-docs/`, and `docs-site/vercel.json` builds only when `docs-site/`
+changed. Both compare with `HEAD^`, which suits squash merges, and build when it
+is missing.
+
 Create the Vercel project with root directory `docs-site`, set `GITHUB_TOKEN` for
-the changelog feed (it refreshes every 10 minutes), and check the preview. Then
+the changelog feed (read-only, public repositories), and check the preview. Then
 remove the custom domain from GitHub Pages, so the archive answers at
 `richardr1126.github.io/openreader` instead of redirecting to the docs domain,
 point the docs DNS at Vercel, and confirm the feed from an installed app. Keep the
