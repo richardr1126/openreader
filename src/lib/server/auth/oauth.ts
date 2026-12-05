@@ -36,7 +36,6 @@ function assertRegistrationLimits(body: Record<string, unknown> | undefined) {
 function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpResource: string): BetterAuthPlugin {
   const grants = new WeakMap<Request, { id: string; options: OAuthOptions<string[]> }>();
   const deviceGrants = new WeakMap<Request, string>();
-  const consentedBefore = new WeakMap<Request, { id: string; userId: string; clientId: string; scopes: string[]; resources: string[] }>();
   return {
     id: 'openreader-oauth-grants',
     init(context) {
@@ -47,8 +46,9 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
           throw new APIError('BAD_REQUEST', { error: 'invalid_target', error_description: 'Name one resource per token request: the public API or the MCP server.' });
         }
         const where = [{ field: 'userId', value: user!.id }, { field: 'clientId', value: client.clientId }];
-        const consent = await ctx.context.adapter.findOne<{ id: string; scopes: string[] }>({ model: 'oauthConsent', where });
-        if (!consent || !scopes.every(scope => consent.scopes.includes(scope))
+        const consent = await ctx.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null }>({ model: 'oauthConsent', where });
+        const [audience] = resources ?? [];
+        if (!consent || !audience || !consent.resources?.includes(audience) || !scopes.every(scope => consent.scopes.includes(scope))
           || (grantType === DEVICE_CODE_GRANT_TYPE && (!ctx.request || deviceGrants.get(ctx.request) !== consent.id))
           || (grantType === 'refresh_token' && referenceId !== consent.id)) {
           throw new APIError('FORBIDDEN', { error: 'access_denied', error_description: 'This app needs new consent.' });
@@ -104,14 +104,6 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
         }
         const session = await getSessionFromCtx(context);
         assertOAuthUser(session?.user, requireVerifiedEmail);
-        if (context.path === '/oauth2/consent' && context.request) {
-          const clientId = typeof context.body?.oauth_query === 'string' ? new URLSearchParams(context.body.oauth_query).get('client_id') : null;
-          const consent = clientId ? await context.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null }>({ model: 'oauthConsent', where: [
-            { field: 'userId', value: session!.user.id }, { field: 'clientId', value: clientId },
-          ] }) : null;
-          if (consent?.resources?.length) consentedBefore.set(context.request, { id: consent.id, userId: session!.user.id, clientId: clientId!, scopes: consent.scopes, resources: consent.resources });
-          return;
-        }
         if (context.path === '/device/approve') {
           const userCode = typeof context.body?.userCode === 'string' ? context.body.userCode.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : '';
           const code = await context.context.adapter.findOne<{ userId?: string; oauthClientId?: string; status: string; expiresAt: Date; scope?: string }>({
@@ -123,45 +115,19 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
           // Persist explicit consent before making the code redeemable. The
           // provider still owns approval validation and single-use redemption.
           const where = [{ field: 'userId', value: session!.user.id }, { field: 'clientId', value: code.oauthClientId }];
-          const consent = await context.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null }>({ model: 'oauthConsent', where });
+          const consent = await context.context.adapter.findOne<{ id: string }>({ model: 'oauthConsent', where });
           const scopes = code.scope?.split(' ').filter(Boolean) ?? [];
           const now = new Date();
-          // One consent holds one scope set for all its APIs. A device code is only for the public API,
-          // so new scopes here must not reach another API the consent covers: that API asks again.
-          const widens = scopes.some(scope => !consent?.scopes.includes(scope));
-          const others = (consent?.resources ?? []).some(other => other !== resource);
-          if (consent && widens && others) await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }],
+          // Write a whole, explicitly approved grant. Never combine scopes or
+          // audiences from different approvals in the shared consent row.
+          if (consent) await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }],
             update: { scopes, resources: [resource], updatedAt: now } });
-          else if (consent) await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }],
-            update: { scopes: [...new Set([...consent.scopes, ...scopes])], updatedAt: now } });
           else await context.context.adapter.create({ model: 'oauthConsent', data: {
             userId: session!.user.id, clientId: code.oauthClientId, scopes, resources: [resource], createdAt: now, updatedAt: now,
           } });
         }
       }),
     }], after: [{
-      // The provider replaces the consented resources with the latest request. Approving one API
-      // later must not take back the other, so keep what was approved before, but only on the same
-      // consent (a disconnect in between stays disconnected) and only when this approval adds no
-      // scopes, which the earlier API was never approved for. Otherwise that API asks again.
-      matcher: context => context.path === '/oauth2/consent',
-      handler: createAuthMiddleware(async context => {
-        const before = context.request ? consentedBefore.get(context.request) : undefined;
-        if (!before) return;
-        consentedBefore.delete(context.request!);
-        const consent = await context.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null; updatedAt: Date }>({ model: 'oauthConsent', where: [
-          { field: 'userId', value: before.userId }, { field: 'clientId', value: before.clientId },
-        ] });
-        if (!consent || consent.id !== before.id || !consent.scopes.every(scope => before.scopes.includes(scope))) return;
-        const resources = [...new Set([...before.resources, ...consent.resources ?? []])];
-        if (resources.length !== (consent.resources ?? []).length) {
-          // Only if the consent is still what was just checked: an approval that widened it in
-          // between must not get the earlier API back. The provider stamps every change with
-          // updatedAt (to the second), so two approvals in the same second aren't told apart.
-          await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }, { field: 'updatedAt', value: consent.updatedAt }], update: { resources } });
-        }
-      }),
-    }, {
       matcher: context => context.path === '/oauth2/token',
       handler: createAuthMiddleware(async context => {
         const returned = context.context.returned;
