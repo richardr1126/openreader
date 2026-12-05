@@ -183,8 +183,7 @@ async function sharedContext(userId: string, live: ReaderPresence | null, fallba
 
 export type ReaderCommandInput =
   | { type: 'goto'; documentId: string; segmentKey: string | null; page: number | null }
-  | { type: 'play' }
-  | { type: 'pause' };
+  | { type: 'play' | 'pause'; documentId?: string };
 
 export type ReaderCommandOutcome = {
   /**
@@ -201,7 +200,11 @@ const PAGE_MAX = 999_999;
 
 export function parseReaderCommand(record: Record<string, unknown>): ReaderCommandInput {
   const invalid = (message: string) => new ApiRequestError(400, 'REQUEST_INVALID', message);
-  if (record.type === 'play' || record.type === 'pause') return { type: record.type };
+  if (record.type === 'play' || record.type === 'pause') {
+    if (record.documentId === undefined) return { type: record.type };
+    if (typeof record.documentId !== 'string') throw invalid('documentId must be a valid document ID.');
+    return { type: record.type, documentId: parseDocumentId(record.documentId) };
+  }
   if (record.type !== 'goto') throw invalid('type must be goto, play or pause.');
   if (typeof record.documentId !== 'string') throw invalid('goto needs a documentId.');
   const segmentKey = record.at ?? null;
@@ -239,7 +242,7 @@ export async function commandReader(principal: ApiPrincipal, input: ReaderComman
       return live?.documentId && (await sharedDocument(principal.userId, live.documentId, fallback))?.shared
         ? { readerId: live.readerId, documentId: live.documentId } : null;
     }, Boolean);
-    if (!target) return { outcome: 'not_open', webUrl };
+    if (!target || (input.documentId !== undefined && target.documentId !== input.documentId)) return { outcome: 'not_open', webUrl };
     readerId = target.readerId;
     command = { id, type: input.type, documentId: target.documentId };
   }

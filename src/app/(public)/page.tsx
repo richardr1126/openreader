@@ -16,6 +16,7 @@ import { DownloadLink } from './DownloadLink';
 import { FeatureVisual } from './FeatureVisual';
 import { ReaderDemo } from './ReaderDemo';
 import { Spotlight } from './Spotlight';
+import { getReleaseFeed } from './release-feed';
 
 const TITLE = 'OpenReader · Read-along text-to-speech for EPUB, PDF, and DOCX';
 const DESCRIPTION =
@@ -104,7 +105,7 @@ function structuredData(origin: string) {
 }
 
 export default async function LandingPage() {
-  const { instanceBadge } = await getLandingConfig();
+  const [{ instanceBadge }, { browserExtensions }] = await Promise.all([getLandingConfig(), getReleaseFeed()]);
   const jsonLd = JSON.stringify(structuredData(getSiteOrigin())).replace(/</g, '\\u003c');
 
   return (
@@ -233,6 +234,17 @@ export default async function LandingPage() {
           </div>
         </div>
       </section>
+
+      {browserExtensions.length > 0 && <section className="lu-section" aria-labelledby="lu-extension">
+        <div className="lu-wrap">
+          <div className="lu-glass lu-extension-option">
+            <p className="lu-eyebrow">Browser extension · Beta</p>
+            <h2 id="lu-extension">Save a page. <Lit>Listen when you’re ready.</Lit></h2>
+            <p>Send the article or selection you’re already reading straight to your OpenReader library.</p>
+            <Link href="/extension" className="lu-btn lu-btn-glass lu-btn-sm">Get the browser extension</Link>
+          </div>
+        </div>
+      </section>}
 
       {/* ── Desktop ──────────────────────────────────────────────── */}
       <section className="lu-section" aria-labelledby="lu-desktop">

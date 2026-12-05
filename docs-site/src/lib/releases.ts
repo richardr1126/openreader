@@ -54,6 +54,14 @@ function desktopInstallers(assets: GitHubRelease['assets']) {
   });
 }
 
+function browserExtensions(assets: GitHubRelease['assets']) {
+  return assets.flatMap((asset) => {
+    const browser = asset.name === 'OpenReader-Safari.dmg' ? 'safari'
+      : asset.name === 'OpenReader-Chrome.zip' ? 'chrome' : null;
+    return browser && asset.browser_download_url ? [{ browser, url: asset.browser_download_url }] : [];
+  });
+}
+
 const slug = (tag: string) =>
   tag
     .trim()
@@ -100,6 +108,7 @@ export async function getManifest() {
       ...summary,
       body_path: path,
       desktop_installers: desktopInstallers(assets),
+      browser_extensions: browserExtensions(assets),
     })),
   };
 }

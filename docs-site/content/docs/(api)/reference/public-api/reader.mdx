@@ -31,7 +31,7 @@ Opens a document at a sentence from search, chapters or the reader. `page` picks
 <Tab value="play">
 
 ```json
-{ "type": "play" }
+{ "type": "play", "documentId": "<observed document ID>" }
 ```
 
 Starts reading aloud. Also needs `audio:generate`.
@@ -40,11 +40,13 @@ Starts reading aloud. Also needs `audio:generate`.
 <Tab value="pause">
 
 ```json
-{ "type": "pause" }
+{ "type": "pause", "documentId": "<observed document ID>" }
 ```
 
 </Tab>
 </Tabs>
+
+To play or pause the document you saw, read `document.id` from the `GET /api/v1/reader` response and send that value as the command's `documentId`. Without it, the command targets whichever document the server selects at dispatch, even if the reader switched documents after you checked.
 
 ### Outcomes
 
@@ -53,11 +55,11 @@ The response is `{ outcome, webUrl }`. For `goto`, `webUrl` opens the reader at 
 | `outcome` | Meaning |
 | --- | --- |
 | `done` | The reader did it |
-| `sent` | It reached the reader, which did not report back within five seconds |
-| `not_found` | The sentence or page is not in the document |
+| `sent` | The command was sent, but its result did not reach the server before the timeout |
+| `not_found` | The reader reported a missing sentence or page, or ignored play or pause because the displayed document changed after dispatch |
 | `needs_user_gesture` | The browser will not start audio until the user clicks the page |
 | `failed` | The reader could not do it |
-| `not_open` | No reader view is sharing |
+| `not_open` | No eligible reader is sharing, or the server saw a different document than the optional `documentId` before dispatch |
 
 ## Sharing
 

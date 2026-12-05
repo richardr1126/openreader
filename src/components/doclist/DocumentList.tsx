@@ -7,9 +7,12 @@ import { DocumentListSkeleton } from '@/components/doclist/DocumentListSkeleton'
 import { DocumentUploader } from '@/components/documents/DocumentUploader';
 import { UploadMenuDialog } from '@/components/documents/UploadMenuDialog';
 import { QueryError, RefreshIndicator } from '@/components/ui/query-states';
+import { Button } from '@/components/ui';
 import { DocumentDndProvider } from './dnd/DocumentDndProvider';
 import { DocumentSelectionProvider } from './dnd/DocumentSelectionContext';
 import { IosBetaBanner } from './IosBetaBanner';
+import { BrowserExtensionBetaBanner } from './BrowserExtensionBetaBanner';
+import { useBrowserExtensionBeta } from '@/hooks/useBrowserExtensionBeta';
 import { SelectionActionBar } from './SelectionActionBar';
 import type { DocumentActions } from './document-actions';
 import { SidebarUploadStatus } from './SidebarUploadStatus';
@@ -38,12 +41,15 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
     sortBy,
     sortDirection,
     iosBannerDismissed,
+    browserExtensionBannerDismissed,
     viewMode,
     iconSize,
     sidebarWidth,
     sidebarFilter,
   } = listState;
   const { initialLoading, error: queryError } = documentsQueryState;
+  const { available: extensionAvailable, pending: extensionAvailabilityPending } = useBrowserExtensionBeta();
+  const bannerReady = !initialLoading && !queryError && controller.preferencesLoaded;
 
   const actions: DocumentActions = {
     folders: model.folders,
@@ -86,14 +92,18 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           onToggleSidebar={controller.toggleSidebar}
           isSidebarOpen={controller.effectiveSidebarOpen}
           showSortControls={sidebarFilter !== 'recents'}
-          itemCount={model.visibleDocuments.length}
-          totalSize={model.visibleBytes}
+          itemCount={sidebarFilter === 'recents' ? model.visibleDocuments.length : model.visibleCount}
+          totalSize={sidebarFilter === 'recents'
+            ? model.visibleDocuments.reduce((sum, document) => sum + document.size, 0)
+            : model.visibleBytes}
           leftSlot={brand}
         />
       }
-      banner={(
+      banner={bannerReady && extensionAvailable && !browserExtensionBannerDismissed ? (
+        <BrowserExtensionBetaBanner onDismiss={() => controller.updateListState({ browserExtensionBannerDismissed: true }, true)} />
+      ) : (
         <IosBetaBanner
-          show={!initialLoading && !queryError && controller.preferencesLoaded && !iosBannerDismissed}
+          show={bannerReady && !iosBannerDismissed && (browserExtensionBannerDismissed || !extensionAvailabilityPending)}
           onDismiss={() => controller.updateListState({ iosBannerDismissed: true }, true)}
         />
       )}
@@ -145,7 +155,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
         <div className="flex-1 min-h-0 overflow-hidden">
           <DocumentListSkeleton viewMode={viewMode} iconSize={iconSize} />
         </div>
-      ) : model.allDocuments.length === 0 ? (
+      ) : model.counts.all === 0 ? (
         <div className="flex-1 min-h-0 flex items-center justify-center p-6">
           <DocumentUploader
             className="py-12 w-full max-w-2xl"
@@ -198,6 +208,14 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
             <p className="pointer-events-none absolute inset-x-0 top-1/3 px-6 text-center text-[12px] text-soft">
               No documents match the current search or filter
             </p>
+          )}
+          {controller.hasMore && (
+            <div className="flex shrink-0 items-center justify-center gap-2 border-t border-line p-2">
+              {controller.loadMoreFailed && <span className="text-xs text-soft" role="status">Couldn’t load more documents.</span>}
+              <Button variant="secondary" disabled={controller.loadingMore || documentsQueryState.refreshing} onClick={controller.loadMore}>
+                {controller.loadingMore ? 'Loading…' : controller.loadMoreFailed ? 'Retry loading more' : 'Load more'}
+              </Button>
+            </div>
           )}
           <SelectionActionBar actions={actions} />
         </DocumentUploader>

@@ -15,7 +15,7 @@ const compactCount = new Intl.NumberFormat('en-US', { notation: 'compact', maxim
 export const revalidate = 60;
 
 export default async function PublicLayout({ children }: { children: ReactNode }) {
-  const [{ canSignUp }, { stars }] = await Promise.all([getLandingConfig(), getReleaseFeed()]);
+  const [{ canSignUp }, { stars, browserExtensions }] = await Promise.all([getLandingConfig(), getReleaseFeed()]);
 
   return (
     <div className="lumen">
@@ -52,7 +52,8 @@ export default async function PublicLayout({ children }: { children: ReactNode }
               )}
             </a>
             <a href={LINKS.docs}>Docs</a>
-            <Link href="/download">Download</Link>
+            <Link href="/download">Desktop</Link>
+            {browserExtensions.length > 0 && <Link href="/extension">Browser Extension</Link>}
             <a href="/signin">Sign in</a>
             <a href="/app" className="lu-btn lu-btn-solid lu-btn-sm">Open app</a>
           </nav>
@@ -85,7 +86,8 @@ export default async function PublicLayout({ children }: { children: ReactNode }
               <div>
                 <p>Product</p>
                 <a href="/app">Open app</a>
-                <Link href="/download">Download</Link>
+                <Link href="/download">Desktop</Link>
+                {browserExtensions.length > 0 && <Link href="/extension">Browser Extension</Link>}
                 <a href="/signin">Sign in</a>
                 <a href={LINKS.docs} target="_blank" rel="noopener noreferrer">Documentation</a>
               </div>

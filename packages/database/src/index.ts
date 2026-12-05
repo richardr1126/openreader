@@ -6,6 +6,7 @@ import * as schema from './schema';
 import * as authSchemaSqlite from './schema_auth_sqlite';
 import * as authSchemaPostgres from './schema_auth_postgres';
 import { resolveSqliteDatabasePath } from './sqlite-path.js';
+import { foldLibraryText, libraryNaturalKey } from './library-text';
 
 // Database driver modules are loaded lazily via require() inside getDrizzleDB()
 // to avoid loading the unused driver (~15-20 MB each) in every serverless function.
@@ -104,6 +105,8 @@ function getDrizzleDB() {
       fs.mkdirSync(dir, { recursive: true });
     }
     const sqlite = new Database(dbPath);
+    sqlite.function('openreader_fold', { deterministic: true }, foldLibraryText);
+    sqlite.function('openreader_natural_key', { deterministic: true }, libraryNaturalKey);
     // WAL mode allows concurrent readers + writer without blocking each other.
     // busy_timeout retries on SQLITE_BUSY instead of failing immediately,
     // which prevents 500 errors under concurrent API requests (for example,

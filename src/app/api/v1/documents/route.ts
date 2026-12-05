@@ -1,9 +1,10 @@
+import { listDocumentResources } from '@/lib/server/documents/list';
 import { NextRequest, NextResponse } from 'next/server';
 import { readApiJson } from '@/lib/server/api/body';
 import { ApiRequestError } from '@/lib/server/api/responses';
 import { documentApi } from '@/lib/server/documents/request';
 import { createDocument } from '@/lib/server/documents/create';
-import { listDocumentResources, removeDocuments, updateDocuments } from '@/lib/server/documents/resources';
+import { removeDocuments, updateDocuments } from '@/lib/server/documents/resources';
 
 export const dynamic = 'force-dynamic';
 

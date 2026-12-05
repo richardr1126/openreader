@@ -35,7 +35,10 @@ export function handoffPath(link) {
   }
   if (url.pathname === '/device') {
     const code = params.get('user_code')?.trim();
-    return code ? `/oauth/device?${new URLSearchParams({ user_code: code })}` : '/oauth/device';
+    if (!code) return '/oauth/device';
+    const deviceParams = new URLSearchParams({ user_code: code });
+    if (params.get('openreader_reader_controls') === '1') deviceParams.set('openreader_reader_controls', '1');
+    return `/oauth/device?${deviceParams}`;
   }
   return null;
 }

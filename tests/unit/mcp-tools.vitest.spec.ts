@@ -20,8 +20,9 @@ vi.mock('@/lib/server/documents/request', async () => {
 });
 vi.mock('@/lib/server/documents/resources', () => ({
   documentId: (value: string) => value, documentWebUrl: (document: { id: string }) => `http://localhost:3003/html/${document.id}`,
-  listDocumentResources: mocks.list, requireDocument: mocks.require, describeDocument: vi.fn(), updateDocuments: mocks.update, removeDocuments: mocks.remove,
+  requireDocument: mocks.require, describeDocument: vi.fn(), updateDocuments: mocks.update, removeDocuments: mocks.remove,
 }));
+vi.mock('@/lib/server/documents/list', () => ({ listDocumentResources: mocks.list }));
 vi.mock('@/lib/server/documents/uploads', () => ({ prepareDocumentUpload: mocks.prepare, submitDocumentUpload: mocks.submit, uploadId: (value: string) => value.toLowerCase() }));
 vi.mock('@/lib/server/folders', () => ({ listFolders: mocks.folders, requireFolder: mocks.requireFolder, createFolder: mocks.createFolder, updateFolder: mocks.updateFolder, deleteFolder: mocks.deleteFolder,
   folderId: (value: string) => { if (!/^[a-zA-Z0-9-]{1,100}$/.test(value)) throw new Error('Invalid folder ID.'); return value; } }));

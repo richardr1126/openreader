@@ -67,6 +67,7 @@ Normative architecture and history:
 - `knowledge-docs/COMPUTE_LIMITS.md`
 - `knowledge-docs/CODEBASE_CONVENTIONS.md`
 - `knowledge-docs/BROWSER_TESTING.md`
+- `knowledge-docs/BROWSER_EXTENSION.md`
 - `knowledge-docs/USER_MANAGEMENT_AND_BOOTSTRAP.md`
 - `knowledge-docs/DESKTOP_SINGLE_OWNER.md`
 - `knowledge-docs/DESKTOP_SHELL.md`

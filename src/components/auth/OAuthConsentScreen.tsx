@@ -13,8 +13,9 @@ import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { getAuthClient } from '@/lib/client/auth-client';
 import { requestJson } from '@/lib/client/api/http';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
+import { EXTENSION_READER_OPT_IN } from '@/lib/shared/extension-consent';
 
-type RequestInfo = { name: string; scopes: string[]; apis: string[]; destination: string | null; clientId: string; logoUrl: string | null; verifiedDomain: string | null };
+type RequestInfo = { name: string; scopes: string[]; apis: string[]; uncheckedScopes: string[]; destination: string | null; clientId: string; logoUrl: string | null; verifiedDomain: string | null };
 export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   const search = useSearchParams();
   const query = search.toString();
@@ -23,13 +24,14 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   const { baseUrl } = useAuthConfig();
   const { installProfile } = useRuntimeConfig();
   const linkedCode = search.get('user_code')?.trim() || '';
+  const linkedReaderOptIn = search.get(EXTENSION_READER_OPT_IN) === '1';
   const [code, setCode] = useState(linkedCode);
   const [checkedCode, setCheckedCode] = useState(linkedCode);
   const [attempt, setAttempt] = useState(0);
   const [info, setInfo] = useState<RequestInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  // Scopes the user unticked. Device codes are approved as requested.
+  // Both approval routes grant only the permissions the user leaves checked.
   const [declined, setDeclined] = useState<ReadonlySet<string>>(() => new Set());
   const [decision, setDecision] = useState<'allow' | 'deny' | null>(null);
   const [finished, setFinished] = useState<{ title: string; detail: string } | null>(null);
@@ -53,11 +55,16 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true); setInfo(null); setError(null); setDeclined(new Set());
     const params = new URLSearchParams(device ? { user_code: checkedCode } : { query });
+    if (device && linkedReaderOptIn && checkedCode === linkedCode) params.set(EXTENSION_READER_OPT_IN, '1');
     void requestJson<RequestInfo>(`/api/oauth/request?${params}`, { signal: controller.signal }, 'Unable to read this request')
-      .then(setInfo).catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Unable to read this request.'); })
+      .then(next => {
+        if (controller.signal.aborted) return;
+        setDeclined(new Set(next.uncheckedScopes));
+        setInfo(next);
+      }).catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Unable to read this request.'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [accountReady, device, checkedCode, attempt, query]);
+  }, [accountReady, device, checkedCode, attempt, query, linkedCode, linkedReaderOptIn]);
 
   async function decide(accept: boolean) {
     if (!info) return;
@@ -65,8 +72,15 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
     try {
       const client = getAuthClient(baseUrl);
       if (device) {
-        const result = accept ? await client.device.approve({ userCode: checkedCode }) : await client.device.deny({ userCode: checkedCode });
-        if (result.error) throw new Error(result.error.error_description || 'Unable to complete this request.');
+        if (accept) {
+          const params = new URLSearchParams({ scope: accepted.join(' ') });
+          await requestJson(`/api/auth/device/approve?${params}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userCode: checkedCode }),
+          }, 'Unable to approve this request');
+        } else {
+          const result = await client.device.deny({ userCode: checkedCode });
+          if (result.error) throw new Error(result.error.error_description || 'Unable to deny this request.');
+        }
         setFinished(accept
           ? { title: 'Device connected', detail: 'Device approved. Return to your device to finish connecting.' }
           : { title: 'Request denied', detail: 'You can close this page.' });
@@ -88,9 +102,11 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
     setInfo(null); setError(null); setCode(''); setCheckedCode('');
   }
 
-  const signIn = device ? `/signin?returnTo=${encodeURIComponent(`/oauth/device?user_code=${encodeURIComponent(code)}`)}` : `/signin?${query}`;
+  const deviceParams = new URLSearchParams({ user_code: code });
+  if (linkedReaderOptIn && code === linkedCode) deviceParams.set(EXTENSION_READER_OPT_IN, '1');
+  const signIn = device ? `/signin?returnTo=${encodeURIComponent(`/oauth/device?${deviceParams}`)}` : `/signin?${query}`;
   // Desktop signs its owner in only inside the app window (desktop/src/handoff.mjs).
-  const continueIn = device && installProfile === 'desktop' ? `openreader://oauth/device?${new URLSearchParams({ user_code: code })}` : null;
+  const continueIn = device && installProfile === 'desktop' ? `openreader://oauth/device?${deviceParams}` : null;
 
   async function switchAccount() {
     setError(null);
@@ -147,15 +163,13 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
               </ul>
             </div>
             <div>
-              <h2 className="mb-2 text-sm font-semibold text-foreground">{device ? 'This app will be able to' : 'Allow this app to'}</h2>
+              <h2 className="mb-2 text-sm font-semibold text-foreground">Allow this app to</h2>
               <ul className="space-y-2">
                 {info.scopes.map(scope => <li key={scope} className="text-sm text-foreground">
-                  {device
-                    ? <span className="flex gap-2"><CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-soft" /><span>{API_SCOPE_LABELS[scope] || scope}</span></span>
-                    : <label className="flex cursor-pointer gap-2">
-                      <Checkbox className="mt-0.5 shrink-0" checked={!declined.has(scope)} disabled={busy} onChange={event => toggleScope(scope, event.target.checked)} />
-                      <span>{API_SCOPE_LABELS[scope] || scope}</span>
-                    </label>}
+                  <label className="flex cursor-pointer gap-2">
+                    <Checkbox className="mt-0.5 shrink-0" checked={!declined.has(scope)} disabled={busy} onChange={event => toggleScope(scope, event.target.checked)} />
+                    <span>{API_SCOPE_LABELS[scope] || scope}</span>
+                  </label>
                 </li>)}
               </ul>
             </div>
@@ -167,7 +181,7 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
             </div>}
             <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" disabled={busy} onClick={() => void decide(false)}>Deny</Button>
-              <Button variant="primary" disabled={busy || (!device && accepted.length === 0)} onClick={() => void decide(true)}>{decision === 'allow' ? 'Connecting…' : 'Allow access'}</Button>
+              <Button variant="primary" disabled={busy || accepted.length === 0} onClick={() => void decide(true)}>{decision === 'allow' ? 'Connecting…' : 'Allow access'}</Button>
             </div>
           </>}
         </>}

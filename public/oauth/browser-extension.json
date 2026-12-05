@@ -1,0 +1,12 @@
+{
+  "client_id": "https://openreader.richardr.dev/oauth/browser-extension.json",
+  "client_name": "OpenReader Browser Extension",
+  "client_uri": "https://openreader.richardr.dev/extension",
+  "redirect_uris": ["https://openreader.richardr.dev/oauth/browser-extension-return.html"],
+  "logo_uri": "https://openreader.richardr.dev/icon.png",
+  "application_type": "web",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none",
+  "scope": "documents:read documents:write reader:read reader:control audio:generate offline_access"
+}

@@ -27,9 +27,27 @@ test('anonymous user selects documents, moves them into a folder, and deletes in
   await bar.getByRole('button', { name: 'Move', exact: true }).click();
   await page.getByRole('menuitem', { name: 'New folder…', exact: true }).click();
   await page.getByRole('textbox').fill('Reading list');
+
+  // The first read of the new folder must not race the real create-and-move request.
+  const folderEvents: string[] = [];
+  page.on('response', response => {
+    if (response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/folders' && response.ok()) {
+      folderEvents.push('folder saved');
+    }
+  });
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.pathname === '/api/v1/documents' && url.searchParams.has('folderId')) {
+      folderEvents.push('folder requested');
+    }
+  });
   await page.keyboard.press('Enter');
   await expect(bar).toBeHidden();
   await expect(page.getByRole('button', { name: 'Reading list 2', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'sample.md', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'sample.pdf', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'sample.epub', exact: true })).toHaveCount(0);
+  expect(folderEvents.slice(0, 2)).toEqual(['folder saved', 'folder requested']);
 
   await page.getByRole('button', { name: 'All Documents 3', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Select sample.epub', exact: true }).click();
@@ -44,4 +62,58 @@ test('anonymous user selects documents, moves them into a folder, and deletes in
   await confirmation.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'items' })).toContainText('0 items');
   await expect(bar).toBeHidden();
+});
+
+test('a folder write does not override later sidebar navigation', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, [resolve('tests/files/sample.md')]);
+
+  let releaseSave!: () => void;
+  let requestStarted!: () => void;
+  const pending = new Promise<void>(resolve => { releaseSave = resolve; });
+  const intercepted = new Promise<void>(resolve => { requestStarted = resolve; });
+  let releasePdfRead!: () => void;
+  let capturedPdfRead!: () => void;
+  const pendingPdfRead = new Promise<void>(resolve => { releasePdfRead = resolve; });
+  const pdfReadCaptured = new Promise<void>(resolve => { capturedPdfRead = resolve; });
+  await page.route(url => url.pathname === '/api/v1/documents' && url.searchParams.get('type') === 'pdf', async route => {
+    // Capture a real response from before the write committed, but hold its
+    // delivery until the new folder is visible. A post-write read must win.
+    const response = await route.fetch();
+    capturedPdfRead();
+    await pendingPdfRead;
+    try {
+      await route.fulfill({ response });
+    } catch (error) {
+      if (response.status() !== 200) throw error;
+      // The app can abort this stale request when it issues the new one.
+    }
+  }, { times: 1 });
+  await page.route('**/api/v1/folders', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    requestStarted();
+    await pending;
+    await route.continue();
+  });
+
+  await page.getByRole('checkbox', { name: 'Select sample.md', exact: true }).click();
+  await page.getByRole('toolbar', { name: 'Selected documents' }).getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New folder…', exact: true }).click();
+  await page.getByRole('textbox').fill('Later folder');
+  try {
+    await page.keyboard.press('Enter');
+    await intercepted;
+    await page.getByRole('button', { name: 'PDF', exact: true }).click();
+    await pdfReadCaptured;
+    releaseSave();
+    await expect(page.getByRole('button', { name: /^Later folder(?: 1)?$/ })).toBeVisible();
+  } finally {
+    releaseSave();
+    releasePdfRead();
+  }
+
+  await expect(page.getByRole('button', { name: 'Later folder 1', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'sample.md', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Later folder 1', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'sample.md', exact: true })).toBeVisible();
 });

@@ -96,6 +96,14 @@ Conventions:
 
 ### Documents and uploads
 
+- **Listing.** The library fetches 24 metadata rows per page, applies search,
+  type, reading status and folder filters in SQL, and continues with a cursor
+  that matches the selected sort and filters. SQL summary counts drive the
+  sidebar and toolbar, not loaded page length. Lists do not fetch document
+  bodies from storage. Legacy callers retain ID ordering and filename search;
+  library search and new sort options are opt-in. A folder move finishes
+  before opening the destination and fetching its rows.
+
 - **Creation.** Text and URL sources are created on the server. A URL that
   returns a PDF, EPUB, DOCX, Markdown or text response is stored as that file,
   up to `maxUploadMb`, named from `Content-Disposition` or the URL; the type
@@ -232,7 +240,7 @@ to the cookie. `installProfile` takes no part.
 | Client | Flow |
 |---|---|
 | Remote MCP (Claude, ChatGPT) | Authorization code with S256 PKCE, plus CIMD or DCR registration |
-| Chrome extension | `chrome.identity.launchWebAuthFlow` as a public PKCE client |
+| Chrome and Safari extensions | Device authorization for the Public API by default; browser PKCE is gated |
 | Local tools | Authorization code with a loopback redirect |
 | CLI or headless scripts | Device flow, then a refresh token |
 
@@ -340,13 +348,12 @@ owner of titles and contents. Audiobook chapter titles use it while retaining
 their existing locator-group boundaries. Jump through
 `reader goto <doc> --at <segmentKey>` or the returned `webUrl`.
 
-## Phase 6: Chrome extension
+## Browser extensions
 
-Planned. The extension signs in through OAuth and takes an instance URL, so it
-works with self-hosted servers. It sends the page's rendered text to
-`POST /documents`, because the server cannot see logged-in or paywalled pages
-and its URL fetch is capped at 2 MB. Extensions with host permissions bypass
-CORS, so `chrome-extension://` origins are not added to `trustedOrigins`.
+[Browser extension](BROWSER_EXTENSION.md) owns capture, consent defaults,
+installation and rollout. It uses the existing scoped Public API for imports,
+library metadata and reader controls; no worker or private app endpoint is
+available to the extension token.
 
 ## Decisions
 

@@ -447,7 +447,7 @@
               "type": "string",
               "maxLength": 512
             },
-            "description": "Literal, case-insensitive filename substring."
+            "description": "Literal filename substring by default; use search=library for word matching."
           },
           {
             "name": "folderId",
@@ -466,6 +466,92 @@
               "type": "string"
             },
             "description": "Comma-separated canonical IDs, at most 200."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "type",
+                "date",
+                "size",
+                "author",
+                "opened",
+                "added"
+              ]
+            },
+            "description": "Defaults to id. Added sorts by library insertion time, not the source file modification date."
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            },
+            "description": "Defaults to desc for added and opened; asc otherwise."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "filename",
+                "library"
+              ]
+            },
+            "description": "Library search requires every word to match the filename or author, ignoring case and accents."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated document types."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "any",
+                "unread",
+                "reading"
+              ]
+            },
+            "description": "Reading means the caller has saved progress."
+          },
+          {
+            "name": "openedOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Restrict to documents that have been opened."
+          },
+          {
+            "name": "summary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Include matching count and bytes plus whole-library type and folder counts; request on the first page only."
           }
         ]
       },
@@ -3357,6 +3443,11 @@
                   "play",
                   "pause"
                 ]
+              },
+              "documentId": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "If supplied, the command applies only while this document is open."
               }
             },
             "required": [
@@ -3684,6 +3775,49 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "id",
+              "name",
+              "type",
+              "date",
+              "size",
+              "author",
+              "opened",
+              "added"
+            ],
+            "description": "Confirmed order for non-ID sorts."
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "byType": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "byFolder": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            },
+            "required": [
+              "total",
+              "bytes",
+              "byType",
+              "byFolder"
             ]
           }
         },

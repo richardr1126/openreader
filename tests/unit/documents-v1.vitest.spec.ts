@@ -70,6 +70,7 @@ import { GET as uploadStatus } from '@/app/api/v1/uploads/[uploadId]/route';
 import { PUT as transfer } from '@/app/api/v1/uploads/[uploadId]/file/route';
 import { signUploadLink } from '@/lib/server/documents/upload-links';
 import { safeDocumentName } from '@/lib/server/documents/utils';
+import { foldLibraryText, libraryNaturalKey } from '@openreader/database/library-text';
 
 function request(path: string, method = 'GET', body?: unknown) {
   return new NextRequest(`http://localhost${path}`, { method,
@@ -88,6 +89,8 @@ beforeEach(() => {
   state.article.mockReset().mockResolvedValue({ kind: 'page', title: 'An article', content: '# Imported article', author: 'Article Author', language: 'de' });
   state.parse.mockReset().mockResolvedValue({ artifact: { objectKey: 'parsed' }, operation: null });
   state.sqlite = new Database(':memory:');
+  state.sqlite.function('openreader_fold', { deterministic: true }, foldLibraryText);
+  state.sqlite.function('openreader_natural_key', { deterministic: true }, libraryNaturalKey);
   state.sqlite.exec(`
     create table documents (id text, user_id text, name text, type text, size integer, last_modified integer, file_path text, folder_id text,
       recently_opened_at integer, author text, language text, created_at integer, primary key(id,user_id));
@@ -102,11 +105,52 @@ test('lists only owned documents with stable cursors, literal search and folder 
   insert('a'.repeat(64), 'owner', '100% notes.txt'); insert('b'.repeat(64)); insert('c'.repeat(64), 'other');
   const first = await (await list(request('/api/v1/documents?limit=1'))).json();
   expect(first.data).toHaveLength(1); expect(first.nextCursor).toBe('a'.repeat(64));
+  expect(first).not.toHaveProperty('sort');
   const next = await (await list(request(`/api/v1/documents?limit=1&cursor=${first.nextCursor}`))).json();
   expect(next.data[0].id).toBe('b'.repeat(64)); expect(next.nextCursor).toBeNull();
   const search = await (await list(request('/api/v1/documents?q=%25'))).json();
   expect(search.data.map((doc: { name: string }) => doc.name)).toEqual(['100% notes.txt']);
   expect((await (await list(request('/api/v1/documents?folderId=missing'))).json()).data).toEqual([]);
+});
+
+test('filters before paging, searches author and title, and summarizes the caller’s library only', async () => {
+  const ids = ['a', 'b', 'c', 'd'].map(char => char.repeat(64));
+  insert(ids[0], 'owner', 'Chapter 10.pdf', 'pdf');
+  insert(ids[1], 'owner', 'Chapter 2.pdf', 'pdf');
+  insert(ids[2], 'owner', 'Chapter 1.txt');
+  insert(ids[3], 'other', 'Chapter 0.pdf', 'pdf');
+  state.sqlite.prepare("update documents set author='Émily Brontë', folder_id='shelf' where type='pdf'").run();
+  state.sqlite.prepare('insert into user_document_progress values (?,?,?,?)').run('owner', ids[1], 0, 1);
+  const options = 'type=pdf&folderId=shelf&search=library&q=CHAPTER+bronte&sort=name&limit=1';
+  const first = await (await list(request('/api/v1/documents?' + options + '&summary=true'))).json();
+  expect(first.data.map((doc: { id: string }) => doc.id)).toEqual([ids[1]]);
+  expect(first.summary).toEqual({ total: 2, bytes: 2, byType: { pdf: 2, html: 1 }, byFolder: { shelf: 2 } });
+  const next = await (await list(request('/api/v1/documents?' + options + '&cursor=' + first.nextCursor))).json();
+  expect(next.data.map((doc: { id: string }) => doc.id)).toEqual([ids[0]]);
+  expect(next).not.toHaveProperty('summary');
+  expect(next.nextCursor).toBeNull();
+  expect((await list(request('/api/v1/documents?' + options + '&direction=desc&cursor=' + first.nextCursor))).status).toBe(400);
+  const unread = await (await list(request('/api/v1/documents?' + options + '&status=unread'))).json();
+  expect(unread.data.map((doc: { id: string }) => doc.id)).toEqual([ids[0]]);
+  const reading = await (await list(request('/api/v1/documents?' + options + '&status=reading'))).json();
+  expect(reading.data.map((doc: { id: string }) => doc.id)).toEqual([ids[1]]);
+});
+
+test('sorted cursors keep stable ties and remain usable when the anchor is deleted', async () => {
+  const [a, b, c] = ['a', 'b', 'c'].map(char => char.repeat(64));
+  insert(a, 'owner', 'Same'); insert(b, 'owner', 'Same'); insert(c, 'owner', 'Other');
+  state.sqlite.prepare('update documents set created_at=5 where id in (?,?)').run(a, b);
+  state.sqlite.prepare('update documents set created_at=2, last_modified=500, recently_opened_at=40 where id=?').run(c);
+  const endpoint = '/api/v1/documents?limit=1&sort=added';
+  const first = await (await list(request(endpoint))).json();
+  expect(first.sort).toBe('added');
+  expect(first.data[0].id).toBe(a);
+  state.sqlite.prepare('delete from documents where id=?').run(a);
+  const next = await (await list(request(endpoint + '&cursor=' + first.nextCursor))).json();
+  expect(next.data[0].id).toBe(b);
+  expect((await (await list(request(endpoint + '&cursor=' + next.nextCursor))).json()).data[0].id).toBe(c);
+  const opened = await (await list(request('/api/v1/documents?sort=opened&direction=asc&openedOnly=true'))).json();
+  expect(opened.data.map((doc: { id: string }) => doc.id)).toEqual([c]);
 });
 
 test('creates text and URL documents directly on the server with canonical identities and metadata', async () => {

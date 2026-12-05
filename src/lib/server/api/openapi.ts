@@ -2,6 +2,7 @@ import { BRACKETED_TEXT_MODES } from '@openreader/tts/speech-text';
 import { PARSED_PDF_BLOCK_KINDS } from '@/types/parsed-pdf';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
 import { API_SPEECH_MAX_TEXT_CHARS } from '@/lib/shared/tts-voice-preview';
+import { DOCUMENT_SORT_FIELDS } from '@/types/document-list-api';
 
 type Schema = Record<string, unknown>;
 const string = { type: 'string' };
@@ -119,8 +120,15 @@ export const publicApiSpec = {
       { requestBody: body(ref('ReaderCommand'), { goto: { summary: 'Go to a page', value: { type: 'goto', documentId: EXAMPLE_DOCUMENT_ID, page: 12 } }, pause: { summary: 'Pause', value: { type: 'pause' } } }), description: 'Sends the command to the open OpenReader tab. goto also works from the library, opening the book there. play also needs audio:generate, since playing can generate speech. A browser starts audio only after the user has interacted with the page, so play can report needs_user_gesture. With no view open, the outcome is not_open; for goto, webUrl still opens the reader there.' }) },
     '/documents': {
       get: operation('listDocuments', 'Documents', 'List documents', 'documents:read', { '200': response('One page of metadata; status is available from the item route.', ref('DocumentList')) },
-        { parameters: [...paging, parameter('q', 'query', { ...string, maxLength: 512 }, false, 'Literal, case-insensitive filename substring.'),
-          parameter('folderId', 'query', string, false, 'Empty selects unfiled documents; omitted selects all.'), parameter('ids', 'query', string, false, 'Comma-separated canonical IDs, at most 200.')] }),
+        { parameters: [...paging, parameter('q', 'query', { ...string, maxLength: 512 }, false, 'Literal filename substring by default; use search=library for word matching.'),
+          parameter('folderId', 'query', string, false, 'Empty selects unfiled documents; omitted selects all.'), parameter('ids', 'query', string, false, 'Comma-separated canonical IDs, at most 200.'),
+          parameter('sort', 'query', enumeration(...DOCUMENT_SORT_FIELDS), false, 'Defaults to id. Added sorts by library insertion time, not the source file modification date.'),
+          parameter('direction', 'query', enumeration('asc', 'desc'), false, 'Defaults to desc for added and opened; asc otherwise.'),
+          parameter('search', 'query', enumeration('filename', 'library'), false, 'Library search requires every word to match the filename or author, ignoring case and accents.'),
+          parameter('type', 'query', string, false, 'Comma-separated document types.'),
+          parameter('status', 'query', enumeration('any', 'unread', 'reading'), false, 'Reading means the caller has saved progress.'),
+          parameter('openedOnly', 'query', boolean, false, 'Restrict to documents that have been opened.'),
+          parameter('summary', 'query', boolean, false, 'Include matching count and bytes plus whole-library type and folder counts; request on the first page only.')] }),
       post: operation('createDocument', 'Documents', 'Create a document', 'documents:write', {
         '201': { ...response('Canonical document registered. A PDF may still be processing.', ref('Document')), headers: { Location: { schema: string } } },
         '202': { ...response('DOCX conversion pending. Observe events, then GET statusUrl to register the resulting PDF.', ref('Upload')), headers: { Location: { schema: string } } },
@@ -233,7 +241,7 @@ export const publicApiSpec = {
         object({ type: { const: 'goto' }, documentId: { ...docId, description: 'The document to open.' },
           at: { ...string, maxLength: 512, description: 'A sentence key from search or the reader.' },
           page: { type: 'integer', minimum: 1, maximum: 999999, description: 'A PDF page, used when at is absent or not in the plan.' } }, ['type', 'documentId']),
-        object({ type: enumeration('play', 'pause') }, ['type']),
+        object({ type: enumeration('play', 'pause'), documentId: { ...docId, description: 'If supplied, the command applies only while this document is open.' } }, ['type']),
       ] },
       ReaderCommandResult: object({ outcome: enumeration('done', 'sent', 'needs_user_gesture', 'not_found', 'failed', 'not_open'),
         webUrl: { ...nullableString, description: 'goto: opens the reader at the target.' } }),
@@ -254,7 +262,13 @@ export const publicApiSpec = {
       }, ['id', 'name', 'size', 'lastModified', 'type']),
       Document: { allOf: [ref('DocumentMetadata'), object({ status: { ...enumeration('not_started', 'processing', 'ready', 'failed', 'unknown'), description: 'not_started: a PDF has not been parsed yet and reading or generating will start it. unknown: the compute worker could not be reached; retry.' }, operationId: nullableString, error: nullableString,
         webUrl: { type: 'string', format: 'uri' }, fileUrl: string })] },
-      DocumentList: object({ data: array(ref('DocumentMetadata')), nextCursor: nullableString }),
+      DocumentList: object({
+        data: array(ref('DocumentMetadata')), nextCursor: nullableString,
+        sort: { ...enumeration(...DOCUMENT_SORT_FIELDS), description: 'Confirmed order for non-ID sorts.' },
+        summary: object({ total: integer, bytes: integer,
+          byType: { type: 'object', additionalProperties: integer },
+          byFolder: { type: 'object', additionalProperties: integer } }),
+      }, ['data', 'nextCursor']),
       CreateDocument: object({ source: { oneOf: [object({ type: { const: 'text' }, text: { ...string, minLength: 1 } }),
         object({ type: { const: 'url' }, url: { type: 'string', format: 'uri', description: 'A public link. A PDF, EPUB, DOCX, Markdown or text file is kept as that file, up to the upload limit; a web page becomes Markdown.' } }), object({ type: { const: 'upload' }, uploadId: { type: 'string', format: 'uuid' } })] },
         name: string, folderId: nullableString, author: string, language: string,

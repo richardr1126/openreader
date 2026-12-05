@@ -60,11 +60,20 @@ Lists return `{ "data": [...], "nextCursor": "..." }`. Keep requesting the retur
 | Parameter | Effect |
 | --- | --- |
 | `limit` | 100 by default, 200 at most |
-| `q` | A literal, case-insensitive part of the filename |
+| `q` | A literal, case-insensitive part of the filename, unless `search=library` is set |
 | `folderId` | One folder. Empty (`folderId=`) selects unfiled documents; omitted selects all. |
 | `ids` | Up to 200 comma-separated IDs |
+| `type` | Comma-separated document types, such as `pdf,epub,html` |
+| `status` | `reading` for documents with saved progress, `unread` for the rest, or `any` |
+| `openedOnly` | `true` limits the list to documents that have been opened |
+| `search` | `library` matches every search word against filename and author, ignoring case and accents |
+| `sort` | `id` (default), `name`, `type`, `date` (modified), `size`, `author`, `opened`, or `added` |
+| `direction` | `asc` by default, or `desc` for `added` and `opened` unless overridden |
+| `summary` | `true` includes matching count and bytes, plus whole-library counts by type and folder. Request on the first page only. |
 
-Documents are ordered by ID. Bulk moves and deletes also accept at most 200 IDs, and deletion always requires explicit IDs. Setting `folderId` to `null` moves a document out of its folder. Renaming or moving keeps its audio and version.
+For example, `GET /api/v1/documents?sort=added&limit=5` returns the five newest additions. The server confirms non-ID ordering in the response's `sort` field. Keep the sort and filters unchanged when following its cursor.
+
+Bulk moves and deletes also accept at most 200 IDs, and deletion always requires explicit IDs. Setting `folderId` to `null` moves a document out of its folder. Renaming or moving keeps its audio and version.
 
 ## Chapters and search
 

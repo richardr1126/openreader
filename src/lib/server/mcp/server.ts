@@ -1,3 +1,4 @@
+import { listDocumentResources } from '@/lib/server/documents/list';
 import { McpServer, requireScopes, type AuthInfo, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { ApiPrincipal, ApiScope } from '@/lib/server/api/principal';
@@ -18,7 +19,7 @@ import { audiobookCaller, parseAudiobookBody, resolveAudiobookIntent } from '@/l
 import { isComputeWorkerAvailable } from '@/lib/server/compute-worker/client';
 import { createDocument } from '@/lib/server/documents/create';
 import { documentCaller, documentRequestFailure } from '@/lib/server/documents/request';
-import { describeDocument, documentId, documentWebUrl, listDocumentResources, removeDocuments, requireDocument, updateDocuments } from '@/lib/server/documents/resources';
+import { describeDocument, documentId, documentWebUrl, removeDocuments, requireDocument, updateDocuments } from '@/lib/server/documents/resources';
 import { DOCUMENT_SEARCH_DEFAULT_LIMIT, parseDocumentSearchLimit, parseDocumentSearchQuery, searchDocument } from '@/lib/server/documents/search';
 import { listDocumentChapters } from '@/lib/server/documents/chapters';
 import { signUploadLink } from '@/lib/server/documents/upload-links';

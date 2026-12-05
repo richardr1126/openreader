@@ -1,4 +1,5 @@
 import type { BaseDocument, DocumentType } from '@/types/documents';
+import type { DocumentListPage, LibraryQuery } from '@/types/document-list-api';
 import type { DocumentSettings } from '@/types/document-settings';
 import type { DocumentResource, DocumentUploadResource, PreparedDocumentUpload } from '@/types/document-api';
 import type { ReaderBootstrapRestart } from '@/types/reader-bootstrap';
@@ -128,6 +129,27 @@ export function mimeTypeForDoc(doc: Pick<BaseDocument, 'type' | 'name'>): string
     return 'text/markdown';
   }
   return 'text/plain';
+}
+
+export const LIBRARY_PAGE_SIZE = 24;
+
+export async function fetchLibraryPage(query: LibraryQuery, cursor: string | null, signal?: AbortSignal): Promise<DocumentListPage> {
+  const recent = query.sidebar === 'recents';
+  const params = new URLSearchParams({
+    limit: String(recent ? 20 : LIBRARY_PAGE_SIZE),
+    sort: recent ? 'opened' : query.sort,
+    direction: recent ? 'desc' : query.direction,
+    type: ['pdf', 'epub', 'html'].includes(query.sidebar) ? query.sidebar : 'pdf,epub,html',
+  });
+  if (!cursor) params.set('summary', 'true');
+  else params.set('cursor', cursor);
+  if (query.q) { params.set('search', 'library'); params.set('q', query.q); }
+  if (query.status !== 'any') params.set('status', query.status);
+  if (recent) params.set('openedOnly', 'true');
+  if (query.sidebar.startsWith('folder:')) params.set('folderId', query.sidebar.slice('folder:'.length));
+  const res = await fetch(`/api/v1/documents?${params}`, { signal });
+  if (!res.ok) throw await parseApiError(res, 'Failed to list documents');
+  return res.json() as Promise<DocumentListPage>;
 }
 
 export async function listDocuments(options?: { ids?: string[]; signal?: AbortSignal }): Promise<BaseDocument[]> {
