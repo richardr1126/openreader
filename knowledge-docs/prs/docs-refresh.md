@@ -66,11 +66,11 @@ general cross-origin access.
 
 Vercel's GitHub integration replaces the old Pages workflows: production from
 `main` and a preview per PR. The changelog feed refreshes itself every 10 minutes,
-so no release relay is needed. Each project's `ignoreCommand` skips builds whose
-last commit didn't touch it: the root `vercel.json` ignores `docs-site/` and
-`knowledge-docs/`, and `docs-site/vercel.json` builds only when `docs-site/`
-changed. Both compare with `HEAD^`, which suits squash merges, and build when it
-is missing.
+so no release relay is needed. Each project's `ignoreCommand` skips a build when
+nothing it serves changed since its last successful deployment on that branch
+(`VERCEL_GIT_PREVIOUS_SHA`): the root `vercel.json` ignores `docs-site/` and
+`knowledge-docs/`, and `docs-site/vercel.json` looks only at `docs-site/`. With
+no baseline, or one missing from the clone, both build.
 
 Create the Vercel project with root directory `docs-site`, set `GITHUB_TOKEN` for
 the changelog feed (read-only, public repositories), and check the preview. Then
