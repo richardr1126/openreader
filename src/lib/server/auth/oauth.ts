@@ -123,10 +123,16 @@ function oauthGrantPolicy(requireVerifiedEmail: boolean, resource: string, mcpRe
           // Persist explicit consent before making the code redeemable. The
           // provider still owns approval validation and single-use redemption.
           const where = [{ field: 'userId', value: session!.user.id }, { field: 'clientId', value: code.oauthClientId }];
-          const consent = await context.context.adapter.findOne<{ id: string; scopes: string[] }>({ model: 'oauthConsent', where });
+          const consent = await context.context.adapter.findOne<{ id: string; scopes: string[]; resources?: string[] | null }>({ model: 'oauthConsent', where });
           const scopes = code.scope?.split(' ').filter(Boolean) ?? [];
           const now = new Date();
-          if (consent) await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }],
+          // One consent holds one scope set for all its APIs. A device code is only for the public API,
+          // so new scopes here must not reach another API the consent covers: that API asks again.
+          const widens = scopes.some(scope => !consent?.scopes.includes(scope));
+          const others = (consent?.resources ?? []).some(other => other !== resource);
+          if (consent && widens && others) await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }],
+            update: { scopes, resources: [resource], updatedAt: now } });
+          else if (consent) await context.context.adapter.update({ model: 'oauthConsent', where: [{ field: 'id', value: consent.id }],
             update: { scopes: [...new Set([...consent.scopes, ...scopes])], updatedAt: now } });
           else await context.context.adapter.create({ model: 'oauthConsent', data: {
             userId: session!.user.id, clientId: code.oauthClientId, scopes, resources: [resource], createdAt: now, updatedAt: now,

@@ -286,6 +286,34 @@ test('one consent can cover both APIs, and each token is still for one of them',
   await disconnectApp(userId, clientId);
 });
 
+test('new public API scopes never reach an MCP approval, by authorization code or device code', async () => {
+  // Where an authorization without prompt=consent lands: the consent page, or straight back to the app.
+  const lands = async (scopes: string, target: string, client: string) => {
+    const params = new URLSearchParams({ client_id: client, response_type: 'code', redirect_uri: redirect, scope: scopes, state: 'test-state',
+      code_challenge: createHash('sha256').update(randomBytes(32).toString('hex')).digest('base64url'), code_challenge_method: 'S256', resource: target });
+    const response = await call(`/oauth2/authorize?${params}`, undefined, cookie);
+    return new URL(response.headers.get('location')!, origin).pathname;
+  };
+  const { disconnectApp } = await import('@/lib/server/auth/connected-apps');
+
+  // A metadata-document (CIMD) client, and any registered one, approves through the consent screen.
+  await grant('documents:read offline_access', mcpResource, metadataUrl);
+  await grant('documents:read documents:write offline_access', resource, metadataUrl);
+  expect(await lands('documents:read documents:write', mcpResource, metadataUrl)).toBe('/oauth/consent');
+  await disconnectApp(userId, metadataUrl);
+
+  // A device code is for the public API only.
+  await grant('documents:read offline_access', mcpResource);
+  const requested = await call('/device/code', { client_id: clientId, scope: 'documents:read documents:write offline_access', resource }, undefined, true);
+  const code = await requested.json();
+  await call(`/device?user_code=${encodeURIComponent(code.user_code)}`, undefined, cookie);
+  expect((await call('/device/approve', { userCode: code.user_code }, cookie)).status).toBe(200);
+  expect(await lands('documents:read documents:write', mcpResource, clientId)).toBe('/oauth/consent');
+  const stored = sql<{ resources: string }>('select resources from oauth_consent where user_id=? and client_id=?', userId, clientId)[0];
+  expect(JSON.parse(stored.resources)).toEqual([resource]);
+  await disconnectApp(userId, clientId);
+});
+
 test('MCP serves the 2026-07-28 protocol with the same tools and token rules', async () => {
   const version = '2026-07-28';
   const envelope = { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {} };
