@@ -1,0 +1,33 @@
+---
+title: Fish Audio
+description: Use Fish Audio voices, including a free model and voice cloning.
+---
+
+## Connect OpenReader
+
+1. [Create a Fish Audio key](https://fish.audio/app/api-keys).
+2. In **Settings → Admin → Providers**, choose **Add provider**, then **Fish Audio**.
+3. Enter the key and choose a model.
+4. Save, then choose **Check** to hear a short sample. This also shows whether your account can use the model.
+
+| Model | Cost |
+| --- | --- |
+| **S2.1 Pro Free** (default) | Free, while Fish offers it to your account |
+| **S2.1 Pro**, **S2 Pro**, **Drama 3** | Paid |
+
+A failed free request is never retried with a paid model.
+
+## Voices
+
+| Choice | What it does |
+| --- | --- |
+| **Sarah** (default), **Energetic Male**, **Adrian**, **Delia**, **Sheila** | The same voice for every passage. |
+| **Custom voice ID** | Any other Fish voice model ID. |
+| **default** | Fish may choose a different voice for each request. |
+| [Your own voice](/guide/voices#your-own-voice) | Made from a short recording and its exact transcript. Does not use Fish's model allowance. |
+
+## Instructions and speed
+
+**Voice instructions** take a short direction, such as `Warm, calm narration`. Changing it generates a separate version of the audio. Native speed supports 0.5× to 2×.
+
+See [Fish Audio's documentation](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech). Fish models are also on [OpenRouter](/configure/tts-provider-guides/openrouter).

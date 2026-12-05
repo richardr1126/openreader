@@ -1,0 +1,23 @@
+---
+title: Google AI Studio
+description: Use Google's Gemini speech models with an AI Studio key.
+---
+
+## Connect OpenReader
+
+1. [Create a Google AI Studio key](https://aistudio.google.com/api-keys). Google Cloud Text-to-Speech credentials do not work.
+2. In **Settings → Admin → Providers**, choose **Add provider**, then **Google AI Studio**.
+3. Enter the key and choose **Gemini 3.8 Flash TTS** (the default) or **Gemini 3.8 Flash-Lite TTS**.
+4. Save, then choose **Check** to hear a short sample.
+
+## Voices
+
+Both models offer 30 voices; new setups use **Zephyr**. **Custom voice ID** accepts others you manage in AI Studio.
+
+**Voice instructions** set the delivery, such as `Calm, warm narration`. Native speed is not available; audio player speed works.
+
+## Moving from DeepInfra
+
+DeepInfra is no longer offered, and its saved providers and keys are removed on upgrade. Existing audio still plays. Add Google AI Studio or another provider to generate more.
+
+See [Google's speech documentation](https://ai.google.dev/gemini-api/docs/speech-generation).

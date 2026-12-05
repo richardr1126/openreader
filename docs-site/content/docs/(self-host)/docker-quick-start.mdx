@@ -1,0 +1,61 @@
+---
+title: Docker Quick Start
+description: Start OpenReader with the maintained Docker Compose example.
+---
+
+This starts the slim stack: OpenReader with its embedded storage and worker, SQLite, and Kokoro-FastAPI for voices.
+
+<Steps>
+<Step>
+
+### Get the files
+
+```bash
+git clone https://github.com/richardr1126/openreader.git
+cd openreader
+```
+
+</Step>
+<Step>
+
+### Create `examples/docker/.env`
+
+```dotenv title="examples/docker/.env"
+AUTH_SECRET=<openssl rand -base64 32>
+BOOTSTRAP_ADMIN_EMAIL=owner@example.com
+BOOTSTRAP_ADMIN_PASSWORD=<unique-initial-password-at-least-16-characters>
+```
+
+Keep this file private and `AUTH_SECRET` the same. Compose reads the `.env` next to the Compose file, not one in the repository root.
+
+</Step>
+<Step>
+
+### Start the stack
+
+```bash
+docker compose -f examples/docker/compose.yml up -d
+```
+
+</Step>
+<Step>
+
+### Sign in
+
+Open `http://localhost:3003`, sign in with that email and password, and change the password in **Settings → Account**. The **Admin** tab then appears ([details](/configure/admin-panel#create-the-first-administrator)).
+
+</Step>
+<Step>
+
+### Check it is healthy
+
+Open **Settings → Admin → Maintenance** to confirm the worker, storage and providers are working. A Kokoro voice provider is already set up.
+
+</Step>
+</Steps>
+
+<Cards>
+  <Card title="Docker Compose" href="/deploy/docker-compose">Other stacks, LAN access and production secrets.</Card>
+  <Card title="TTS providers" href="/configure/tts-providers">Add more voices.</Card>
+  <Card title="Upgrade from v4" href="/deploy/upgrade-from-v4">For an existing v4 instance.</Card>
+</Cards>

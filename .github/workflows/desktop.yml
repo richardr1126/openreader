@@ -189,14 +189,3 @@ jobs:
         run: |
           gh release upload "$RELEASE_TAG" installers/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release upload "$RELEASE_TAG" feeds/* --clobber --repo "$GITHUB_REPOSITORY"
-      # Attaching assets fires no release event, so the relay in
-      # docs-deploy-on-release.yml ran before these installers existed.
-      - name: Refresh the docs release feed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/docs-deploy.yml/dispatches" \
-            -f ref=main \
-            -f "inputs[full_reconcile]=false" \
-            -f "inputs[release_tag]=$RELEASE_TAG" \
-            -f "inputs[release_action]=edited"

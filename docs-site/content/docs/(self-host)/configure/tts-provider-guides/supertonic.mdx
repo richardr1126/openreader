@@ -1,0 +1,71 @@
+---
+title: Supertonic
+description: Run Supertonic voices from a local Python server.
+---
+
+[Supertonic](https://github.com/supertone-inc/supertonic-py) is a fast on-device engine with its own OpenAI-compatible server. It installs as a Python package; there is no Docker image.
+
+## Run it
+
+```bash
+pipx install 'supertonic[serve]'
+```
+
+```bash
+supertonic serve
+```
+
+The first run downloads the model (about 400 MB). The server listens on `http://127.0.0.1:7788`.
+
+| | |
+| --- | --- |
+| **Models** | `supertonic-3` (default) and `supertonic-2` |
+| **Voices** | `M1`–`M5`, `F1`–`F5`, and any you import. OpenReader lists them itself. |
+| **Languages** | [Supported languages](https://github.com/supertone-inc/supertonic-py#supported-languages) |
+
+## Connect OpenReader
+
+1. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI-compatible server**.
+2. Set the **Base URL** for your setup. Leave **API key** blank.
+3. For **Default model**, choose **Other** and enter `supertonic-3`.
+4. Choose **Check**, then save.
+
+<Tabs items={['Docker Desktop', 'Docker on Linux', 'Without Docker']}>
+<Tab value="Docker Desktop">
+
+```text
+http://host.docker.internal:7788/v1
+```
+
+</Tab>
+<Tab value="Docker on Linux">
+
+`host.docker.internal` reaches the host's bridge address, not loopback. Either:
+
+- run OpenReader with `--network host` and use `http://127.0.0.1:7788/v1`, or
+- start Supertonic with `--host 0.0.0.0`, add `--add-host=host.docker.internal:host-gateway` to OpenReader, and use `http://host.docker.internal:7788/v1`. Keep the port behind a firewall.
+
+</Tab>
+<Tab value="Without Docker">
+
+```text
+http://127.0.0.1:7788/v1
+```
+
+</Tab>
+</Tabs>
+
+A remote worker needs an address it can reach; see [Self-hosted provider addresses](/configure/tts-providers#self-hosted-provider-addresses).
+
+<Accordions>
+<Accordion title="Add it from the environment instead">
+
+```dotenv
+API_BASE=http://host.docker.internal:7788/v1
+API_MODEL_NAME=supertonic-3
+```
+
+This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
+
+</Accordion>
+</Accordions>

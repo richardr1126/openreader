@@ -1,0 +1,59 @@
+---
+title: Maintenance
+description: The system check and scheduled cleanup tasks in Settings → Admin → Maintenance.
+---
+
+**Settings → Admin → Maintenance** (**Settings → Maintenance** in the desktop app) checks that the instance is healthy and runs its cleanup.
+
+## System check
+
+![The system check in Settings → Admin → Maintenance](/images/admin-maintenance.png)
+
+Tests run from both the server and your browser. Each row reads **OK**, **Check** or **Fix**, and says what to change. Choose **Run again** after changing something.
+
+| Check | What it confirms |
+| --- | --- |
+| Compute worker | The app can reach the worker. |
+| Object storage | The storage bucket is reachable. |
+| Playback signing secret | A playback signing secret is available. |
+| TTS provider | At least one shared TTS provider is enabled. |
+| Address you opened | The address in your browser is `BASE_URL` or listed in `AUTH_TRUSTED_ORIGINS`, so sign-in accepts it. |
+| Playback audio URL | Your browser can reach the worker's playback address, and it is not blocked as mixed content. |
+| S3_ENDPOINT setting | Shown only while the deprecated `S3_ENDPOINT` is set, with how to replace it. |
+
+When something is not OK, admins also see the check after signing in, once per version. The desktop app adds **Open logs folder** here.
+
+## Scheduled tasks
+
+You can turn each task on or off, change its interval, or run it now.
+
+| Task | Default interval | What it does |
+| --- | --- | --- |
+| Clean up unowned documents | 6 hours | Removes document files and generated artifacts that no longer have an owner. |
+| Clean up expired files | 1 hour | Removes uploads that were never finished and DOCX conversions after a day, and account export ZIPs after seven days. Audiobooks are kept until their audio is cleared. |
+| Clean up compute history | 1 day | Releases expired compute leases and removes old limit counters and events. |
+| Repair storage usage | 1 day | Remeasures stored audio. The first run covers everyone, later ones users active in the last seven days. |
+| Clean up API records | 1 day | Removes expired app sign-in records, app registrations nobody approved within 30 days, and audiobook requests that finished over seven days ago. Audiobook files are kept. |
+| Finish pending deletions | 15 minutes | Retries account deletions that were interrupted, then removes audio and exports left by deleted documents and accounts. |
+| Delete idle guest accounts | 1 day | Off by default. Deletes guests idle for longer than the [Guest idle period](/configure/instance-settings#access). |
+
+<Callout title="If you turned off a cleanup task before v5.5.0">
+
+**Clean up expired files** and **Finish pending deletions** each took over another task but kept their own on/off setting. Check that both are on.
+
+</Callout>
+
+Most tasks run as jobs on the compute worker, so you can leave the page and come back to their progress. Only one copy of a task runs at a time, even with several app instances.
+
+### Deleted accounts
+
+An account reads **Deletion pending** until its files are gone, then disappears. If cleanup fails, **Finish pending deletions** tries again. Deleting your own account works the same way, as does the guest left behind when someone signs up.
+
+### How tasks are triggered
+
+| Deployment | How |
+| --- | --- |
+| **Docker, source and desktop** | The app checks for due tasks every minute. |
+| **Vercel** | Vercel Cron calls `/api/admin/tasks/tick` once a day at midnight UTC. Set `CRON_SECRET`, or calls are rejected. |
+
+On Vercel, shorter intervals are not offered, because Vercel Hobby allows one run a day.

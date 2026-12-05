@@ -1,0 +1,37 @@
+---
+title: OpenRouter
+description: Use speech models from many companies through one key.
+---
+
+## Connect OpenReader
+
+1. [Create an OpenRouter key](https://openrouter.ai/settings/keys).
+2. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenRouter**.
+3. Enter the key and choose a model from OpenRouter's catalog, or **Other** to enter an ID. New setups use **Fish Audio: S2.1 Pro Free** (`fish-audio/s2.1-pro-free:free`).
+4. Save, then choose **Check** to hear a short sample.
+
+If a model leaves the catalog, saved choices and existing audio stay as they are.
+
+## Voices
+
+Each model's voices come from the catalog. Fish Audio models offer the same voices as [Fish Audio](/configure/tts-provider-guides/fish-audio). Some models also offer **default**, which lets the model choose, and **Custom voice ID** takes any other.
+
+Where the model supports cloning, users can [create their own voice](/guide/voices#your-own-voice). The transcript is optional.
+
+## Instructions, speed and model options
+
+| Setting | Available for |
+| --- | --- |
+| **Voice instructions** | `gpt-4o-mini-tts`, Google Gemini TTS and Fish Audio models |
+| **Native speed** | OpenAI, Fish Audio and ByteDance Seed Audio models |
+| **Model options** | Every model |
+
+**Model options** is JSON, up to 16 KB, sent with every request for the model:
+
+| Key | What it holds |
+| --- | --- |
+| `provider.options` | Options keyed by provider; see [OpenRouter's guide](https://openrouter.ai/docs/guides/overview/multimodal/tts#provider-specific-options). |
+| `provider.zdr`, `provider.data_collection` | Data policy. |
+| `input_references` | Public HTTPS addresses. |
+
+Never put credentials in it. Your value is the default; users can replace it under **Advanced model options**. Changing model returns to that model's default.

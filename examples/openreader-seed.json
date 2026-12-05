@@ -1,7 +1,7 @@
 {
   "version": 1,
   "runtimeConfig": {
-    "defaultTtsProvider": "custom-openai",
+    "defaultTtsProvider": "default-openai",
     "changelogFeedUrl": "https://docs.openreader.richardr.dev/changelog/manifest.json",
     "signupPolicy": "open",
     "allowAnonymousSessions": false,

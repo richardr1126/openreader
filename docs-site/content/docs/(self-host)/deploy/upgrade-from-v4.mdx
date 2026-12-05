@@ -1,0 +1,208 @@
+---
+title: Upgrade from v4
+description: A step-by-step checklist for upgrading a v4.4 OpenReader instance to v5.
+---
+
+
+Upgrade a Docker install in five steps. Vercel and other app-only deployments have [their own list](#vercel-and-other-app-only-deployments). Starting fresh? Use the [Docker Quick Start](/docker-quick-start).
+
+<Callout type="error" title="There is no downgrade without a backup">
+
+The first v5 start runs migrations that **cannot be reversed** and permanently deletes [data v5 does not use](#what-is-deleted). Going back to v4 means restoring the backup from step 2.
+
+</Callout>
+
+## What changes
+
+Your users, documents, folders, preferences and reading status are kept. EPUBs reopen at the start, as does any document whose saved position cannot be converted.
+
+| | v4 | v5 | What to do |
+| --- | --- | --- | --- |
+| **Audio** | Port `3003` | Served by the worker on port `8081` | Publish `8081`. Off localhost, set `COMPUTE_WORKER_PUBLIC_URL`. |
+| **Admins** | `ADMIN_EMAILS` | **Settings → Admin → Users** | Remove the variable. Existing admins keep access. |
+| **Storage endpoint** | `S3_ENDPOINT` | `S3_INTERNAL_ENDPOINT`, external storage only | Remove it, or rename it. |
+| **Audiobooks** | v4 format | New format | Download the ones you want first. |
+| **Generated audio** | v4 cache | New cache | Nothing. It is rebuilt as you listen. |
+| **DeepInfra and Speech SDK** | Provider types | Removed | Add [another provider](/configure/tts-providers). Their saved keys are deleted. |
+
+## 1. Export audiobooks you want to keep
+
+While v4 is still running, open each audiobook you want to keep and download it. v5 deletes them.
+
+## 2. Back up
+
+Stop the container, then copy your data somewhere safe.
+
+<Tabs groupId="upgrade-from-v4-install" items={['docker run', 'Docker Compose']}>
+<Tab value="docker run">
+
+```bash
+docker stop openreader
+docker run --rm -v openreader_docstore:/data -v "$PWD":/backup alpine \
+  tar czf /backup/openreader-docstore-backup.tar.gz -C /data .
+```
+
+Use your own volume name if it is not `openreader_docstore`.
+
+</Tab>
+<Tab value="Docker Compose">
+
+With the full stack (`compose.full.yml`), first [copy its storage key](/deploy/docker-compose#full-stacks-from-530-or-earlier) while it is still running.
+
+```bash
+docker compose -f examples/docker/compose.yml stop
+docker volume ls
+```
+
+Back up each OpenReader volume listed with the same `docker run --rm -v <volume>:/data ... tar` pattern.
+With the full stack, also dump PostgreSQL (`pg_dump`). Never run `docker compose down -v`: `-v`
+deletes the volumes you are upgrading.
+
+</Tab>
+</Tabs>
+
+If you use an external database or S3 bucket, back those up with your provider's tools.
+
+## 3. Update your configuration
+
+<Tabs groupId="upgrade-from-v4-install" items={['docker run', 'Docker Compose']}>
+<Tab value="docker run">
+
+Replace your old command with this one. Keep the same volume, `BASE_URL`, and `AUTH_SECRET`:
+
+```bash
+docker pull ghcr.io/richardr1126/openreader:latest
+docker rm openreader   # removes the old container only; the volume is kept
+docker run -d --name openreader \
+  --restart unless-stopped \
+  -p 3003:3003 \
+  -p 8081:8081 \
+  -v openreader_docstore:/app/docstore \
+  -e BASE_URL=http://localhost:3003 \
+  -e COMPUTE_WORKER_HOST=0.0.0.0 \
+  -e AUTH_SECRET=<the-same-value-you-used-in-v4> \
+  ghcr.io/richardr1126/openreader:latest
+```
+
+| Option | Why |
+| --- | --- |
+| `-p 8081:8081` | Browsers load audio from this port. Without it the app opens but never plays. |
+| The same `AUTH_SECRET` | It decrypts your saved provider keys. |
+| `COMPUTE_WORKER_HOST=0.0.0.0` | Only v5.0 images need it. It does no harm later. |
+
+- **Off localhost:** add `-e COMPUTE_WORKER_PUBLIC_URL=http://<your-host>:8081`, or your HTTPS worker address.
+- **Keep:** any `POSTGRES_URL` and other `S3_*` options for an external database or storage, and any `API_BASE` and `API_KEY` options (they add a provider only while there are none).
+- **Remove:** `-e ADMIN_EMAILS` and `-e S3_ENDPOINT`. With external storage, rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT`.
+
+</Tab>
+<Tab value="Docker Compose">
+
+Pull the latest example files. In `.env`:
+
+- **Keep:** `AUTH_SECRET` and `BASE_URL`.
+- **Remove:** `ADMIN_EMAILS` and `S3_ENDPOINT`. With external storage, rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT`.
+- **Leave unset:** `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`.
+
+If browsers do not reach the host as `localhost`, set the worker address:
+
+```dotenv
+COMPUTE_WORKER_PUBLIC_URL=http://192.168.0.XXX:8081
+```
+
+Replace `192.168.0.XXX` with your Docker host's address and allow inbound TCP ports `3003` and `8081`.
+
+</Tab>
+</Tabs>
+
+If the page is served over HTTPS, the worker address must be HTTPS too, or the browser blocks audio
+as mixed content.
+
+## 4. Start v5
+
+<Tabs groupId="upgrade-from-v4-install" items={['docker run', 'Docker Compose']}>
+<Tab value="docker run">
+
+The command in step 3 already pulled the new image and started the container. Follow the logs:
+
+```bash
+docker logs -f openreader
+```
+
+</Tab>
+<Tab value="Docker Compose">
+
+```bash
+docker compose -f examples/docker/compose.yml pull
+docker compose -f examples/docker/compose.yml up -d
+docker compose -f examples/docker/compose.yml logs -f openreader
+```
+
+Use `compose.full.yml` for the full stack.
+
+</Tab>
+</Tabs>
+
+If a required setting is missing, the container stops before changing anything and lists every problem with its fix. Otherwise the logs print **Upgrading from OpenReader v4** and run the migrations.
+
+## 5. Verify
+
+<Steps>
+<Step>
+
+### Sign in
+
+Your library and reading status should be there.
+
+</Step>
+<Step>
+
+### Run the system check
+
+Open **Settings → Admin → Maintenance**. Every row should read **OK**; the others say how to fix them.
+
+| Row | Usual fix |
+| --- | --- |
+| **Address you opened** | Open the address in `BASE_URL`, or add this one to `AUTH_TRUSTED_ORIGINS`. |
+| **Playback audio URL** | Publish port `8081` and set `COMPUTE_WORKER_PUBLIC_URL`. |
+
+</Step>
+<Step>
+
+### Press play
+
+Open a document and press play. Audio should start after a short preparation.
+
+</Step>
+</Steps>
+
+## What is deleted
+
+The first v5 start removes:
+
+- v4 audiobooks (`audiobooks_v1/` in storage and the old audiobook tables).
+- The v4 audio cache (`tts_segments_v1/`, `tts_segments_v2/`).
+- DeepInfra and Speech SDK providers with their saved keys, clearing the default provider if it was one of them.
+
+To keep the storage folders, set `RUN_V4_DECOMMISSION=false`. Database migrations still run. See
+[Database and Migrations](/configure/database#schema-history) for the full history.
+
+## Vercel and other app-only deployments
+
+These do not run OpenReader's startup process, so run its two upgrade steps by hand:
+
+1. Export any audiobooks you want to keep (step 1 above).
+2. Take the v4 app offline, then back up Postgres and the S3 bucket.
+3. From a v5 checkout, with the production `POSTGRES_URL` set, run `pnpm migrate`.
+4. Rename `S3_ENDPOINT` to `S3_INTERNAL_ENDPOINT` wherever it is set. On Vercel, also set `S3_PUBLIC_ENDPOINT` to the HTTPS address browsers download from.
+5. With the production S3 settings (`S3_INTERNAL_ENDPOINT`, bucket, region, keys, `S3_FORCE_PATH_STYLE` and `S3_PREFIX`) in your shell, run `pnpm migrate-decommission`. It deletes only the storage folders listed above and is safe to run again.
+6. Deploy the v5 [compute worker](/deploy/compute-worker), then the app, as described in [Vercel + External Worker](/deploy/vercel-deployment).
+7. [Verify](#5-verify) the deployment before restoring traffic.
+
+## If something goes wrong
+
+| Problem | Cause |
+| --- | --- |
+| **The container exits immediately** | A setting is missing. The log lists what to fix. |
+| **The app loads but audio does not play** | Port `8081` is not published, or `COMPUTE_WORKER_PUBLIC_URL` is wrong. |
+| **You cannot sign in as an admin** | The database volume is not the one v4 used. |
+| **You want v4 back** | Stop v5, restore the backup from step 2, and start the v4 image. |

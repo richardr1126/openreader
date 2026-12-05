@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+@import 'fumadocs-openapi/css/preset.css';
+
+/* OpenReader's own light and dark themes (`src/app/globals.css` in the app). */
+@theme {
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+
+  --color-fd-background: #ffffff;
+  --color-fd-foreground: #2d3748;
+  --color-fd-muted: #f7fafc;
+  --color-fd-muted-foreground: #5b6779;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #2d3748;
+  --color-fd-card: #f7fafc;
+  --color-fd-card-foreground: #2d3748;
+  --color-fd-border: #e2e8f0;
+  --color-fd-primary: #dc2626;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #f1f5f9;
+  --color-fd-secondary-foreground: #2d3748;
+  --color-fd-accent: #eef2f7;
+  --color-fd-accent-foreground: #1a202c;
+  --color-fd-ring: #ef4444;
+}
+
+.dark {
+  --color-fd-background: #111111;
+  --color-fd-foreground: #ededed;
+  --color-fd-muted: #171717;
+  --color-fd-muted-foreground: #a3a3a3;
+  --color-fd-popover: #171717;
+  --color-fd-popover-foreground: #ededed;
+  --color-fd-card: #171717;
+  --color-fd-card-foreground: #ededed;
+  --color-fd-border: #2a2a2a;
+  --color-fd-primary: #f87171;
+  --color-fd-primary-foreground: #111111;
+  --color-fd-secondary: #222222;
+  --color-fd-secondary-foreground: #ededed;
+  --color-fd-accent: #262626;
+  --color-fd-accent-foreground: #ffffff;
+  --color-fd-ring: #f87171;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}

@@ -1,0 +1,165 @@
+---
+title: TTS Providers
+description: Add the text-to-speech services your users read with.
+---
+
+A provider is the service that turns text into speech. Add providers in **Settings → Admin → Providers**, and everyone on the instance can use the enabled ones. Users choose theirs in **Settings → Model & Voice** (see [Voices](/guide/voices)).
+
+- **No account or key:** turn on [Kokoro](#local-models), which the compute worker runs itself.
+- **A cloud service or your own server:** [add an external provider](#add-an-external-provider).
+
+## Provider types
+
+![Settings → Admin → Providers](/images/admin-providers.png)
+
+| Type | What it is | Needs |
+| --- | --- | --- |
+| **Kokoro** (local model) | English, Spanish, Hindi, Italian and Brazilian Portuguese. Voices can be blended. | Nothing. It downloads on first use. |
+| **OpenAI-compatible server** | Any server with an OpenAI-compatible speech endpoint, such as Kokoro-FastAPI or Supertonic. | Base URL; API key if the server requires one. |
+| **OpenAI** | OpenAI's speech API (`tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`). | API key. |
+| **Replicate** | Hosted models on Replicate, from a built-in list or any model ID. | API key. |
+| **Google AI Studio** | Gemini 3.8 Flash TTS and Flash-Lite TTS, with style instructions and 30 prebuilt voices. | Google AI Studio API key. |
+| **Fish Audio** | S2.1 Pro Free, S2.1 Pro, S2 Pro and Drama 3, with style instructions and voice cloning. | API key. |
+| **OpenRouter** | Every speech model in OpenRouter's catalog, including free variants, through one key. | API key. |
+
+The sidebar has setup guides for specific services.
+
+## Local models
+
+Turn on **Kokoro-82M** to add it to everyone's provider list. **Set as default** makes it the provider new users start with.
+
+It downloads the first time it speaks, or choose **Download** to do it ahead of time (about 319 MB with the default voice). You can cancel a download or remove the data later. Other voices and languages download when first used.
+
+<Accordions>
+<Accordion title="What Ready and the download size include">
+
+The card shows **Ready** once any one voice and its pronunciation data are complete. The size, and what **Remove** deletes, cover every installed voice and language.
+
+</Accordion>
+<Accordion title="Blended voices">
+
+A blend downloads each voice it uses and takes its pronunciation from the first voice's language.
+
+</Accordion>
+<Accordion title="Skipped abbreviations">
+
+Pronunciation uses a built-in port of Misaki without espeak, so a few abbreviations, such as `St.`, are skipped rather than read.
+
+</Accordion>
+<Accordion title="Several worker replicas">
+
+The card manages only the replica that answers. The others download on their own first use.
+
+</Accordion>
+</Accordions>
+
+## Add an external provider
+
+<Steps>
+<Step>
+
+### Choose the service
+
+Under **External providers**, choose **Add provider**, then pick a service.
+
+</Step>
+<Step>
+
+### Fill in its settings
+
+
+| Field | Notes |
+| --- | --- |
+| **Base URL** | Only for an OpenAI-compatible server, typically ending in `/v1`. |
+| **Display name** | What users see in their provider list. Starts as the service's name. |
+| **Default model** | The model users start with. Choose from the service's list, or enter a custom model ID. |
+| **API key** | **Get a key** opens the service's key page. When editing, leave it blank to keep the saved key. |
+| **TTS instructions** | Only for models that accept speaking instructions, such as `gpt-4o-mini-tts`. |
+| **Model options** | OpenRouter only. Default JSON options sent with the model's requests; users can replace them (see [OpenRouter](/configure/tts-provider-guides/openrouter#instructions-speed-and-model-options)). |
+| **Slug** (Advanced) | Generated from the display name. Users' settings store it, so it cannot change after saving. |
+| **Enabled** (Advanced) | Turn off to hide the provider from users without deleting it. |
+
+</Step>
+<Step>
+
+### Check and save
+
+**Check** tests the settings, the connection and the voice list, and says what to change. Save, then check again to hear whether the worker can speak a short sample; that part needs a saved, enabled provider.
+
+</Step>
+</Steps>
+
+From a provider's menu you can edit, disable or delete it, or make it the default for new users (`defaultTtsProvider`).
+
+## Reader choices
+
+These settings, below the provider list, decide what users may change. The keys are for [seeding](/configure/admin-panel#settings-from-seeds-and-from-the-admin-panel).
+
+| Setting | Key | What it does |
+| --- | --- | --- |
+| **Show Model & Voice settings** | `enableTtsProvidersTab` | On: users choose their own provider, model and voice. Off: the page is hidden from them. |
+| **Show all provider models** | `showAllProviderModels` | On: users choose from the provider's models. Off: every provider uses its default model. |
+
+## Generation
+
+These tune how the worker calls providers. The defaults suit most installs.
+
+| Setting | Key | Default | What it does |
+| --- | --- | --- | --- |
+| **Background generation** | `ttsPlaybackBackgroundExtent` | Current section | How far generation continues after the reader stops reporting its position: to the end of the page or chapter, or of the whole document. |
+| **Retry attempts** | `ttsUpstreamMaxRetries` | 2 | How many times a failed provider request (429 or 5xx) is retried before the segment fails. |
+| **Upstream timeout** | `ttsUpstreamTimeoutMs` | 285000 ms | How long to wait for a provider response. |
+| **Audio cache size** | `ttsCacheMaxSizeBytes` | 256 MB | The worker's in-memory cache of recently generated audio. |
+| **Audio cache TTL** | `ttsCacheTtlMs` | 30 minutes | How long audio stays in that cache. |
+
+The cache is in memory and only affects speed. Generated audio is kept in object storage either way.
+
+## Self-hosted provider addresses
+
+The compute worker generates speech, and the app server lists voices. Both must reach the base URL; browsers never do.
+
+| Setup | Base URL |
+| --- | --- |
+| Native `pnpm dev` / `pnpm start`, provider on the same machine | `http://127.0.0.1:<port>/v1` |
+| Single Docker container, provider on the Docker host | `http://host.docker.internal:<port>/v1` (on Linux, add Docker's host-gateway mapping) |
+| Docker Compose | The provider's service name, such as `http://kokoro-tts:8880/v1` |
+| Remote worker (Railway or another host) | A public, private-network or VPN address reachable from both the app and the worker |
+
+<Callout type="warn">
+
+`localhost` means the container or machine the worker runs on, so a remote worker cannot use it to reach your laptop.
+
+</Callout>
+
+## Custom server requirements
+
+These apply to any server added as **OpenAI-compatible server**:
+
+| Feature | Requirement |
+| --- | --- |
+| **Speech** | `POST /v1/audio/speech`. It may return MP3, WAV, OGG or FLAC, and does not need to support `response_format`. |
+| **Voice list** | Optional. OpenReader tries `/v1/audio/voices`, `/v1/voices` and `/v1/styles`. |
+| **API key** | Optional. |
+
+Without a voice list, OpenReader offers the Kokoro voices for Kokoro models and the standard OpenAI voices (`alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer`) otherwise.
+
+For a voice that is not listed, users can enter its ID under **Custom voice ID** below the voice list.
+
+## Personal voices
+
+With [Fish Audio](/configure/tts-provider-guides/fish-audio), or an [OpenRouter](/configure/tts-provider-guides/openrouter) model whose endpoints support voice cloning, users can [create their own voice](/guide/voices#your-own-voice) from a short recording.
+
+- **Where samples are kept:** in your instance's private storage. Samples made in the iOS app stay on that device.
+- **What the provider receives:** the sample, with every narration request. How long it keeps it depends on its own policy; OpenReader never creates a saved voice there.
+- **Removing a voice:** deletes its sample and keeps narration already generated.
+- **Cost:** the provider's charges only. In the iOS app, cloning needs OpenReader Pro.
+
+## Seed a provider from the environment
+
+Set `API_BASE`, `API_KEY`, or both, and OpenReader adds a **OpenAI-compatible server** provider (slug `default-openai`) when it starts with no providers. `API_MODEL_NAME` sets its model (default `kokoro`).
+
+- After that, edit it in the admin panel. Changing the variables does nothing.
+- If you delete it and no provider remains, the next start adds it again. Remove the variables too.
+- A `providers` list in a [runtime seed](/reference/environment-variables#runtime-json-seed) replaces these variables.
+
+The [Docker Compose](/deploy/docker-compose) examples seed a Kokoro-FastAPI provider, and the [desktop app](/desktop-app) seeds the built-in Kokoro.

@@ -1,0 +1,62 @@
+---
+title: OpenReader
+description: Read along with natural-sounding narration for EPUB, PDF, TXT, Markdown and DOCX documents.
+---
+
+Add a document, press play, and follow each sentence and word as it is spoken. OpenReader is open source and runs as a desktop app or on your own server.
+
+## Get OpenReader
+
+<Cards>
+  <Card icon={<Monitor />} title="Desktop app" href="/desktop-app">
+    macOS, Windows and Linux. No server, Docker or account.
+  </Card>
+  <Card icon={<Container />} title="Docker" href="/docker-quick-start">
+    Self-host for yourself or several people on a home server, NAS or VPS.
+  </Card>
+  <Card icon={<Cloud />} title="Vercel and a compute worker" href="/deploy/vercel-deployment">
+    The web app on Vercel, with a worker hosted separately.
+  </Card>
+  <Card icon={<Smartphone />} title="iPhone, iPad and Mac" href="https://testflight.apple.com/join/eJTYjDwV">
+    A separate native app with on-device voices, in beta on TestFlight.
+  </Card>
+</Cards>
+
+## Find your way
+
+<Cards>
+  <Card icon={<BookOpen />} title="Read and listen" href="/guide/reading-and-listening">
+    Playback, highlighting and following along.
+  </Card>
+  <Card icon={<AudioLines />} title="Choose a voice" href="/guide/voices">
+    Voices, speeds, skipped text and your own voice.
+  </Card>
+  <Card icon={<Headphones />} title="Export an audiobook" href="/guide/audiobook-export">
+    Turn a document into an M4B or MP3 file.
+  </Card>
+  <Card icon={<SlidersHorizontal />} title="Run an instance" href="/configure/admin-panel">
+    Users, providers, limits and maintenance.
+  </Card>
+  <Card icon={<Bot />} title="Connect an assistant" href="/guide/connected-apps">
+    Let an AI assistant work with your library.
+  </Card>
+  <Card icon={<Code />} title="Build with the API" href="/reference">
+    MCP, OAuth and the public API.
+  </Card>
+</Cards>
+
+## What it does
+
+| Feature | Details |
+| --- | --- |
+| **Formats** | EPUB, PDF, TXT, Markdown and DOCX, with previews in the library |
+| **Instant listening** | Audio starts with the first segment and generates ahead. Cached audio is reused for seeks, reloads and exports. |
+| **Word highlighting** | From local Kokoro's own timings, or Whisper alignment for other providers |
+| **PDF layout** | Detects headings, paragraphs, tables and footnotes, joins text across pages and highlights it on the page |
+| **Voices** | Local Kokoro with no API key, self-hosted servers, or OpenAI, Replicate, Google AI Studio, Fish Audio and OpenRouter |
+| **Languages** | Narration and highlighting follow the document's language. Available languages depend on the provider, model and voice. |
+| **Audiobooks** | M4B or MP3, built from the same cached audio |
+| **Apps and assistants** | A built-in [MCP server](/reference/mcp) and [public API](/reference/public-api) with scoped sign-in |
+| **Storage** | SQLite or Postgres, and embedded or S3-compatible object storage |
+
+OpenReader was previously named **OpenReader-WebUI**. The source is at [richardr1126/openreader](https://github.com/richardr1126/openreader).

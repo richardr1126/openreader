@@ -23,11 +23,6 @@ const documentedEnvironmentVariables = [
   'AUTH_SECRET',
   'AUTH_TRUSTED_ORIGINS',
   'BASE_URL',
-  'CHANGELOG_FORCE_FULL',
-  'CHANGELOG_MUTABLE_COUNT',
-  'CHANGELOG_PUBLIC_BASE_URL',
-  'CHANGELOG_REPO',
-  'CI',
   'COMPUTE_EVENTS_STREAM_MAX_BYTES',
   'COMPUTE_CREDENTIAL_BROKER_TIMEOUT_MS',
   'COMPUTE_CREDENTIAL_BROKER_TOKEN',
@@ -56,22 +51,15 @@ const documentedEnvironmentVariables = [
   'FFMPEG_BIN',
   'GITHUB_CLIENT_ID',
   'GITHUB_CLIENT_SECRET',
-  'GITHUB_EVENT_NAME',
-  'GITHUB_EVENT_PATH',
-  'GITHUB_REPOSITORY',
-  'GITHUB_TOKEN',
   'IMPORT_LIBRARY_DIRS',
   'LOG_FORMAT',
   'LOG_LEVEL',
   'NATS_CREDS',
   'NATS_CREDS_FILE',
   'NATS_URL',
-  'NEXT_RUNTIME',
-  'NODE_ENV',
   'PDF_LAYOUT_MODEL_BASE_URL',
   'PORT',
   'POSTGRES_URL',
-  'PWD',
   'RICHARDRDEV_PRODUCTION',
   'RUNTIME_SEED_JSON',
   'RUNTIME_SEED_JSON_PATH',
@@ -89,12 +77,12 @@ const documentedEnvironmentVariables = [
   'SQLITE_DB_PATH',
   'TTS_PLAYBACK_TOKEN_SECRET',
   'USE_EMBEDDED_WEED_MINI',
-  'VERCEL',
   'WEED_MINI_ADVERTISE_HOST',
   'WEED_MINI_BIND_HOST',
   'WEED_MINI_DIR',
   'WEED_MINI_PORT',
   'WEED_MINI_WAIT_SEC',
+  'WEED_S3_SSE_KEK',
   'WHISPER_MODEL_BASE_URL',
 ] as const;
 
@@ -135,7 +123,7 @@ describe('shared runtime configuration boundary', () => {
   });
 
   test('keeps the active environment inventory and deployment examples canonical', () => {
-    const reference = source('docs-site/docs/reference/environment-variables.md');
+    const reference = source('docs-site/content/docs/(self-host)/reference/environment-variables.mdx');
     const rootExample = source('.env.example');
     const workerExample = source('packages/compute-worker/.env.example');
     const fullCompose = source('examples/docker/compose.full.yml');

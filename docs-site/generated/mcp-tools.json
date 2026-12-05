@@ -1,0 +1,350 @@
+[
+  {
+    "name": "openreader",
+    "summary": "Read the user's OpenReader library, voices and audiobooks.",
+    "cli": {
+      "commands": [
+        {
+          "name": "docs list",
+          "usage": "docs list [--search <value>] [--limit <n>] [--cursor <value>] [--folder <value>]",
+          "summary": "List documents in the library, newest first.",
+          "args": [],
+          "flags": {
+            "search": {
+              "type": "string",
+              "description": "Text to find in document names."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "How many to list, 1 to 200. Default 50."
+            },
+            "cursor": {
+              "type": "string",
+              "description": "nextCursor from an earlier page."
+            },
+            "folder": {
+              "type": "string",
+              "description": "Only documents in this folder, or \"-\" for those in no folder."
+            }
+          }
+        },
+        {
+          "name": "docs view",
+          "usage": "docs view <doc>",
+          "summary": "Show one document and whether it is ready to read.",
+          "args": [
+            "doc"
+          ],
+          "flags": {}
+        },
+        {
+          "name": "docs chapters",
+          "usage": "docs chapters <doc>",
+          "summary": "List the reader contents with titles, depth, ordinals, segmentKey and webUrl. Jump with reader goto <doc> --at <segmentKey>. Preparing a new document uses compute limits; retry after retryAfterMs if it is still preparing.",
+          "args": [
+            "doc"
+          ],
+          "flags": {}
+        },
+        {
+          "name": "docs search",
+          "usage": "docs search <doc> <query...> [--limit <n>]",
+          "summary": "Find text inside a document. Matching ignores case and accents. Each match has a snippet, the PDF page it is on, and a webUrl that opens the reader there. A document never opened before is prepared first, which uses the user's compute limits; if it is still being prepared, search again after retryAfterMs.",
+          "args": [
+            "doc",
+            "query..."
+          ],
+          "flags": {
+            "limit": {
+              "type": "integer",
+              "description": "How many matches, 1 to 200. Default 20."
+            }
+          }
+        },
+        {
+          "name": "folders list",
+          "usage": "folders list [--cursor <value>]",
+          "summary": "List the folders in the library, in their sidebar order.",
+          "args": [],
+          "flags": {
+            "cursor": {
+              "type": "string",
+              "description": "nextCursor from an earlier page."
+            }
+          }
+        },
+        {
+          "name": "voices list",
+          "usage": "voices list [--provider <value>] [--model <value>]",
+          "summary": "List speech providers and their models, then the voices of one provider and model: the saved ones unless you name others.",
+          "args": [],
+          "flags": {
+            "provider": {
+              "type": "string",
+              "description": "A provider ID from this list."
+            },
+            "model": {
+              "type": "string",
+              "description": "A model ID of that provider. Default: its default model."
+            }
+          }
+        },
+        {
+          "name": "voices cached",
+          "usage": "voices cached <doc>",
+          "summary": "List the voices this document already has audio for. Creating an audiobook with one of them, and its model speed, reuses that audio.",
+          "args": [
+            "doc"
+          ],
+          "flags": {}
+        },
+        {
+          "name": "audiobook list",
+          "usage": "audiobook list <doc> [--cursor <value>]",
+          "summary": "List the audiobooks requested for a document, most recently requested first.",
+          "args": [
+            "doc"
+          ],
+          "flags": {
+            "cursor": {
+              "type": "string",
+              "description": "nextCursor from an earlier page."
+            }
+          }
+        },
+        {
+          "name": "audiobook view",
+          "usage": "audiobook view <id>",
+          "summary": "Show an audiobook's status and progress, what to do next, and its download link once it is ready.",
+          "args": [
+            "id"
+          ],
+          "flags": {}
+        }
+      ]
+    }
+  },
+  {
+    "name": "openreader_docs",
+    "summary": "Add, rename and move documents in the user's OpenReader library, and organize its folders.",
+    "cli": {
+      "commands": [
+        {
+          "name": "docs add",
+          "usage": "docs add <source> [--name <value>] [--folder <value>]",
+          "summary": "Add a document from a public URL, \"-\" to save the text sent in input, or an upload ID from \"docs upload\" once its file is sent. A link to a PDF, EPUB, DOCX, Markdown or text file keeps that file, up to this instance's upload limit; a web page becomes Markdown, and text is limited to 2 MB.",
+          "args": [
+            "source"
+          ],
+          "flags": {
+            "name": {
+              "type": "string",
+              "description": "Document name. Text documents need a .txt or .md extension; a linked file keeps its own."
+            },
+            "folder": {
+              "type": "string",
+              "description": "ID of the folder to add it to."
+            }
+          }
+        },
+        {
+          "name": "docs upload",
+          "usage": "docs upload [--name <value>] [--size <n>] [--folder <value>]",
+          "summary": "Get a link where the user can upload a file from their device. With --name and --size, also prepare a one-time upload URL that a shell can send the file to; then run \"docs add <uploadId>\".",
+          "args": [],
+          "flags": {
+            "name": {
+              "type": "string",
+              "description": "File name with its extension: .pdf, .epub, .docx, .txt or .md."
+            },
+            "size": {
+              "type": "integer",
+              "description": "File size in bytes."
+            },
+            "folder": {
+              "type": "string",
+              "description": "ID of the folder to add it to."
+            }
+          }
+        },
+        {
+          "name": "docs rename",
+          "usage": "docs rename <doc> <name>",
+          "summary": "Rename a document. It keeps its file extension.",
+          "args": [
+            "doc",
+            "name"
+          ],
+          "flags": {}
+        },
+        {
+          "name": "docs move",
+          "usage": "docs move <doc> <folder>",
+          "summary": "Move a document into a folder, or \"-\" to take it out of its folder.",
+          "args": [
+            "doc",
+            "folder"
+          ],
+          "flags": {}
+        },
+        {
+          "name": "folders create",
+          "usage": "folders create <name>",
+          "summary": "Create a folder.",
+          "args": [
+            "name"
+          ],
+          "flags": {}
+        },
+        {
+          "name": "folders rename",
+          "usage": "folders rename <folder> <name>",
+          "summary": "Rename a folder.",
+          "args": [
+            "folder",
+            "name"
+          ],
+          "flags": {}
+        }
+      ],
+      "input": "input"
+    }
+  },
+  {
+    "name": "openreader_delete",
+    "summary": "Delete documents, folders or audiobooks from the user's OpenReader library. Confirm with the user first: a deleted document cannot be recovered. To remove one audiobook, delete the audiobook, not its document.",
+    "cli": {
+      "commands": [
+        {
+          "name": "docs delete",
+          "usage": "docs delete <doc>",
+          "summary": "Delete a document for good, with its generated audio and audiobooks. It cannot be undone.",
+          "args": [
+            "doc"
+          ],
+          "flags": {}
+        },
+        {
+          "name": "folders delete",
+          "usage": "folders delete <folder>",
+          "summary": "Delete a folder. Its documents are kept and move to the top of the library.",
+          "args": [
+            "folder"
+          ],
+          "flags": {}
+        },
+        {
+          "name": "audiobook delete",
+          "usage": "audiobook delete <id>",
+          "summary": "Delete one audiobook and its file. The document and its generated audio stay, so creating it again reuses the speech already generated. A file still being built cannot be deleted yet.",
+          "args": [
+            "id"
+          ],
+          "flags": {}
+        }
+      ]
+    }
+  },
+  {
+    "name": "openreader_audio",
+    "summary": "Generate and cancel audiobooks. Generation uses the user's speech quota.",
+    "cli": {
+      "commands": [
+        {
+          "name": "audiobook create",
+          "usage": "audiobook create <doc> [--voice <value>] [--model-speed <n>] [--speed <n>] [--chapter <n>] [--format <value>]",
+          "summary": "Start an audiobook of a document, or of one chapter, in the background. It uses the saved speech settings unless you name a voice. The same request returns the same audiobook (created is false) and resumes it if it was cancelled or interrupted; reusedCachedAudio says whether audio already generated was used.",
+          "args": [
+            "doc"
+          ],
+          "flags": {
+            "voice": {
+              "type": "string",
+              "description": "A voice ID from \"voices list\" or \"voices cached\". Default: the saved voice."
+            },
+            "model-speed": {
+              "type": "number",
+              "description": "Speaking rate the model generates at, 0.5 to 3, where the model has one. It changes the audio, so it must match a cached voice to reuse it. Default: the saved speed."
+            },
+            "speed": {
+              "type": "number",
+              "description": "Playback speed of the finished file, 0.5 to 3. It reuses generated audio. Default 1."
+            },
+            "chapter": {
+              "type": "integer",
+              "description": "Zero-based chapter. Default: the whole document."
+            },
+            "format": {
+              "type": "string",
+              "description": "mp3 or m4b. Default mp3."
+            }
+          }
+        },
+        {
+          "name": "audiobook cancel",
+          "usage": "audiobook cancel <id>",
+          "summary": "Stop generating a whole-book audiobook. It stays listed as cancelled, and the audio generated so far stays cached: \"audiobook create\" with the same settings (its next field gives the command) resumes it. To remove it, use \"audiobook delete\" in openreader_delete.",
+          "args": [
+            "id"
+          ],
+          "flags": {}
+        }
+      ]
+    }
+  },
+  {
+    "name": "openreader_reader",
+    "summary": "See what the user is reading in OpenReader, including text they select.",
+    "cli": {
+      "commands": [
+        {
+          "name": "reader view",
+          "usage": "reader view",
+          "summary": "Show what the user is reading. With a reader open and shared (source \"live\"): the document, the sentence being read, the PDF page, any text the user has selected, and whether it is playing. Otherwise (source \"saved\"): the last document opened and where the user left off. webUrl opens the reader there. Until the user has chosen whether to share their reader with apps, the call asks them in OpenReader and waits up to a minute; READER_NEEDS_APPROVAL means they have not answered: ask them to, then try again.",
+          "args": [],
+          "flags": {}
+        }
+      ]
+    }
+  },
+  {
+    "name": "openreader_control",
+    "summary": "Move, play or pause the reader the user has open in OpenReader.",
+    "cli": {
+      "commands": [
+        {
+          "name": "reader goto",
+          "usage": "reader goto <doc> [--at <value>] [--page <n>]",
+          "summary": "Move the open reader to a document, or to a sentence or PDF page in it. --at takes a segmentKey from \"docs search\" or \"reader view\". outcome not_open means no reader view is sharing: give the user webUrl instead. DOCUMENT_NOT_SHARED means the user keeps that document from connected apps.",
+          "args": [
+            "doc"
+          ],
+          "flags": {
+            "at": {
+              "type": "string",
+              "description": "A sentence key (segmentKey)."
+            },
+            "page": {
+              "type": "integer",
+              "description": "A PDF page, used when --at is absent or not found."
+            }
+          }
+        },
+        {
+          "name": "reader play",
+          "usage": "reader play",
+          "summary": "Start reading aloud in the open reader. Needs the audio:generate scope. outcome needs_user_gesture means the browser blocks audio until the user clicks the page: ask them to press play.",
+          "args": [],
+          "flags": {}
+        },
+        {
+          "name": "reader pause",
+          "usage": "reader pause",
+          "summary": "Pause reading aloud in the open reader.",
+          "args": [],
+          "flags": {}
+        }
+      ]
+    }
+  }
+]

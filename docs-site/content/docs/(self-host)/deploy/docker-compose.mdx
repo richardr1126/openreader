@@ -1,0 +1,187 @@
+---
+title: Docker Compose
+description: Run OpenReader with the slim or full Docker Compose examples.
+---
+
+The repository's Compose examples run OpenReader with [Kokoro-FastAPI](/configure/tts-provider-guides/kokoro-fastapi) and persistent storage. For the fastest start, follow the [Docker Quick Start](/docker-quick-start); this page covers every variant and production settings.
+
+## Choose a stack
+
+| Stack | Runs | Use it for |
+| --- | --- | --- |
+| **Slim** | OpenReader with its embedded storage, NATS, worker and SQLite, plus Kokoro-FastAPI | Most installs |
+| **Full** | OpenReader, Kokoro-FastAPI, PostgreSQL, SeaweedFS, NATS and the worker as separate containers | Postgres, or managing each service yourself |
+| **Local** | Either one, built from your checkout | Testing changes |
+
+## Install
+
+<Steps>
+<Step>
+
+### Clone the repository
+
+```bash
+git clone https://github.com/richardr1126/openreader.git
+cd openreader
+```
+
+All the Compose files are in [`examples/docker/`](https://github.com/richardr1126/openreader/tree/main/examples/docker).
+
+</Step>
+<Step>
+
+### Set your secrets
+
+Put these in `examples/docker/.env`. Compose reads the `.env` next to the Compose file, not one in the repository root.
+
+<Tabs groupId="compose-stack" items={['Slim', 'Full']}>
+<Tab value="Slim">
+
+```dotenv title="examples/docker/.env"
+AUTH_SECRET=<openssl rand -base64 32>
+
+# New installs: the first administrator
+BOOTSTRAP_ADMIN_EMAIL=owner@example.com
+BOOTSTRAP_ADMIN_PASSWORD=<unique-initial-password-at-least-16-characters>
+```
+
+The slim stack generates its worker tokens on each start, and derives the playback secret from `AUTH_SECRET`.
+
+</Tab>
+<Tab value="Full">
+
+```dotenv title="examples/docker/.env"
+AUTH_SECRET=<openssl rand -base64 32>
+TTS_PLAYBACK_TOKEN_SECRET=<openssl rand -base64 32>
+
+# New installs: the first administrator
+BOOTSTRAP_ADMIN_EMAIL=owner@example.com
+BOOTSTRAP_ADMIN_PASSWORD=<unique-initial-password-at-least-16-characters>
+
+COMPUTE_WORKER_TOKEN=<openssl rand -base64 32>
+COMPUTE_CREDENTIAL_BROKER_TOKEN=<openssl rand -base64 32>
+S3_ACCESS_KEY_ID=<your-choice>
+S3_SECRET_ACCESS_KEY=<your-choice>
+```
+
+The full stack also uses a default PostgreSQL password (`openreader`). PostgreSQL is not published outside the Compose network, but change it in the file if that matters to you.
+
+</Tab>
+</Tabs>
+
+<Callout type="warn" title="Set these before anyone else can reach the stack">
+
+Without them the examples start with built-in development values, which are public. Keep `AUTH_SECRET` the same forever: it also [encrypts saved provider keys](/configure/admin-panel#how-saved-keys-are-protected).
+
+</Callout>
+
+Every variable is in [Environment Variables](/reference/environment-variables).
+
+</Step>
+<Step>
+
+### Start it
+
+<Tabs groupId="compose-stack" items={['Slim', 'Full']}>
+<Tab value="Slim">
+
+```bash
+docker compose -f examples/docker/compose.yml up -d
+```
+
+To build from your checkout, use `compose.local-slim.yml` with `up -d --build`, or `pnpm compose:local`.
+
+</Tab>
+<Tab value="Full">
+
+```bash
+docker compose -f examples/docker/compose.full.yml up -d
+```
+
+To build from your checkout, use `compose.local-full.yml` with `up -d --build`, or `pnpm compose:local:full`.
+
+</Tab>
+</Tabs>
+
+The first start adds Kokoro-FastAPI as the default voice provider. Then [create the first administrator](/configure/admin-panel#create-the-first-administrator).
+
+</Step>
+</Steps>
+
+## Ports
+
+| Port | Service | Needs to be reachable by browsers |
+| --- | --- | --- |
+| `3003` | OpenReader | Yes |
+| `8081` | Compute worker (playback audio) | Yes |
+| `8333` | SeaweedFS S3 | No; browsers go through OpenReader |
+| `8880` | Kokoro-FastAPI | No |
+
+In the full stacks, the worker shares the OpenReader container's network, so they reach each other on `127.0.0.1`. PostgreSQL and NATS stay inside the Compose network.
+
+## Open it from other devices
+
+Set both addresses to your Docker host's LAN IP in `examples/docker/.env`, so every later `up` keeps them, then run `up -d` again:
+
+```dotenv
+BASE_URL=http://192.168.0.XXX:3003
+COMPUTE_WORKER_PUBLIC_URL=http://192.168.0.XXX:8081
+```
+
+Allow inbound TCP `3003` and `8081`. Behind HTTPS, both addresses must be HTTPS, or browsers block the audio.
+
+To let browsers reach the full stack's SeaweedFS directly, see [how browsers reach files](/configure/object-blob-storage#how-browsers-reach-files).
+
+## Update
+
+Pull and recreate the same Compose project, with the file you started with and the same `.env`. Migrations run on start.
+
+```bash
+docker compose -f examples/docker/compose.yml pull
+docker compose -f examples/docker/compose.yml up -d
+```
+
+For the local builds, update the checkout with `git pull`, then run `up -d --build` instead of `pull`.
+
+<Callout type="error" title="Never use docker compose down -v">
+
+`-v` deletes your data volumes.
+
+</Callout>
+
+Upgrading a v4 instance? Follow [Upgrade from v4](/deploy/upgrade-from-v4) first.
+
+### Full stacks from 5.3.0 or earlier
+
+Those full stacks ran SeaweedFS 4.18; newer ones run 4.48, which keeps its encryption key differently. Before you pull, while the old stack is still running, copy the existing key into `examples/docker/.env`, or the update leaves your documents and audio unreadable:
+
+```bash
+KEK=$(docker compose -f examples/docker/compose.full.yml exec -T seaweedfs wget -qO- http://127.0.0.1:8888/etc/s3/sse_kek 2>kek-error.txt)
+if [ "${#KEK}" -eq 64 ]; then printf '\nWEED_S3_SSE_KEK=%s\n' "$KEK" >> examples/docker/.env
+elif grep -q "404 Not Found" kek-error.txt; then echo "No key stored"
+else cat kek-error.txt; echo "Could not read the key; do not update yet"; fi
+rm -f kek-error.txt
+```
+
+Then update as above, and keep the line in `.env` for good, like `AUTH_SECRET`. "No key stored" means the stack never stored a file, so there is nothing to carry over. Any other message means the key could not be read: check that the stack is running and try again before updating.
+
+New installs need nothing: SeaweedFS creates its key in the `seaweedfs-data` volume.
+
+#### Already updated without the key?
+
+Your files are intact, but documents and audio fail to load. Do not go back to 4.18: the update re-encrypted the stored key, and 4.18 cannot read it. Instead, with the stack running, recover the original key:
+
+```bash
+F="docker compose -f examples/docker/compose.full.yml"
+WRAPPED=$($F exec -T seaweedfs wget -qO- http://127.0.0.1:8888/etc/s3/sse_kek)
+PASSPHRASE=$($F exec -T seaweedfs cat /data/.mini_kek_passphrase)
+KEK=$($F exec -T openreader node --input-type=module -e "import { unwrapWeedFilerKek } from '/opt/openreader/bootstrap/src/embedded-seaweedfs.mjs'; console.log(unwrapWeedFilerKek(process.argv[1], process.argv[2]))" "$WRAPPED" "$PASSPHRASE")
+if [ "${#KEK}" -eq 64 ]; then
+  printf '\nWEED_S3_SSE_KEK=%s\n' "$KEK" >> examples/docker/.env
+  $F up -d
+else
+  echo "Recovery failed; .env was not changed"
+fi
+```
+
+Use `compose.local-full.yml` in the first line if you started from that file.

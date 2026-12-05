@@ -1,0 +1,28 @@
+{
+  "title": "API & Apps",
+  "root": true,
+  "icon": "Plug",
+  "pages": [
+    "reference/index",
+    "guide/connected-apps",
+    "---MCP---",
+    "reference/mcp/index",
+    "reference/mcp/tools",
+    "reference/mcp/behavior",
+    "---OAuth---",
+    "reference/oauth/index",
+    "reference/oauth/clients",
+    "reference/oauth/device",
+    "reference/oauth/access",
+    "---Public API---",
+    "reference/public-api/index",
+    "reference/public-api/documents",
+    "reference/public-api/uploads",
+    "reference/public-api/speech",
+    "reference/public-api/audiobooks",
+    "reference/public-api/reader",
+    "reference/public-api/errors",
+    "---API reference---",
+    "...reference/api"
+  ]
+}

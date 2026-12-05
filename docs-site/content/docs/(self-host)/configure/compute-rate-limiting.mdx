@@ -1,0 +1,125 @@
+---
+title: Limits
+description: Storage caps, daily allowances, and compute and provider capacity in Settings → Admin → Limits.
+---
+
+**Settings → Admin → Limits** controls how much each user may store and generate, and how much work runs at once. It appears on server installs only.
+
+On a new install, users have no storage caps, daily allowances or request limits. Turn those on for a public or shared instance. Worker and provider capacity are always in place, so one busy moment does not overload either.
+
+| To limit | Use | Default |
+| --- | --- | --- |
+| Space used | [Storage caps](#storage-caps) | Off |
+| Speech and uploads per day | [Daily allowances](#daily-allowances) | Off |
+| How often someone starts work | [Request limits](#request-limits) | Off |
+| Load on your server | [Worker capacity](#worker-and-provider-capacity) | On |
+| Load on a TTS provider | [Provider capacity](#worker-and-provider-capacity) | On |
+| New accounts and guests | [Creation caps](#creation-caps-and-client-addresses) | Off |
+
+Upload size is under [Features](/configure/instance-settings#features).
+
+## Storage caps
+
+| Setting | Key | When turned on |
+| --- | --- | --- |
+| **Storage per account** | `limitAccountStorage`, `accountStorageMb` | 10,240 MB |
+| **Storage per guest** | `limitGuestStorage`, `guestStorageMb` | 1,024 MB |
+| **Total guest storage** | `limitGuestStoragePool`, `guestStoragePoolMb` | 10,240 MB, shared by all guests |
+
+A cap counts uploaded documents, generated audio and its word timings, and audiobooks. Layouts, previews and plans shared between users do not count.
+
+At the cap, uploads and new audio stop until the user frees space in **Settings → Storage**. Audio already generated still plays.
+
+<Callout type="warn" title="Before turning on a cap after an upgrade">
+
+Run **Repair storage usage** in [Maintenance](/configure/maintenance#scheduled-tasks). Its first run measures everyone's existing audio.
+
+</Callout>
+
+<Accordions>
+<Accordion title="Why a user can go slightly over">
+
+The total is checked before each new segment, using the latest measurement. Audio is measured while it is generated and when the run ends, so segments already in progress can cross the cap.
+
+</Accordion>
+<Accordion title="When deleted audio stops counting">
+
+After a document is removed, its audio counts until [Finish pending deletions](/configure/maintenance#scheduled-tasks) has removed it.
+
+</Accordion>
+</Accordions>
+
+## Daily allowances
+
+Both reset at midnight UTC and have separate values for accounts and guests. Users see theirs in **Settings → Account**.
+
+| Allowance | Per account | Per guest | What counts |
+| --- | --- | --- | --- |
+| **New TTS generation** | 500,000 characters | 50,000 characters | Characters sent to a provider. |
+| **New documents** | 100 files | 10 files | Each upload, text import and URL import, including failed ones. |
+
+Audio already generated is always free to play, and a retry never counts twice. The segment that crosses the character limit is finished; the next one is refused.
+
+## Request limits
+
+Each kind of work, such as playback, PDF layout or audiobook export, has an **Enforce request limits** switch with two limits:
+
+- **Start windows:** how often one user can start it.
+- **Active work:** how much one user, or the whole site, can have queued or running.
+
+## Worker and provider capacity
+
+These decide how much runs at once. Extra work waits its turn, up to the queue length set for each kind of work.
+
+**Worker capacity** sets how many jobs each worker runs, and how many may use the CPU, models, FFmpeg or LibreOffice at once.
+
+**Provider capacity** applies to each provider across all worker replicas:
+
+| Limit | Default |
+| --- | --- |
+| **Concurrent calls** | 3 |
+| **Requests** | 60 a minute |
+| **Characters** | 100,000 a minute |
+| **Maximum wait** | 30 seconds |
+
+Three calls at once keep playback ahead of the listener. Lower it for a server that handles one request at a time, and add an override for a provider with different limits. When a provider answers `429` with `Retry-After`, requests to it pause for that long.
+
+## Creation caps and client addresses
+
+[Access](/configure/instance-settings#access) can limit new accounts and guests per IP address. IPv6 addresses count per /64, and stored addresses are keyed hashes. Reaching a cap never affects existing accounts.
+
+OpenReader reads the address from `X-Real-IP`, then `CF-Connecting-IP`, then the last `X-Forwarded-For` entry.
+
+<Tabs groupId="client-ip-proxy" items={['Caddy', 'nginx', 'Vercel']}>
+<Tab value="Caddy">
+
+Inside `reverse_proxy`:
+
+```text
+header_up X-Real-IP {remote_host}
+```
+
+</Tab>
+<Tab value="nginx">
+
+```nginx
+proxy_set_header X-Real-IP $remote_addr;
+```
+
+</Tab>
+<Tab value="Vercel">
+
+Nothing to set.
+
+</Tab>
+</Tabs>
+
+<Callout type="warn">
+
+Outside Vercel, don't expose the app port directly. A client that bypasses the proxy can send any address it likes.
+
+</Callout>
+
+## Seed limits
+
+Use the keys above, and `computeLimitPolicies` for everything else, in a [runtime seed](/reference/environment-variables#runtime-json-seed). The policy must be complete: copy it from [`examples/openreader-seed.json`](https://github.com/richardr1126/openreader/blob/main/examples/openreader-seed.json). An invalid one is logged and not applied; OpenReader still starts.

@@ -8,7 +8,7 @@ function getRequiredEnvValue(name: 'AUTH_SECRET' | 'BASE_URL'): string {
   if (!value) {
     throw new Error(
       `Missing required environment variable: ${name}. `
-      + 'OpenReader v4 requires both AUTH_SECRET and BASE_URL at startup.',
+      + 'OpenReader requires both AUTH_SECRET and BASE_URL at startup.',
     );
   }
   return value;

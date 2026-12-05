@@ -1,0 +1,30 @@
+---
+title: Replicate
+description: Use speech models hosted on Replicate.
+---
+
+## Connect OpenReader
+
+1. [Create an API token](https://replicate.com/account/api-tokens).
+2. In **Settings → Admin → Providers**, choose **Add provider**, then **Replicate**.
+3. Enter the token and choose a **Default model**.
+4. Choose **Check**, then save.
+
+| Model | Native speed |
+| --- | --- |
+| `google/gemini-3.1-flash-tts` (default) | No |
+| `minimax/speech-2.8-turbo` | Yes |
+| `qwen/qwen3-tts` | No |
+| `inworld/realtime-tts-1.5-mini` | Yes |
+| **Other**: any ID, as `owner/model` or `owner/model:version` | Depends on the model |
+
+Audio player speed works with every model.
+
+<Accordions>
+<Accordion title="Models that were renamed or removed">
+
+- `inworld/tts-1.5-mini` runs as the renamed model. Saved settings and audio keep working.
+- The hosted Kokoro model is retired. Saved audio still plays; choose another model to generate more. Kokoro runs [locally](/configure/tts-providers#local-models) instead.
+
+</Accordion>
+</Accordions>

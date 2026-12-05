@@ -2,7 +2,7 @@
 
 One API that the web app and third-party clients (MCP clients, scripts, a future
 Chrome extension) share, on the hosted instance and on self-hosted ones. The
-user-facing reference is `docs-site/docs/reference/public-api.md`, with
+user-facing reference is `docs-site/content/docs/(api)/reference/public-api/`, with
 `oauth.md` and `mcp.md` beside it, and the spec is served at
 `/api/v1/openapi.json`. Phases 1 to 5.5 are on `main`; their migrations were
 combined into `0027_public_api`, and `0028` adds `audiobook_requests.cancelled_at`.
@@ -287,7 +287,7 @@ per-app or MCP-specific request limit.
 (`src/lib/server/mcp/server.ts`, `@modelcontextprotocol/server`) on the same
 shared logic. It is its own OAuth audience (`BASE_URL/api/mcp`), never accepts a
 cookie, has no CORS and requires the Origin check. Re-consent cutoffs are in
-`docs-site/docs/reference/mcp.md`.
+`docs-site/content/docs/(api)/reference/mcp/`.
 
 It exposes four `gh`-style command tools: one per scope, so a permission prompt
 names what a call can do, plus a separate destructive tool. `src/lib/server/mcp/cli.ts`

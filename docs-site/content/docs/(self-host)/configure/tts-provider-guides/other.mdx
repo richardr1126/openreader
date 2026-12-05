@@ -1,0 +1,36 @@
+---
+title: Other Servers
+description: Connect any server with an OpenAI-compatible speech endpoint.
+---
+
+Any server that answers `POST /v1/audio/speech` works. [Custom server requirements](/configure/tts-providers#custom-server-requirements) has the details.
+
+## Connect OpenReader
+
+1. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI-compatible server**.
+2. Set the **Base URL**, typically ending in `/v1`, and the **API key** if the server needs one.
+3. For **Default model**, choose **Other** and enter the server's model ID.
+4. Choose **Check**, then save.
+
+The app and the compute worker must both [reach the address](/configure/tts-providers#self-hosted-provider-addresses).
+
+<Accordions>
+<Accordion title="Add it from the environment instead">
+
+```dotenv
+API_BASE=http://your-tts-server/v1
+API_MODEL_NAME=your-model-name
+# API_KEY=only-if-required
+```
+
+This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
+
+</Accordion>
+</Accordions>
+
+## Troubleshooting
+
+| Problem | Check |
+| --- | --- |
+| **Only default voices are listed** | The app server can reach the address, and it answers one of `/v1/audio/voices`, `/v1/voices` or `/v1/styles`. Without a list, Kokoro models get Kokoro's voices and others get OpenAI's original six. Users can still enter any of the server's voices under [**Custom voice ID**](/guide/voices#choose-a-voice). |
+| **Speech fails** | The compute worker can reach the same address, and `POST /v1/audio/speech` works. |

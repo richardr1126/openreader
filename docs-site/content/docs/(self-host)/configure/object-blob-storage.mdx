@@ -1,0 +1,109 @@
+---
+title: Object Storage
+description: Where document files and generated audio are stored, and how browsers reach them.
+---
+
+
+Documents, generated audio, audiobooks and previews are kept in object storage. The [database](/configure/database) holds their records.
+
+## Embedded or external
+
+<Tabs groupId="storage-backend" items={['Embedded', 'External']}>
+<Tab value="Embedded">
+
+Nothing to set. OpenReader starts SeaweedFS itself and keeps its data under `docstore`. Browsers never connect to it.
+
+</Tab>
+<Tab value="External">
+
+For AWS S3, Cloudflare R2, MinIO, your own SeaweedFS and similar services:
+
+```dotenv
+USE_EMBEDDED_WEED_MINI=false
+S3_BUCKET=your-bucket
+S3_REGION=us-east-1
+S3_ACCESS_KEY_ID=your-access-key
+S3_SECRET_ACCESS_KEY=your-secret-key
+S3_INTERNAL_ENDPOINT=https://s3.us-east-1.amazonaws.com
+S3_BROWSER_TRANSPORT=proxy
+# S3_FORCE_PATH_STYLE=true   # many non-AWS services need this
+```
+
+To let browsers reach the bucket directly, see [below](#how-browsers-reach-files). Vercel requires it.
+
+</Tab>
+</Tabs>
+
+[Environment Variables](/reference/environment-variables#database-and-object-blob-storage) lists every setting.
+
+### Persist and back up `docstore`
+
+In Docker, mount a volume at `/app/docstore`:
+
+```bash
+-v openreader_docstore:/app/docstore
+```
+
+Back up the whole volume. It also holds the SQLite database and the key that encrypts the stored files; without that key they cannot be read.
+
+The full Compose stacks keep storage in the `seaweedfs-data` volume instead. Back it up together with `examples/docker/.env`, which may hold its key as `WEED_S3_SSE_KEK` (see [Docker Compose](/deploy/docker-compose#full-stacks-from-530-or-earlier)).
+
+## How browsers reach files
+
+Set `S3_BROWSER_TRANSPORT`:
+
+| Value | Behavior |
+| --- | --- |
+| `proxy` | Files go through OpenReader. Not available on Vercel. |
+| `presigned` | Browsers use signed URLs to `S3_PUBLIC_ENDPOINT`. The app and worker still use `S3_INTERNAL_ENDPOINT`. |
+| `auto` | The default: `proxy` for embedded storage, `presigned` for external. |
+
+### Set up presigned transfers
+
+- **Address:** set `S3_PUBLIC_ENDPOINT` to an HTTPS hostname of its own, such as `https://s3.reader.example`, not a path like `/s3`. External storage does not start without it unless you use `proxy`.
+- **Reverse proxy:** keep the path, query string, `Host` and signed headers unchanged.
+- **CORS:** allow the OpenReader address to use `GET`, `HEAD` and `PUT` with the `Content-Type` and `x-amz-server-side-encryption` headers. A reverse proxy in front of the storage must pass `OPTIONS` preflight requests through.
+
+A failed direct transfer is not retried through OpenReader.
+
+## What is stored
+
+All keys are under `S3_PREFIX`.
+
+| Prefix | Contents | Kept until |
+| --- | --- | --- |
+| `documents_v1/` | Uploaded documents, named by SHA-256 so identical files are stored once, and parsed PDF layouts under `parsed_v2/`. | No one's library has the document. |
+| `document_previews_v1/` | Library thumbnails. | The same. They can be made again. |
+| `document_uploads_temp_v1/` | Unfinished uploads. | One day. |
+| `document_conversions_v1/` | PDFs converted from DOCX. | One day. |
+| `tts_playback_segments_audio_v1/` | Generated speech, one file per segment. | The user clears audio or deletes the document. |
+| `tts_playback_segments_v1/` | Segment durations and word timings. | The same. |
+| `tts_playback_plan_v1/` | How a document is split into segments, shared by every voice. | The user clears its audio, or no library has the document. |
+| `tts_playback_exports_v1/` | Audiobooks. | The user deletes them, clears audio or deletes the document. |
+| `cloned_voices_v1/` | [Personal voice](/configure/tts-providers#personal-voices) samples. | The user removes the voice. |
+| `account_exports_v1/` | Account export ZIPs. | Seven days. |
+
+Files are removed by [scheduled tasks](/configure/maintenance#scheduled-tasks).
+
+Browsers also keep copies of documents, previews and audio to load faster. Clearing them loses nothing.
+
+## Inspect playback audio
+
+With external storage, list a document's cached audio with the AWS CLI, using your `S3_*` values and the same keys as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+
+<Tabs groupId="tts-segment-storage-access-cli" items={['AWS S3', 'MinIO / R2 / etc']}>
+  <Tab value="AWS S3">
+
+```bash
+aws s3 ls "s3://$S3_BUCKET/$S3_PREFIX/tts_playback_segments_audio_v1/" --recursive | grep "/docs/<document-id>/"
+```
+
+  </Tab>
+  <Tab value="MinIO / R2 / etc">
+
+```bash
+aws s3 ls "s3://$S3_BUCKET/$S3_PREFIX/tts_playback_segments_audio_v1/" --recursive --endpoint-url "$S3_INTERNAL_ENDPOINT" | grep "/docs/<document-id>/"
+```
+
+  </Tab>
+</Tabs>

@@ -1,0 +1,268 @@
+---
+title: Environment Variables
+description: Every environment variable OpenReader reads, grouped by area.
+---
+
+Environment variables cover infrastructure: addresses, secrets, database, storage and the compute worker. Providers, sign-ups, limits and features are set in [Settings → Admin](/configure/admin-panel) instead and take effect without a restart.
+
+None of these variables reach the browser. In Docker and with `pnpm dev` or `pnpm start`, startup stops when a required value is missing and lists every missing one together.
+
+## What to set
+
+Most installs need only the first group. The [Docker Quick Start](/docker-quick-start) and [Local Development](/deploy/local-development) show where each value goes.
+
+<Tabs groupId="env-deployment" items={['Docker or local', 'Other devices or a domain', 'Vercel']}>
+<Tab value="Docker or local">
+
+```dotenv
+BASE_URL=http://localhost:3003
+AUTH_SECRET=<openssl rand -base64 32>
+
+# The first administrator, used once
+BOOTSTRAP_ADMIN_EMAIL=owner@example.com
+BOOTSTRAP_ADMIN_PASSWORD=<at least 16 characters>
+```
+
+OpenReader starts without the last two, but nobody can open **Settings → Admin**: signing up never makes someone an administrator.
+
+</Tab>
+<Tab value="Other devices or a domain">
+
+Add the address browsers use to load audio from port `8081`, and change `BASE_URL` to match:
+
+```dotenv
+BASE_URL=http://192.168.0.XXX:3003
+COMPUTE_WORKER_PUBLIC_URL=http://192.168.0.XXX:8081
+```
+
+With `pnpm start`, also set `COMPUTE_WORKER_HOST=0.0.0.0` so the worker listens beyond this machine; the Docker image already does. If `BASE_URL` is HTTPS, the worker address must be too.
+
+</Tab>
+<Tab value="Vercel">
+
+Vercel also needs Postgres, external storage, a separate worker and `CRON_SECRET`. The complete list is in [Vercel + External Worker](/deploy/vercel-deployment#2-set-the-apps-environment-variables).
+
+</Tab>
+</Tabs>
+
+<Callout type="warn" title="Keep AUTH_SECRET">
+
+It encrypts saved provider keys. Changing it makes them unreadable and signs everyone out.
+
+</Callout>
+
+Upgrading a v4 instance? Leave the administrator values unset and follow [Upgrade from v4](/deploy/upgrade-from-v4).
+
+## Sign-in
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `BASE_URL` | required | The address people open, for example `https://reader.example.com`. Also the [OAuth](/reference/oauth) issuer and audience, so changing it makes apps reconnect. |
+| `AUTH_SECRET` | required | Signs sessions and encrypts saved keys. App only; never set it on a standalone worker. [Keep it stable](/configure/admin-panel#how-saved-keys-are-protected). |
+| `AUTH_TRUSTED_ORIGINS` | empty | Other addresses allowed to sign in, comma-separated. `BASE_URL` is always trusted. |
+
+### First administrator
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `BOOTSTRAP_ADMIN_EMAIL` | unset | The [first administrator](/configure/admin-panel#create-the-first-administrator) when none exists. |
+| `BOOTSTRAP_ADMIN_PASSWORD` | unset | Their initial password, at least 16 characters. |
+| `BOOTSTRAP_ADMIN_PASSWORD_FILE` | unset | Read the initial password from a file instead (one trailing newline is removed). Set only one of the two. |
+
+### Single sign-on
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | unset | Turn on GitHub sign-in. |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_DISCOVERY_URL` | unset | Turn on OpenID Connect sign-in. The discovery URL must be `https://` except on localhost. |
+| `OIDC_PROVIDER_ID` | `oidc` | Letters, numbers, hyphens and underscores. Used in the callback path `<BASE_URL>/api/auth/callback/<id>`. |
+| `OIDC_PROVIDER_NAME` | `SSO` | The sign-in button label. |
+| `OIDC_SCOPES` | `openid profile email` | Requested scopes, space- or comma-separated. |
+
+Callback addresses and account linking are in [Users and Sign-in](/configure/auth#sign-in-methods).
+
+### Other
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CRON_SECRET` | unset | Required on Vercel; authorizes the [scheduled-task cron](/configure/maintenance#how-tasks-are-triggered). |
+| `DISABLE_AUTH_RATE_LIMIT` | `false` | Turns off sign-in rate limiting. For tests only. |
+
+## Database and Object Blob Storage
+
+### Database
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `POSTGRES_URL` | unset | Use Postgres instead of SQLite. |
+| `SQLITE_DB_PATH` | `docstore/sqlite3.db` | Move the SQLite file. Relative paths start from the app directory. |
+
+### Storage
+
+With embedded storage, leave these unset. External storage needs every variable marked required, plus either `S3_PUBLIC_ENDPOINT` or `S3_BROWSER_TRANSPORT=proxy`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `USE_EMBEDDED_WEED_MINI` | `true` | Set `false` to use external S3-compatible storage. |
+| `S3_BUCKET` | `openreader-documents` (embedded) | Required. |
+| `S3_REGION` | `us-east-1` (embedded) | Required. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | generated (embedded) | Required. |
+| `S3_INTERNAL_ENDPOINT` | `http://127.0.0.1:8333` (embedded) | The endpoint the app and worker use. Required, AWS included (`https://s3.<region>.amazonaws.com`). A [separate worker](/deploy/compute-worker) needs an address it can reach, which may differ from the app's. |
+| `S3_PUBLIC_ENDPOINT` | unset | The public HTTPS endpoint browsers use with `presigned` transfers. It needs its own hostname, with no path. |
+| `S3_BROWSER_TRANSPORT` | `auto` | `proxy`, `presigned` or `auto`. With external storage, `auto` means `presigned` and startup fails without `S3_PUBLIC_ENDPOINT`. See [how browsers reach files](/configure/object-blob-storage#how-browsers-reach-files). `proxy` is refused on Vercel. |
+| `S3_FORCE_PATH_STYLE` | `true` (embedded) | Path-style URLs, as many non-AWS services require. |
+| `S3_PREFIX` | `openreader` | Prefix for every object key. |
+| `S3_AUTO_CREATE_BUCKET` | `false` | Create the bucket on startup if it is missing. The full Compose examples turn it on. |
+| `WEED_S3_SSE_KEK` | unset | The encryption key of an older full Compose stack's storage. Set it only when [carrying that key over](/deploy/docker-compose#full-stacks-from-530-or-earlier), then keep it. |
+
+### Embedded storage
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `WEED_MINI_DIR` | `docstore/seaweedfs` | Embedded SeaweedFS data directory. |
+| `WEED_MINI_PORT` | `8333` | Embedded SeaweedFS S3 port. If a port is taken, startup moves SeaweedFS's internal ports. |
+| `WEED_MINI_BIND_HOST` | `127.0.0.1` | Embedded SeaweedFS listening address. |
+| `WEED_MINI_ADVERTISE_HOST` | the bind host | The address embedded SeaweedFS advertises. When bound to all interfaces, a private address is detected. |
+| `WEED_MINI_WAIT_SEC` | `20` | How long startup waits for embedded SeaweedFS. |
+
+## Library Import
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `IMPORT_LIBRARY_DIRS` | `docstore/library` | Folders for [Server Library Import](/configure/server-library-import), separated by commas or semicolons, and also colons except on Windows. |
+
+## Compute Worker and Model Configuration
+
+### Connecting the app and worker
+
+For a [standalone worker](/deploy/compute-worker). The embedded worker generates or derives all of it, so there you set only `COMPUTE_WORKER_PUBLIC_URL`, and only when people open OpenReader from another device.
+
+| Variable | Set on | Purpose |
+| --- | --- | --- |
+| `COMPUTE_WORKER_URL` | app | The worker's address. Leave unset to run the embedded worker. |
+| `COMPUTE_WORKER_PUBLIC_URL` | app | The worker address browsers load audio and connected-app reader commands from. Defaults to `COMPUTE_WORKER_URL`. |
+| `COMPUTE_WORKER_TOKEN` | both | Authorizes the app's requests to the worker. |
+| `COMPUTE_CREDENTIAL_BROKER_TOKEN` | both | Authorizes the worker's requests to the app for provider keys, limits and account email settings. |
+| `COMPUTE_CREDENTIAL_BROKER_URL` | worker | `https://<app>/api/internal/compute/tts-credentials`. Plain `http://` works only for `localhost` and `127.x.x.x`, so use HTTPS to reach another host or container. |
+| `COMPUTE_CREDENTIAL_BROKER_TIMEOUT_MS` | worker | Default `5000`. |
+| `TTS_PLAYBACK_TOKEN_SECRET` | both | Signs short-lived audio and reader links. See below. |
+| `NATS_URL` | worker | The NATS server, or a comma-separated list of a cluster's servers. The embedded worker uses `nats://127.0.0.1:4222`. |
+| `NATS_CREDS` or `NATS_CREDS_FILE` | worker | NATS credentials, inline or as a file path. `NATS_CREDS` wins when both are set. |
+
+Generate each token with `openssl rand -base64 32` and use the same value on both sides.
+
+`TTS_PLAYBACK_TOKEN_SECRET` is optional with the embedded worker: it is derived from `AUTH_SECRET`, and a value you set always wins. A standalone worker never receives `AUTH_SECRET`, so it needs the explicit value. Rotating it keeps cached audio; open players and readers reconnect with fresh links. The example Compose files ship a local default; replace it before exposing a stack beyond your machine.
+
+### Worker tuning
+
+The defaults suit most installs. With the embedded worker, set these in the app's `.env`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8081` | Standalone worker port. Platforms usually set it. (The app image uses `3003` for itself.) |
+| `COMPUTE_WORKER_HOST` | `127.0.0.1` embedded, `0.0.0.0` standalone | Listening address. The Docker image sets `0.0.0.0` so port `8081` can be published. |
+| `COMPUTE_LOG_LEVEL` | `info` | Worker log level. |
+| `COMPUTE_WHISPER_TIMEOUT_MS` | `30000` | Word-timing alignment timeout. |
+| `COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS` | the Whisper timeout | Timeout for generating one segment. |
+| `COMPUTE_PDF_TIMEOUT_MS` | `300000` | PDF layout analysis timeout. |
+| `COMPUTE_PDF_JOB_ATTEMPTS` | `3` | Maximum deliveries per PDF layout job, including recovery after a worker stops. |
+| `COMPUTE_OP_STALE_MS` | 30 minutes, or 4× the Whisper or PDF timeout if longer | When an unfinished operation may be replaced. |
+| `COMPUTE_PREWARM_MODELS` | `false` | Download models at startup instead of on first use. |
+| `WHISPER_MODEL_BASE_URL` | Hugging Face | Mirror for Whisper model files. |
+| `PDF_LAYOUT_MODEL_BASE_URL` | Hugging Face | Mirror for PDF layout model files. |
+| `COMPUTE_JOBS_STREAM_MAX_BYTES` | `268435456` | JetStream jobs stream size. |
+| `COMPUTE_EVENTS_STREAM_MAX_BYTES` | `134217728` | JetStream events stream size. |
+| `COMPUTE_JOB_STATES_MAX_BYTES` | `67108864` | JetStream job-state store size. |
+| `COMPUTE_NATS_REPLICAS` | `1` | JetStream replicas: `1`, `3` or `5` for a NATS cluster. Other values become `1`. |
+| `COMPUTE_NATS_DISCONNECT_WHEN_IDLE` | `false` | Disconnect after two idle minutes to allow scale to zero. An incoming request reconnects the worker. |
+| `FFMPEG_BIN` | see below | The ffmpeg used for audio conversion, timing and audiobook export. |
+
+`FFMPEG_BIN` is set to a pinned LGPL build in the published images and the desktop app, and to the `ffmpeg-static` dependency by `pnpm dev`/`pnpm start`. Otherwise `ffmpeg` is taken from `PATH`.
+
+### Embedded services
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `EMBEDDED_COMPUTE_WORKER_PORT` | `8081` | Embedded worker port. |
+| `EMBEDDED_NATS_PORT` | `4222` | Embedded NATS client port. |
+| `EMBEDDED_NATS_MONITOR_PORT` | `8222` | Embedded NATS monitoring port. |
+| `EMBEDDED_NATS_STORE_DIR` | `docstore/nats/jetstream` | Embedded JetStream data directory. |
+
+## Logging
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `LOG_FORMAT` | `pretty` | `json` for structured logs, on the app and worker. |
+| `LOG_LEVEL` | `info` | App log level. The worker uses `COMPUTE_LOG_LEVEL`. |
+
+## Migration Controls
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `RUN_DRIZZLE_MIGRATIONS` | `true` | Set `false` to skip database migrations on startup. |
+| `RUN_V4_DECOMMISSION` | `true` | Set `false` to skip deleting retired v4 storage on startup. |
+
+See [Database and Migrations](/configure/database#migrations).
+
+## TTS Provider and Request Behavior
+
+These add one shared provider when there are none. They are optional: you can add providers in [Settings → Admin → Providers](/configure/tts-providers), and the Compose examples already include one.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `API_BASE` | unset | The server's base URL, for example `http://localhost:8880/v1`. |
+| `API_KEY` | unset | Its API key. Servers without keys need only `API_BASE`. |
+| `API_MODEL_NAME` | `kokoro` | Its default model. Does not create a provider by itself. |
+
+See [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
+
+## Runtime JSON Seed
+
+Seeds fill in admin settings at deploy time. Give the JSON inline in `RUNTIME_SEED_JSON`, or a file path in `RUNTIME_SEED_JSON_PATH`, which wins when both are set.
+
+```json
+{
+  "version": 1,
+  "runtimeConfig": {
+    "signupPolicy": "approval",
+    "defaultTtsProvider": "kokoro"
+  },
+  "providers": [
+    {
+      "slug": "kokoro",
+      "displayName": "Kokoro",
+      "providerType": "custom-openai",
+      "baseUrl": "http://localhost:8880/v1",
+      "defaultModel": "kokoro",
+      "enabled": true
+    }
+  ]
+}
+```
+
+Include only what you want to change. [`examples/openreader-seed.json`](https://github.com/richardr1126/openreader/blob/main/examples/openreader-seed.json) shows every section.
+
+| Key | Contents |
+| --- | --- |
+| `version` | Required; must be `1`. |
+| `runtimeConfig` | [Access and feature](/configure/instance-settings), [provider](/configure/tts-providers#reader-choices) and [limit](/configure/compute-rate-limiting) settings, by key. `computeLimitPolicies` must be a complete policy; copy it from the example. |
+| `providers` | Shared providers. When present, even as `[]`, the `API_*` variables are ignored. |
+| `accountEmail` | [Resend settings](/configure/auth#account-email). `enabled`, `senderName`, `senderEmail` and `apiKey` are required; `replyTo` may be `null`. |
+| `gutendex` | A [Project Gutenberg](/configure/instance-settings#project-gutenberg) catalog server. `serverUrl` is required, and must be HTTPS when `apiKey` is set. `enabled` defaults to `true`. |
+
+How seeds behave:
+
+- **They only fill gaps.** A value an admin has set is never overwritten.
+- **They run on every start.** A setting an admin reset, or a seeded provider an admin deleted, comes back on the next start. Remove it from the seed first.
+- **An invalid seed does not stop startup.** The problem is logged. A seed that cannot be parsed applies nothing. A bad `runtimeConfig` key or value also skips the providers and everything after it.
+
+API keys in a seed are encrypted with `AUTH_SECRET` when stored. Keep the seed out of version control.
+
+## Internal
+
+Leave these unset.
+
+| Variable | Used by |
+| --- | --- |
+| `DESKTOP_LAUNCH_TOKEN` | The [desktop app](/desktop-app), which generates one on every launch to sign in its owner. |
+| `RICHARDRDEV_PRODUCTION` | The official instance at `openreader.richardr.dev`: its label, privacy notice and US-only access. |

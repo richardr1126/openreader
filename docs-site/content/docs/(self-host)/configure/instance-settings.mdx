@@ -1,0 +1,55 @@
+---
+title: Access and Features
+description: Sign-ups, guests, account email and site-wide features in Settings → Admin → Access and Features.
+---
+
+Choose who can join in **Settings → Admin → Access**, and what the app offers in **Settings → Admin → Features**. Changes apply as soon as you save. The keys are for [seeding](/configure/admin-panel#settings-from-seeds-and-from-the-admin-panel).
+
+In the desktop app, Features is under **Settings → Advanced**, and there is no Access tab.
+
+## Access
+
+| Setting | Key | Default | What it does |
+| --- | --- | --- | --- |
+| **New account sign-ups** | `signupPolicy` | `open` | `open`, `approval` or `closed`. See [Sign-ups and guests](/configure/auth#sign-ups-and-guests). |
+| **Guest sessions** | `allowAnonymousSessions` | off | Adds **Continue as guest** to the sign-in page. |
+| **Guest idle period** | `anonymousUserIdleDays` | 90 days | When an unused guest may be deleted. |
+| **New accounts per IP** | `limitNewAccountsPerIp`, `newAccountsPerIp`, `newAccountsPerIpDays` | off | Limits sign-ups from one address. When on, 5 per 30 days. |
+| **New guests per IP** | `limitNewGuestsPerIp`, `newGuestsPerIp` | off | Limits guests from one address over the guest idle period. When on, 10. |
+
+Idle guests are deleted only while [Delete idle guest accounts](/configure/maintenance#scheduled-tasks) is on. Guests are then told the period once, and again if it gets shorter.
+
+<Callout type="warn">
+
+The per-IP limits need a [proxy that sets the client address](/configure/compute-rate-limiting#creation-caps-and-client-addresses).
+
+</Callout>
+
+## Features
+
+| Setting | Key | What it does |
+| --- | --- | --- |
+| **Max upload size** | `maxUploadMb` | The largest document, in MB. |
+| **DOCX upload conversion** | `enableDocxConversion` | Accepts `.docx` uploads and converts them to PDF. |
+| **Audiobook export** | `enableAudiobookExport` | Shows [audiobook export](/guide/audiobook-export) in the reader. |
+| **Open OAuth client registration** | `allowOAuthClientRegistration` | Lets new [OAuth](/reference/oauth) and [MCP](/reference/mcp) apps connect. Turning it off keeps existing connections. |
+| **Changelog feed URL** | `changelogFeedUrl` | Where the changelog in Settings comes from. Server installs only. |
+
+Word highlighting and PDF layout analysis are always on.
+
+## Account email
+
+On the **Access** tab. See [Account email](/configure/auth#account-email).
+
+## Project Gutenberg
+
+On the **Features** tab, and on by default. Users can search Project Gutenberg from **Add Documents** and add public-domain books as EPUBs. Books still under US copyright are left out.
+
+Searches go through a [Gutendex](https://github.com/garethbjohnson/gutendex) server. The default, `https://gutendex.com`, is public and shared, so a search can take a minute or more. You can point it at your own server and save its API key here.
+
+- **Keys:** encrypted like provider keys, and sent only from the server as `X-API-Key`.
+- **Downloads:** always come from gutenberg.org, run on the server, and count against the maximum upload size.
+
+## Desktop app
+
+In the [desktop app](/desktop-app#updates), **Features** also has **Automatic updates**. It is saved on the computer, not in the database.

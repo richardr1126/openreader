@@ -17,7 +17,7 @@ intermediate implementation. v5.0.0 has shipped (tagged 2026-09-17), so released
 v5 data and behavior now need the same care as v4: do not break stored data or the
 documented upgrade path. Still delete superseded code rather than retaining
 duplicate logic or dead fallback paths. Preserve released v4 data and the
-documented v4-to-v5 upgrade (`docs-site/docs/deploy/upgrade-from-v4.md`).
+documented v4-to-v5 upgrade (`docs-site/content/docs/(self-host)/deploy/upgrade-from-v4.mdx`).
 
 The owner creates version bumps, tags, and releases. Do not bump the root package
 version or tag a release unless asked.
@@ -212,7 +212,16 @@ caused conflicts, high CPU, misleading failures, and overheating.
 
 ## Deployment and Release Workflow
 
-- Production web deploys through Vercel from `main`.
+- Production web deploys through Vercel from `main`; the docs are a second
+  Vercel project (`openreader-docs`, root directory `docs-site`), production
+  from `main` and a preview per PR.
+- Each project's `ignoreCommand` skips a build when nothing it serves changed
+  since its last successful deployment on that branch (`VERCEL_GIT_PREVIOUS_SHA`):
+  the root `vercel.json` ignores `docs-site/` and `knowledge-docs/`, and
+  `docs-site/vercel.json` looks only at `docs-site/`. A project with no baseline
+  builds. The same check cancels a Redeploy after only an environment variable
+  changed: deploy a clean `git archive` of the branch with `vercel deploy`
+  instead, never the working tree, which holds `.env` and `docstore/`.
 - The external compute worker runs on Railway and is redeployed separately from
   the GHCR `main` image.
 - Manual Docker publishing uses `.github/workflows/docker-publish.yml` on ref
@@ -236,6 +245,27 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - The desktop runtime picks free app ports, and bootstrap moves any of
   `weed mini`'s internal ports that are taken, so desktop can run beside a dev
   stack. Keep weed's admin UI off: its server ignores `-ip.bind`.
+
+## Docs Site
+
+- `docs-site/` is a Fumadocs Next.js app and its own pnpm project, so nothing it
+  installs reaches the Docker image or the desktop app (`pnpm docs:dev`,
+  `pnpm docs:build`; Docs Check runs its typecheck and build).
+- Pages live in `content/docs/(guide)`, `(self-host)` and `(api)` and are served
+  at the root. Shipped code (`packages/bootstrap`, `desktop/src/menu.mjs`, `src/`)
+  and the README link to them, including `/reference/mcp#connect-a-client`: a
+  moved page needs a permanent redirect, and a linked heading keeps its ID.
+- `/changelog/manifest.json` and the release files it lists are fetched by
+  installed apps. They are built from GitHub releases (`src/lib/releases.ts`,
+  optional read-only `GITHUB_TOKEN`), refresh every 10 minutes, and must keep
+  `Access-Control-Allow-Origin: *`.
+- `generated/openapi.json` and `generated/mcp-tools.json` are Vitest file
+  snapshots of the public API spec and MCP tool list, so a stale file fails the
+  suite and the docs build needs none of the app's dependencies.
+- Docs for v5.5.4 and older are the frozen last GitHub Pages deployment of the
+  old Docusaurus site. The app rewrites `/v<x.y.z>/…` and `/assets/…` to it and
+  lists them under About → Older Versions. Keep that Pages site published, with no
+  custom domain and no further deploys.
 
 ## Startup Configuration and Upgrades
 

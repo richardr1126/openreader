@@ -6,7 +6,6 @@ on:
     paths:
       - 'docs-site/**'
       - '.github/workflows/docs-check.yml'
-      - '.github/workflows/docs-deploy.yml'
       - 'README.md'
       - 'package.json'
 
@@ -31,6 +30,10 @@ jobs:
       - name: Install docs dependencies
         working-directory: docs-site
         run: pnpm install --frozen-lockfile
+
+      - name: Typecheck docs
+        working-directory: docs-site
+        run: pnpm typecheck
 
       - name: Build docs
         working-directory: docs-site

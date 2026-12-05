@@ -35,7 +35,7 @@ export const PROVIDER_BRANDS: Record<TtsProviderId, ProviderBrand> = {
   },
   replicate: {
     name: 'Replicate',
-    summary: 'Gemini, MiniMax, Qwen, Kokoro or any model ID',
+    summary: 'Gemini, MiniMax, Qwen, Inworld or any model ID',
     apiKeyUrl: 'https://replicate.com/account/api-tokens',
   },
   'custom-openai': {

@@ -1,0 +1,32 @@
+---
+title: OpenAI
+description: Use OpenAI's speech models with an API key.
+---
+
+## Connect OpenReader
+
+1. [Create an API key](https://platform.openai.com/api-keys).
+2. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI**.
+3. Enter the key and choose a **Default model**.
+4. Choose **Check**, then save.
+
+| Model | Voices | Instructions |
+| --- | --- | --- |
+| `tts-1`, `tts-1-hd` | 6 | No |
+| `gpt-4o-mini-tts` | 9 | Yes |
+
+[OpenAI's pricing](https://platform.openai.com/docs/pricing) lists what each model costs.
+
+<Accordions>
+<Accordion title="Add it from the environment instead">
+
+```dotenv
+API_BASE=https://api.openai.com/v1
+API_KEY=sk-...
+API_MODEL_NAME=tts-1
+```
+
+This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
+
+</Accordion>
+</Accordions>

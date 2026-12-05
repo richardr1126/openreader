@@ -1,0 +1,72 @@
+---
+title: Kokoro-FastAPI
+description: Run Kokoro voices on your own CPU or GPU server.
+---
+
+[Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) serves the Kokoro model over an OpenAI-compatible API. The [Docker Compose](/deploy/docker-compose) examples already include and connect it.
+
+## Run it
+
+<Tabs items={['CPU', 'NVIDIA GPU']}>
+<Tab value="CPU">
+
+```bash
+docker run --name kokoro-tts --restart unless-stopped -d \
+  -p 8880:8880 \
+  ghcr.io/remsky/kokoro-fastapi-cpu:latest
+```
+
+Also use this on Apple silicon.
+
+</Tab>
+<Tab value="NVIDIA GPU">
+
+```bash
+docker run --name kokoro-tts --restart unless-stopped -d \
+  --gpus all \
+  -p 8880:8880 \
+  ghcr.io/remsky/kokoro-fastapi-gpu:latest
+```
+
+Needs the NVIDIA Container Toolkit. For RTX 50-series (Blackwell) cards, use the `latest-cu128` tag.
+
+</Tab>
+</Tabs>
+
+Upstream recommends pinning a [release tag](https://github.com/remsky/Kokoro-FastAPI/releases) instead of `latest`. Check that it is running:
+
+```bash
+curl http://localhost:8880/v1/audio/voices
+```
+
+The server has no authentication, so keep port `8880` off the internet; Docker's published ports bypass host firewalls such as UFW. In the same Compose project, OpenReader uses the service name and the port needn't be published. For OpenReader on the same machine without Docker, publish it as `-p 127.0.0.1:8880:8880`.
+
+## Connect OpenReader
+
+1. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI-compatible server**.
+2. Set the **Base URL** from the table. Leave **API key** blank.
+3. Set **Default model** to **Kokoro**.
+4. Choose **Check**, then save.
+
+| Setup | Base URL |
+| --- | --- |
+| OpenReader in Docker, server on that Docker host | `http://host.docker.internal:8880/v1` |
+| OpenReader in the same Compose project | `http://kokoro-tts:8880/v1` |
+| Both on the same machine, without Docker | `http://127.0.0.1:8880/v1` |
+
+A remote worker needs an address it can reach; see [Self-hosted provider addresses](/configure/tts-providers#self-hosted-provider-addresses).
+
+<Accordions>
+<Accordion title="Add it from the environment instead">
+
+```dotenv
+API_BASE=http://host.docker.internal:8880/v1
+API_MODEL_NAME=kokoro
+```
+
+This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
+
+</Accordion>
+</Accordions>
+
+For problems with the server itself, see [its repository](https://github.com/remsky/Kokoro-FastAPI).
