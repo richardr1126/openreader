@@ -31,7 +31,7 @@ Opens a document at a sentence from search, chapters or the reader. `page` picks
 <Tab value="play">
 
 ```json
-{ "type": "play" }
+{ "type": "play", "documentId": "<observed document ID>" }
 ```
 
 Starts reading aloud. Also needs `audio:generate`.
@@ -40,13 +40,13 @@ Starts reading aloud. Also needs `audio:generate`.
 <Tab value="pause">
 
 ```json
-{ "type": "pause" }
+{ "type": "pause", "documentId": "<observed document ID>" }
 ```
 
 </Tab>
 </Tabs>
 
-For play and pause, optionally send `documentId` to target the document you saw. If the reader changes documents, the command does not control the new document.
+To play or pause the document you saw, send its `documentId` from `GET /api/v1/reader`. Without it, the command targets whichever document the server selects at dispatch, even if the reader switched documents after you checked.
 
 ### Outcomes
 
