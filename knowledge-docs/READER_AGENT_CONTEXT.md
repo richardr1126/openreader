@@ -162,13 +162,19 @@ Shape:
   book in that tab. With the default not Share it answers null.
 - `ReaderAppsProvider` (`src/contexts/ReaderAppsContext.tsx`, mounted once in
   the app layout) owns the tab's link to apps: which apps can see the reader,
-  the tab's `readerId`, and its one stream (`/api/reader/presence/commands`,
-  proxied from the worker), opened while any app holds a reader scope. A
-  reader view registers what it answers and how it applies commands; without
-  one, the library's apply. The stream reconnects
-  within Vercel's 300-second function limit, as other proxied streams do. One
-  the worker cannot open answers 503, one no app needs any more 409, and the tab
-  retries with a growing delay. A
+  the tab's `readerId`, and its one stream, opened while any app holds a reader
+  scope. A reader view registers what it answers and how it applies commands;
+  without one, the library's apply. The stream runs on the worker
+  (`GET /v1/reader-commands/stream`), not through Next.js, so a tab left open
+  holds no app function: `GET /api/reader/presence/commands` checks the session
+  and that an app can see the reader (409 otherwise), and returns the worker
+  address with a one-minute token naming the user key and `readerId`. The tab
+  owns reconnecting, each time with a new token: at once after a stream that
+  stayed open, and with a growing delay after a refusal or one that dropped at
+  once. The worker answers 403 for a bad or expired token and 503 when it
+  cannot subscribe. It checks the token only on opening, so it ends each stream
+  after five minutes and the reconnect checks the session and the app's consent
+  again. The answers and outcomes stay short Next.js calls. A
   command is a NATS request to the one view the question found; the worker then
   waits up to five seconds for the view to report its outcome
   (`POST /api/reader/presence`), and answers `sent` if it does not.

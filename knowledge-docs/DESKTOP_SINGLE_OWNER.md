@@ -46,7 +46,7 @@ The first four boundaries in `knowledge-docs/AUTHENTICATION.md` are unchanged:
 
 1. browser to Next.js: Better Auth session cookie;
 2. Next.js to worker: `COMPUTE_WORKER_TOKEN`;
-3. browser to worker audio: short-lived HMAC playback token;
+3. browser to worker audio and reader command stream: short-lived HMAC playback token;
 4. worker to app broker: `COMPUTE_CREDENTIAL_BROKER_TOKEN`.
 
 Desktop adds:

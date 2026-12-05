@@ -26,6 +26,21 @@ function sign(data: string, secret: string): string {
   return base64UrlEncode(createHmac('sha256', secret).update(data).digest());
 }
 
+/** Splits a token and checks its signature over `signed(body)`; the payload is returned unparsed. */
+function verifiedBody(token: string, secret: string, signed: (body: string) => string): unknown {
+  const normalizedSecret = secret.trim();
+  if (!normalizedSecret) throw new Error('TTS playback token secret is required');
+  const [body, signature, extra] = token.trim().split('.');
+  if (!body || !signature || extra !== undefined) throw new Error('Invalid playback token');
+  const expected = sign(signed(body), normalizedSecret);
+  const actualBytes = Buffer.from(signature);
+  const expectedBytes = Buffer.from(expected);
+  if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) {
+    throw new Error('Invalid playback token signature');
+  }
+  return JSON.parse(base64UrlDecode(body).toString('utf8')) as unknown;
+}
+
 function isPayload(value: unknown): value is TtsPlaybackTokenPayload {
   if (!value || typeof value !== 'object') return false;
   const rec = value as Record<string, unknown>;
@@ -54,17 +69,7 @@ export function verifyTtsPlaybackToken(
   secret: string,
   options?: { nowMs?: number },
 ): TtsPlaybackTokenPayload {
-  const normalizedSecret = secret.trim();
-  if (!normalizedSecret) throw new Error('TTS playback token secret is required');
-  const [body, signature, extra] = token.trim().split('.');
-  if (!body || !signature || extra !== undefined) throw new Error('Invalid playback token');
-  const expected = sign(body, normalizedSecret);
-  const actualBytes = Buffer.from(signature);
-  const expectedBytes = Buffer.from(expected);
-  if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) {
-    throw new Error('Invalid playback token signature');
-  }
-  const parsed = JSON.parse(base64UrlDecode(body).toString('utf8')) as unknown;
+  const parsed = verifiedBody(token, secret, (body) => body);
   if (!isPayload(parsed)) throw new Error('Invalid playback token payload');
   const exp = Math.floor(Number(parsed.exp));
   if (exp <= (options?.nowMs ?? Date.now())) throw new Error('Playback token expired');
@@ -75,4 +80,42 @@ export function verifyTtsPlaybackToken(
     documentId: parsed.documentId,
     exp,
   };
+}
+
+/**
+ * Lets one reader tab open its command stream on the worker. Signed with the
+ * playback secret, but over a different message, so neither token passes as
+ * the other.
+ */
+export type ReaderCommandsTokenPayload = {
+  userKey: string;
+  readerId: string;
+  exp: number;
+};
+
+const readerCommandsMessage = (body: string) => `reader-commands.${body}`;
+
+export function createReaderCommandsToken(payload: ReaderCommandsTokenPayload, secret: string): string {
+  const normalizedSecret = secret.trim();
+  if (!normalizedSecret) throw new Error('TTS playback token secret is required');
+  const body = base64UrlEncode(JSON.stringify({
+    userKey: payload.userKey,
+    readerId: payload.readerId,
+    exp: Math.floor(payload.exp),
+  }));
+  return `${body}.${sign(readerCommandsMessage(body), normalizedSecret)}`;
+}
+
+export function verifyReaderCommandsToken(
+  token: string,
+  secret: string,
+  options?: { nowMs?: number },
+): ReaderCommandsTokenPayload {
+  const parsed = verifiedBody(token, secret, readerCommandsMessage) as Record<string, unknown> | null;
+  if (!parsed || typeof parsed.userKey !== 'string' || typeof parsed.readerId !== 'string' || !Number.isFinite(Number(parsed.exp))) {
+    throw new Error('Invalid playback token payload');
+  }
+  const exp = Math.floor(Number(parsed.exp));
+  if (exp <= (options?.nowMs ?? Date.now())) throw new Error('Playback token expired');
+  return { userKey: parsed.userKey, readerId: parsed.readerId, exp };
 }

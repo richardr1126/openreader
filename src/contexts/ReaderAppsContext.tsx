@@ -71,6 +71,9 @@ const ReaderAppsContext = createContext<ReaderAppsContextValue | null>(null);
 /** How long a refused stream waits before reconnecting, doubling while it keeps being refused. */
 const STREAM_RECONNECT_MS = 10_000;
 const STREAM_RECONNECT_MAX_MS = 60_000;
+/** A stream that stayed open a while reconnects at once, with a new token. */
+const STREAM_RESUME_MS = 1_000;
+const STREAM_HEALTHY_MS = 30_000;
 
 const LIBRARY_STATE: ReaderState = { documentId: null, readerType: null, segmentKey: null, segmentOrdinal: null, page: null,
   sentence: null, selection: null, playback: 'paused' };
@@ -210,6 +213,7 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
     let source: EventSource | null = null;
     let retry: number | undefined;
     let delay = STREAM_RECONNECT_MS;
+    const stopped = new AbortController();
     const parse = <T,>(event: Event): T | null => {
       try {
         return JSON.parse((event as MessageEvent<string>).data) as T;
@@ -217,9 +221,26 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
         return null;
       }
     };
-    const connect = () => {
-      source = new EventSource(`/api/reader/presence/commands?readerId=${readerId}`);
-      source.addEventListener('open', () => { delay = STREAM_RECONNECT_MS; });
+    const reconnect = (wait: number) => {
+      if (stopped.signal.aborted) return;
+      retry = window.setTimeout(connect, wait);
+    };
+    // Refused: perhaps the last reader app is gone, which ends this stream for good.
+    const refused = () => {
+      discover();
+      reconnect(delay);
+      delay = Math.min(delay * 2, STREAM_RECONNECT_MAX_MS);
+    };
+    const connect = async () => {
+      // The stream runs on the worker, opened with a short-lived token from this app.
+      const response = await fetch(`/api/reader/presence/commands?readerId=${readerId}`, { signal: stopped.signal, cache: 'no-store' })
+        .catch(() => null);
+      if (stopped.signal.aborted) return;
+      const url = response?.ok ? await response.json().then((body: { url?: string }) => body.url, () => undefined) : undefined;
+      if (!url || stopped.signal.aborted) return refused();
+      let openedAt = 0;
+      source = new EventSource(url);
+      source.addEventListener('open', () => { openedAt = Date.now(); });
       source.addEventListener('query', (event) => {
         const query = parse<{ id: string }>(event);
         if (query) void answer.current(query.id);
@@ -237,17 +258,18 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
         setQuestion(null);
         void queryClient.invalidateQueries({ queryKey: queryKeys.preferences(sessionId) });
       });
-      // The browser retries a dropped stream itself; an error response closes it for good.
+      // The browser's own retry would reuse a token that has expired, so this one owns reconnecting.
       source.onerror = () => {
-        if (source?.readyState !== EventSource.CLOSED) return;
-        // Refused: perhaps the last reader app is gone, which ends this stream for good.
-        discover();
-        retry = window.setTimeout(connect, delay);
-        delay = Math.min(delay * 2, STREAM_RECONNECT_MAX_MS);
+        source?.close();
+        // One that keeps dropping at once backs off like a refusal.
+        if (!openedAt || Date.now() - openedAt < STREAM_HEALTHY_MS) return refused();
+        delay = STREAM_RECONNECT_MS;
+        reconnect(STREAM_RESUME_MS);
       };
     };
-    connect();
+    void connect();
     return () => {
+      stopped.abort();
       window.clearTimeout(retry);
       source?.close();
     };

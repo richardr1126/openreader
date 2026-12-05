@@ -69,4 +69,16 @@ describe('compute worker HTTP accounting', () => {
     expect(harness.onInFlightHttpChanged.mock.calls.map(([delta]) => delta)).toEqual([1, -1]);
     expect(harness.markActivity.mock.calls.filter(([reason]) => reason === 'http_completed')).toHaveLength(1);
   });
+
+  test('lets the browser open its reader stream without the worker token, and nothing else under reader routes', async () => {
+    const harness = createHarness();
+    const send = vi.fn();
+    const reply = { raw: harness.response, statusCode: 200, code: vi.fn(() => ({ send })) } as unknown as FastifyReply;
+    const call = (url: string) => harness.hooks.get('onRequest')?.({ ...harness.request, headers: {}, url } as FastifyRequest, reply);
+
+    await call('/v1/reader-commands/stream?token=t');
+    expect(send).not.toHaveBeenCalled();
+    await call('/v1/reader-presence/user/readers/reader-one/commands');
+    expect(send).toHaveBeenCalledWith({ error: 'Unauthorized' });
+  });
 });

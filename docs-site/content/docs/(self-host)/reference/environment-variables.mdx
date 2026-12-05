@@ -140,18 +140,18 @@ For a [standalone worker](/deploy/compute-worker). The embedded worker generates
 | Variable | Set on | Purpose |
 | --- | --- | --- |
 | `COMPUTE_WORKER_URL` | app | The worker's address. Leave unset to run the embedded worker. |
-| `COMPUTE_WORKER_PUBLIC_URL` | app | The worker address browsers load audio from. Defaults to `COMPUTE_WORKER_URL`. |
+| `COMPUTE_WORKER_PUBLIC_URL` | app | The worker address browsers load audio and connected-app reader commands from. Defaults to `COMPUTE_WORKER_URL`. |
 | `COMPUTE_WORKER_TOKEN` | both | Authorizes the app's requests to the worker. |
 | `COMPUTE_CREDENTIAL_BROKER_TOKEN` | both | Authorizes the worker's requests to the app for provider keys, limits and account email settings. |
 | `COMPUTE_CREDENTIAL_BROKER_URL` | worker | `https://<app>/api/internal/compute/tts-credentials`. Plain `http://` works only for `localhost` and `127.x.x.x`, so use HTTPS to reach another host or container. |
 | `COMPUTE_CREDENTIAL_BROKER_TIMEOUT_MS` | worker | Default `5000`. |
-| `TTS_PLAYBACK_TOKEN_SECRET` | both | Signs short-lived audio links. See below. |
+| `TTS_PLAYBACK_TOKEN_SECRET` | both | Signs short-lived audio and reader links. See below. |
 | `NATS_URL` | worker | The NATS server, or a comma-separated list of a cluster's servers. The embedded worker uses `nats://127.0.0.1:4222`. |
 | `NATS_CREDS` or `NATS_CREDS_FILE` | worker | NATS credentials, inline or as a file path. `NATS_CREDS` wins when both are set. |
 
 Generate each token with `openssl rand -base64 32` and use the same value on both sides.
 
-`TTS_PLAYBACK_TOKEN_SECRET` is optional with the embedded worker: it is derived from `AUTH_SECRET`, and a value you set always wins. A standalone worker never receives `AUTH_SECRET`, so it needs the explicit value. Rotating it keeps cached audio; players that are already open reconnect with fresh links. The example Compose files ship a local default; replace it before exposing a stack beyond your machine.
+`TTS_PLAYBACK_TOKEN_SECRET` is optional with the embedded worker: it is derived from `AUTH_SECRET`, and a value you set always wins. A standalone worker never receives `AUTH_SECRET`, so it needs the explicit value. Rotating it keeps cached audio; open players and readers reconnect with fresh links. The example Compose files ship a local default; replace it before exposing a stack beyond your machine.
 
 ### Worker tuning
 

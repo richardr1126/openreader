@@ -11,9 +11,11 @@ function isHealthPath(path: string): boolean {
   return path === '/health/live' || path === '/health/ready';
 }
 
+/** Routes the browser calls itself; each checks a token Next.js signed. */
 function isPublicPlaybackPath(path: string): boolean {
   return /^\/v1\/tts-playback\/sessions\/[^/]+\/audio$/.test(path)
-    || /^\/v1\/tts-playback\/exports\/[^/]+\/download$/.test(path);
+    || /^\/v1\/tts-playback\/exports\/[^/]+\/download$/.test(path)
+    || path === '/v1/reader-commands/stream';
 }
 
 function isAuthed(request: FastifyRequest, expectedToken: string): boolean {
