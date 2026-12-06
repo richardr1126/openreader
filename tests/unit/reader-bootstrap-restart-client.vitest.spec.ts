@@ -100,3 +100,24 @@ test('a terminal worker event cannot keep requesting an unchanged pending bootst
   expect(MockEventSource.instances).toHaveLength(1);
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+test('repeated unchanged snapshots do not keep an interrupted stream reconnecting forever', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(async () => Response.json(pending('parse-op'), { status: 202 }));
+  vi.stubGlobal('fetch', fetcher);
+  const onSnapshot = vi.fn();
+  const unsubscribe = subscribeReaderBootstrap('doc', onSnapshot);
+  await vi.advanceTimersByTimeAsync(0);
+
+  for (const [index, wait] of [1_000, 2_000, 4_000, 8_000, 8_000, 0].entries()) {
+    const connection = MockEventSource.instances[index];
+    connection.emit({ opId: 'parse-op', status: 'running' }, '8');
+    connection.dispatchEvent(new Event('error'));
+    expect(connection.closed).toBe(true);
+    await vi.advanceTimersByTimeAsync(wait);
+  }
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(fetcher).toHaveBeenCalledTimes(6);
+  expect(onSnapshot.mock.lastCall?.[0]).toMatchObject({ status: 'error', retryable: true });
+  unsubscribe();
+});

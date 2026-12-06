@@ -56,8 +56,13 @@ function normalizePdfLayoutPin(value: unknown): PdfLayoutPin | undefined {
   const text = (entry: unknown) => typeof entry === 'string' && entry.trim() ? entry.trim().slice(0, 256) : undefined;
   const parserVersion = text(rec.parserVersion);
   const dismissedParserVersion = text(rec.dismissedParserVersion);
+  const replacementOperationId = parserVersion ? text(rec.replacementOperationId) : undefined;
   if (!parserVersion && !dismissedParserVersion) return undefined;
-  return { ...(parserVersion ? { parserVersion } : {}), ...(dismissedParserVersion ? { dismissedParserVersion } : {}) };
+  return {
+    ...(parserVersion ? { parserVersion } : {}),
+    ...(dismissedParserVersion ? { dismissedParserVersion } : {}),
+    ...(replacementOperationId ? { replacementOperationId } : {}),
+  };
 }
 
 export function mergeDocumentSettings(

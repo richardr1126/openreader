@@ -170,15 +170,20 @@ export function useAudiobookExport(input: {
   // Visibility/online recovery can reopen streams that exhausted their
   // bounded reconnect attempts while the browser was suspended.
   const [streamEpoch, setStreamEpoch] = useState(0);
+  const [lostStreams, setLostStreams] = useState<{ generation?: string; artifact?: string }>({});
+  const retryProgress = useCallback(() => {
+    setLostStreams({});
+    void refresh();
+    setStreamEpoch(epoch => epoch + 1);
+  }, [refresh]);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnect = useCallback((delayMs = STREAM_RECONNECT_DELAY_MS) => {
     if (reconnectTimerRef.current) return;
     reconnectTimerRef.current = setTimeout(() => {
       reconnectTimerRef.current = null;
-      void refresh();
-      setStreamEpoch((epoch) => epoch + 1);
+      retryProgress();
     }, delayMs);
-  }, [refresh]);
+  }, [retryProgress]);
   useEffect(() => {
     onRefreshFailedRef.current = (failures) => {
       if (failures <= 3) reconnect(Math.min(
@@ -227,6 +232,7 @@ export function useAudiobookExport(input: {
     setRequestError(null);
     setRefreshError(null);
     setChapterDownloads({});
+    setLostStreams({});
   }
   useEffect(() => {
     const chapterSubscriptions = chapterSubscriptionsRef.current;
@@ -268,7 +274,10 @@ export function useAudiobookExport(input: {
         if (event.status === 'succeeded' || event.status === 'failed') void refresh();
         else scheduleRefresh();
       },
-      onError: () => { void refresh(); },
+      onError: () => {
+        setLostStreams(previous => ({ ...previous, generation: generationOperationId }));
+        void refresh();
+      },
     });
   }, [documentId, generationOperationId, generationState, refresh, scheduleRefresh, streamEpoch]);
 
@@ -288,7 +297,10 @@ export function useAudiobookExport(input: {
           ? progressPercent(event.completedSegments, event.plannedSegments) : null);
         if (event.status === 'succeeded' || event.status === 'failed') void refresh();
       },
-      onError: () => { void refresh(); },
+      onError: () => {
+        setLostStreams(previous => ({ ...previous, artifact: artifactOperationId }));
+        void refresh();
+      },
     });
   }, [artifactBuilding, artifactOperationId, documentId, refresh, streamEpoch]);
 
@@ -378,6 +390,10 @@ export function useAudiobookExport(input: {
     isLoadingChapters: snapshot !== null && snapshot.segments === null && refreshError === null,
     refreshError,
     refresh,
+    progressDisconnected: ((generationState === 'generating' || generationState === 'queued')
+      && Boolean(generationOperationId && generationOperationId === lostStreams.generation))
+      || (artifactBuilding && artifactOperationId === lostStreams.artifact),
+    retryProgress,
     pendingAction,
     requestError,
     clearRequestError: useCallback(() => setRequestError(null), []),

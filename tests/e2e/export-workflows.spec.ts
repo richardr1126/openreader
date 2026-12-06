@@ -250,3 +250,51 @@ test('downloads account data and an already-completed audiobook export', async (
   await voicePanel.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(voicePanel).toBeHidden();
 });
+
+test('reconnects to the same account export after live progress is lost', async ({ page }) => {
+  test.setTimeout(120_000);
+  await enterAnonymousLibrary(page);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Account', exact: true }).first().click();
+
+  let started: { artifactId: string; manifestHash: string; schemaVersion: number; operationId: string } | undefined;
+  let freshExports = 0;
+  let statusReads = 0;
+  await page.route('**/api/user/export', async route => {
+    const raw = route.request().postData();
+    if (!raw) {
+      freshExports += 1;
+      const response = await route.fetch();
+      started = await response.json();
+      expect(started?.operationId).toBeTruthy();
+      await route.fulfill({ response });
+      return;
+    }
+    statusReads += 1;
+    const reference = JSON.parse(raw);
+    expect(started).toBeDefined();
+    expect(reference).toEqual({
+      artifactId: started!.artifactId,
+      manifestHash: started!.manifestHash,
+      schemaVersion: started!.schemaVersion,
+    });
+    // The worker might finish this small export before the browser registers
+    // the interruption. For the first read only, keep the observed job active.
+    if (statusReads === 1) {
+      await route.fulfill({ json: { ...started, status: 'running', downloadUrl: null } });
+    } else {
+      await route.fallback();
+    }
+  });
+  await page.route('**/api/user/export/event-ticket?**', route => route.fulfill({
+    status: 403, json: { error: 'Test: stream temporarily unavailable' },
+  }), { times: 1 });
+
+  await page.getByText('Export My Data', { exact: true }).click();
+  await expect(page.getByText('Reconnect to export', { exact: true })).toBeVisible();
+  const download = page.waitForEvent('download', { timeout: 60_000 });
+  await page.getByText('Reconnect to export', { exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^openreader-data-[A-Za-z0-9_-]+\.zip$/);
+  expect(freshExports).toBe(1);
+  expect(statusReads).toBeGreaterThanOrEqual(2);
+});

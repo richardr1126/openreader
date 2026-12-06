@@ -236,6 +236,20 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
             return;
           }
 
+          const finishPreview = async () => {
+            if (cancelled) return;
+            closePreviewEvents?.();
+            closePreviewEvents = null;
+            try {
+              const refreshed = await getDocumentPreviewStatus(doc.id, { signal: controller.signal });
+              if (!cancelled && refreshed.kind === 'ready') await applyReadyPreview(refreshed);
+            } catch {
+              // Fall back to the file icon.
+            } finally {
+              if (!cancelled) setIsGenerating(false);
+            }
+          };
+
           closePreviewEvents = subscribeDocumentPreviewEvents(
             doc.id,
             { opId: status.opId },
@@ -246,28 +260,11 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
                   closePreviewEvents?.();
                   closePreviewEvents = null;
                   setIsGenerating(false);
-                  return;
+                } else if (snapshot.status === 'ready') {
+                  void finishPreview();
                 }
-                if (snapshot.status !== 'ready') return;
-
-                closePreviewEvents?.();
-                closePreviewEvents = null;
-                void (async () => {
-                  try {
-                    const refreshed = await getDocumentPreviewStatus(doc.id, { signal: controller.signal });
-                    if (cancelled) return;
-                    if (refreshed.kind === 'ready') {
-                      await applyReadyPreview(refreshed);
-                    }
-                  } catch {
-                    // fall back to icon
-                  } finally {
-                    if (!cancelled) {
-                      setIsGenerating(false);
-                    }
-                  }
-                })();
               },
+              onError: () => void finishPreview(),
             },
           );
           keepGeneratingForEvents = true;

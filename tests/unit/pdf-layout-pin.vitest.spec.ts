@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   db: null as unknown as ReturnType<typeof drizzle>,
   sqlite: null as Database.Database | null,
   resolve: vi.fn(),
+  getOperation: vi.fn(),
 }));
 vi.mock('@openreader/database', async () => {
   const [{ default: Sqlite }, { drizzle }] = await Promise.all([import('better-sqlite3'), import('drizzle-orm/better-sqlite3')]);
@@ -20,11 +21,11 @@ vi.mock('@openreader/database', async () => {
 });
 vi.mock('@/lib/server/documents/blobstore', () => ({ documentKey: (id: string) => `documents/${id}` }));
 vi.mock('@/lib/server/compute-worker/client', () => ({
-  getComputeWorkerClient: () => ({ resolvePdfLayout: mocks.resolve }),
+  getComputeWorkerClient: () => ({ resolvePdfLayout: mocks.resolve, getOperation: mocks.getOperation }),
 }));
 
 import { updateDocumentSettingsRow } from '@/lib/server/documents/settings-row';
-import { dismissPdfLayoutUpdate, pinCurrentPdfLayout, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
+import { dismissPdfLayoutUpdate, pinCurrentPdfLayout, recordPinnedPdfLayoutReplacement, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 
 const scope = { documentId: 'a'.repeat(64), storageUserId: 'reader' };
 const key = { documentId: scope.documentId, userId: scope.storageUserId };
@@ -43,6 +44,7 @@ const layout = (parserVersion: string | null) => ({
 beforeEach(() => {
   mocks.sqlite!.exec('DELETE FROM document_settings');
   mocks.resolve.mockReset();
+  mocks.getOperation.mockReset();
 });
 afterAll(() => mocks.sqlite?.close());
 
@@ -95,4 +97,34 @@ test('a first open that loses the pin to another request serves the winning layo
   });
   expect((await resolvePinnedPdfLayout(scope)).artifact?.parserVersion).toBe('parser@1');
   expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@1' });
+});
+
+test('a forced redo tracks the authorized replacement even when the base parse has succeeded', async () => {
+  seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@2' } }, 42);
+  const base = layout('parser@2');
+  mocks.resolve.mockResolvedValue(base);
+  await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'redo-op');
+  const replacement = { opId: 'redo-op', status: 'running',
+    subject: { kind: 'pdf_layout', documentId: scope.documentId, namespace: null } };
+  mocks.getOperation.mockResolvedValue(replacement);
+  expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ operation: replacement });
+  expect(mocks.getOperation).toHaveBeenCalledWith('redo-op');
+
+  // Publication can race the first artifact read. Resolve it again on success.
+  mocks.resolve.mockResolvedValueOnce(base).mockResolvedValue({
+    ...base, artifact: { ...base.artifact, objectKey: 'replacement.json' },
+  });
+  mocks.getOperation.mockResolvedValue({ ...replacement, status: 'succeeded' });
+  expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ artifact: { objectKey: 'replacement.json' } });
+  expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2' });
+  expect(row()!.client_updated_at_ms).toBe(42);
+});
+
+test('the stored replacement must belong to this PDF before it can be followed', async () => {
+  seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@2', replacementOperationId: 'wrong-op' } }, 42);
+  mocks.resolve.mockResolvedValue(layout('parser@2'));
+  mocks.getOperation.mockResolvedValue({ opId: 'wrong-op', status: 'running',
+    subject: { kind: 'pdf_layout', documentId: 'other-document', namespace: null } });
+  expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ operation: null });
+  expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2' });
 });

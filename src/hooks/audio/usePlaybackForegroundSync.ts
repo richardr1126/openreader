@@ -188,7 +188,8 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
     refresh.request();
     let lastRefreshSnapshotKey = '';
     const events = createPlaybackOperationSubscription<TtsPlaybackEventSnapshot>({
-      subscribe: (operationId, onSnapshot) => subscribeTtsPlaybackEvents(activeSession.sessionId, { onSnapshot }, operationId),
+      subscribe: (operationId, onSnapshot, onError) => subscribeTtsPlaybackEvents(activeSession.sessionId, { onSnapshot, onError }, operationId),
+      onError: () => refresh.request(),
       onSnapshot: (snapshot, operationId) => {
         if (runId !== playbackRunIdRef.current) return;
         if (snapshot.stopReason === 'usage_limit' && usageLimitRefreshRunRef.current !== runId) {

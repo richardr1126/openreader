@@ -2,6 +2,7 @@ import { ApiError, requestJson } from '@/lib/client/api/http';
 import type { OperationEventTicket } from '@/lib/shared/operation-events';
 
 const MAX_FAILURES = 5;
+const STABLE_CONNECTION_MS = 30_000;
 type TicketSource = string | ((signal: AbortSignal) => Promise<OperationEventTicket | null>);
 
 type SnapshotHeader = {
@@ -17,6 +18,8 @@ export function subscribeOperationEvents(
   ticket: TicketSource,
   handlers: {
     operationId?: string;
+    /** Only for callers that stop the subscription at their own deadline. */
+    retryUntilStopped?: boolean;
     onSnapshot: (event: MessageEvent, snapshot: SnapshotHeader) => void;
     onReconnecting?: () => void;
     onError?: (error: unknown) => void;
@@ -38,8 +41,9 @@ export function subscribeOperationEvents(
     if (controller.signal.aborted) return;
     source?.close();
     source = undefined;
+    failures += 1;
     if ((error instanceof ApiError && [400, 401, 403, 404, 409].includes(error.status))
-      || ++failures > MAX_FAILURES) {
+      || (!handlers.retryUntilStopped && failures > MAX_FAILURES)) {
       stop();
       handlers.onError?.(error);
       return;
@@ -65,6 +69,7 @@ export function subscribeOperationEvents(
       if (lastEventId > 0) url.searchParams.set('sinceEventId', String(lastEventId));
       const current = new EventSource(url.toString());
       source = current;
+      let firstSnapshotAt: number | undefined;
       current.addEventListener('snapshot', event => {
         if (source !== current || controller.signal.aborted) return;
         const message = event as MessageEvent;
@@ -75,14 +80,23 @@ export function subscribeOperationEvents(
         if (snapshot?.opId !== operationId
           || !['queued', 'running', 'succeeded', 'failed'].includes(snapshot?.status)) return;
         const cursor = Number(message.lastEventId);
-        if (Number.isSafeInteger(cursor) && cursor > lastEventId) lastEventId = cursor;
-        failures = 0;
+        firstSnapshotAt ??= performance.now();
+        // An immediate replay of the same snapshot is not new progress.
+        if (Number.isSafeInteger(cursor) && cursor > lastEventId) {
+          lastEventId = cursor;
+          failures = 0;
+        }
         // A completed operation won't emit more frames. Do not reconnect to it.
         if (snapshot.status === 'succeeded' || snapshot.status === 'failed') stop();
         handlers.onSnapshot(message, snapshot);
       });
       current.addEventListener('error', () => {
-        if (source === current) retryOrStop(new Error('Lost connection to live progress.'));
+        if (source !== current) return;
+        // Renew normally after a healthy stream reaches its worker lifetime.
+        if (firstSnapshotAt !== undefined && performance.now() - firstSnapshotAt >= STABLE_CONNECTION_MS) {
+          failures = 0;
+        }
+        retryOrStop(new Error('Lost connection to live progress.'));
       });
     } catch (error) {
       retryOrStop(error);

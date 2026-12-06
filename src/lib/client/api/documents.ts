@@ -57,9 +57,10 @@ function waitForDocumentConversion(upload: DocumentUploadResource, sourceIndex: 
   return new Promise((resolve, reject) => {
     const cleanup = () => { clearTimeout(timeout); stop(); signal?.removeEventListener('abort', abort); };
     const abort = () => { cleanup(); reject(signal?.reason); };
-    const timeout = setTimeout(() => { cleanup(); reject(new DocumentConversionPendingError([upload])); }, DOCUMENT_CONVERSION_TIMEOUT_MS);
+    const timeout = setTimeout(() => { cleanup(); resolve(); }, DOCUMENT_CONVERSION_TIMEOUT_MS);
     const stop = subscribeOperationEvents(upload.eventTicketUrl!, {
       operationId: upload.operationId ?? undefined,
+      retryUntilStopped: true,
       onSnapshot: event => {
         try {
           const snapshot = JSON.parse((event as MessageEvent<string>).data).snapshot as {
@@ -71,7 +72,7 @@ function waitForDocumentConversion(upload: DocumentUploadResource, sourceIndex: 
           else onProgress?.({ phase: 'processing', sourceIndex, operationStatus: snapshot.status, workerPhase: snapshot.progress?.phase });
         } catch { /* A malformed frame must not replace valid operation state. */ }
       },
-      // A lost stream gets one authoritative status read in its caller.
+      // A terminal ticket error or deadline gets one status read in the caller.
       onError: () => { cleanup(); resolve(); },
     });
     signal?.addEventListener('abort', abort, { once: true });

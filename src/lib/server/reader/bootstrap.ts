@@ -20,7 +20,7 @@ import type { ReadingPosition } from '@/lib/shared/reading-position';
 import {
   createOrReuseCurrentPdfParseOperation,
 } from '@/lib/server/pdf-parse/operation';
-import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
+import { clearPinnedPdfLayoutReplacement, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import {
   isCurrentPdfParseOperationAuthoritative,
 } from '@/lib/server/pdf-parse/snapshot';
@@ -100,6 +100,9 @@ export async function ensurePdfReady(
     : undefined;
   const retryFailed = options.retryPdf && !options.observeOnly
     && failedResult?.status === 'error' && failedResult.retryable;
+  if (retryFailed && resolved.operation) {
+    await clearPinnedPdfLayoutReplacement(layoutScope, resolved.operation.opId);
+  }
   if (retryFailed || (!resolved.artifact && !resolved.operation)) {
     if (options.observeOnly) {
       return { result: { status: 'error', message: 'PDF preparation has not started.', retryable: true } };

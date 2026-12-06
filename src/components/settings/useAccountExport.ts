@@ -21,6 +21,7 @@ type AccountExportSnapshot = {
 
 export function useAccountExport() {
   const [isExporting, setIsExporting] = useState(false);
+  const [pausedExport, setPausedExport] = useState<AccountExportSnapshot | null>(null);
   const sourceRef = useRef<(() => void) | null>(null);
 
   const closeSource = useCallback(() => {
@@ -36,7 +37,7 @@ export function useAccountExport() {
     const response = await fetch('/api/user/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(snapshot),
+      body: JSON.stringify({ artifactId: snapshot.artifactId, manifestHash: snapshot.manifestHash, schemaVersion: snapshot.schemaVersion }),
     });
     if (!response.ok) {
       throw await parseApiError(response, 'Failed to resolve account export');
@@ -60,14 +61,21 @@ export function useAccountExport() {
     const toastId = toast.loading('Preparing account export...');
 
     try {
-      const response = await fetch('/api/user/export', { method: 'POST' });
-      if (!response.ok) {
-        throw await parseApiError(response, 'Failed to export account data');
+      let snapshot: AccountExportSnapshot;
+      if (pausedExport) {
+        snapshot = await resolveExistingExport(pausedExport);
+      } else {
+        const response = await fetch('/api/user/export', { method: 'POST' });
+        if (!response.ok) throw await parseApiError(response, 'Failed to export account data');
+        snapshot = await response.json() as AccountExportSnapshot;
       }
-
-      const snapshot = await response.json() as AccountExportSnapshot;
+      if (snapshot.status === 'failed') {
+        setPausedExport(null);
+        throw new Error('Account export failed.');
+      }
       if (snapshot.downloadUrl || snapshot.status === 'ready' || snapshot.status === 'succeeded') {
         await downloadWhenReady(snapshot);
+        setPausedExport(null);
         toast.success('Account export ready.', { id: toastId });
         setIsExporting(false);
         return;
@@ -76,6 +84,7 @@ export function useAccountExport() {
         throw new Error('Account export did not return a worker operation id');
       }
 
+      setPausedExport(null);
       const operationId = snapshot.operationId;
       const failExport = (error: unknown) => {
         closeSource();
@@ -108,16 +117,23 @@ export function useAccountExport() {
           if (header.status === 'failed') failExport(new Error('Account export failed.'));
           if (header.status === 'succeeded') finishExport(snapshot);
         },
-        onError: error => {
+        onError: () => {
+          const pause = (pending: AccountExportSnapshot) => {
+            if (sourceRef.current !== stop) return;
+            closeSource();
+            setPausedExport(pending);
+            setIsExporting(false);
+            toast.error('Lost the connection to export progress. Reconnect to the same export.', { id: toastId });
+          };
           // One final status read covers a completed export whose event was lost.
           void resolveExistingExport(snapshot).then(
             refreshed => {
               if (sourceRef.current !== stop) return;
               if (refreshed.status === 'failed') failExport(new Error('Account export failed.'));
               else if (refreshed.downloadUrl || refreshed.status === 'succeeded' || refreshed.status === 'ready') finishExport(refreshed);
-              else failExport(error);
+              else pause(refreshed);
             },
-            () => { if (sourceRef.current === stop) failExport(error); },
+            () => pause(snapshot),
           );
         },
       });
@@ -127,7 +143,7 @@ export function useAccountExport() {
       toast.error(error instanceof Error ? error.message : 'Failed to export account data', { id: toastId });
       setIsExporting(false);
     }
-  }, [closeSource, downloadWhenReady, isExporting, resolveExistingExport]);
+  }, [closeSource, downloadWhenReady, isExporting, pausedExport, resolveExistingExport]);
 
-  return { isExporting, startExport };
+  return { isExporting, canResumeExport: pausedExport !== null, startExport };
 }

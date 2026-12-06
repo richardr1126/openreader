@@ -194,6 +194,8 @@ export function AudiobookExportModal({
     isLoadingChapters,
     refreshError,
     refresh,
+    progressDisconnected,
+    retryProgress,
     pendingAction,
     requestError,
     clearRequestError,
@@ -427,6 +429,10 @@ export function AudiobookExportModal({
               {refreshError && <div role="status" className="space-y-2 text-xs text-warning">
                 <p>{refreshError}</p>
                 <Button size="sm" variant="ghost" onClick={() => void refresh()}>Retry lookup</Button>
+              </div>}
+              {progressDisconnected && <div role="status" className="space-y-2 text-xs text-warning">
+                <p>Live progress disconnected. Your audiobook can still finish.</p>
+                <Button size="sm" variant="ghost" onClick={retryProgress}>Reconnect to progress</Button>
               </div>}
               {skippedNotice && <p className="text-xs text-warning">{skippedNotice}</p>}
               {artifactNotice && <p role="status" className="text-xs text-warning">{artifactNotice}</p>}
