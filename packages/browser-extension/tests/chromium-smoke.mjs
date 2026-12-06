@@ -241,6 +241,14 @@ try {
   await player.setViewportSize({ width: 320, height: 68 });
   await player.goto(new URL('article-player.html', worker.url()).href);
   const playerBar = player.getByRole('main');
+  const speedSelector = player.getByRole('combobox', { name: 'Playback speed' });
+  await speedSelector.focus();
+  const speedFrame = player.locator('.speed');
+  await expect(speedFrame).toHaveCSS('outline-width', '2px');
+  const speedHitTarget = await speedSelector.boundingBox();
+  assert.deepEqual(speedHitTarget, await speedFrame.boundingBox(), 'the value and both icons share a single focus and click target');
+  await speedSelector.selectOption('1.5');
+  await expect(player.locator('#speed-value')).toHaveText('1.5×');
   const initialBar = await playerBar.boundingBox();
   assert.equal(initialBar.height, 48);
   await player.evaluate(() => {
@@ -486,6 +494,9 @@ try {
   await expect(articleControls.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   const back = articleControls.getByRole('button', { name: 'Skip backward', exact: true });
   const next = articleControls.getByRole('button', { name: 'Skip forward', exact: true });
+  // CI may spend longer in the voice menus, so playback can reach the
+  // second segment before we pause. Start the skip journey at a known row.
+  if (await back.isEnabled()) await back.press('Enter');
   await expect(back).toBeDisabled();
   await next.focus();
   await next.press('Enter');

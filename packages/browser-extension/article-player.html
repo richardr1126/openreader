@@ -13,11 +13,11 @@
         <button id="skip-backward" class="skip" aria-label="Skip backward" title="Skip backward" disabled><span aria-hidden="true" data-icon="skipBackward"></span></button>
         <button id="listen" class="transport" aria-label="Play" title="Play" disabled><span aria-hidden="true" data-icon="play"></span></button>
         <button id="skip-forward" class="skip" aria-label="Skip forward" title="Skip forward" disabled><span aria-hidden="true" data-icon="skipForward"></span></button>
-        <label class="speed"><span aria-hidden="true" data-icon="speed"></span><select id="speed" aria-label="Playback speed">
+        <label class="speed"><span aria-hidden="true" data-icon="speed"></span><span id="speed-value" aria-hidden="true">1×</span><span aria-hidden="true" data-icon="speedChevron"></span><select id="speed" aria-label="Playback speed">
           <option value="0.75">0.75×</option><option value="1" selected>1×</option>
           <option value="1.25">1.25×</option><option value="1.5">1.5×</option>
           <option value="1.75">1.75×</option><option value="2">2×</option>
-        </select><span aria-hidden="true" data-icon="speedChevron"></span></label>
+        </select></label>
         <div class="follow-controls">
           <button id="follow" title="Follow narration" aria-label="Follow narration" aria-pressed="true"><span aria-hidden="true" data-icon="follow"></span></button>
           <button id="return" title="Return to narration" aria-label="Return to narration" hidden disabled><span aria-hidden="true" data-icon="return"></span></button>

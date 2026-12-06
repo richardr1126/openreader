@@ -323,13 +323,16 @@ async function reopenAt(row) {
   recoveryUsed = true;
   const activeSession = session;
   const current = () => !controller.signal.aborted && !stopped && wantsPlay && session === activeSession;
-  const offsetSec = Math.max(0, Math.min((row.durationMs - 1) / 1000, anchorSec + lastMediaTime - row.startMs / 1000));
   try {
     const result = await cursor(true, true);
     if (!current()) return;
     if (!result?.audioUrl) throw new Error('Could not renew the audio connection.');
+    // A timing refresh can change the row's start during credential renewal.
+    const target = grid?.segments.find(segment => segment.ordinal === row.ordinal);
+    if (!target) throw new Error('The current segment is missing from the playback timeline.');
+    const offsetSec = Math.max(0, Math.min((target.durationMs - 1) / 1000, anchorSec + lastMediaTime - target.startMs / 1000));
     activeSession.audioUrl = result.audioUrl;
-    setMediaSource(row);
+    setMediaSource(target);
     if (offsetSec > 0 && !await positionPlaybackMedia(audio, offsetSec, controller.signal)) return;
     if (current()) await audio.play();
   } catch (error) {
@@ -452,6 +455,7 @@ returnButton.addEventListener('click', () => setFollowing(true));
 reader.addEventListener('click', () => { void request('openReader').catch(failed); });
 document.querySelector('#speed').addEventListener('change', event => {
   const speed = Number(event.target.value);
+  document.querySelector('#speed-value').textContent = event.target.selectedOptions[0].textContent;
   audio.defaultPlaybackRate = speed;
   audio.playbackRate = speed;
 });
