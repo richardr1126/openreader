@@ -8,12 +8,29 @@ test('anonymous user converts a DOCX file and reads the resulting PDF', async ({
   test.setTimeout(180_000);
   await enterAnonymousLibrary(page);
 
-  const conversionTicketRequest = page.waitForRequest((request) => (
-    /^\/api\/v1\/uploads\/[^/]+\/event-ticket$/.test(new URL(request.url()).pathname)
-  ));
-  const conversionStreamRequest = page.waitForRequest(request => (
-    /^\/v1\/operations\/[^/]+\/events$/.test(new URL(request.url()).pathname)
-  ));
+  const isConversionTicket = (url: URL) => /^\/api\/v1\/uploads\/[^/]+\/event-ticket$/.test(url.pathname);
+  const isWorkerStream = (url: URL) => /^\/v1\/operations\/[^/]+\/events$/.test(url.pathname);
+  const ticketReplies: { url: string }[] = [];
+  await page.route(isConversionTicket, async route => {
+    const response = await route.fetch();
+    if (response.ok()) ticketReplies.push(await response.json());
+    await route.fulfill({ response });
+  });
+  const workerAttempts: string[] = [];
+  // Disconnect the first worker request, not the short authorization call.
+  // The second attempt still hits the real worker.
+  await page.route(isWorkerStream, async route => {
+    if (ticketReplies.length > 0 && new URL(ticketReplies[0].url).pathname === new URL(route.request().url()).pathname) {
+      workerAttempts.push(route.request().url());
+      if (workerAttempts.length === 1) {
+        await route.abort('failed');
+        return;
+      }
+    }
+    await route.continue();
+  });
+  const conversionTicketRequest = page.waitForRequest(request => isConversionTicket(new URL(request.url())));
+  const conversionStreamRequest = page.waitForRequest(request => isWorkerStream(new URL(request.url())));
   await uploadLibraryFiles(page, resolve('tests/files/sample.docx'), {
     waitForLibraryEntries: false,
   });
@@ -37,6 +54,10 @@ test('anonymous user converts a DOCX file and reads the resulting PDF', async ({
 
   const convertedPdfLink = page.getByRole('link', { name: 'sample.pdf', exact: true });
   await expect(convertedPdfLink).toBeVisible({ timeout: 60_000 });
+  expect(workerAttempts).toHaveLength(2);
+  expect(ticketReplies).toHaveLength(2);
+  const issuedFreshTicket = new URL(workerAttempts[0]).searchParams.get('token') !== new URL(workerAttempts[1]).searchParams.get('token');
+  expect(issuedFreshTicket).toBe(true);
   await expect(convertedPdfLink).toHaveAttribute('href', /^\/pdf\/[a-f0-9]+$/);
   await expect(page.getByRole('button', { name: 'PDF 1', exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('1 item');
