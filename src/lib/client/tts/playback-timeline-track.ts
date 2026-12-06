@@ -1,3 +1,4 @@
+import { measurePlaybackBuffer } from '@openreader/tts/playback-buffer';
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
 
 /**
@@ -60,6 +61,17 @@ export function isTimelineEstimated(layout: Pick<TtsPlaybackSeekLayout, 'segment
 export function timelineFraction(positionSec: number, durationSec: number): number {
   if (!(durationSec > 0)) return 0;
   return clampFraction(positionSec / durationSec);
+}
+
+/** Ready listening time immediately in front of the current audio clock. */
+export function measureTimelineAhead(layout: TimelineLayout | null, positionSec: number, playbackRate: number) {
+  const positionMs = positionSec * 1000;
+  const segment = layout?.segments.find(row => positionMs >= row.startMs && positionMs < row.endMs);
+  if (!layout || !segment) return null;
+  return measurePlaybackBuffer({
+    segments: layout.segments, startOrdinal: segment.ordinal,
+    offsetWithinStartSegmentMs: positionMs - segment.startMs, playbackRate,
+  });
 }
 
 function segmentAt(layout: TimelineLayout, positionSec: number) {

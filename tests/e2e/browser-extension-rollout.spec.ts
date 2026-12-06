@@ -34,10 +34,12 @@ test('a blocked URL import offers the available extension and pasting into a new
   await page.getByRole('button', { name: 'Add Documents', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Add Documents' });
   await dialog.getByRole('button', { name: 'Import from Web', exact: true }).click();
+  await expect(dialog.getByRole('link', { name: 'Get the browser extension' })).toHaveAttribute('href', '/extension');
   await dialog.getByLabel('Source Web URL').fill('https://example.org/chapter');
   await dialog.getByLabel('Document Title (Optional)').fill('A chapter');
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog.getByRole('link', { name: 'Get the Browser Extension' })).toHaveAttribute('href', '/extension');
+  await expect(dialog.getByRole('button', { name: 'Try Again' })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'Get the browser extension' })).toHaveAttribute('href', '/extension');
   await dialog.getByRole('button', { name: 'Paste the text instead' }).click();
   await expect(dialog.getByPlaceholder('Document title (e.g. notes)')).toHaveValue('A chapter');
 });
@@ -45,11 +47,11 @@ test('a blocked URL import offers the available extension and pasting into a new
 test('extension page separates its Safari and Chrome install instructions', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/extension');
-  await expect(page.getByRole('heading', { name: 'Save the page. Listen in OpenReader.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Save the article. Listen right there.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Safari on Mac' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Chrome', exact: true })).toBeVisible();
-  const firstSave = page.getByRole('region', { name: 'Your first save' });
+  const firstSave = page.getByRole('region', { name: 'Your first listen' });
   await expect(firstSave.getByRole('listitem')).toHaveCount(3);
-  await expect(firstSave).toContainText('press Play');
+  await expect(firstSave).toContainText('Save & play on this page');
   expect(await page.locator('body').evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true);
 });

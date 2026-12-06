@@ -310,3 +310,15 @@ test('an app may play the reader only with audio:generate, since playing can gen
   expect(await sendCommand(principal, { type: 'pause' })).toEqual({ outcome: 'done', webUrl: null });
   expect(state.send).toHaveBeenCalledTimes(1);
 });
+
+test('a passive reader refresh falls back to an authorized saved position without prompting', async () => {
+  const passive = () => getReader(new NextRequest('http://localhost/api/v1/reader?mode=shared'));
+  expect(await (await passive()).json()).toMatchObject({ source: 'saved', document: { id: 'epub1' }, segmentOrdinal: 7 });
+  state.read.mockResolvedValue(live);
+  expect(await (await passive()).json()).toMatchObject({ source: 'live', document: { id: 'pdf1' } });
+  setBookSharing('pdf1', false);
+  expect(await (await passive()).json()).toMatchObject({ source: 'saved', document: { id: 'epub1' } });
+  setSharingDefault('ask');
+  expect((await passive()).status).toBe(404);
+  expect(state.approve).not.toHaveBeenCalled();
+});

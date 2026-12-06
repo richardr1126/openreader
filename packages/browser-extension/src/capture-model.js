@@ -18,7 +18,7 @@ function resolveWebUrl(value, base) {
 
 // Resolve images from the already-open tab without fetching them. Keep picture
 // selections and common lazy sources, but not known tiny pixels or local URLs.
-function prepareArticleImages(doc, clone, base) {
+export function prepareArticleImages(doc, clone, base) {
   const originals = doc.querySelectorAll('img');
   clone.querySelectorAll('img').forEach((image, index) => {
     const original = originals[index];
@@ -54,6 +54,10 @@ export function extractPage(doc, href, selectedText = '', extractArticle = true)
     try { return new Readability(clone, { maxElemsToParse: 30000 }).parse(); } catch { return null; }
   })();
   if (!parsed?.content) return { ...page, article: '' };
+  return { ...page, title: parsed.title?.trim() || page.title, article: articleMarkdown(parsed.content, source, base) };
+}
+
+export function articleMarkdown(content, source, base = source) {
   const toMarkdown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' });
   toMarkdown.remove(['video', 'audio', 'iframe', 'script', 'style']);
   toMarkdown.addRule('article-image', {
@@ -81,7 +85,7 @@ export function extractPage(doc, href, selectedText = '', extractArticle = true)
       } catch { return text; }
     },
   });
-  return { ...page, title: parsed.title?.trim() || page.title, article: toMarkdown.turndown(parsed.content).trim() };
+  return toMarkdown.turndown(content).trim();
 }
 
 const markdownUrl = url => url.replaceAll('(', '%28').replaceAll(')', '%29').replaceAll('<', '%3C').replaceAll('>', '%3E');

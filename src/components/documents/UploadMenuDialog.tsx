@@ -318,6 +318,11 @@ export function UploadMenuDialog({
               <p className="text-[11px] text-soft leading-normal mt-1">
                 Extracts the central article body, removes boilerplate noise (headers, sidebars, ads), and converts it into a clean Markdown document for synchrony reading.
               </p>
+              {extensionAvailable && importStep === 'idle' && (
+                <p className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-soft">
+                  Already reading the article? <Link href="/extension" className="font-semibold text-accent underline" target="_blank" rel="noopener noreferrer">Get the browser extension</Link> to save and play it on the page.
+                </p>
+              )}
             </div>
 
             {/* Progress / Loading Stepper */}
@@ -336,19 +341,18 @@ export function UploadMenuDialog({
                       {/Failed to fetch the link \(status (401|403)\)/.test(importError || '') && (
                         <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-foreground">
                           <p>The site didn’t let OpenReader fetch that page. Open it in your browser first.</p>
-                          {extensionAvailable && <p><Link href="/extension" className="font-semibold text-accent underline" target="_blank" rel="noopener noreferrer">Get the Browser Extension</Link> to save the page while it’s open.</p>}
                           <button type="button" className="font-semibold text-accent underline" onClick={() => {
                             setDocName(webTitle.trim());
                             handleTabChange('create');
                           }}>Paste the text instead</button>
                         </div>
                       )}
-                      <button
-                        onClick={() => setImportStep('idle')}
-                        className="text-[11px] font-medium text-accent hover:underline mt-2 flex items-center gap-1"
-                      >
-                        <RefreshIcon className="h-3 w-3" /> Try Again
-                      </button>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-accent">
+                        <button type="button" onClick={() => setImportStep('idle')} className="inline-flex items-center gap-1 hover:underline">
+                          <RefreshIcon className="h-3 w-3" /> Try Again
+                        </button>
+                        {extensionAvailable && <Link href="/extension" target="_blank" rel="noopener noreferrer" className="hover:underline">Get the browser extension</Link>}
+                      </div>
                     </div>
                   </div>
                 ) : (

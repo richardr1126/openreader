@@ -120,6 +120,25 @@ export function verifyReaderCommandsToken(
   return { userKey: parsed.userKey, readerId: parsed.readerId, exp };
 }
 
+/** Separate from command and job credentials; no reader ID or document data. */
+export type ReaderStateToken = { userKey: string; role: 'publish' | 'observe'; exp: number };
+const readerStateMessage = (body: string) => `reader-state.${body}`;
+
+export function createReaderStateToken(payload: ReaderStateToken, secret: string): string {
+  const normalizedSecret = secret.trim();
+  if (!normalizedSecret) throw new Error('TTS playback token secret is required');
+  const body = base64UrlEncode(JSON.stringify(payload));
+  return `${body}.${sign(readerStateMessage(body), normalizedSecret)}`;
+}
+
+export function verifyReaderStateToken(token: string, secret: string, role: ReaderStateToken['role']): ReaderStateToken {
+  const parsed = verifiedBody(token, secret, readerStateMessage) as Record<string, unknown> | null;
+  if (!parsed || typeof parsed.userKey !== 'string' || !/^[a-f0-9]{64}$/.test(parsed.userKey)
+    || parsed.role !== role || typeof parsed.exp !== 'number' || !Number.isSafeInteger(parsed.exp)
+    || parsed.exp <= Date.now()) throw new Error('Invalid reader state token');
+  return { userKey: parsed.userKey, role, exp: parsed.exp };
+}
+
 /** Read-only access to one operation's worker event stream. */
 export type OperationEventsTokenPayload = { opId: string; exp: number; view: 'operation' | 'reader-bootstrap' };
 

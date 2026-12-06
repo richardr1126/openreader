@@ -204,14 +204,18 @@ describe('playback read-model delivery under network delay', () => {
     const second = deferred<void>();
     const load = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const refresh = createCoalescedPlaybackRefresh(load);
+    expect(refresh.isPending()).toBe(false);
     refresh.request();
+    expect(refresh.isPending()).toBe(true);
     for (let i = 0; i < 20; i++) refresh.request();
     expect(load).toHaveBeenCalledTimes(1);
     first.resolve();
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    expect(refresh.isPending()).toBe(true);
     second.resolve();
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(load).toHaveBeenCalledTimes(2);
+    expect(refresh.isPending()).toBe(false);
     refresh.stop();
   });
 

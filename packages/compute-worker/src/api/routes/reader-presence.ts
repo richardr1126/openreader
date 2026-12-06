@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { verifyReaderCommandsToken } from '@openreader/tts/playback-token';
+import { verifyReaderCommandsToken, verifyReaderStateToken } from '@openreader/tts/playback-token';
 import { requireEnv } from '../../infrastructure/config';
 import { encodeSseFrame } from '../../operations/sse';
 import {
@@ -139,6 +139,82 @@ export function registerReaderPresenceRoutes(
     if (!params.success) return reply.code(400).send({ error: 'Invalid user key' });
     await store.answered(params.data.userKey);
     return reply.code(204).send();
+  });
+
+  const readerStateClaims = (raw: unknown, role: 'publish' | 'observe') => {
+    const query = streamQuery.safeParse(raw);
+    if (!query.success) throw new Error('Missing reader state token');
+    return verifyReaderStateToken(query.data.token, requireEnv('TTS_PLAYBACK_TOKEN_SECRET'), role);
+  };
+
+  app.post('/v1/reader-state/changed', {
+    validatorCompiler: zodValidates,
+    schema: { security: [], querystring: jsonSchema(streamQuery),
+      response: { 204: { type: 'null' }, 403: errorResponseSchema, 503: errorResponseSchema } },
+  }, async (request, reply) => {
+    reply.header('Access-Control-Allow-Origin', '*');
+    let userKey;
+    try { ({ userKey } = readerStateClaims(request.query, 'publish')); }
+    catch { return reply.code(403).send({ error: 'Invalid reader publisher token' }); }
+    try { await store.changed(userKey); }
+    catch { return reply.code(503).send({ error: 'Reader state is unavailable' }); }
+    return reply.code(204).send();
+  });
+
+  app.get('/v1/reader-state/stream', {
+    exposeHeadRoute: false,
+    validatorCompiler: zodValidates,
+    schema: { security: [], querystring: jsonSchema(streamQuery),
+      response: { 200: { description: 'Payload-free shared-reader invalidations', content: { 'text/event-stream': { schema: { type: 'string' } } } },
+        403: errorResponseSchema, 503: errorResponseSchema } },
+  }, async (request, reply) => {
+    reply.header('Access-Control-Allow-Origin', '*');
+    let userKey;
+    try { ({ userKey } = readerStateClaims(request.query, 'observe')); }
+    catch { return reply.code(403).send({ error: 'Invalid reader observer token' }); }
+    let active = false;
+    let dropped = false;
+    let keepalive: ReturnType<typeof setInterval> | undefined;
+    let lifetime: ReturnType<typeof setTimeout> | undefined;
+    let unsubscribe: (() => void) | undefined;
+    const close = () => {
+      if (dropped) return;
+      dropped = true;
+      clearInterval(keepalive);
+      clearTimeout(lifetime);
+      unsubscribe?.();
+      if (!active) return;
+      onActiveSseChanged(-1);
+      if (!reply.raw.destroyed && !reply.raw.writableEnded) reply.raw.end();
+    };
+    reply.raw.on('close', close);
+    let subscription: Awaited<ReturnType<ReaderPresenceStore['watchChanges']>>;
+    try {
+      subscription = await store.watchChanges(userKey, () => {
+        if (active && !dropped && !reply.raw.write(encodeSseFrame({ event: 'changed', data: {} }))) close();
+      });
+    } catch {
+      return reply.code(503).send({ error: 'Reader state is unavailable' });
+    }
+    unsubscribe = subscription.unsubscribe;
+    if (dropped) { unsubscribe(); return reply; }
+    reply.hijack();
+    releaseHttp(request);
+    if (!trackEventStream(reply.raw, close)) return reply;
+    active = true;
+    onActiveSseChanged(1);
+    reply.raw.setHeader('Access-Control-Allow-Origin', '*');
+    reply.raw.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    reply.raw.setHeader('Cache-Control', 'no-cache, no-transform');
+    reply.raw.setHeader('Referrer-Policy', 'no-referrer');
+    reply.raw.setHeader('X-Accel-Buffering', 'no');
+    reply.raw.write(': ready\n\n');
+    void subscription.closed.then(close, close);
+    keepalive = setInterval(() => {
+      if (!dropped && !reply.raw.write(': keepalive\n\n')) close();
+    }, KEEPALIVE_MS);
+    lifetime = setTimeout(close, READER_STREAM_LIFETIME_MS);
+    return reply;
   });
 
   app.get('/v1/reader-commands/stream', {

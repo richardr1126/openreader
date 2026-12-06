@@ -41,8 +41,10 @@ function normalizeVoiceOverride(value: unknown): DocumentVoiceOverride | undefin
     && rec.voiceSpeed <= MODEL_SPEED_MAX
     ? rec.voiceSpeed
     : undefined;
-  if (voice === undefined && voiceSpeed === undefined) return undefined;
+  const scope = rec.scope === 'document' ? 'document' : undefined;
+  if (voice === undefined && voiceSpeed === undefined && !scope) return undefined;
   return {
+    ...(scope ? { scope } : {}),
     providerRef,
     ttsModel,
     ...(voice !== undefined ? { voice } : {}),

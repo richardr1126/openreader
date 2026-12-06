@@ -1,0 +1,9 @@
+/* The HTML reader's default segment and word intensities. This stylesheet
+   targets only the extension's range names and never restyles the page. */
+::highlight(openreader-canonical-segment) { background-color: color-mix(in srgb, #ef4444 22%, transparent); }
+::highlight(openreader-canonical-word) { background-color: color-mix(in srgb, #ef4444 55%, transparent); }
+
+@media (prefers-color-scheme: dark) {
+  ::highlight(openreader-canonical-segment) { background-color: color-mix(in srgb, #f87171 22%, transparent); }
+  ::highlight(openreader-canonical-word) { background-color: color-mix(in srgb, #f87171 55%, transparent); }
+}

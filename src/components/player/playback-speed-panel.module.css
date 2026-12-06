@@ -1,0 +1,32 @@
+.panel {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.title {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.readings {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.slider {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.help {
+  max-width: 12rem;
+  margin: 0;
+  color: var(--soft);
+  font-size: 11px;
+  line-height: 1.375;
+}
