@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { EXTENSION_RETURN_PATH } from '@/lib/shared/extension-consent';
 import { Analytics } from '@vercel/analytics/next';
 import {
   CONSENT_CHANGED_EVENT,
@@ -11,7 +12,7 @@ import {
 // The script stays loaded after consent is withdrawn, so every event checks
 // the current consent before it is sent.
 function dropWithoutConsent<T>(event: T): T | null {
-  return isAnalyticsAllowed(getConsentState()) ? event : null;
+  return window.location.pathname !== EXTENSION_RETURN_PATH && isAnalyticsAllowed(getConsentState()) ? event : null;
 }
 
 export function ConsentAwareAnalytics() {
@@ -20,7 +21,7 @@ export function ConsentAwareAnalytics() {
 
   useEffect(() => {
     const sync = () => {
-      setEnabled(isAnalyticsAllowed(getConsentState()));
+      setEnabled(window.location.pathname !== EXTENSION_RETURN_PATH && isAnalyticsAllowed(getConsentState()));
       setReady(true);
     };
 
