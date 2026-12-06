@@ -35,3 +35,22 @@ Where the model supports cloning, users can [create their own voice](/guide/voic
 | `input_references` | Public HTTPS addresses. |
 
 Never put credentials in it. Your value is the default; users can replace it under **Advanced model options**. Changing model returns to that model's default.
+
+## Seed it at deploy time
+
+Add this provider entry to your [runtime JSON seed](/reference/environment-variables#runtime-json-seed). It creates the provider only if that slug does not already exist.
+
+```json
+{
+  "version": 1,
+  "providers": [
+    {
+      "slug": "openrouter-main",
+      "displayName": "OpenRouter",
+      "providerType": "openrouter",
+      "defaultModel": "fish-audio/s2.1-pro-free:free",
+      "apiKey": "REPLACE_WITH_OPENROUTER_KEY"
+    }
+  ]
+}
+```

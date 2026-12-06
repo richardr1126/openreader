@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
+import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
+import { fetchComputeLimitPolicy } from '../../src/jobs/compute-limit-policy-broker';
 import type { TtsPlaybackSegmentMetadata, TtsPlaybackStorage } from '../../src/playback/storage';
 import { ProviderCapacityWaitTimeoutError } from '../../src/jobs/provider-capacity';
 
 const mocks = vi.hoisted(() => ({
-  generateTTSBuffer: vi.fn<(request?: unknown, signal?: AbortSignal) => Promise<Buffer>>(),
+  generateTTSBuffer: vi.fn<(request?: unknown, signal?: AbortSignal, generation?: WorkerGenerationSettings) => Promise<Buffer>>(),
 }));
 
 vi.mock('@openreader/tts/generate', () => ({
@@ -54,6 +57,7 @@ function errorSidecar(): TtsPlaybackSegmentMetadata {
 async function generate(input: {
   sidecar: TtsPlaybackSegmentMetadata | null;
   retryErroredSegments?: boolean;
+  generation?: WorkerGenerationSettings;
   acquireProviderCapacity?: () => Promise<() => Promise<void>>;
   text?: string;
   sourceTexts?: string[];
@@ -61,6 +65,8 @@ async function generate(input: {
   speechText?: { citations: boolean; brackets: 'off' | 'both' };
   count?: number;
   texts?: string[];
+  onSidecar?: (metadata: TtsPlaybackSegmentMetadata) => void;
+  onOwnershipRead?: (metadata: TtsPlaybackSegmentMetadata | null) => TtsPlaybackSegmentMetadata | null;
 }) {
   let sidecar = input.sidecar;
   // Later segments of a multi-segment run keep their own records.
@@ -68,8 +74,12 @@ async function generate(input: {
   const first = input.ordinal ?? 0;
   const playbackStorage = {
     artifacts: {
-      readSegmentMetadata: vi.fn(async ({ ordinal }: { ordinal: number }) => (ordinal === first ? sidecar : others.get(ordinal) ?? null)),
+      readSegmentMetadata: vi.fn(async ({ ordinal }: { ordinal: number }, options?: { strict?: boolean }) => {
+        const current = ordinal === first ? sidecar : others.get(ordinal) ?? null;
+        return options?.strict && input.onOwnershipRead ? input.onOwnershipRead(current) : current;
+      }),
       putSegmentMetadata: vi.fn(async (metadata: TtsPlaybackSegmentMetadata) => {
+        input.onSidecar?.(metadata);
         if (metadata.ordinal === first) sidecar = metadata;
         else others.set(metadata.ordinal, metadata);
         return 'sidecar-key';
@@ -116,7 +126,8 @@ async function generate(input: {
     putAudioObject: vi.fn(async () => undefined),
     audioObjectExists: vi.fn(async () => false),
     playbackStorage,
-    synthesisTimeoutMs: 30_000,
+    synthesisTimeoutMs: input.generation?.ttsUpstreamTimeoutMs ?? 30_000,
+    generationSettings: input.generation,
     retryErroredSegments: input.retryErroredSegments,
     ...(input.acquireProviderCapacity ? { acquireProviderCapacity: input.acquireProviderCapacity } : {}),
     onSegmentCompleted,
@@ -129,6 +140,84 @@ describe('playback segment retries', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.generateTTSBuffer.mockResolvedValue(Buffer.from('mp3'));
+  });
+
+  test('renews ownership while waiting for capacity beyond the original lease', async () => {
+    const writes: TtsPlaybackSegmentMetadata[] = [];
+    let giveCapacity!: (release: () => Promise<void>) => void;
+    const capacity = new Promise<() => Promise<void>>((resolve) => { giveCapacity = resolve; });
+    await import('../../src/jobs/playback/segment-generation');
+    vi.useFakeTimers();
+    try {
+      const run = generate({
+        sidecar: null, acquireProviderCapacity: () => capacity,
+        onSidecar: (metadata) => writes.push(metadata),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      const original = writes[0]!;
+      expect(original.status).toBe('generating');
+      await vi.advanceTimersByTimeAsync(65_000);
+      const current = writes.at(-1)!;
+      expect(current.leaseOwnerId).toBe(original.leaseOwnerId);
+      expect(current.leaseExpiresAt).toBeGreaterThan(Date.now());
+      expect(Date.now()).toBeGreaterThan(original.leaseExpiresAt!);
+      giveCapacity(async () => undefined);
+      await expect(run.then((result) => result.sidecar())).resolves.toMatchObject({ status: 'completed' });
+      const writeCount = writes.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(writes).toHaveLength(writeCount);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('retries publication when ownership could not be read after synthesis', async () => {
+    const writes: TtsPlaybackSegmentMetadata[] = [];
+    const failure = new Error('storage unavailable');
+    await expect(generate({
+      sidecar: null, onSidecar: (metadata) => writes.push(metadata),
+      onOwnershipRead: () => { throw failure; },
+    })).rejects.toMatchObject({ cause: failure });
+    expect(writes.map((metadata) => metadata.status)).toEqual(['generating', 'generating']);
+  });
+
+  test('does not report success if the replacing lease expires without an outcome', async () => {
+    await expect(generate({
+      sidecar: null,
+      onOwnershipRead: (current) => current && { ...current, leaseOwnerId: 'successor', leaseExpiresAt: 1 },
+    })).rejects.toThrow('Unable to publish playback segment metadata');
+  });
+
+  test('adopts the replacement owner’s completed audio instead of overwriting it', async () => {
+    const result = await generate({
+      sidecar: null,
+      onOwnershipRead: (current) => current && { ...current, status: 'completed', leaseOwnerId: null },
+    });
+    expect(result.onSegmentCompleted).toHaveBeenCalledOnce();
+    expect(result.onSegmentErrored).not.toHaveBeenCalled();
+  });
+
+  test('applies the broker generation settings when synthesizing a segment', async () => {
+    const generation = {
+      ttsUpstreamTimeoutMs: 19_000,
+      ttsUpstreamMaxRetries: 4,
+      ttsCacheMaxSizeBytes: 128 * 1024,
+      ttsCacheTtlMs: 6000,
+    };
+    vi.stubEnv('COMPUTE_CREDENTIAL_BROKER_URL', 'https://openreader.example/api/internal/compute/tts-credentials');
+    vi.stubEnv('COMPUTE_CREDENTIAL_BROKER_TOKEN', 'worker-broker-token');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      policy: cloneComputeLimitPolicyDocument(),
+      generation,
+    })));
+    try {
+      const current = await fetchComputeLimitPolicy();
+      await generate({ sidecar: null, generation: current.generation });
+      expect(mocks.generateTTSBuffer).toHaveBeenCalledWith(expect.anything(), expect.any(AbortSignal), generation);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 
   test('keeps an error sidecar as skipped silence unless a retry is requested', async () => {

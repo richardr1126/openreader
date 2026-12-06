@@ -13,6 +13,7 @@ import { logDegraded } from '@/lib/server/errors/logging';
 import { validateProviderType, validateSlug } from '@/lib/server/admin/providers';
 import { parseAccountEmailSettingsSeed, seedAccountEmailSettings, type AccountEmailSettingsSeed } from '@/lib/server/admin/email-settings';
 import { parseGutendexSettingsSeed, seedGutendexSettings, type GutendexSettingsSeed } from '@/lib/server/admin/gutendex-settings';
+import { parseScheduledTasksSeed, seedScheduledTasks, type ScheduledTasksSeed } from '@/lib/server/tasks/seed';
 import type { TtsProviderId } from '@openreader/tts/provider-catalog';
 
 /**
@@ -23,6 +24,7 @@ import type { TtsProviderId } from '@openreader/tts/provider-catalog';
  *     - providers: optional shared providers seed list
  *     - accountEmail: optional Resend delivery configuration
  *     - gutendex: optional Project Gutenberg catalog server and API key
+ *     - scheduledTasks: optional initial maintenance task settings
  *  2) First-provider env seed: if providers were not supplied in JSON and
  *     no provider rows exist, seed default-openai from API_KEY/API_BASE and
  *     use API_MODEL_NAME for its default model when provided.
@@ -52,6 +54,7 @@ type ServerSeedDocument = {
   providers?: SeedProviderInput[];
   accountEmail?: AccountEmailSettingsSeed;
   gutendex?: GutendexSettingsSeed;
+  scheduledTasks?: ScheduledTasksSeed;
 };
 
 type ParsedSeedResult = {
@@ -61,7 +64,7 @@ type ParsedSeedResult = {
 
 let seedPromise: Promise<void> | null = null;
 
-export async function ensureAdminSeed(): Promise<void> {
+export async function ensureAdminSeed(): Promise<boolean> {
   if (!seedPromise) {
     seedPromise = runSeed().catch((error) => {
       logDegraded(serverLogger, {
@@ -76,8 +79,10 @@ export async function ensureAdminSeed(): Promise<void> {
   }
   try {
     await seedPromise;
+    return true;
   } catch {
-    // Already logged. Don't surface to callers — admin layer is best-effort.
+    // Already logged. Best-effort callers may ignore the result.
+    return false;
   }
 }
 
@@ -98,6 +103,10 @@ async function runSeed(): Promise<void> {
 
   if (parsedSeed?.seed.gutendex) {
     await seedGutendexSettings(parsedSeed.seed.gutendex);
+  }
+
+  if (parsedSeed?.seed.scheduledTasks) {
+    await seedScheduledTasks(parsedSeed.seed.scheduledTasks);
   }
 
   if (shouldUseEnvProviderFallback(parsedSeed?.hasProvidersSection ?? false)) {
@@ -142,7 +151,7 @@ function parseRuntimeSeedDocument(raw: string): ParsedSeedResult {
   }
 
   const record = parsed as Record<string, unknown>;
-  const allowedTopLevel = new Set(['version', 'runtimeConfig', 'providers', 'accountEmail', 'gutendex']);
+  const allowedTopLevel = new Set(['version', 'runtimeConfig', 'providers', 'accountEmail', 'gutendex', 'scheduledTasks']);
   const unknownTopLevel = Object.keys(record).filter((key) => !allowedTopLevel.has(key));
   if (unknownTopLevel.length > 0) {
     throw new Error(`Seed JSON contains unknown top-level keys: ${unknownTopLevel.join(', ')}`);
@@ -174,6 +183,9 @@ function parseRuntimeSeedDocument(raw: string): ParsedSeedResult {
   const gutendex = record.gutendex === undefined
     ? undefined
     : parseGutendexSettingsSeed(record.gutendex);
+  const scheduledTasks = record.scheduledTasks === undefined
+    ? undefined
+    : parseScheduledTasksSeed(record.scheduledTasks);
 
   return {
     seed: {
@@ -182,6 +194,7 @@ function parseRuntimeSeedDocument(raw: string): ParsedSeedResult {
       ...(providers ? { providers } : {}),
       ...(accountEmail ? { accountEmail } : {}),
       ...(gutendex ? { gutendex } : {}),
+      ...(scheduledTasks ? { scheduledTasks } : {}),
     },
     hasProvidersSection: Object.prototype.hasOwnProperty.call(record, 'providers'),
   };

@@ -21,3 +21,22 @@ Both models offer 30 voices; new setups use **Zephyr**. **Custom voice ID** acce
 DeepInfra is no longer offered, and its saved providers and keys are removed on upgrade. Existing audio still plays. Add Google AI Studio or another provider to generate more.
 
 See [Google's speech documentation](https://ai.google.dev/gemini-api/docs/speech-generation).
+
+## Seed it at deploy time
+
+Add this provider entry to your [runtime JSON seed](/reference/environment-variables#runtime-json-seed). It creates the provider only if that slug does not already exist.
+
+```json
+{
+  "version": 1,
+  "providers": [
+    {
+      "slug": "google-ai-studio",
+      "displayName": "Google AI Studio",
+      "providerType": "google-ai-studio",
+      "defaultModel": "gemini-3.8-flash-tts",
+      "apiKey": "REPLACE_WITH_GOOGLE_KEY"
+    }
+  ]
+}
+```

@@ -1,3 +1,4 @@
+import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
 import type { generateTTSBuffer } from '@openreader/tts/generate';
 import type { TTSSegmentSettings } from '@openreader/tts/types';
 import type { resolveTtsCredentialsFromBroker } from '../tts-credential-broker';
@@ -55,6 +56,7 @@ export interface TtsVoicePreviewDeps {
     signal?: AbortSignal;
   }) => Promise<() => Promise<void>>;
   synthesisTimeoutMs: number;
+  getGenerationSettings?: () => WorkerGenerationSettings;
 }
 
 /**
@@ -81,7 +83,8 @@ export async function synthesizeTtsVoicePreview(
   const release = deps.acquireProviderCapacity
     ? await deps.acquireProviderCapacity({ providerRef: creds.providerRef, characters: text.length, signal })
     : async () => undefined;
-  const timeoutMs = Math.min(deps.synthesisTimeoutMs, limits.timeoutMs);
+  const generation = deps.getGenerationSettings?.();
+  const timeoutMs = Math.min(generation?.ttsUpstreamTimeoutMs ?? deps.synthesisTimeoutMs, limits.timeoutMs);
   try {
     const audio = await withAbortableTimeout(
       (synthesisSignal) => deps.synthesize({
@@ -97,7 +100,7 @@ export async function synthesizeTtsVoicePreview(
         ...(settings.voiceCustomization ? { voiceCustomization: settings.voiceCustomization } : {}),
         apiKey: creds.apiKey,
         baseUrl: creds.baseUrl ?? undefined,
-      }, synthesisSignal, { ttsUpstreamTimeoutMs: timeoutMs }),
+      }, synthesisSignal, { ...generation, ttsUpstreamTimeoutMs: timeoutMs }),
       timeoutMs,
       'tts voice preview synthesis',
       signal,

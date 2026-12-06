@@ -108,11 +108,11 @@ These tune how the worker calls providers. The defaults suit most installs.
 | --- | --- | --- | --- |
 | **Background generation** | `ttsPlaybackBackgroundExtent` | Current section | How far generation continues after the reader stops reporting its position: to the end of the page or chapter, or of the whole document. |
 | **Retry attempts** | `ttsUpstreamMaxRetries` | 2 | How many times a failed provider request (429 or 5xx) is retried before the segment fails. |
-| **Upstream timeout** | `ttsUpstreamTimeoutMs` | 285000 ms | How long to wait for a provider response. |
+| **Upstream timeout** | `ttsUpstreamTimeoutMs` | Worker fallback | Caps playback synthesis, including waiting for the provider. See [legacy worker overrides](/reference/environment-variables#legacy-worker-setting-overrides). |
 | **Audio cache size** | `ttsCacheMaxSizeBytes` | 256 MB | The worker's in-memory cache of recently generated audio. |
 | **Audio cache TTL** | `ttsCacheTtlMs` | 30 minutes | How long audio stays in that cache. |
 
-The cache is in memory and only affects speed. Generated audio is kept in object storage either way.
+The cache is in memory and only affects speed. Generated document audio is kept in object storage either way. The worker loads saved generation settings on its next policy refresh. **Worker jobs** below the cache controls sets alignment and PDF timeouts, PDF attempts and the stale-operation age.
 
 ## Self-hosted provider addresses
 
@@ -156,10 +156,10 @@ With [Fish Audio](/configure/tts-provider-guides/fish-audio), or an [OpenRouter]
 
 ## Seed a provider from the environment
 
-Set `API_BASE`, `API_KEY`, or both, and OpenReader adds a **OpenAI-compatible server** provider (slug `default-openai`) when it starts with no providers. `API_MODEL_NAME` sets its model (default `kokoro`).
+Prefer a [JSON runtime seed](/reference/environment-variables#runtime-json-seed) with the exact `providerType`. For older deployments, set `API_BASE`, `API_KEY`, or both, and OpenReader adds a **OpenAI-compatible server** provider (slug `default-openai`) when it starts with no providers. `API_MODEL_NAME` sets its model (default `kokoro`).
 
 - After that, edit it in the admin panel. Changing the variables does nothing.
 - If you delete it and no provider remains, the next start adds it again. Remove the variables too.
-- A `providers` list in a [runtime seed](/reference/environment-variables#runtime-json-seed) replaces these variables.
+- If the runtime seed contains a `providers` key, even `"providers": []`, these variables are ignored.
 
 The [Docker Compose](/deploy/docker-compose) examples seed a Kokoro-FastAPI provider, and the [desktop app](/desktop-app) seeds the built-in Kokoro.

@@ -40,6 +40,19 @@ model code are never size debt.
 Keep structural moves separate from dead-code deletion and from behavior
 changes, and cover complex logic with tests before moving it.
 
+## Runtime seeds and worker settings
+
+Runtime seeds fill missing rows only. Scheduled task seeds use registry keys
+and the same editable settings validation as Maintenance, then insert before
+the scheduler fills in defaults. Existing rows are never rewritten.
+
+Put operator-editable generation, cache and job policy in admin settings.
+The worker refreshes explicit stored overrides through the existing compute
+policy broker; legacy worker environment values remain fallbacks, not a competing
+configuration source. Keep connection, secret and startup infrastructure
+settings in the environment. Changing sign-in provider configuration is a
+separate auth design, not a runtime seed change.
+
 ## Compatibility register
 
 Every retained compatibility path has an owner, a reason and a removal

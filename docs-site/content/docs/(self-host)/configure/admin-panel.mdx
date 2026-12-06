@@ -81,7 +81,7 @@ Leave both unset: existing administrators keep their role. `ADMIN_EMAILS` is no 
 Some admin settings can be given starting values at deploy time:
 
 - `API_BASE`, `API_KEY` and `API_MODEL_NAME` create one shared provider while there are none (see [TTS Providers](/configure/tts-providers#seed-a-provider-from-the-environment)).
-- `RUNTIME_SEED_JSON` or `RUNTIME_SEED_JSON_PATH` seeds instance settings, compute limits, shared providers, account email and the Project Gutenberg server (see [Environment Variables](/reference/environment-variables#runtime-json-seed)).
+- `RUNTIME_SEED_JSON` or `RUNTIME_SEED_JSON_PATH` seeds instance settings, compute limits, shared providers, account email, the Project Gutenberg server and scheduled tasks (see [Environment Variables](/reference/environment-variables#runtime-json-seed)).
 
 Seeds run on every start but only fill in what is missing, so a value set in the admin panel always wins. Each instance setting shows where its value came from: **From seed**, **From env** or **Set by admin**.
 

@@ -1,3 +1,4 @@
+import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS } from '../../infrastructure/config';
 import type { TtsPlaybackJobRequest, TtsPlaybackJobResult, TtsPlaybackProgress } from '../../operations/contracts';
 import type { JobExecution } from '../../operations/types';
 import {
@@ -21,7 +22,6 @@ const CURSOR_STALE_MS = 15_000;
 // Whole-document exports are throughput-bound, not latency-bound: a slow
 // (for example CPU-only) provider must not turn long segments into silence
 // just because live playback wants a tight per-segment timeout.
-const DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS = 120_000;
 
 function playbackSectionKey(locator: unknown, readerType: 'pdf' | 'epub' | 'html'): string | null {
   if (!locator || typeof locator !== 'object') return null;
@@ -361,6 +361,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           () => generationController.abort(new Error('Playback generation was superseded or paused')),
         ).catch(() => () => undefined);
       try {
+        const generation = input.getGenerationSettings?.();
         await generateExplicitTtsPlaybackSegments({
           request: parsed,
           sessionInstanceId,
@@ -374,9 +375,11 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           readAudioObject: async (key) => Buffer.from(await input.storage.readObject(key)),
           cacheEpoch,
           getCurrentCacheEpoch: readCurrentCacheEpoch,
-          synthesisTimeoutMs: forceDocumentExtent
+          synthesisTimeoutMs: generation?.ttsUpstreamTimeoutMs ?? (forceDocumentExtent
             ? Math.max(input.ttsPlaybackSegmentTimeoutMs, DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS)
-            : Math.max(input.ttsPlaybackSegmentTimeoutMs, 1_000),
+            : Math.max(input.ttsPlaybackSegmentTimeoutMs, 1_000)),
+          generationSettings: generation,
+          whisperTimeoutMs: input.whisperTimeoutMs,
           signal: generationSignal,
           attempt,
           retryErroredSegments,

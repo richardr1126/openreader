@@ -28,3 +28,21 @@ Audio player speed works with every model.
 
 </Accordion>
 </Accordions>
+
+## Seed it at deploy time
+
+Add this provider entry to your [runtime JSON seed](/reference/environment-variables#runtime-json-seed). It creates the provider only if that slug does not already exist.
+
+```json
+{
+  "version": 1,
+  "providers": [
+    {
+      "slug": "replicate-main",
+      "displayName": "Replicate",
+      "providerType": "replicate",
+      "apiKey": "REPLACE_WITH_REPLICATE_KEY"
+    }
+  ]
+}
+```

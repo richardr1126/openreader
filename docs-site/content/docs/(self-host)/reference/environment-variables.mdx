@@ -162,11 +162,6 @@ The defaults suit most installs. With the embedded worker, set these in the app'
 | `PORT` | `8081` | Standalone worker port. Platforms usually set it. (The app image uses `3003` for itself.) |
 | `COMPUTE_WORKER_HOST` | `127.0.0.1` embedded, `0.0.0.0` standalone | Listening address. The Docker image sets `0.0.0.0` so port `8081` can be published. |
 | `COMPUTE_LOG_LEVEL` | `info` | Worker log level. |
-| `COMPUTE_WHISPER_TIMEOUT_MS` | `30000` | Word-timing alignment timeout. |
-| `COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS` | the Whisper timeout | Timeout for generating one segment. |
-| `COMPUTE_PDF_TIMEOUT_MS` | `300000` | PDF layout analysis timeout. |
-| `COMPUTE_PDF_JOB_ATTEMPTS` | `3` | Maximum deliveries per PDF layout job, including recovery after a worker stops. |
-| `COMPUTE_OP_STALE_MS` | 30 minutes, or 4× the Whisper or PDF timeout if longer | When an unfinished operation may be replaced. |
 | `COMPUTE_PREWARM_MODELS` | `false` | Download models at startup instead of on first use. |
 | `WHISPER_MODEL_BASE_URL` | Hugging Face | Mirror for Whisper model files. |
 | `PDF_LAYOUT_MODEL_BASE_URL` | Hugging Face | Mirror for PDF layout model files. |
@@ -178,6 +173,20 @@ The defaults suit most installs. With the embedded worker, set these in the app'
 | `FFMPEG_BIN` | see below | The ffmpeg used for audio conversion, timing and audiobook export. |
 
 `FFMPEG_BIN` is set to a pinned LGPL build in the published images and the desktop app, and to the `ffmpeg-static` dependency by `pnpm dev`/`pnpm start`. Otherwise `ffmpeg` is taken from `PATH`.
+
+### Legacy worker setting overrides
+
+Use **Settings → Admin → Providers** or the corresponding `runtimeConfig` seed keys for job tuning. A saved value wins; a worker still reads these variables when no override is saved. The worker applies stored changes on its next policy refresh, or when it wakes for work after disconnecting for inactivity.
+
+| Legacy variable | Admin seed key | Fallback if unset | Purpose |
+| --- | --- | --- | --- |
+| `COMPUTE_WHISPER_TIMEOUT_MS` | `computeWhisperTimeoutMs` | `30000` | Word-timing alignment timeout. |
+| `COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS` | `ttsUpstreamTimeoutMs` | the Whisper timeout | Timeout for generating one segment. |
+| `COMPUTE_PDF_TIMEOUT_MS` | `computePdfTimeoutMs` | `300000` | PDF layout analysis timeout. |
+| `COMPUTE_PDF_JOB_ATTEMPTS` | `computePdfJobAttempts` | `3` | Maximum deliveries per PDF layout job, including recovery after a worker stops. |
+| `COMPUTE_OP_STALE_MS` | `computeOpStaleMs` | 30 minutes, or 4× the Whisper or PDF timeout if longer | When an unfinished operation may be replaced. |
+
+The segment timeout now uses the generation setting `ttsUpstreamTimeoutMs`. When neither it nor the segment variable is set, the worker retains the previous behavior: the legacy Whisper timeout (30 seconds by default), with a two-minute floor for full-document background generation. Voice samples and API speech still have their own clip limits.
 
 ### Embedded services
 
@@ -236,7 +245,10 @@ Seeds fill in admin settings at deploy time. Give the JSON inline in `RUNTIME_SE
       "defaultModel": "kokoro",
       "enabled": true
     }
-  ]
+  ],
+  "scheduledTasks": {
+    "expire-anonymous-users": { "enabled": true, "intervalMs": 86400000 }
+  }
 }
 ```
 
@@ -248,11 +260,12 @@ Include only what you want to change. [`examples/openreader-seed.json`](https://
 | `runtimeConfig` | [Access and feature](/configure/instance-settings), [provider](/configure/tts-providers#reader-choices) and [limit](/configure/compute-rate-limiting) settings, by key. `computeLimitPolicies` must be a complete policy; copy it from the example. |
 | `providers` | Shared providers. When present, even as `[]`, the `API_*` variables are ignored. |
 | `accountEmail` | [Resend settings](/configure/auth#account-email). `enabled`, `senderName`, `senderEmail` and `apiKey` are required; `replyTo` may be `null`. |
+| `scheduledTasks` | Settings → Admin → Maintenance tasks by key. Each entry can set `enabled`, `intervalMs`, or both. Explicit intervals must be at least 60,000 ms on self-hosted installs and 86,400,000 ms on Vercel. |
 | `gutendex` | A [Project Gutenberg](/configure/instance-settings#project-gutenberg) catalog server. `serverUrl` is required, and must be HTTPS when `apiKey` is set. `enabled` defaults to `true`. |
 
 How seeds behave:
 
-- **They only fill gaps.** A value an admin has set is never overwritten.
+- **They only fill gaps.** Existing rows are never overwritten, including scheduled tasks that already have default settings. Change those from Maintenance instead.
 - **They run on every start.** A setting an admin reset, or a seeded provider an admin deleted, comes back on the next start. Remove it from the seed first.
 - **An invalid seed does not stop startup.** The problem is logged. A seed that cannot be parsed applies nothing. A bad `runtimeConfig` key or value also skips the providers and everything after it.
 
@@ -266,3 +279,5 @@ Leave these unset.
 | --- | --- |
 | `DESKTOP_LAUNCH_TOKEN` | The [desktop app](/desktop-app), which generates one on every launch to sign in its owner. |
 | `RICHARDRDEV_PRODUCTION` | The official instance at `openreader.richardr.dev`: its label, privacy notice and US-only access. |
+
+The older `USE_ANONYMOUS_AUTH_SESSIONS=true` flag only seeds `runtimeConfig.allowAnonymousSessions` when no value exists. Use the JSON key for new deployments. It does not switch on the task that deletes idle guest accounts; seed that task separately if needed.

@@ -311,7 +311,7 @@ export function registerPlaybackJobRoutes(
   context: ComputeWorkerRouteContext,
   controller: PlaybackSessionController,
 ): void {
-  const { app, deps, playbackStorage, ensureOrphanedOpRecovery, opStaleMs } = context;
+  const { app, deps, playbackStorage, ensureOrphanedOpRecovery } = context;
   app.post('/v1/tts-playback/sessions/jobs', {
     schema: {
       body: jsonSchema(ttsPlaybackOperationCreateSchema),
@@ -392,7 +392,7 @@ export function registerPlaybackJobRoutes(
     // A stale in-flight plan is abandoned. Reporting it would make callers wait
     // forever; null lets a caller that may create one replace it.
     if (isInflightStatus(operation.status) && !shouldReuseExistingOperation({
-      current: operation, requestKind: operation.kind, now: Date.now(), opStaleMs,
+      current: operation, requestKind: operation.kind, now: Date.now(), opStaleMs: context.opStaleMs,
     })) return null;
     return toComputeOperation(operation);
   });

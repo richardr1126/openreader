@@ -32,9 +32,44 @@ export interface TtsSynthesisConsumeResponse {
   } | null;
 }
 
+export const WORKER_GENERATION_SETTING_KEYS = [
+  'ttsUpstreamTimeoutMs', 'ttsUpstreamMaxRetries', 'ttsCacheMaxSizeBytes', 'ttsCacheTtlMs',
+] as const;
+
+export type WorkerGenerationSettings = Partial<Record<typeof WORKER_GENERATION_SETTING_KEYS[number], number>>;
+
+export const WORKER_JOB_SETTING_KEYS = [
+  'computeWhisperTimeoutMs', 'computePdfTimeoutMs', 'computePdfJobAttempts', 'computeOpStaleMs',
+] as const;
+export type WorkerJobSettings = Partial<Record<typeof WORKER_JOB_SETTING_KEYS[number], number>>;
+
+export const MAX_WORKER_TIMEOUT_MS = 2_147_483_647;
+const workerTimerKeys = new Set<string>(['ttsUpstreamTimeoutMs', 'computeWhisperTimeoutMs', 'computePdfTimeoutMs']);
+
+function parseWorkerSettings<K extends string>(value: unknown, keys: readonly K[]): Partial<Record<K, number>> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const settings: Partial<Record<K, number>> = {};
+  for (const key of keys) {
+    if (!Object.hasOwn(raw, key)) continue;
+    const setting = raw[key];
+    if (typeof setting !== 'number' || !Number.isSafeInteger(setting) || setting <= 0
+      || (workerTimerKeys.has(key) && setting > MAX_WORKER_TIMEOUT_MS)) return null;
+    settings[key] = setting;
+  }
+  return settings;
+}
+
+export const parseWorkerGenerationSettings = (value: unknown): WorkerGenerationSettings | null =>
+  parseWorkerSettings(value, WORKER_GENERATION_SETTING_KEYS);
+export const parseWorkerJobSettings = (value: unknown): WorkerJobSettings | null =>
+  parseWorkerSettings(value, WORKER_JOB_SETTING_KEYS);
+
 export interface ComputeLimitPolicyBrokerResponse {
   policy: import('./compute-limits').ComputeLimitPolicyDocument;
   policyVersion: number;
+  generation?: WorkerGenerationSettings;
+  jobs?: WorkerJobSettings;
 }
 
 export interface ComputeAdmissionTerminalRequest {

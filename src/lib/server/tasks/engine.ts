@@ -4,6 +4,7 @@ import { db } from '@openreader/database';
 import { scheduledTasks } from '@openreader/database/schema';
 import { serverLogger } from '@/lib/server/logger';
 import { logDegraded } from '@/lib/server/errors/logging';
+import { ensureAdminSeed } from '@/lib/server/admin/seed';
 import { TASK_REGISTRY } from './registry';
 import type { TaskContext, TaskDef, TaskRegistry, TaskRunStatus } from './types';
 import { getComputeWorkerClient } from '@/lib/server/compute-worker/client';
@@ -23,6 +24,8 @@ const DEFAULT_TASK_MAX_RUN_MS = 45_000;
  * rows (including user-edited interval/enabled) are left untouched.
  */
 async function ensureTaskRows(registry: TaskRegistry = TASK_REGISTRY): Promise<void> {
+  // On a fresh database, the configured seed gets first claim on task rows.
+  if (registry === TASK_REGISTRY && !await ensureAdminSeed()) return;
   const now = Date.now();
   const rows = Object.entries(registry).map(([key, def]) => ({
     key, enabled: def.defaultEnabled ?? true, intervalMs: def.defaultIntervalMs,

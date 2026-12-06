@@ -1,3 +1,5 @@
+export const DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS = 120_000;
+
 const DEFAULT_COMPUTE_WHISPER_TIMEOUT_MS = 30_000;
 const DEFAULT_COMPUTE_PDF_TIMEOUT_MS = 300_000;
 const DEFAULT_COMPUTE_PDF_HARD_CAP_MS = 24 * 60 * 60 * 1000;
@@ -67,7 +69,6 @@ export function buildLoggerConfig(): boolean | Record<string, unknown> {
 }
 
 let timeoutConfigCache: ComputeTimeoutConfig | null = null;
-let opStaleMsCache: number | null = null;
 
 export function getComputeTimeoutConfig(): ComputeTimeoutConfig {
   if (timeoutConfigCache) return timeoutConfigCache;
@@ -81,14 +82,14 @@ export function getComputeTimeoutConfig(): ComputeTimeoutConfig {
   return timeoutConfigCache;
 }
 
-export function getComputeOpStaleMs(): number {
-  if (typeof opStaleMsCache === 'number') return opStaleMsCache;
-  const config = getComputeTimeoutConfig();
-  opStaleMsCache = readPositiveIntEnv(
+export function getComputeOpStaleMs(
+  whisperTimeoutMs: number,
+  pdfTimeoutMs: number,
+): number {
+  return readPositiveIntEnv(
     'COMPUTE_OP_STALE_MS',
-    Math.max(DEFAULT_COMPUTE_OP_STALE_MIN_MS, Math.max(config.whisperTimeoutMs, config.pdfTimeoutMs) * 4),
+    Math.max(DEFAULT_COMPUTE_OP_STALE_MIN_MS, Math.max(whisperTimeoutMs, pdfTimeoutMs) * 4),
   );
-  return opStaleMsCache;
 }
 
 export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {

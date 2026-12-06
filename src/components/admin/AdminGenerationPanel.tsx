@@ -72,12 +72,19 @@ export function AdminGenerationPanel() {
           />
         </SettingRow>
         {number({ key: 'ttsUpstreamMaxRetries', label: 'Retry attempts', icon: <RefreshIcon />, info: 'Times a failed provider request is retried before the segment fails.' })}
-        {number({ key: 'ttsUpstreamTimeoutMs', label: 'Upstream timeout', icon: <ClockIcon />, unit: 'ms' })}
+        {number({ key: 'ttsUpstreamTimeoutMs', label: 'Upstream timeout', icon: <ClockIcon />, unit: 'ms', info: 'Caps synthesis for a playback segment. The worker keeps its deployment fallback until a value is saved.' })}
       </Section>
 
       <Section title="Worker audio cache" variant="group">
         {number({ key: 'ttsCacheMaxSizeBytes', label: 'Audio cache size', icon: <DatabaseIcon />, info: 'In-memory cache of recently generated audio on the worker.', unit: 'bytes' })}
         {number({ key: 'ttsCacheTtlMs', label: 'Audio cache TTL', icon: <HourglassIcon />, unit: 'ms' })}
+      </Section>
+
+      <Section title="Worker jobs" variant="group" footer="Saved overrides take effect on the worker’s next policy refresh. Existing env overrides still apply when no setting is saved.">
+        {number({ key: 'computeWhisperTimeoutMs', label: 'Whisper alignment timeout', icon: <ClockIcon />, unit: 'ms' })}
+        {number({ key: 'computePdfTimeoutMs', label: 'PDF idle timeout', icon: <ClockIcon />, unit: 'ms', info: 'Time a PDF layout can go without progress before timing out.' })}
+        {number({ key: 'computePdfJobAttempts', label: 'PDF layout attempts', icon: <RefreshIcon />, info: 'Total delivery attempts for a PDF layout job, including its first attempt.' })}
+        {number({ key: 'computeOpStaleMs', label: 'Stale operation age', icon: <HourglassIcon />, unit: 'ms' })}
       </Section>
 
       {saveBar}

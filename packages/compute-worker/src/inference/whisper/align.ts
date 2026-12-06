@@ -54,6 +54,7 @@ export function goertzelPower(samples: Float32Array, coeff: number): number {
 }
 
 interface WhisperAlignmentOptions {
+  timeoutMs?: number;
   lang?: string;
   onModelDownloadProgress?: ModelDownloadProgressHandler;
   shouldStart?: () => boolean | Promise<boolean>;
@@ -312,13 +313,11 @@ function computeLogMelSpectrogram(audioSamples: Float32Array): ort.Tensor {
   return new ort.Tensor('float32', flattened, [1, N_MELS, frameCount]);
 }
 
-function getAlignmentTimeoutMs(): number {
-  const whisperTimeoutMs = getComputeTimeoutConfig().whisperTimeoutMs;
+function getAlignmentTimeoutMs(whisperTimeoutMs: number): number {
   return Math.max(MIN_ALIGNMENT_TIMEOUT_MS, whisperTimeoutMs - ALIGNMENT_TIMEOUT_BUFFER_MS);
 }
 
-function getFfmpegDecodeTimeoutMs(): number {
-  const whisperTimeoutMs = getComputeTimeoutConfig().whisperTimeoutMs;
+function getFfmpegDecodeTimeoutMs(whisperTimeoutMs: number): number {
   const halfBudgetMs = Math.floor(whisperTimeoutMs * 0.5);
   return Math.max(
     MIN_FFMPEG_DECODE_TIMEOUT_MS,
@@ -326,8 +325,8 @@ function getFfmpegDecodeTimeoutMs(): number {
   );
 }
 
-async function decodeToPcm16(inputPath: string, outputPath: string): Promise<void> {
-  const ffmpegDecodeTimeoutMs = getFfmpegDecodeTimeoutMs();
+async function decodeToPcm16(inputPath: string, outputPath: string, whisperTimeoutMs: number): Promise<void> {
+  const ffmpegDecodeTimeoutMs = getFfmpegDecodeTimeoutMs(whisperTimeoutMs);
   await new Promise<void>((resolve, reject) => {
     const ffmpeg = spawn(getFFmpegPath(), [
       '-y',
@@ -993,7 +992,8 @@ export async function alignAudioWithText(
   if (shared) return shared;
 
   const execute = async (): Promise<TTSSentenceAlignment[]> => {
-    const alignmentTimeoutMs = getAlignmentTimeoutMs();
+    const whisperTimeoutMs = opts.timeoutMs ?? getComputeTimeoutConfig().whisperTimeoutMs;
+    const alignmentTimeoutMs = getAlignmentTimeoutMs(whisperTimeoutMs);
     let tmpBase = '';
     let inputPath = '';
     let pcmPath = '';
@@ -1005,7 +1005,7 @@ export async function alignAudioWithText(
       pcmPath = join(tmpBase, `${randomUUID()}-input.pcm16`);
 
       await writeFile(inputPath, Buffer.from(new Uint8Array(audioBuffer)));
-      await decodeToPcm16(inputPath, pcmPath);
+      await decodeToPcm16(inputPath, pcmPath, whisperTimeoutMs);
 
       if (!verifiedModelVariants.has(modelVariant)) {
         await ensureWhisperModel({ variant: modelVariant, onProgress: opts.onModelDownloadProgress });

@@ -1,3 +1,4 @@
+import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
 import type { ArtifactStorage, ParsedPdfArtifactStorage } from '../infrastructure/storage';
 import type { TtsPlaybackStorage } from '../playback/storage';
 
@@ -5,8 +6,10 @@ export interface JobHandlerContext {
   storage: ArtifactStorage;
   playbackStorage?: TtsPlaybackStorage;
   pdfTimeoutMs: number;
+  whisperTimeoutMs?: number;
   pdfHardCapMs: number;
   ttsPlaybackSegmentTimeoutMs: number;
+  getGenerationSettings?: () => WorkerGenerationSettings;
   s3Prefix: string;
   logger?: { warn(data: unknown, message?: string): void; info?(data: unknown, message?: string): void };
   acquireProviderCapacity?: (input: {

@@ -1,3 +1,4 @@
+import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
 import { MP3_ENCODER_DELAY_SEC, normalizeToMp3, getCbrSilenceSecond, parseMp3FrameLengths } from '@openreader/tts/audio-format';
 import { mapSpeechTextSegments, normalizeSpeechText, speechTextSection, remapSpeechAlignment } from '@openreader/tts/speech-text';
 import { voiceCustomizationCacheKey } from '@openreader/tts/voice-customization';
@@ -15,9 +16,9 @@ import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from '@openreader/tts
 import { prepareKokoro, synthesizeKokoro } from '../../inference/kokoro/engine';
 import { runWhisperAlignmentFromAudioBuffer } from '../../inference/runtime';
 import { mapWordsToSentenceOffsets } from '../../inference/whisper/timestamps';
-import { withTimeout } from '../../infrastructure/config';
+import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS, getComputeTimeoutConfig, withTimeout } from '../../infrastructure/config';
 import { isPreconditionFailed } from '../../infrastructure/storage';
-import type { TtsPlaybackStorage } from '../../playback/storage';
+import type { TtsPlaybackSegmentMetadata, TtsPlaybackStorage } from '../../playback/storage';
 import type { JobAttempt } from '../../operations/types';
 import { resolveTtsCredentialsFromBroker } from '../tts-credential-broker';
 import { parseTtsSettings, type TtsPlaybackSegmentInput } from './plan';
@@ -42,6 +43,10 @@ const PROVIDER_FAILURE_SEGMENT_LIMIT = 3;
 const TTS_SYNTHESIS_PIPELINE_DEPTH = 3;
 const GENERATION_LEASE_MIN_MS = 60_000;
 const GENERATION_LEASE_GRACE_MS = 30_000;
+
+function generationLeaseDurationMs(synthesisTimeoutMs: number): number {
+  return Math.max(GENERATION_LEASE_MIN_MS, synthesisTimeoutMs + GENERATION_LEASE_GRACE_MS);
+}
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 class SegmentPublicationError extends Error {
@@ -178,6 +183,8 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   cacheEpoch?: number;
   getCurrentCacheEpoch?: () => Promise<number>;
   synthesisTimeoutMs: number;
+  generationSettings?: WorkerGenerationSettings;
+  whisperTimeoutMs?: number;
   signal?: AbortSignal;
   attempt?: JobAttempt;
   /** Regenerate terminal error sidecars instead of keeping their silence. */
@@ -299,14 +306,14 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     return false;
   };
 
-  const readSidecar = (segment: (typeof normalized)[number]) =>
+  const readSidecar = (segment: (typeof normalized)[number], strict = false) =>
     playbackStorage.artifacts.readSegmentMetadata({
       storageUserId: input.request.storageUserId,
       documentId: input.request.documentId,
       documentVersion: input.request.documentVersion,
       settingsHash: input.request.settingsHash,
       ordinal: segment.original.ordinal,
-    });
+    }, { strict });
 
   const computeAlignment = async (
     audio: Buffer,
@@ -317,6 +324,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     text: segment.text,
     lang: effectiveSettings.language,
     cacheKey: audioKey,
+    timeoutMs: input.whisperTimeoutMs,
     onModelDownloadProgress: input.onModelDownloadProgress,
     shouldStart: () => shouldContinueWrites(segment.original.ordinal),
   }).then((result) => {
@@ -391,7 +399,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       ...(effectiveSettings.voiceCustomization ? { voiceCustomization: effectiveSettings.voiceCustomization } : {}),
       apiKey: requestCreds.apiKey,
       baseUrl: requestCreds.baseUrl ?? undefined,
-    }, signal, { ttsUpstreamTimeoutMs: input.synthesisTimeoutMs });
+    }, signal, { ...input.generationSettings, ttsUpstreamTimeoutMs: input.synthesisTimeoutMs });
     return { audioBuffer, alignment: null };
   };
 
@@ -412,9 +420,10 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       leaseOwnerId?: string | null;
       updatedAt?: number;
     },
-  ): Promise<void> => {
+    guard: (current: TtsPlaybackSegmentMetadata | null) => boolean,
+  ): Promise<boolean> => {
     if (input.cacheEpoch !== undefined && input.getCurrentCacheEpoch) {
-      if (await input.getCurrentCacheEpoch() !== input.cacheEpoch) return;
+      if (await input.getCurrentCacheEpoch() !== input.cacheEpoch) return false;
     }
     const updatedAt = metadata.updatedAt ?? Date.now();
     const write = playbackStorage.artifacts.putSegmentMetadata({
@@ -437,10 +446,11 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       error: metadata.error ?? null,
       leaseOwnerId: metadata.leaseOwnerId ?? null,
       leaseUpdatedAt: status === 'generating' ? updatedAt : null,
+      leaseExpiresAt: status === 'generating' && metadata.leaseOwnerId
+        ? updatedAt + generationLeaseDurationMs(input.synthesisTimeoutMs) : null,
       updatedAt,
-    }, input.attempt);
-    if (input.attempt) await write;
-    else await write.catch(() => undefined);
+    }, input.attempt, guard);
+    return (await write) !== null;
   };
 
   const shouldContinueWrites = async (planOrdinal: number): Promise<boolean> => {
@@ -465,7 +475,6 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     generationRunId: leaseRun.generationRunId,
     attempt: leaseRun.attempt,
   });
-  const leaseStaleMs = Math.max(GENERATION_LEASE_MIN_MS, input.synthesisTimeoutMs + GENERATION_LEASE_GRACE_MS);
   const minCacheEpoch = Math.max(0, Math.floor(Number(input.cacheEpoch ?? 0)));
   const freshSidecar = async (segment: (typeof normalized)[number]) => {
     const raw = await readSidecar(segment).catch(() => null);
@@ -481,15 +490,22 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     // A seek, resume, or restart replaces the session's generation run; the
     // new run takes over its predecessor's in-flight segments immediately.
     if (leaseReclaimableByRun(sidecar.leaseOwnerId, leaseRun)) return false;
+    if (typeof sidecar.leaseExpiresAt === 'number' && Number.isFinite(sidecar.leaseExpiresAt)) {
+      return now < sidecar.leaseExpiresAt;
+    }
+    // A sidecar from before the worker could refresh its timeout has only a
+    // timestamp. Give old writers their deployment timeout (and document floor).
     const leaseUpdatedAt = Number(sidecar.leaseUpdatedAt ?? sidecar.updatedAt ?? 0);
-    return Number.isFinite(leaseUpdatedAt) && now - leaseUpdatedAt < leaseStaleMs;
+    const legacyTimeoutMs = Math.max(
+      getComputeTimeoutConfig().ttsPlaybackSegmentTimeoutMs, DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS,
+    );
+    return Number.isFinite(leaseUpdatedAt) && now - leaseUpdatedAt < generationLeaseDurationMs(legacyTimeoutMs);
   };
 
-  const releaseOwnLease = async (segment: (typeof normalized)[number], audioKey: string): Promise<void> => {
-    const current = await freshSidecar(segment);
-    if (current?.status !== 'generating' || current.leaseOwnerId !== leaseOwnerId) return;
-    await persistSegmentMetadata(segment, 'generating', { audioKey, leaseOwnerId: null, updatedAt: 0 });
-  };
+  const matchesEpoch = (current: TtsPlaybackSegmentMetadata | null) =>
+    Math.max(0, Math.floor(Number(current?.cacheEpoch ?? 0))) === minCacheEpoch;
+  const ownsLease = (current: TtsPlaybackSegmentMetadata | null): boolean =>
+    current?.status === 'generating' && current.leaseOwnerId === leaseOwnerId && matchesEpoch(current);
 
   // Keep synthesis audio-first, but do not postpone the first exact word
   // timing until the entire ahead window has been generated. A single ordered
@@ -519,12 +535,15 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       // metadata write itself still refuses a cleared cache.
       const current = await freshSidecar(pending.segment);
       if (current?.status !== 'completed' || current.alignment || current.audioKey !== pending.audioKey) return;
-      await persistSegmentMetadata(pending.segment, 'completed', {
+      const written = await persistSegmentMetadata(pending.segment, 'completed', {
         audioKey: pending.audioKey,
         durationMs: pending.durationMs,
         alignment,
         updatedAt: Date.now(),
-      }).catch(() => undefined);
+      }, (latest) => latest?.status === 'completed' && !latest.alignment
+        && latest.audioKey === pending.audioKey && latest.updatedAt === current.updatedAt
+        && matchesEpoch(latest)).catch(() => false);
+      if (!written) return;
       // Emit another snapshot so a live client replaces provisional timing
       // without waiting for a new playback session.
       await input.onSegmentAligned?.(planOrdinal);
@@ -550,9 +569,29 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       audioContentHash: segment.audioContentHash,
     });
 
+    const waitForForeignOwner = async (
+      initial: TtsPlaybackSegmentMetadata | null,
+      reread = () => freshSidecar(segment),
+    ) => {
+      let current = initial;
+      while (isFreshForeignLease(current, audioKey)) {
+        if (!await shouldContinueWrites(planOrdinal)) {
+          stopScheduling = true;
+          return { stopped: true, current: null } as const;
+        }
+        await sleep(1_000);
+        current = await reread();
+      }
+      return { stopped: false, current } as const;
+    };
     let existing = await freshSidecar(segment);
     const audioExists = await input.audioObjectExists(audioKey).catch(() => false);
     if (audioExists) {
+      // The owner uploads audio before publishing its sidecar. While its lease
+      // is still live, wait for that publication rather than spending a job retry.
+      const pending = await waitForForeignOwner(existing);
+      if (pending.stopped) return null;
+      existing = pending.current;
       if (!await shouldContinueWrites(planOrdinal)) {
         stopScheduling = true;
         return null;
@@ -571,12 +610,23 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         }
       }
       if (needsRebuild && await shouldContinueWrites(planOrdinal)) {
-        await persistSegmentMetadata(segment, 'completed', {
+        const repaired = await persistSegmentMetadata(segment, 'completed', {
           audioKey,
           durationMs: Math.max(1, Number(durationMs ?? 1000)),
           alignment,
           updatedAt: Date.now(),
-        });
+        }, (current) => Number(current?.cacheEpoch ?? 0) < minCacheEpoch
+          || (matchesEpoch(current) && !isFreshForeignLease(current, audioKey)
+            && current?.updatedAt === existing?.updatedAt && current?.status === existing?.status)).catch(() => false);
+        if (!repaired) {
+          const winner = await waitForForeignOwner(await freshSidecar(segment));
+          if (winner.stopped) return null;
+          const { current } = winner;
+          if (current?.status !== 'completed' || current.audioKey !== audioKey) {
+            if (!await shouldContinueWrites(planOrdinal)) return null;
+            throw new SegmentPublicationError(new Error('Cached audio is missing its playback metadata'));
+          }
+        }
       }
       await input.onSegmentCompleted?.(planOrdinal);
       if (!alignment && storedAudio) {
@@ -595,13 +645,10 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       return null;
     }
 
-    while (isFreshForeignLease(existing, audioKey)) {
-      if (!await shouldContinueWrites(planOrdinal)) {
-        stopScheduling = true;
-        return null;
-      }
-      await sleep(1_000);
-      existing = await freshSidecar(segment);
+    if (isFreshForeignLease(existing, audioKey)) {
+      const pending = await waitForForeignOwner(existing);
+      if (pending.stopped) return null;
+      existing = pending.current;
       if (existing?.status === 'completed') {
         await input.onSegmentCompleted?.(planOrdinal);
         return null;
@@ -633,31 +680,66 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       stopScheduling = true;
       return null;
     }
-    await persistSegmentMetadata(segment, 'generating', { audioKey, leaseOwnerId, updatedAt: Date.now() });
-    // Every path below either settles this segment (completed or error) or
-    // abandons it because the run stopped. An abandoned lease is released so a
-    // resumed run can claim the segment immediately instead of waiting for it
-    // to go stale.
+    const completedWithoutAudio = existing?.status === 'completed' ? existing : null;
+    const isMissingAudioRecord = (current: TtsPlaybackSegmentMetadata) =>
+      completedWithoutAudio != null && current.updatedAt === completedWithoutAudio.updatedAt
+        && current.audioKey === completedWithoutAudio.audioKey;
+    const mayClaim = (current: TtsPlaybackSegmentMetadata | null) => {
+      const epoch = Number(current?.cacheEpoch ?? 0);
+      if (epoch !== minCacheEpoch) return epoch < minCacheEpoch;
+      return !isFreshForeignLease(current, audioKey)
+        && (current?.status !== 'completed' || isMissingAudioRecord(current))
+        && (current?.status !== 'error' || !!input.retryErroredSegments);
+    };
+    while (!await persistSegmentMetadata(segment, 'generating', { audioKey, leaseOwnerId }, mayClaim)) {
+      if (!await shouldContinueWrites(planOrdinal)) return null;
+      existing = await freshSidecar(segment);
+      if (Number(existing?.cacheEpoch ?? 0) > minCacheEpoch) return null;
+      if (existing?.status === 'completed' && !isMissingAudioRecord(existing)) {
+        await input.onSegmentCompleted?.(planOrdinal);
+        return null;
+      }
+      if (existing?.status === 'error' && !input.retryErroredSegments) {
+        await input.onSegmentErrored?.(planOrdinal);
+        return null;
+      }
+      await sleep(1_000);
+    }
+
+    // Capacity waits and retries can outlive one attempt. Keep the lease alive
+    // while work is pending, and stop the heartbeat before any terminal write.
+    const leaseLost = new AbortController();
+    const workSignal = input.signal ? AbortSignal.any([input.signal, leaseLost.signal]) : leaseLost.signal;
+    let renewing: Promise<void> | null = null;
+    const heartbeat = setInterval(() => {
+      if (renewing || workSignal.aborted) return;
+      renewing = persistSegmentMetadata(segment, 'generating', { audioKey, leaseOwnerId }, ownsLease)
+        .then((written) => { if (!written) leaseLost.abort(); })
+        .catch(() => undefined)
+        .finally(() => { renewing = null; });
+    }, Math.floor(GENERATION_LEASE_MIN_MS / 3));
+    heartbeat.unref?.();
+    const stopHeartbeat = async () => {
+      clearInterval(heartbeat);
+      await renewing;
+    };
+    const readOwnership = () => readSidecar(segment, true)
+      .catch((error) => { throw new SegmentPublicationError(error); });
+    const adoptWinnerOrRetry = async (): Promise<null> => {
+      if (!await shouldContinueWrites(planOrdinal)) return null;
+      const pending = await waitForForeignOwner(await readOwnership(), readOwnership);
+      if (pending.stopped) return null;
+      const winner = pending.current;
+      if (winner?.status === 'completed' && matchesEpoch(winner) && winner.audioKey === audioKey) {
+        await input.onSegmentCompleted?.(planOrdinal);
+        return null;
+      }
+      // Do not let a job with an unsettled segment report success. A retry
+      // will adopt the winner's audio or reclaim the lease once it expires.
+      throw new SegmentPublicationError(new Error('Playback segment lease changed before publication'));
+    };
     let leaseSettled = false;
     try {
-      existing = await freshSidecar(segment);
-      while (isFreshForeignLease(existing, audioKey)) {
-        if (!await shouldContinueWrites(planOrdinal)) {
-          stopScheduling = true;
-          return null;
-        }
-        await sleep(1_000);
-        existing = await freshSidecar(segment);
-        if (existing?.status === 'completed') {
-          await input.onSegmentCompleted?.(planOrdinal);
-          return null;
-        }
-        if (existing?.status === 'error') {
-          await input.onSegmentErrored?.(planOrdinal);
-          return null;
-        }
-      }
-
       let lastError: unknown = null;
       let lastErrorInfo: SegmentErrorInfo | null = null;
       let completed = false;
@@ -673,7 +755,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
             ? await input.acquireProviderCapacity({
               providerRef: effectiveProviderRef,
               characters: segment.text.length,
-              signal: input.signal,
+              signal: workSignal,
               onLost: () => slotLost.abort(new Error('TTS provider capacity lease was lost')),
             })
             : async () => undefined;
@@ -684,12 +766,13 @@ export async function generateExplicitTtsPlaybackSegments(input: {
               (signal) => synthesize(segment, signal),
               input.synthesisTimeoutMs,
               'tts playback segment synthesis',
-              input.signal ? AbortSignal.any([input.signal, slotLost.signal]) : slotLost.signal,
+              AbortSignal.any([workSignal, slotLost.signal]),
             ));
           } finally {
             await releaseProvider().catch(() => undefined);
           }
           if (!await shouldContinueWrites(planOrdinal)) return null;
+          if (leaseLost.signal.aborted || !ownsLease(await readOwnership())) return await adoptWinnerOrRetry();
           let uploaded = false;
           try {
             await input.putAudioObject(audioKey, audioBuffer);
@@ -712,13 +795,14 @@ export async function generateExplicitTtsPlaybackSegments(input: {
           }
           const durationMs = await probeAudioDurationMsFromBuffer(audioBuffer).catch(() => 0);
           if (!await shouldContinueWrites(planOrdinal)) return null;
-          await persistSegmentMetadata(segment, 'completed', {
+          await stopHeartbeat();
+          leaseSettled = await persistSegmentMetadata(segment, 'completed', {
             audioKey,
             durationMs,
             alignment,
             updatedAt: Date.now(),
-          }).catch((error) => { throw new SegmentPublicationError(error); });
-          leaseSettled = true;
+          }, ownsLease).catch((error) => { throw new SegmentPublicationError(error); });
+          if (!leaseSettled) return await adoptWinnerOrRetry();
           // Audio that came with its timings needs no Whisper pass.
           completedAlignment = alignment ? null : {
             segment,
@@ -731,6 +815,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         } catch (error) {
           if (input.signal?.aborted) return null;
           if (error instanceof SegmentPublicationError || (input.attempt && isPreconditionFailed(error))) throw error;
+          if (leaseLost.signal.aborted) return await adoptWinnerOrRetry();
           if (error instanceof ProviderCapacityWaitTimeoutError || slotLost.signal.aborted) {
             // Saturated shared capacity is back-pressure, not a failed segment.
             // Keep waiting while this run still owns the segment.
@@ -772,12 +857,13 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         stopScheduling = true;
         return null;
       }
-      await persistSegmentMetadata(segment, 'error', {
+      await stopHeartbeat();
+      leaseSettled = await persistSegmentMetadata(segment, 'error', {
         audioKey,
         error: lastErrorInfo ?? { message: lastError instanceof Error ? lastError.message : String(lastError) },
         updatedAt: Date.now(),
-      });
-      leaseSettled = true;
+      }, ownsLease);
+      if (!leaseSettled) return await adoptWinnerOrRetry();
       await input.onSegmentErrored?.(planOrdinal);
       const position = runPosition.get(segment)!;
       failedPositions.add(position);
@@ -790,7 +876,10 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       }
       return null;
     } finally {
-      if (!leaseSettled) await releaseOwnLease(segment, audioKey).catch(() => undefined);
+      await stopHeartbeat();
+      if (!leaseSettled) await persistSegmentMetadata(segment, 'generating', {
+        audioKey, leaseOwnerId: null, updatedAt: 0,
+      }, ownsLease).catch(() => undefined);
     }
   };
 

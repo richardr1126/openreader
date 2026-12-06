@@ -6,6 +6,7 @@ import {
   createTtsPlaybackKvStore,
   createTtsPlaybackStorage,
   createTtsPlaybackSegmentArtifactStore,
+  type TtsPlaybackSegmentMetadata,
 } from '../../src/playback/storage';
 
 class MemoryKv implements KvStoreLike {
@@ -80,7 +81,14 @@ class MemoryStorage implements ArtifactStorage {
       .map(([key, value]) => ({ key, size: value.byteLength, lastModifiedMs: this.modifiedAt.get(key) ?? 0 }));
   }
 
-  async putObject(key: string, body: Buffer | Uint8Array): Promise<void> {
+  async getObjectEtag(key: string): Promise<string | null> {
+    return this.objects.get(key)?.toString('base64') ?? null;
+  }
+
+  async putObject(key: string, body: Buffer | Uint8Array, _type?: string, _signal?: AbortSignal, etag?: string | null): Promise<void> {
+    if (etag !== undefined && etag !== await this.getObjectEtag(key)) {
+      throw Object.assign(new Error('revision changed'), { name: 'PreconditionFailed' });
+    }
     this.objects.set(key, Buffer.from(body));
   }
 
@@ -750,6 +758,29 @@ describe('TTS playback storage', () => {
     }, 300)).toBe(1);
     expect(await store.artifacts.getScopeEpoch(scopeA)).toBe(1);
     expect(await store.artifacts.getScopeEpoch({ ...scopeA, documentVersion: 9 })).toBe(1);
+  });
+
+  test('a previous lease owner cannot overwrite metadata published between its read and write', async () => {
+    const storage = new MemoryStorage();
+    const store = createTtsPlaybackSegmentArtifactStore({ storage, s3Prefix: 'openreader' });
+    const prior: TtsPlaybackSegmentMetadata = {
+      schemaVersion: 1, storageUserId: 'storage-1', documentId: 'a'.repeat(64),
+      documentVersion: 1, settingsHash: 'settings', readerType: 'html',
+      status: 'generating', ordinal: 0, segmentKey: 's0', textLength: 15,
+      audioKey: 'audio.mp3', audioFormat: 'mp3', durationMs: null, alignment: null,
+      error: null, updatedAt: 1, leaseOwnerId: 'previous',
+    };
+    await store.putSegmentMetadata(prior);
+    const putObject = storage.putObject.bind(storage);
+    vi.spyOn(storage, 'putObject').mockImplementationOnce(async (...args) => {
+      await putObject(args[0], Buffer.from(JSON.stringify({
+        ...prior, status: 'completed', leaseOwnerId: null, durationMs: 1800, updatedAt: 2,
+      })));
+      await putObject(...args);
+    });
+    expect(await store.putSegmentMetadata({ ...prior, status: 'error' }, undefined,
+      (current) => current?.leaseOwnerId === 'previous')).toBeNull();
+    expect(await store.readSegmentMetadata(prior)).toMatchObject({ status: 'completed', durationMs: 1800 });
   });
 
   test('writes and reads per-ordinal segment sidecars (no aggregate index)', async () => {

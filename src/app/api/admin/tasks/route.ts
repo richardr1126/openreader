@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminContext } from '@/lib/server/auth/admin';
 import { listTasks } from '@/lib/server/tasks/engine';
-import { getTaskSchedulerInfo } from '@/lib/server/tasks/scheduler';
+import { getTaskSchedulerInfo } from '@/lib/server/tasks/scheduler-info';
 
 export const dynamic = 'force-dynamic';
 

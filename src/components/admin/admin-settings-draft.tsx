@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { WORKER_GENERATION_SETTING_KEYS, WORKER_JOB_SETTING_KEYS } from '@openreader/runtime-config/compute-limit-broker';
 import { InlineButton, Input, SaveBar, Section, SettingRow, ToggleRow } from '@/components/ui';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';
@@ -151,7 +152,7 @@ export function useAdminSettingsDraft(savedMessage: string) {
   const update = (key: string, value: unknown) => {
     const base = key in pending.current ? pending.current[key]
       : key in unconfirmed.current ? unconfirmed.current[key]
-        : data?.values?.[key];
+        : inheritedNumericSetting(key) ? undefined : data?.values?.[key];
     setEdits((current) => (
       sameValue(value, base) ? without(current, key) : { ...current, [key]: value }
     ));
@@ -192,6 +193,8 @@ export function useAdminSettingsDraft(savedMessage: string) {
     />
   );
 
+  const inheritedNumericSetting = (key: string) => WORKER_NUMBER_KEYS.has(key) && data?.sources?.[key] === 'default';
+
   const number = ({ key, label, icon, info, description, ariaLabel, unit }: {
     key: string;
     label: string;
@@ -210,8 +213,13 @@ export function useAdminSettingsDraft(savedMessage: string) {
           inputMode="numeric"
           aria-label={ariaLabel ?? label}
           className="text-right"
-          value={String(draft[key] ?? '')}
+          placeholder={inheritedNumericSetting(key) ? 'Worker default' : undefined}
+          value={inheritedNumericSetting(key) && !dirty.has(key) ? '' : String(draft[key] ?? '')}
           onChange={(event) => {
+            if (event.target.value === '' && inheritedNumericSetting(key)) {
+              setEdits((current) => without(current, key));
+              return;
+            }
             const parsed = Number(event.target.value);
             if (Number.isFinite(parsed)) update(key, Math.max(1, Math.floor(parsed)));
           }}
@@ -227,6 +235,8 @@ export function useAdminSettingsDraft(savedMessage: string) {
 
   return { loaded: Boolean(data), draft, update, source, toggle, number, saveBar };
 }
+
+const WORKER_NUMBER_KEYS = new Set<string>([...WORKER_GENERATION_SETTING_KEYS, ...WORKER_JOB_SETTING_KEYS]);
 
 const RESETTING = Symbol('resetting');
 

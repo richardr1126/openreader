@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { TTSSentenceAlignment } from '../operations/contracts';
-import type { ArtifactStorage } from '../infrastructure/storage';
+import { isNotFound, isPreconditionFailed, type ArtifactStorage } from '../infrastructure/storage';
 import { createJsonCodec } from '../infrastructure/json-codec';
 import { isKvCasConflictError, type KvStoreLike } from '../infrastructure/nats-adapters';
 import { ttsPlaybackSegmentSidecarArtifactKey } from '../storage/artifact-addressing';
@@ -65,6 +65,7 @@ export interface TtsPlaybackSegmentMetadata {
   error: unknown | null;
   leaseOwnerId?: string | null;
   leaseUpdatedAt?: number | null;
+  leaseExpiresAt?: number | null;
   updatedAt: number;
 }
 
@@ -114,11 +115,16 @@ export interface TtsPlaybackSegmentArtifactStore {
   sidecarKey(input: TtsPlaybackSegmentScope & { ordinal: number }): string;
   /** Discover stored ordinals without issuing an object-store miss for every ungenerated segment. */
   listSegmentOrdinals(scope: TtsPlaybackSegmentScope): Promise<number[]>;
-  /** Write one segment's sidecar. */
-  putSegmentMetadata(metadata: TtsPlaybackSegmentMetadata, attempt?: JobAttempt): Promise<string>;
+  /** A guarded write returns null if the inspected revision no longer matches. */
+  putSegmentMetadata(
+    metadata: TtsPlaybackSegmentMetadata,
+    attempt?: JobAttempt,
+    guard?: (current: TtsPlaybackSegmentMetadata | null) => boolean,
+  ): Promise<string | null>;
   /** Read one segment's sidecar by ordinal. Returns null when not yet generated. */
   readSegmentMetadata(
     input: TtsPlaybackSegmentScope & { ordinal: number },
+    options?: { strict?: boolean },
   ): Promise<TtsPlaybackSegmentMetadata | null>;
   getScopeEpoch(scope: TtsPlaybackResetScope): Promise<number>;
   incrementScopeEpoch(scope: TtsPlaybackResetScope, updatedAt?: number): Promise<number>;
@@ -586,17 +592,47 @@ export function createTtsPlaybackSegmentArtifactStore(input: {
       }))].sort((a, b) => a - b);
     },
 
-    async putSegmentMetadata(metadata, attempt) {
+    async putSegmentMetadata(metadata, attempt, guard) {
       const key = sidecarKey(metadata);
-      const write = await prepareArtifactWrite(input.storage, key, attempt);
-      await write(Buffer.from(JSON.stringify(metadata)), 'application/json');
-      return key;
+      const body = Buffer.from(JSON.stringify(metadata));
+      if (!guard) {
+        const write = await prepareArtifactWrite(input.storage, key, attempt);
+        await write(body, 'application/json');
+        return key;
+      }
+
+      // Read the revision BEFORE evaluating ownership. A replacement between
+      // either read and the PUT makes this conditional write lose.
+      const signal = attempt?.signal;
+      if (!input.storage.getObjectEtag) throw new Error('Guarded playback writes require object ETags');
+      const etag = await input.storage.getObjectEtag(key, signal);
+      let bytes: ArrayBuffer | null = null;
+      if (etag !== null) {
+        try {
+          bytes = await input.storage.readObject(key, signal);
+        } catch (error) {
+          if (isNotFound(error)) return null;
+          throw error;
+        }
+      }
+      const current = bytes === null ? null : metadataFromBytes(bytes, metadata.ordinal);
+      if (!guard(current)) return null;
+      await attempt?.assertActive();
+      signal?.throwIfAborted();
+      try {
+        await input.storage.putObject(key, body, 'application/json', signal, etag);
+        return key;
+      } catch (error) {
+        if (isPreconditionFailed(error)) return null;
+        throw error;
+      }
     },
 
-    async readSegmentMetadata(scope) {
+    async readSegmentMetadata(scope, options) {
       try {
         return metadataFromBytes(await input.storage.readObject(sidecarKey(scope)), scope.ordinal);
-      } catch {
+      } catch (error) {
+        if (options?.strict && !isNotFound(error)) throw error;
         return null;
       }
     },

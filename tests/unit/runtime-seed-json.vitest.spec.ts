@@ -3,11 +3,13 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import { db } from '@openreader/database';
-import { adminProviders, adminSettings } from '@openreader/database/schema';
-import { RUNTIME_KEYS, seedRuntimeConfigFromValues } from '../../src/lib/server/admin/settings';
+import { adminProviders, adminSettings, scheduledTasks } from '@openreader/database/schema';
+import { RUNTIME_KEYS, getWorkerRuntimeOverrides, seedRuntimeConfigFromValues } from '../../src/lib/server/admin/settings';
 import { __seedInternals } from '../../src/lib/server/admin/seed';
 import { getAccountEmailSettings } from '../../src/lib/server/admin/email-settings';
 import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
+import { listTasks, updateTask } from '../../src/lib/server/tasks/engine';
+import { TASK_REGISTRY } from '../../src/lib/server/tasks/registry';
 import { RUNTIME_SEED as DESKTOP_RUNTIME_SEED } from '../../desktop/src/runtime.mjs';
 
 type SettingRow = {
@@ -151,6 +153,7 @@ describe('runtime seed JSON parsing', () => {
     const parsed = __seedInternals.parseRuntimeSeedDocument(raw);
     expect(Object.keys(parsed.seed.runtimeConfig ?? {}).sort()).toEqual([...RUNTIME_KEYS].sort());
     expect(parsed.seed.runtimeConfig?.computeLimitPolicies).toEqual(cloneComputeLimitPolicyDocument());
+    expect(Object.keys(parsed.seed.scheduledTasks ?? {}).sort()).toEqual(Object.keys(TASK_REGISTRY).sort());
   });
 
   test('accepts the desktop shell seed, a Kokoro provider on the device', () => {
@@ -242,6 +245,66 @@ describe('runtime seed JSON parsing', () => {
       version: 1,
       gutendex: { serverUrl: 'https://gutendex.com', token: 'x' },
     }))).toThrow(/gutendex.*unknown/i);
+  });
+});
+
+describe('scheduled task JSON seeding', () => {
+  const key = 'expire-anonymous-users';
+  const parse = (tasks: unknown) => __seedInternals.parseRuntimeSeedDocument(JSON.stringify({
+    version: 1, scheduledTasks: tasks,
+  }));
+
+  test('validates scheduler intervals, known tasks and selectable fields', async () => {
+    await withEnv({ VERCEL: undefined }, async () => {
+      expect(parse({ [key]: { intervalMs: 60_000.8, enabled: false } }).seed.scheduledTasks)
+        .toEqual({ [key]: { intervalMs: 60_000, enabled: false } });
+      expect(() => parse({ [key]: { intervalMs: 59_999 } })).toThrow(/60000/);
+    });
+    await withEnv({ VERCEL: '1' }, async () => {
+      expect(() => parse({ [key]: { intervalMs: 60_000 } })).toThrow(/86400000/);
+    });
+    expect(() => parse({ missing: { enabled: true } })).toThrow(/unknown task/);
+    expect(() => parse({ [key]: { enabled: true, bogus: 1 } })).toThrow(/unknown field/);
+    expect(() => parse({ [key]: { enabled: 'true' } })).toThrow(/boolean/);
+  });
+
+  test('shows a seeded task in Maintenance and does not overwrite admin changes', async () => {
+    const [before] = await db.select().from(scheduledTasks).where(eq(scheduledTasks.key, key));
+    const removeRow = () => db.delete(scheduledTasks).where(eq(scheduledTasks.key, key));
+    const env = {
+      RUNTIME_SEED_JSON: JSON.stringify({
+        version: 1, providers: [], scheduledTasks: { [key]: { enabled: true, intervalMs: 90_000_000 } },
+      }),
+      RUNTIME_SEED_JSON_PATH: undefined,
+      USE_ANONYMOUS_AUTH_SESSIONS: undefined,
+    };
+    const task = async () => (await listTasks()).find((row) => row.key === key);
+    try {
+      await removeRow();
+      db.$client.exec(`
+        CREATE TEMP TRIGGER fail_task_seed BEFORE INSERT ON scheduled_tasks
+        WHEN NEW.interval_ms = 90000000
+        BEGIN SELECT RAISE(FAIL, 'temporary seed insert failure'); END
+      `);
+      try {
+        await withEnv(env, async () => {
+          await task();
+          expect(await db.select().from(scheduledTasks).where(eq(scheduledTasks.key, key))).toEqual([]);
+        });
+      } finally {
+        db.$client.exec('DROP TRIGGER fail_task_seed');
+      }
+      await withEnv(env, async () => {
+        // Maintenance may be the first request after startup; seed before defaults.
+        expect(await task()).toMatchObject({ enabled: true, intervalMs: 90_000_000 });
+      });
+      await updateTask(key, { enabled: false, intervalMs: 100_000_000 });
+      await withEnv(env, __seedInternals.runSeed);
+      expect(await task()).toMatchObject({ enabled: false, intervalMs: 100_000_000 });
+    } finally {
+      await removeRow();
+      if (before) await db.insert(scheduledTasks).values(before);
+    }
   });
 });
 
@@ -338,6 +401,13 @@ describe('runtime config JSON seeding', () => {
     }
   });
 
+  test.each(['openai', 'openrouter', 'replicate'])('accepts the %s guide’s documented provider seed', (provider) => {
+    const guide = readFileSync(`docs-site/content/docs/(self-host)/configure/tts-provider-guides/${provider}.mdx`, 'utf8');
+    const seedJson = guide.match(/```json\r?\n([\s\S]+?)\r?\n```/)?.[1];
+    expect(seedJson).toBeDefined();
+    expect(__seedInternals.parseRuntimeSeedDocument(seedJson!).seed.providers?.[0]).toMatchObject({ providerType: provider });
+  });
+
   test('supports full runtime config JSON seeding across all keys', async () => {
     const keys: string[] = [...RUNTIME_KEYS];
     const snapshot = await snapshotSettings(keys);
@@ -358,6 +428,10 @@ describe('runtime config JSON seeding', () => {
       ttsCacheTtlMs: 600_000,
       ttsUpstreamMaxRetries: 3,
       ttsUpstreamTimeoutMs: 120_000,
+      computeWhisperTimeoutMs: 42_000,
+      computePdfTimeoutMs: 185_000,
+      computePdfJobAttempts: 4,
+      computeOpStaleMs: 1_800_000,
       computeLimitPolicies: cloneComputeLimitPolicyDocument(),
       maxUploadMb: 150,
       limitAccountStorage: false, accountStorageMb: 10240, limitGuestStorage: false, guestStorageMb: 1024, limitGuestStoragePool: false, guestStoragePoolMb: 10240,
@@ -369,6 +443,13 @@ describe('runtime config JSON seeding', () => {
       expect(result.unknown).toEqual([]);
       expect(result.invalid).toEqual([]);
       expect(result.seeded).toHaveLength(RUNTIME_KEYS.length);
+      expect(await getWorkerRuntimeOverrides()).toMatchObject({
+        generation: { ttsUpstreamTimeoutMs: 120_000, ttsUpstreamMaxRetries: 3 },
+        jobs: {
+          computeWhisperTimeoutMs: 42_000, computePdfTimeoutMs: 185_000,
+          computePdfJobAttempts: 4, computeOpStaleMs: 1_800_000,
+        },
+      });
 
       const rows = await snapshotSettings(keys);
       const byKey = new Map(rows.map((row) => [row.key, row]));
