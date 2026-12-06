@@ -36,7 +36,9 @@ playback session and timeline. The article player is another playback surface.
   provider, model, and voice, preselected without writing an override. Apply
   changes only the saved document; Reset to default removes the choice. Both
   reader surfaces resolve the same document settings. The article bar stays
-  compact and shows the voice and speed, not a separate picker.
+  compact and shows the voice and speed, not a separate picker. Follow narration
+  uses the reader’s crosshair, suspends on manual scrolling, and reveals the
+  reader’s Return to narration button without moving the audio playhead.
 - Save & Listen opens the web reader. Remote playback operates on an eligible
   reader tab via the scoped [reader API](READER_AGENT_CONTEXT.md). While the
   Now reading panel is open, a separate read-only worker stream signals changes;

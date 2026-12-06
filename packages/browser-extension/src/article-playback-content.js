@@ -26,9 +26,15 @@ function mount(id, launch, article) {
   frame.src = browser.runtime.getURL('article-player.html') + '#' + encodeURIComponent(launch);
   frame.style.cssText = 'border:0;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147483646;width:min(570px,calc(100vw - 24px));height:68px;color-scheme:light dark;';
   const observers = new AbortController();
-  const player = { id, frame, article, observers, map: null, range: null, following: true };
+  const player = { id, frame, article, observers, map: null, range: null, following: true, followRevision: 0 };
   active = player;
-  const stopFollowing = () => { player.following = false; };
+  const stopFollowing = () => {
+    if (!player.following) return;
+    setFollowing(player, false);
+    void browser.runtime.sendMessage({
+      action: 'articleNavigationChanged', id: player.id, revision: player.followRevision,
+    }).catch(() => {});
+  };
   for (const event of ['wheel', 'touchmove']) {
     window.addEventListener(event, stopFollowing, { passive: true, signal: observers.signal });
   }
@@ -39,9 +45,17 @@ function mount(id, launch, article) {
   document.body.append(frame);
 }
 
+function setFollowing(player, enabled) {
+  if (player.following !== enabled) {
+    player.following = enabled;
+    player.followRevision++;
+  }
+  if (enabled) jump(player);
+  return { following: player.following, revision: player.followRevision };
+}
+
 function jump(player) {
   if (!player.range) return false;
-  player.following = true;
   const box = player.range.getBoundingClientRect();
   window.scrollTo({ top: window.scrollY + box.top - Math.max(60, innerHeight * .25), behavior: 'instant' });
   return true;
@@ -80,9 +94,9 @@ if (!globalThis.__openReaderCanonicalPage) {
         const bounds = player.range.getBoundingClientRect();
         if (player.following && (bounds.top < 55 || bounds.bottom > innerHeight * .75)) jump(player);
       }
-      reply({ matched: Boolean(player.range) });
-    } else if (message.type === 'openreader.document.jump') {
-      reply({ moved: jump(player) });
+      reply({ matched: Boolean(player.range), following: player.following, revision: player.followRevision });
+    } else if (message.type === 'openreader.document.follow') {
+      reply(setFollowing(player, message.enabled === true));
     } else if (message.type === 'openreader.document.close' || message.type === 'openreader.document.stop') {
       removePlayer();
       reply({ closed: true });

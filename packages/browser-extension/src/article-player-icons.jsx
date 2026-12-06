@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ChevronUpDownIcon, ExternalLinkIcon, PauseIcon, PlayIcon, SpeedometerIcon, TextCursorIcon, XIcon,
+  ChevronUpDownIcon, CrosshairIcon, ExternalLinkIcon, PauseIcon, PlayIcon, ReturnIcon, SpeedometerIcon, XIcon,
 } from '../../../src/components/icons/Icons';
 
 export function mountArticlePlayerIcons() {
@@ -9,7 +9,8 @@ export function mountArticlePlayerIcons() {
     play: <><PlayIcon className="play-icon" /><PauseIcon className="pause-icon" /></>,
     speed: <SpeedometerIcon />,
     speedChevron: <ChevronUpDownIcon />,
-    jump: <TextCursorIcon />,
+    follow: <CrosshairIcon />,
+    return: <ReturnIcon />,
     reader: <ExternalLinkIcon />,
     close: <XIcon />,
   };

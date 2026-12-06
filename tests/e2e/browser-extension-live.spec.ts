@@ -126,16 +126,26 @@ test(`the installed extension saves into the real reader with playback ${playbac
         });
         await popup.getByRole('button', { name: 'Save & play on this page' }).click({ timeout: 20000 });
         const controls = approval.frameLocator('iframe[title="OpenReader on-page player"]');
-        await expect(controls.getByRole('status')).toContainText(/Press Play|Preparing|Buffering|Playing|highlights/, { timeout: 60000 });
+        await expect(controls.getByRole('button', { name: 'Follow narration' })).toHaveAttribute('aria-pressed', 'true', { timeout: 60000 });
         const startHere = controls.getByRole('button', { name: 'Play', exact: true });
-        const jumpHere = controls.getByRole('button', { name: 'Jump to spoken text' });
+        const followHere = controls.getByRole('button', { name: 'Follow narration' });
+        const returnHere = controls.getByRole('button', { name: 'Return to narration' });
+        const highlighted = () => approval.evaluate(() => CSS.highlights.has('openreader-canonical-word'));
         // Chromium may already have autoplayed, in which case the Play
         // button is named Pause. Don't wait for Play to exist in that case.
-        await expect.poll(async () => await jumpHere.isEnabled()
+        await expect.poll(async () => await highlighted()
           || /Press Play/.test(await controls.getByRole('status').innerText()), { timeout: 60000 }).toBe(true);
         if (await startHere.isVisible() && /Press Play/.test(await controls.getByRole('status').innerText())) await startHere.click();
         await popup.goto('about:blank');
-        await expect(jumpHere).toBeEnabled({ timeout: 60000 });
+        await expect.poll(highlighted, { timeout: 60000 }).toBe(true);
+        await expect(returnHere).toBeHidden();
+        await approval.locator('body').dispatchEvent('wheel', { deltaY: 450 });
+        await expect(followHere).toHaveAttribute('aria-pressed', 'false');
+        await expect(returnHere).toBeEnabled();
+        await returnHere.focus();
+        await returnHere.press('Enter');
+        await expect(followHere).toHaveAttribute('aria-pressed', 'true');
+        await expect(returnHere).toBeHidden();
         await library.reload();
         await expect(library.getByRole('link', { name: 'Harbor field notes.md', exact: true })).toBeVisible();
         const articlePlan = await (await prepared).json();

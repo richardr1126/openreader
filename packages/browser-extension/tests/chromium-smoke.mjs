@@ -326,6 +326,20 @@ try {
   await popup.reload();
   await popup.getByRole('button', { name: 'Listen', exact: true }).click();
   await popup.getByRole('button', { name: 'Save & play on this page' }).click();
+  const articleControls = approval.frameLocator('iframe[title="OpenReader on-page player"]');
+  const follow = articleControls.getByRole('button', { name: 'Follow narration' });
+  const returnToNarration = articleControls.getByRole('button', { name: 'Return to narration' });
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await expect(returnToNarration).toBeHidden();
+  await approval.locator('body').dispatchEvent('wheel', { deltaY: 450 });
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+  await expect(returnToNarration).toBeVisible();
+  await expect(returnToNarration).toBeDisabled(); // Fixture has no generated word yet.
+  await follow.focus();
+  await follow.press('Enter');
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await expect(returnToNarration).toBeHidden();
+
   await expect(popup.getByRole('heading', { name: 'Voice & playback' })).toBeVisible();
   await expect(popup.getByRole('combobox', { name: 'Provider' })).toHaveValue('primary');
   await expect(popup.getByRole('combobox', { name: 'Model' })).toHaveValue('tts-1');

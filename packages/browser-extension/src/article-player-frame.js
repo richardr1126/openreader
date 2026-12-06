@@ -11,12 +11,14 @@ const listen = document.querySelector('#listen');
 const status = document.querySelector('[role="status"]');
 const statusLabel = document.querySelector('#status-label');
 const statusDetail = document.querySelector('#status-detail');
-const jump = document.querySelector('#jump');
+const follow = document.querySelector('#follow');
+const returnButton = document.querySelector('#return');
 const reader = document.querySelector('#reader');
 mountArticlePlayerIcons();
 const launch = window.location.hash.slice(1);
 let grant, session, mapping, grid, anchorSec, ordinal, segments;
 let voiceName = '', preparing = Promise.resolve();
+let followRevision = 0, following = true;
 let preparationEpoch = 0;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
 let writes = Promise.resolve(), heartbeat, stopPreparing;
@@ -77,7 +79,10 @@ function draw() {
     const key = JSON.stringify(found);
     if (key !== displayed) {
       displayed = key;
-      void request('word', { word: found }).then(result => { jump.disabled = !result.matched; }).catch(() => {});
+      void request('word', { word: found }).then(result => {
+        returnButton.disabled = !result.matched;
+        updateFollowing(result);
+      }).catch(() => {});
     }
     if (!buffering) announce(hit.segment.alignment ? voiceName || 'Playing' : 'Loading highlights…');
   }
@@ -142,7 +147,7 @@ function changeVoice(changes) {
     session = undefined;
     grid = undefined;
     displayed = '';
-    jump.disabled = true;
+    returnButton.disabled = true;
     void request('word', { word: null }).catch(() => {});
     audio.removeAttribute('src');
     audio.load();
@@ -230,7 +235,23 @@ audio.addEventListener('ended', () => { void pause('Finished'); });
 audio.addEventListener('waiting', () => { if (wantsPlay) { buffering = true; announce('Buffering audio…'); } });
 audio.addEventListener('error', () => { if (wantsPlay) refresh.request(); });
 listen.addEventListener('click', () => { if (wantsPlay) void pause(); else play(); });
-jump.addEventListener('click', () => { void request('jump').catch(() => {}); });
+function updateFollowing(state) {
+  if (!state || state.revision < followRevision) return;
+  followRevision = state.revision;
+  following = state.following;
+  follow.setAttribute('aria-pressed', String(following));
+  if (following && document.activeElement === returnButton) follow.focus();
+  returnButton.hidden = following;
+}
+function onFollowChanged(changes) {
+  const update = changes.openreaderDocumentFollowChange?.newValue;
+  if (grant && update?.id === grant && !stopped) updateFollowing(update);
+}
+function setFollowing(enabled) {
+  void request('follow', { enabled }).then(updateFollowing).catch(() => {});
+}
+follow.addEventListener('click', () => setFollowing(!following));
+returnButton.addEventListener('click', () => setFollowing(true));
 reader.addEventListener('click', () => { void request('openReader').catch(failed); });
 document.querySelector('#speed').addEventListener('change', event => { audio.playbackRate = Number(event.target.value); });
 document.querySelector('#close').addEventListener('click', () => {
@@ -255,7 +276,11 @@ document.querySelector('#close').addEventListener('click', () => {
 window.addEventListener('pagehide', () => { void stop(); }, { once: true });
 if (window.parent !== window && /^[a-f0-9-]{36}$/.test(launch)) {
   browser.storage.onChanged.addListener(changeVoice);
-  window.addEventListener('pagehide', () => browser.storage.onChanged.removeListener(changeVoice), { once: true });
+  browser.storage.onChanged.addListener(onFollowChanged);
+  window.addEventListener('pagehide', () => {
+    browser.storage.onChanged.removeListener(changeVoice);
+    browser.storage.onChanged.removeListener(onFollowChanged);
+  }, { once: true });
   void (async () => {
     const connected = await request('connect');
     if (stopped) return;

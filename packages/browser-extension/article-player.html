@@ -16,7 +16,10 @@
           <option value="1.25">1.25×</option><option value="1.5">1.5×</option>
           <option value="1.75">1.75×</option><option value="2">2×</option>
         </select><span aria-hidden="true" data-icon="speedChevron"></span></label>
-        <button id="jump" title="Jump to spoken text" aria-label="Jump to spoken text" disabled><span aria-hidden="true" data-icon="jump"></span><span class="jump-label">Jump to spoken text</span></button>
+        <div class="follow-controls">
+          <button id="follow" title="Follow narration" aria-label="Follow narration" aria-pressed="true"><span aria-hidden="true" data-icon="follow"></span></button>
+          <button id="return" title="Return to narration" aria-label="Return to narration" hidden disabled><span aria-hidden="true" data-icon="return"></span></button>
+        </div>
         <button id="reader" title="Open in OpenReader" aria-label="Open in OpenReader" hidden><span aria-hidden="true" data-icon="reader"></span></button>
         <button id="close" aria-label="Close player" title="Close player"><span aria-hidden="true" data-icon="close"></span></button>
       </div>

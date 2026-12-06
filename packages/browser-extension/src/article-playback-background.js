@@ -53,6 +53,17 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
     }
     return owner;
   }
+  // Only the injected, top-level script of the actual mounted article can
+  // report that the reader scrolled away. The page has no DOM message bridge.
+  browser.runtime.onMessage.addListener((message, sender) => {
+    if (message?.action !== 'articleNavigationChanged' || sender.id !== browser.runtime.id
+        || (sender.frameId !== undefined && sender.frameId !== 0) || !Number.isSafeInteger(message.revision) || message.revision < 1) return;
+    void active().then(owner => {
+      if (!owner || owner.id !== message.id || owner.tabId !== sender.tab?.id
+          || (sender.frameId === undefined && sender.url !== owner.articleUrl)) return;
+      return storage.set({ openreaderDocumentFollowChange: { id: owner.id, following: false, revision: message.revision } });
+    }).catch(() => {});
+  });
   const methods = {
     async articleVoiceSettings(message, sender) {
       const owner = await popupOwner(message, sender);
@@ -119,7 +130,7 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
           save: payload => apiCall('/documents', payload, connection),
         });
         await stopCurrent();
-        const owner = { id: crypto.randomUUID(), launch: crypto.randomUUID(), tabId, documentId: document.id, sessionId: null, connection };
+        const owner = { id: crypto.randomUUID(), launch: crypto.randomUUID(), tabId, articleUrl: tab.url, documentId: document.id, sessionId: null, connection };
         await storage.set({ [KEY]: owner });
         try {
           const result = await toArticle(tabId, { type: 'openreader.document.mount', id: owner.id, launch: owner.launch });
@@ -170,8 +181,8 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
         if ((await active())?.id === owner.id) await storage.remove(KEY);
         return true;
       });
-      if (message.intent === 'jump') {
-        return toArticle(owner.tabId, { type: 'openreader.document.' + message.intent, id: owner.id });
+      if (message.intent === 'follow') {
+        return toArticle(owner.tabId, { type: 'openreader.document.follow', id: owner.id, enabled: message.enabled === true });
       }
       if (message.intent === 'session') {
         const value = await apiCall(base + '/sessions', message.start, owner.connection);

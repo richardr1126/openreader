@@ -23,6 +23,10 @@ button:not(:disabled):hover, .speed:hover { color: var(--accent); background: va
 .speed { position: relative; gap: 2px; min-width: 60px; justify-content: space-between; }
 .speed select { appearance: none; background: transparent; border: 0; font: inherit; cursor: pointer; color: inherit; padding: 4px 0; }
 .speed [data-icon] svg { width: 13px; height: 13px; }
+.follow-controls { display: flex; align-items: center; gap: 2px; border-inline-start: 1px solid var(--line-soft); padding-inline-start: 2px; }
+.follow-controls button { width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; }
+.follow-controls svg { width: 14px; height: 14px; }
+.follow-controls button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 390px) { .jump-label { display: none; } main { gap: 4px; padding-inline: 8px; } }
+@media (max-width: 390px) { main { gap: 4px; padding-inline: 8px; } }

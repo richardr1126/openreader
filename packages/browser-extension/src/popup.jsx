@@ -396,7 +396,7 @@ function Popup() {
       </> : !article.article ? <>
         <p className="muted">This page doesn’t have article text the extension can reliably highlight.</p>
         <button type="button" onClick={() => switchScreen('save')}>Save and open in OpenReader</button>
-      </> : activeArticle?.tabId === article.tabId ? <p className="muted">Use the player on this page to play, pause, or jump to the spoken word.</p>
+      </> : activeArticle?.tabId === article.tabId ? <p className="muted">Use the player on this page to play, pause, or follow narration.</p>
       : !session.articleEnabled || !session.saveEnabled ? <>
         <p className="muted">Allow saving and audio generation to listen here. Reader control isn’t required.</p>
         <button className="primary" type="button" disabled={Boolean(busy)} onClick={() => start(instance, 'article')}>Enable on-page playback</button>
