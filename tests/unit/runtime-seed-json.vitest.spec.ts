@@ -281,6 +281,19 @@ describe('scheduled task JSON seeding', () => {
     const task = async () => (await listTasks()).find((row) => row.key === key);
     try {
       await removeRow();
+      db.$client.exec(`
+        CREATE TEMP TRIGGER fail_task_seed BEFORE INSERT ON scheduled_tasks
+        WHEN NEW.interval_ms = 90000000
+        BEGIN SELECT RAISE(FAIL, 'temporary seed insert failure'); END
+      `);
+      try {
+        await withEnv(env, async () => {
+          await task();
+          expect(await db.select().from(scheduledTasks).where(eq(scheduledTasks.key, key))).toEqual([]);
+        });
+      } finally {
+        db.$client.exec('DROP TRIGGER fail_task_seed');
+      }
       await withEnv(env, async () => {
         // Maintenance may be the first request after startup; seed before defaults.
         expect(await task()).toMatchObject({ enabled: true, intervalMs: 90_000_000 });
@@ -386,6 +399,13 @@ describe('runtime config JSON seeding', () => {
     } finally {
       await restoreSettings([key], snapshot);
     }
+  });
+
+  test.each(['openai', 'openrouter', 'replicate'])('accepts the %s guide’s documented provider seed', (provider) => {
+    const guide = readFileSync(`docs-site/content/docs/(self-host)/configure/tts-provider-guides/${provider}.mdx`, 'utf8');
+    const seedJson = guide.split('```json\n')[1]?.split('\n```')[0];
+    expect(seedJson).toBeDefined();
+    expect(__seedInternals.parseRuntimeSeedDocument(seedJson!).seed.providers?.[0]).toMatchObject({ providerType: provider });
   });
 
   test('supports full runtime config JSON seeding across all keys', async () => {

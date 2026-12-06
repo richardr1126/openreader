@@ -91,7 +91,22 @@ export function createNatsSessionManager(input: {
   let generation = -1;
   let reconciling = false;
   let hasPendingRecovery = false;
-  let configuredPdfAttempts = 0;
+  let desiredPdfAttempts = input.pdfAttempts;
+  let pdfReconciliation: Promise<void> = Promise.resolve();
+  const reconcilePdfAttempts = (current: NatsSession): Promise<void> => {
+    const result = pdfReconciliation.then(async () => {
+      let attempts: number;
+      do {
+        attempts = desiredPdfAttempts;
+        const { config } = await current.jsm.consumers.info(JOBS_STREAM_NAME, LAYOUT_CONSUMER_NAME);
+        if (config.max_deliver !== attempts) {
+          await current.jsm.consumers.update(JOBS_STREAM_NAME, LAYOUT_CONSUMER_NAME, { max_deliver: attempts });
+        }
+      } while (attempts !== desiredPdfAttempts);
+    });
+    pdfReconciliation = result.catch(() => undefined);
+    return result;
+  };
 
   const connectForQueuedWork = (): void => {
     if (!input.resumeQueuedWork || input.isStopping()) return;
@@ -181,7 +196,7 @@ export function createNatsSessionManager(input: {
       try {
         const js = jetstream(nc, { timeout: NATS_API_TIMEOUT_MS });
         const jsm = await jetstreamManager(nc, { timeout: NATS_API_TIMEOUT_MS });
-        const pdfAttempts = input.pdfAttempts;
+        const pdfAttempts = desiredPdfAttempts;
         await ensureJetStreamResources({
           jsm,
           pdfAttempts,
@@ -213,9 +228,9 @@ export function createNatsSessionManager(input: {
           maintenanceConsumer: await js.consumers.get(JOBS_STREAM_NAME, MAINTENANCE_CONSUMER_NAME),
           exhaustedJobsConsumer: await js.consumers.get(EXHAUSTED_JOBS_STREAM_NAME, EXHAUSTED_JOBS_CONSUMER_NAME),
         };
+        await reconcilePdfAttempts(next);
         if (input.isStopping()) throw new Error('Compute worker is stopping');
         session = next;
-        configuredPdfAttempts = pdfAttempts;
         generation += 1;
         input.markActivity('nats_connected');
         await input.startWorkers(next);
@@ -255,10 +270,9 @@ export function createNatsSessionManager(input: {
     isOwnerActive: (owner: object) => session === owner,
     getGeneration: () => generation,
     async applyPdfAttempts(attempts: number): Promise<void> {
+      desiredPdfAttempts = attempts;
       const current = session;
-      if (!current || attempts === configuredPdfAttempts) return;
-      await current.jsm.consumers.update(JOBS_STREAM_NAME, LAYOUT_CONSUMER_NAME, { max_deliver: attempts });
-      if (session === current) configuredPdfAttempts = attempts;
+      if (current) await reconcilePdfAttempts(current);
     },
     async close(): Promise<void> {
       if (reconnectTimer) clearTimeout(reconnectTimer);

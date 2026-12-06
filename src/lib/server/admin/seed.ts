@@ -64,7 +64,7 @@ type ParsedSeedResult = {
 
 let seedPromise: Promise<void> | null = null;
 
-export async function ensureAdminSeed(): Promise<void> {
+export async function ensureAdminSeed(): Promise<boolean> {
   if (!seedPromise) {
     seedPromise = runSeed().catch((error) => {
       logDegraded(serverLogger, {
@@ -79,8 +79,10 @@ export async function ensureAdminSeed(): Promise<void> {
   }
   try {
     await seedPromise;
+    return true;
   } catch {
-    // Already logged. Don't surface to callers — admin layer is best-effort.
+    // Already logged. Best-effort callers may ignore the result.
+    return false;
   }
 }
 

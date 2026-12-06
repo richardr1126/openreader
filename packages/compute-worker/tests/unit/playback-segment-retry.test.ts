@@ -65,6 +65,7 @@ async function generate(input: {
   speechText?: { citations: boolean; brackets: 'off' | 'both' };
   count?: number;
   texts?: string[];
+  onSidecar?: (metadata: TtsPlaybackSegmentMetadata) => void;
 }) {
   let sidecar = input.sidecar;
   // Later segments of a multi-segment run keep their own records.
@@ -74,6 +75,7 @@ async function generate(input: {
     artifacts: {
       readSegmentMetadata: vi.fn(async ({ ordinal }: { ordinal: number }) => (ordinal === first ? sidecar : others.get(ordinal) ?? null)),
       putSegmentMetadata: vi.fn(async (metadata: TtsPlaybackSegmentMetadata) => {
+        input.onSidecar?.(metadata);
         if (metadata.ordinal === first) sidecar = metadata;
         else others.set(metadata.ordinal, metadata);
         return 'sidecar-key';
@@ -134,6 +136,35 @@ describe('playback segment retries', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.generateTTSBuffer.mockResolvedValue(Buffer.from('mp3'));
+  });
+
+  test('renews ownership while waiting for capacity beyond the original lease', async () => {
+    const writes: TtsPlaybackSegmentMetadata[] = [];
+    let giveCapacity!: (release: () => Promise<void>) => void;
+    const capacity = new Promise<() => Promise<void>>((resolve) => { giveCapacity = resolve; });
+    await import('../../src/jobs/playback/segment-generation');
+    vi.useFakeTimers();
+    try {
+      const run = generate({
+        sidecar: null, acquireProviderCapacity: () => capacity,
+        onSidecar: (metadata) => writes.push(metadata),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      const original = writes[0]!;
+      expect(original.status).toBe('generating');
+      await vi.advanceTimersByTimeAsync(65_000);
+      const current = writes.at(-1)!;
+      expect(current.leaseOwnerId).toBe(original.leaseOwnerId);
+      expect(current.leaseExpiresAt).toBeGreaterThan(Date.now());
+      expect(Date.now()).toBeGreaterThan(original.leaseExpiresAt!);
+      giveCapacity(async () => undefined);
+      await expect(run.then((result) => result.sidecar())).resolves.toMatchObject({ status: 'completed' });
+      const writeCount = writes.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(writes).toHaveLength(writeCount);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('applies the broker generation settings when synthesizing a segment', async () => {

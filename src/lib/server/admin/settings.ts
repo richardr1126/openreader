@@ -347,10 +347,12 @@ function readWorkerOverrides<K extends typeof WORKER_GENERATION_SETTING_KEYS[num
   return overrides;
 }
 
-/** Only explicitly stored overrides; the worker owns its deployment fallback. */
+/** Read one fresh policy snapshot; omit unstored numeric settings so the worker can use its deployment fallback. */
 export async function getWorkerRuntimeOverrides() {
-  const rows = await readAllRows();
+  const rows = await readAllRows({ forceFresh: true });
   return {
+    policy: RUNTIME_CONFIG_SCHEMA.computeLimitPolicies.validate(rows.get('computeLimitPolicies')?.value)
+      ?? RUNTIME_CONFIG_SCHEMA.computeLimitPolicies.default,
     generation: readWorkerOverrides(rows, WORKER_GENERATION_SETTING_KEYS),
     jobs: readWorkerOverrides(rows, WORKER_JOB_SETTING_KEYS),
   };

@@ -813,6 +813,7 @@ describe('playback audio-first segment generation', () => {
     const { generateExplicitTtsPlaybackSegments } = await import('../../src/jobs/playback/segment-generation');
     mocks.generateTTSBuffer.mockResolvedValueOnce(Buffer.from('superseded-mp3'));
     let superseded = false;
+    let sidecar: TtsPlaybackSegmentMetadata | null = null;
     const putAudioObject = vi.fn(async () => {
       superseded = true;
     });
@@ -839,8 +840,11 @@ describe('playback audio-first segment generation', () => {
       audioObjectExists: vi.fn(async () => false),
       playbackStorage: {
         artifacts: {
-          readSegmentMetadata: vi.fn(async () => null),
-          putSegmentMetadata: vi.fn(async () => 'sidecar-0'),
+          readSegmentMetadata: vi.fn(async () => sidecar),
+          putSegmentMetadata: vi.fn(async (metadata: TtsPlaybackSegmentMetadata) => {
+            sidecar = metadata;
+            return 'sidecar-0';
+          }),
           getScopeEpoch: vi.fn(async () => 0),
         },
       } as unknown as TtsPlaybackStorage,

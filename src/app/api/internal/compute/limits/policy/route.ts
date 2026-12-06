@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { ComputeLimitPolicyBrokerResponse } from '@openreader/runtime-config/compute-limit-broker';
 import { authenticateCredentialBrokerRequest } from '@/lib/server/compute-worker/credential-broker-auth';
 import { ensureAdminSeed } from '@/lib/server/admin/seed';
-import { getRuntimeConfig, getWorkerRuntimeOverrides } from '@/lib/server/admin/settings';
+import { getWorkerRuntimeOverrides } from '@/lib/server/admin/settings';
 import { computePolicyVersion } from '@/lib/server/compute-limits/policy';
 
 export const runtime = 'nodejs';
@@ -13,8 +13,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (auth === 'unconfigured') return NextResponse.json({ error: 'BROKER_UNAVAILABLE' }, { status: 503 });
   if (auth !== 'authorized') return NextResponse.json({ error: 'BROKER_UNAUTHORIZED' }, { status: 401 });
   await ensureAdminSeed();
-  const [runtime, overrides] = await Promise.all([getRuntimeConfig(), getWorkerRuntimeOverrides()]);
-  const policy = runtime.computeLimitPolicies;
+  // A failed database read must not erase the worker's last applied policy.
+  const settings = await getWorkerRuntimeOverrides().catch(() => null);
+  if (!settings) return NextResponse.json({ error: 'BROKER_UNAVAILABLE' }, { status: 503 });
+  const { policy, ...overrides } = settings;
   const response: ComputeLimitPolicyBrokerResponse = {
     policy,
     policyVersion: computePolicyVersion(policy),

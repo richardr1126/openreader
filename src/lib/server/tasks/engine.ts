@@ -25,7 +25,7 @@ const DEFAULT_TASK_MAX_RUN_MS = 45_000;
  */
 async function ensureTaskRows(registry: TaskRegistry = TASK_REGISTRY): Promise<void> {
   // On a fresh database, the configured seed gets first claim on task rows.
-  if (registry === TASK_REGISTRY) await ensureAdminSeed();
+  if (registry === TASK_REGISTRY && !await ensureAdminSeed()) return;
   const now = Date.now();
   const rows = Object.entries(registry).map(([key, def]) => ({
     key, enabled: def.defaultEnabled ?? true, intervalMs: def.defaultIntervalMs,
