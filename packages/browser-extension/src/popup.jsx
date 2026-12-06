@@ -81,10 +81,25 @@ function Popup() {
   };
   useEffect(() => {
     let alive = true;
-    Promise.all([rpc('status'), preferredScreen().catch(() => 'save')]).then(([value, initialScreen]) => {
-      if (alive) { setSession(value); setOrigin(value.origin); go(initialScreen); }
-    }).catch(error => { if (alive) setProblem(errorText(error)); });
-    return () => { alive = false; };
+    let hasStorageUpdate = false;
+    let awaitingStatus = true;
+    const unwatch = watchConnection(value => {
+      if (!alive) return;
+      // Seed the address from storage if it beats the initial RPC. Later updates
+      // must not overwrite an address the user is typing in Settings.
+      if (!hasStorageUpdate && awaitingStatus) setOrigin(value.origin);
+      hasStorageUpdate = true;
+      setSession(value);
+    });
+    rpc('status').then(value => {
+      if (alive && !hasStorageUpdate) { setSession(value); setOrigin(value.origin); }
+    }).catch(error => {
+      if (alive && !hasStorageUpdate) setProblem(errorText(error));
+    }).finally(() => { awaitingStatus = false; });
+    preferredScreen().catch(() => 'save').then(initialScreen => {
+      if (alive) go(current => current ?? initialScreen);
+    });
+    return () => { alive = false; unwatch(); };
   }, []);
   useEffect(() => {
     if (screen !== 'save' || !session?.connected || capture) return;
@@ -115,7 +130,6 @@ function Popup() {
     });
     return () => { alive = false; };
   }, [session?.connected, session?.origin, session?.accountId, session?.connectionId]);
-  useEffect(() => watchConnection(setSession), []);
 
   const instance = session?.origin || DEFAULT_ORIGIN;
   const accountId = session?.accountId ?? null;

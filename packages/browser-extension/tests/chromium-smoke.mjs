@@ -322,7 +322,32 @@ try {
   await expect(abandoned.getByRole('button', { name: 'Approve fixture' })).toBeVisible();
   await abandoned.goto(origin() + '/app');
   const approval = await openSignIn('Open approval page');
+  // Hold a real pending status response until the same popup has received the
+  // storage event from a successful OAuth approval.
+  const waitingPopup = await context.newPage();
+  await waitingPopup.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = async message => {
+      const result = await send(message);
+      if (message.action === 'status') {
+        document.documentElement.dataset.pendingSnapshot = String(Boolean(result?.value?.pending));
+        await new Promise(resolve => { window.releaseSnapshot = resolve; });
+      }
+      return result;
+    };
+  });
+  await waitingPopup.goto(popupUrl);
+  await expect(waitingPopup.locator('html')).toHaveAttribute('data-pending-snapshot', 'true');
   await approval.getByRole('button', { name: 'Approve fixture' }).click();
+  const openLibrary = waitingPopup.getByRole('button', { name: 'Open library' });
+  await expect(openLibrary).toBeVisible({ timeout: 18000 });
+  await waitingPopup.evaluate(async () => {
+    window.releaseSnapshot();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await expect(openLibrary).toBeVisible();
+  await expect(waitingPopup.getByRole('heading', { name: 'Approve this connection' })).toHaveCount(0);
+  await waitingPopup.close();
   const tabs = popup.getByRole('navigation', { name: 'Extension sections' });
   await tabs.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 18000 });
   await popup.getByRole('heading', { name: 'Save to OpenReader' }).waitFor({ timeout: 18000 });
