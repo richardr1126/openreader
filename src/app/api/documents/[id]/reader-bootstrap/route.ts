@@ -28,7 +28,6 @@ export async function POST(
     const watching = request.nextUrl.searchParams.get('watch') === 'true';
     const resolution = await resolveReaderBootstrapState(request, documentId, {
       retryPdf: !watching && request.nextUrl.searchParams.get('retry') === 'true',
-      preparationOperationId: watching ? request.nextUrl.searchParams.get('operationId') : null,
     });
     if (resolution instanceof Response) return resolution;
     const { result, operationId } = resolution;

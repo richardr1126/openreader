@@ -26,8 +26,9 @@ come from the worker and JetStream. There is no periodic app status polling.
 - The public worker URL must be reachable from the client. Set
   `COMPUTE_WORKER_PUBLIC_URL` when internal and client-facing addresses differ. Use HTTPS
   for hosted instances, keep existing localhost/desktop configuration, and keep ticket
-  query strings out of reverse-proxy access logs. Deploy the app and worker together;
-  the old app/proxy stream URLs are intentionally retired without redirects.
+  query strings out of reverse-proxy access logs. If hosted separately, upgrade the
+  worker first: it accepts the current app's internal bearer as well as new tickets.
+  Then update the app. The old app URLs are intentionally retired without redirects.
 
 ## Public API and private callers
 
@@ -42,7 +43,8 @@ Reader bootstrap is different: it still owns a complete authenticated reader sna
 While pending, the app's short bootstrap response returns a stream ticket that shows
 only status and PDF parse progress, not worker artifacts or plan results. On a terminal
 event the client reads the bootstrap snapshot again, switching to the next operation if
-needed. Closing or reconnecting the stream does not replace an active operation.
+needed. The operation comes from the authenticated reader’s pinned layout, not a
+caller-provided operation ID. Closing or reconnecting does not replace an active job.
 
 Reader command SSE and audio already go directly to the worker, use separate credentials,
 and do not change. MCP protocol responses are separate from job progress. Connected-app

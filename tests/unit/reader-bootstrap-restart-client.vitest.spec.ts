@@ -41,10 +41,10 @@ test('an explicit PDF reparse switches from direct parse progress to plan and co
   vi.stubGlobal('fetch', fetcher);
 
   const onSnapshot = vi.fn();
-  const unsubscribe = subscribeReaderBootstrap('doc-1', onSnapshot, { operationId: 'parse-op' });
+  const unsubscribe = subscribeReaderBootstrap('doc-1', onSnapshot);
   await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
   const [parse] = MockEventSource.instances;
-  expect(fetcher).toHaveBeenCalledWith('/api/documents/doc-1/reader-bootstrap?watch=true&operationId=parse-op',
+  expect(fetcher).toHaveBeenCalledWith('/api/documents/doc-1/reader-bootstrap?watch=true',
     expect.objectContaining({ method: 'POST' }));
   expect(parse.url).toContain('https://worker.example/v1/operations/parse-op/events');
   parse.emit({ opId: 'parse-op', status: 'running', progress: { phase: 'infer', pagesParsed: 1, totalPages: 2 } }, '12');

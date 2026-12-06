@@ -235,6 +235,7 @@ export function useAudiobookExport(input: {
       requestControllerRef.current?.abort();
       requestControllerRef.current = null;
       trailingRefreshRef.current = null;
+      refreshFailuresRef.current = 0;
       requestModeRef.current = null;
       setPendingAction(null);
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);

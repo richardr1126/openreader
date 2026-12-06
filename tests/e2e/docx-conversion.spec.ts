@@ -29,8 +29,10 @@ test('anonymous user converts a DOCX file and reads the resulting PDF', async ({
     }
     await route.continue();
   });
-  const conversionTicketRequest = page.waitForRequest(request => isConversionTicket(new URL(request.url())));
-  const conversionStreamRequest = page.waitForRequest(request => isWorkerStream(new URL(request.url())));
+  const conversionRequests = Promise.all([
+    page.waitForRequest(request => isConversionTicket(new URL(request.url()))),
+    page.waitForRequest(request => isWorkerStream(new URL(request.url()))),
+  ]).then(requests => ({ requests }), cause => ({ cause: cause as unknown }));
   await uploadLibraryFiles(page, resolve('tests/files/sample.docx'), {
     waitForLibraryEntries: false,
   });
@@ -38,12 +40,16 @@ test('anonymous user converts a DOCX file and reads the resulting PDF', async ({
   await expect(page.getByText('Uploading', { exact: true })).toBeVisible();
   await expect(page.getByText('sample.docx', { exact: true })).toBeVisible();
 
-  const eventsRequest = await conversionTicketRequest;
+  const result = await conversionRequests;
+  if ('cause' in result) {
+    const visible = await page.getByRole('main').ariaSnapshot({ timeout: 1000 }).catch(() => 'Main region unavailable');
+    throw new Error(`DOCX stream did not open. Last visible state:\n${visible.slice(0, 3000)}`, { cause: result.cause });
+  }
+  const [eventsRequest, workerRequest] = result.requests;
   const eventsUrl = new URL(eventsRequest.url());
   expect(eventsRequest.method()).toBe('GET');
   expect(eventsUrl.searchParams.get('opId')).toBeTruthy();
   expect(eventsUrl.pathname).toMatch(/^\/api\/v1\/uploads\/[0-9a-f-]+\/event-ticket$/);
-  const workerRequest = await conversionStreamRequest;
   const workerUrl = new URL(workerRequest.url());
   expect(workerUrl.origin).not.toBe(eventsUrl.origin);
   expect(workerUrl.pathname).toContain(`/${encodeURIComponent(eventsUrl.searchParams.get('opId')!)}/events`);

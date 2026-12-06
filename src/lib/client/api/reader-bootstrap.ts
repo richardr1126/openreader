@@ -65,10 +65,8 @@ function pdfProgress(status: 'running' | 'queued', progress?: WorkerPdfProgress)
 export function subscribeReaderBootstrap(
   documentId: string,
   onSnapshot: (result: ReaderBootstrapResult) => void,
-  options?: { operationId?: string | null },
 ): () => void {
   const params = new URLSearchParams({ watch: 'true' });
-  if (options?.operationId) params.set('operationId', options.operationId);
   let release: (() => void) | undefined;
   let closed = false;
   let followingPdf = false;

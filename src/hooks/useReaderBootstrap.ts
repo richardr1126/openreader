@@ -233,7 +233,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
           ? { ...snapshot, operationId }
           : preserveNewerPresentation(snapshot, atStart),
       );
-    }, { operationId });
+    });
   }, [documentId, pendingOperationId, query.data?.status, queryClient, sessionId, preserveNewerPresentation]);
 
   const documentSource: ReaderDocumentSourceResult = result.status !== 'ready'

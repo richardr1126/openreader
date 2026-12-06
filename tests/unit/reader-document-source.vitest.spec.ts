@@ -335,7 +335,6 @@ describe('reader document source acquisition', () => {
     expect(mocks.subscribeReaderBootstrap).toHaveBeenCalledWith(
       'doc-pdf',
       expect.any(Function),
-      { operationId: 'parse-op' },
     );
 
     const onSnapshot = mocks.subscribeReaderBootstrap.mock.calls.at(-1)?.[1] as

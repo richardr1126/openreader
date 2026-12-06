@@ -19,8 +19,6 @@ import { mergeDocumentSettings } from '@/lib/shared/document-settings';
 import type { ReadingPosition } from '@/lib/shared/reading-position';
 import {
   createOrReuseCurrentPdfParseOperation,
-  fetchPdfParseOperation,
-  isPdfParseOperationForDocument,
 } from '@/lib/server/pdf-parse/operation';
 import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import {
@@ -50,7 +48,6 @@ export type ReaderBootstrapResolution = {
 };
 
 export type ReaderBootstrapResolveOptions = {
-  preparationOperationId?: string | null;
   retryPdf?: boolean;
   /** Report the parse without starting one. */
   observeOnly?: boolean;
@@ -94,24 +91,8 @@ export async function ensurePdfReady(
     documentId,
     namespace: null,
   };
-  const requestedOperationId = options.preparationOperationId?.trim();
-  if (requestedOperationId) {
-    const requestedOperation = await fetchPdfParseOperation(requestedOperationId);
-    if (
-      !requestedOperation
-      || !isPdfParseOperationForDocument(requestedOperation, input)
-    ) {
-      return {
-        result: {
-          status: 'error',
-          message: 'The requested PDF reparse operation is unavailable.',
-          retryable: false,
-        },
-      };
-    }
-    const requestedReadiness = resolvePdfOperationReadiness(requestedOperation);
-    if (requestedReadiness) return requestedReadiness;
-  }
+  // A redo pins the reader before queuing a replacement. Only follow the
+  // worker's canonical operation for that pinned layout, not caller input.
   const layoutScope = { documentId, storageUserId: scope.storageUserId };
   let resolved = await resolvePinnedPdfLayout(layoutScope);
   const failedResult = resolved.operation?.status === 'failed'
@@ -210,15 +191,6 @@ export async function resolveReaderBootstrapState(
 ): Promise<ReaderBootstrapResolution | Response> {
   const scope = await resolveSegmentDocumentScope(request, documentId);
   if (scope instanceof Response) return scope;
-  if (options.preparationOperationId && scope.readerType !== 'pdf') {
-    return {
-      result: {
-        status: 'error',
-        message: 'The requested preparation operation does not apply to this reader.',
-        retryable: false,
-      },
-    };
-  }
   let parsedPdfDocument: ParsedPdfDocument | null = null;
   let layoutUpdateAvailable = false;
   if (scope.readerType === 'pdf') {

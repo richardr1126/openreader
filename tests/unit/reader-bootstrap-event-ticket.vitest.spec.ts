@@ -18,11 +18,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-test('returns restricted worker ticket for the authorized pending operation instead of holding the app response open', async () => {
+test('returns restricted worker ticket for the authorized pending operation without trusting a caller-supplied ID', async () => {
   resolveBootstrap.mockResolvedValue({ result: { status: 'pending' }, operationId: 'parse-op' });
-  const req = request('?watch=true&operationId=parse-op&retry=true');
+  const req = request('?watch=true&operationId=unrelated-op&retry=true');
   const response = await POST(req, ctx);
-  expect(resolveBootstrap).toHaveBeenCalledWith(req, 'doc', { retryPdf: false, preparationOperationId: 'parse-op' });
+  expect(resolveBootstrap).toHaveBeenCalledWith(req, 'doc', { retryPdf: false });
   expect(response.status).toBe(202);
   expect(response.headers.get('content-type')).toContain('application/json');
   expect(response.headers.get('cache-control')).toBe('private, no-store');

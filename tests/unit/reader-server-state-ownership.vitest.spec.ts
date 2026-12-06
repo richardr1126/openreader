@@ -23,8 +23,8 @@ describe('reader server-state ownership', () => {
     expect(source('src/hooks/epub/useEPUBLocationController.ts')).not.toContain('useDocumentProgress(');
 
     const serverBootstrap = source('src/lib/server/reader/bootstrap.ts');
-    expect(serverBootstrap).toContain('fetchPdfParseOperation(requestedOperationId)');
-    expect(serverBootstrap).toContain('isPdfParseOperationForDocument(requestedOperation, input)');
+    expect(serverBootstrap).toContain('resolvePinnedPdfLayout(layoutScope)');
+    expect(serverBootstrap).not.toContain('preparationOperationId');
     expect(source('src/app/api/documents/[id]/reader-bootstrap/route.ts')).toContain('issueOperationEventTicket');
   });
 
