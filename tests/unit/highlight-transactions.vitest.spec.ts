@@ -6,7 +6,7 @@ import { closeAppDatabase } from './helpers/close-app-database';
 const identity = vi.hoisted(() => ({ userId: 'annotation-transaction-' + crypto.randomUUID() }));
 vi.mock('@/lib/server/auth/auth', () => ({ requireAuthContext: async () => ({ userId: identity.userId }) }));
 vi.mock('@/lib/server/storage/s3', () => ({ isS3Configured: () => true }));
-import { PATCH } from '@/app/api/documents/[id]/bookmarks/route';
+import { PATCH } from '@/app/api/documents/[id]/annotations/route';
 import { editBookmarksAtomically } from '@/lib/server/documents/bookmarks';
 
 const sql = new Database(process.env.SQLITE_DB_PATH!);
@@ -14,7 +14,7 @@ const documentId = crypto.randomUUID().replaceAll('-', '').padEnd(64, 'a');
 const ctx = { params: Promise.resolve({ id: documentId }) };
 const input = (id = crypto.randomUUID()) => ({ id, segmentKey: 'segment', segmentOrdinal: 0,
   endSegmentKey: 'segment', endSegmentOrdinal: 0, startOffset: 0, endOffset: 10, snippet: 'Ten letters' });
-const edit = (body: unknown) => PATCH(new NextRequest('http://localhost/api/documents/' + documentId + '/bookmarks', {
+const edit = (body: unknown) => PATCH(new NextRequest('http://localhost/api/documents/' + documentId + '/annotations', {
   method: 'PATCH', body: JSON.stringify(body),
 }), ctx);
 
@@ -42,10 +42,9 @@ test('the real transaction adapter serializes edits of an empty highlight set', 
 });
 
 test('the real transaction rolls back a deletion and successful insertion before a later collision', async () => {
-  const { POST } = await import('@/app/api/documents/[id]/bookmarks/route');
-  expect((await POST(new NextRequest('http://localhost', { method: 'POST', body: JSON.stringify(input()) }), ctx)).status).toBe(201);
-  const { GET } = await import('@/app/api/documents/[id]/bookmarks/route');
-  const { bookmarks } = await (await GET(new NextRequest('http://localhost'), ctx)).json();
+  const seeded = await edit({ expected: [], replacements: [input()] });
+  expect(seeded.status).toBe(200);
+  const { bookmarks } = await seeded.json();
   const bookmarkId = crypto.randomUUID();
   sql.prepare('INSERT INTO user_document_bookmarks (id,user_id,document_id,segment_key,segment_ordinal,snippet,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
     .run(bookmarkId, identity.userId, documentId, 'location', 0, 'Location', 1, 1);

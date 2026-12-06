@@ -8,7 +8,6 @@ import {
   type TtsPlaybackSeekLayout,
   type TtsPlaybackEventSnapshot,
 } from '@/lib/client/api/tts';
-import type { TTSRequestHeaders } from '@/types/client';
 import { TTS_PLAYBACK_CURSOR_HEARTBEAT_MS } from '@/types/tts';
 import type { PlaybackSessionState } from '@/hooks/audio/usePlaybackProjection';
 import { createCoalescedPlaybackRefresh, createPlaybackOperationSubscription } from '@/lib/client/tts/playback-refresh';
@@ -19,7 +18,6 @@ import { PLAYBACK_CURSOR_READ_LIMIT } from '@/lib/client/tts/playback-control';
 
 type UsePlaybackForegroundSyncInput = {
   playbackCursorOrdinalRef: MutableRefObject<number | null>;
-  playbackRequestHeadersRef: MutableRefObject<TTSRequestHeaders | null>;
   playbackRunIdRef: MutableRefObject<number>;
   playbackSessionRef: MutableRefObject<PlaybackSessionState | null>;
   refreshPlaybackTimeline: (timelineUrl: string, signal?: AbortSignal,
@@ -36,7 +34,6 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
   const { refresh: refreshComputeUsage } = useAuthRateLimit();
   const {
     playbackCursorOrdinalRef,
-    playbackRequestHeadersRef,
     playbackRunIdRef,
     playbackSessionRef,
     refreshPlaybackTimeline,
@@ -54,16 +51,15 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
 
   const setWorkerPlaybackActive = useCallback((playbackActive: boolean, requireAcknowledgement = false) => {
     const session = playbackSessionRef.current;
-    const headers = playbackRequestHeadersRef.current;
     const ordinal = playbackCursorOrdinalRef.current;
-    if (!session || !headers || ordinal == null) return Promise.resolve();
+    if (!session || ordinal == null) return Promise.resolve();
     // Activity and cursor updates share one queue. Resolve the ordinal when
     // dispatching so an old queued activity write cannot undo a newer seek.
     const write = playbackCommandWriteRef.current.then(async () => {
       if (playbackActive && playbackSessionRef.current !== session) return;
       const currentOrdinal = playbackSessionRef.current === session
         ? playbackCursorOrdinalRef.current ?? ordinal : ordinal;
-      await postTtsPlaybackCursor(session.sessionId, Math.max(0, currentOrdinal), headers, {
+      await postTtsPlaybackCursor(session.cursorUrl, Math.max(0, currentOrdinal), {
         playbackActive,
         sessionInstanceId: session.sessionInstanceId,
         requireAcknowledgement,
@@ -72,7 +68,7 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
     });
     playbackCommandWriteRef.current = write.catch(() => undefined);
     return write;
-  }, [playbackCursorOrdinalRef, playbackRequestHeadersRef, playbackSessionRef]);
+  }, [playbackCursorOrdinalRef, playbackSessionRef]);
 
   const updateWorkerPlaybackCursor = useCallback((ordinal?: number) => {
     const requestedOrdinal = ordinal ?? playbackCursorOrdinalRef.current;
@@ -91,13 +87,12 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
           const nextOrdinal = pendingCursorOrdinalRef.current;
           pendingCursorOrdinalRef.current = null;
           const session = playbackSessionRef.current;
-          const headers = playbackRequestHeadersRef.current;
           const runId = playbackRunIdRef.current;
           const events = playbackEventsRef.current;
-          if (!session || !headers) continue;
+          if (!session) continue;
           const write = playbackCommandWriteRef.current.then(() => {
             if (runId !== playbackRunIdRef.current || playbackSessionRef.current !== session) return null;
-            return postTtsPlaybackCursor(session.sessionId, playbackCursorOrdinalRef.current ?? nextOrdinal, headers, {
+            return postTtsPlaybackCursor(session.cursorUrl, playbackCursorOrdinalRef.current ?? nextOrdinal, {
               sessionInstanceId: session.sessionInstanceId,
             });
           });
@@ -117,7 +112,6 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
     })();
   }, [
     playbackCursorOrdinalRef,
-    playbackRequestHeadersRef,
     playbackRunIdRef,
     playbackSessionRef,
   ]);
@@ -188,7 +182,7 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
     refresh.request();
     let lastRefreshSnapshotKey = '';
     const events = createPlaybackOperationSubscription<TtsPlaybackEventSnapshot>({
-      subscribe: (operationId, onSnapshot, onError) => subscribeTtsPlaybackEvents(activeSession.sessionId, { onSnapshot, onError }, operationId),
+      subscribe: (operationId, onSnapshot, onError) => subscribeTtsPlaybackEvents(activeSession.eventTicketUrl, { onSnapshot, onError }, operationId),
       onError: () => refresh.request(),
       onSnapshot: (snapshot, operationId) => {
         if (runId !== playbackRunIdRef.current) return;

@@ -241,14 +241,20 @@ export async function createAdmittedPlaybackPlanOperation(input: {
   });
 }
 
-export async function resolveReaderPlayback(
+export type PreparedReaderPlan = {
+  plan: ReaderPayload['plan'];
+  request: ReaderPlaybackPreparation['request'];
+  loadInitialTimeline: () => Promise<ReaderPlaybackPreparation['seekLayout']>;
+};
+
+export async function resolveReaderPlaybackPlan(
   request: NextRequest,
   documentId: string,
   scope: ResolvedSegmentDocumentScope,
   settings: ReturnType<typeof mergeDocumentSettings>,
   storedPreferences: Record<string, unknown>,
   documentLanguage?: string | null,
-): Promise<ReaderBootstrapResolution | { plan: ReaderPayload['plan']; playback: ReaderPlaybackPreparation }> {
+): Promise<ReaderBootstrapResolution | PreparedReaderPlan> {
   if (!isComputeWorkerAvailable()) {
     return {
       result: {
@@ -320,26 +326,27 @@ export async function resolveReaderPlayback(
       startOrdinal: result.startOrdinal,
       plannedCount: result.plannedCount,
     }), { documentId, readerType: scope.readerType });
-  const { segments: completed } = artifact.segments.length === 0 ? { segments: [] } : await getComputeWorkerClient().listTtsPlaybackScopeCompletedSegments({
-    storageUserId: scope.storageUserId,
-    documentId,
-    documentVersion: scope.documentVersion,
-    settingsHash: planningInput.settingsHash,
-    planObjectKey: result.planObjectKey,
-  });
   return {
     plan,
-    playback: {
-      request: {
-        documentId,
-        settings: parsed.settings,
-        planning: {
-          maxBlockLength: parsed.maxBlockLength,
-          language: parsed.language,
-          ...(scope.readerType === 'pdf' ? { skipBlockKinds: parsed.skipBlockKinds } : {}),
-        },
+    request: {
+      documentId,
+      settings: parsed.settings,
+      planning: {
+        maxBlockLength: parsed.maxBlockLength,
+        language: parsed.language,
+        ...(scope.readerType === 'pdf' ? { skipBlockKinds: parsed.skipBlockKinds } : {}),
       },
-      seekLayout: {
+    },
+    loadInitialTimeline: async () => {
+      const { segments: completed } = artifact.segments.length === 0 ? { segments: [] }
+        : await getComputeWorkerClient().listTtsPlaybackScopeCompletedSegments({
+          storageUserId: scope.storageUserId,
+          documentId,
+          documentVersion: scope.documentVersion,
+          settingsHash: planningInput.settingsHash,
+          planObjectKey: result.planObjectKey,
+        });
+      return {
         planId: operation.opId,
         startOrdinal: 0,
         generationStartOrdinal: 0,
@@ -350,7 +357,7 @@ export async function resolveReaderPlayback(
           completedDurations: new Map(completed.map((segment) => [segment.ordinal, segment.durationMs])),
           startOrdinal: 0,
         }),
-      },
+      };
     },
   };
 }

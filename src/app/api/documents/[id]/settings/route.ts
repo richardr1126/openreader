@@ -26,7 +26,7 @@ function parseStored(value: unknown): DocumentSettings {
   return mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, value);
 }
 
-export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+async function saveSettings(req: NextRequest, ctx: { params: Promise<{ id: string }> }, appearanceOnly: boolean) {
   try {
     const { id } = await ctx.params;
     const documentId = (id || '').trim().toLowerCase();
@@ -37,35 +37,34 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     const scope = await resolveOwnedDocumentAccess(req, documentId);
     if (scope instanceof Response) return scope;
 
-    const body = (await req.json().catch(() => null)) as { settings?: unknown; clientUpdatedAtMs?: unknown; voiceChange?: unknown } | null;
-    const voiceChange = body?.voiceChange;
-    if (voiceChange !== undefined && (!voiceChange || typeof voiceChange !== 'object' || !('expected' in voiceChange))) {
-      return NextResponse.json({ error: 'A voice change must include the previously loaded voice override.' }, { status: 400 });
-    }
-    const expectedVoice = voiceChange && 'expected' in voiceChange
-      ? mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { voiceOverride: voiceChange.expected }).voiceOverride : undefined;
+    const body = (await req.json().catch(() => null)) as { settings?: unknown; clientUpdatedAtMs?: unknown } | null;
     const incoming = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, body?.settings ?? null);
     const clientUpdatedAtMs = normalizeClientUpdatedAtMs(body?.clientUpdatedAtMs);
 
     let response = { settings: incoming, clientUpdatedAtMs, applied: true };
     await updateDocumentSettingsRow({ documentId, userId: scope.ownerUserId }, (row) => {
       const previous = parseStored(row?.data);
-      // Appearance and other reader saves carry a snapshot, not a voice edit.
-      // An explicit voice edit may only replace the value its caller saw;
-      // a delayed request must not undo a newer edit made in the extension.
-      const staleVoice = voiceChange !== undefined
-        && JSON.stringify(expectedVoice) !== JSON.stringify(previous.voiceOverride);
-      if (staleVoice || (row && clientUpdatedAtMs < row.clientUpdatedAtMs)) {
+      if (row && clientUpdatedAtMs < row.clientUpdatedAtMs) {
         response = { settings: previous, clientUpdatedAtMs: row?.clientUpdatedAtMs ?? 0, applied: false };
         return null;
       }
       // The server owns the layout pin; a client snapshot never moves it.
+      if (appearanceOnly) {
+        const patch = {
+          ...(incoming.typography !== undefined ? { typography: incoming.typography } : {}),
+          ...(incoming.highlightAppearance !== undefined ? { highlightAppearance: incoming.highlightAppearance } : {}),
+          ...(incoming.presentation !== undefined ? { presentation: incoming.presentation } : {}),
+          ...(incoming.shareWithApps !== undefined ? { shareWithApps: incoming.shareWithApps } : {}),
+        };
+        response = { settings: { ...previous, ...patch }, clientUpdatedAtMs, applied: true };
+        // Leave the other settings byte-for-byte alone in storage.
+        return { data: { ...row?.data, ...patch }, clientUpdatedAtMs };
+      }
       const settings: DocumentSettings = { ...preserveDocumentAppearance(incoming, previous), pdfLayout: previous.pdfLayout };
       if (!settings.pdfLayout) delete settings.pdfLayout;
-      if (voiceChange === undefined) {
-        if (previous.voiceOverride) settings.voiceOverride = previous.voiceOverride;
-        else delete settings.voiceOverride;
-      }
+      // The voice endpoint owns this field, not an appearance snapshot.
+      if (previous.voiceOverride) settings.voiceOverride = previous.voiceOverride;
+      else delete settings.voiceOverride;
       response = { settings, clientUpdatedAtMs, applied: true };
       return { data: settings as unknown as Record<string, unknown>, clientUpdatedAtMs };
     });
@@ -80,4 +79,15 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       normalize: { code: 'DOCUMENTS_SETTINGS_UPDATE_FAILED', errorClass: 'db' },
     });
   }
+}
+
+type SettingsRoute = { params: Promise<{ id: string }> };
+
+export function PUT(req: NextRequest, ctx: SettingsRoute) {
+  return saveSettings(req, ctx, false);
+}
+
+/** Presentation and sharing are partial changes; this write never touches speech. */
+export function PATCH(req: NextRequest, ctx: SettingsRoute) {
+  return saveSettings(req, ctx, true);
 }

@@ -1,12 +1,12 @@
 # Public API
 
-One API that the web app and third-party clients (MCP clients, scripts, a future
-Chrome extension) share, on the hosted instance and on self-hosted ones. The
+One API that the web app, browser extensions, and other clients share on the
+hosted instance and on self-hosted ones. The
 user-facing reference is `docs-site/content/docs/(api)/reference/public-api/`, with
 `oauth.md` and `mcp.md` beside it, and the spec is served at
 `/api/v1/openapi.json`. Phases 1 to 5.5 are on `main`; their migrations were
 combined into `0027_public_api`, and `0028` adds `audiobook_requests.cancelled_at`.
-Phase 6, the Chrome extension, is still planned.
+
 
 ## Principles
 
@@ -46,10 +46,20 @@ publicly through a tunnel is out of scope.
 | Parsing, conversion, plans, TTS, assembly | Worker |
 | Audiobook step progression | Next.js `advanceAudiobook`; the worker runs each step and reports completion |
 
-Live reader and playback routes (`documents/[id]/reader-bootstrap`,
-`tts/stream/*`, seek layout), admin, account and user-state routes, bookmarks,
-document settings, recency, previews, personal voice recordings and provider
-configuration stay private.
+The private reader bootstrap composes the web page's initial payload and
+records an open. The web reader and extension share v1 for session start,
+cursor, timeline, event tickets, document voice, and saved progress. Sentence
+bookmarks use v1; the private annotations endpoint co-loads the reader's
+bookmarks and highlights, and edits highlights. Admin, accounts, provider
+configuration, private PDF actions, appearance, previews, and reader-tab
+presence stay private. Saved progress is not a live reader control command.
+
+Provider administration and the web provider picker carry configuration
+defaults, unlike the connected-app catalogue of allowed providers and models.
+The private voice preview auditions draft synthesis settings; public
+`/speech` speaks caller-supplied text with documented options. Do not expose
+the UI's policy settings, draft model options, or markup just to deduplicate
+the endpoints. The stored voice and its playback execution are shared.
 
 ## Routes
 
@@ -63,6 +73,9 @@ All under `/api/v1`:
 | `PATCH /documents`, `DELETE /documents?ids=` | Move or delete up to 200 explicitly selected documents |
 | `GET`, `PATCH`, `DELETE /documents/{id}` | Details and status, rename or move, delete |
 | `GET /documents/{id}/file` | Download the original file |
+| `GET`, `POST /documents/{id}/bookmarks` | List or create sentence bookmarks; highlights are not exposed |
+| `PATCH`, `DELETE /documents/{id}/bookmarks/{bookmarkId}` | Rename or remove a sentence bookmark |
+| `GET`, `PUT /documents/{id}/progress` | Read or save a resume position, independent of a live reader |
 | `GET /documents/{id}/chapters` | Reader contents with titles, depth, ordinal ranges, segment keys and position links (`documents:read`) |
 | `GET /documents/{id}/search?q=&limit=` | Full-text matches in the reading plan (`documents:read`) |
 | `GET /documents/{id}/cached-voices` | Voices this document version already has segment audio for |
@@ -74,7 +87,7 @@ All under `/api/v1`:
 | `GET /providers` | Enabled providers and their allowed models |
 | `GET /voices` | Voices for a provider and model, with stable IDs |
 | `POST /speech` | Speak up to 2,000 characters as `audio/mpeg` (`audio:generate`) |
-| `GET /documents/{id}/playback/voice`, `PUT .../voice` | Read the actual provider/model/voice; set a document-only choice or reset with `selection: null`. The instance’s voice-selection setting applies; no global settings change. |
+| `GET /documents/{id}/playback/voice`, `PUT .../voice` | Read or save the effective document voice and synthesis speed. Include the last override to prevent stale writes; send `selection: null, modelSpeed: null` to reset both. No global settings change. |
 | `POST /documents/{id}/playback/prepare` | Prepare the same saved-document plan as the web reader; pending results provide a direct worker ticket |
 | `POST /documents/{id}/playback/sessions` | Prepare/attach the canonical playback session and get direct worker audio plus URLs for cursor, timeline and event tickets |
 | `POST .../playback/sessions/{sessionId}/cursor` | Activate, pause or update the canonical playback cursor |
@@ -99,6 +112,8 @@ Conventions:
 - The `/v1` prefix marks what outside clients may rely on. Private routes can
   change freely. OpenAPI is checked against real responses, and every
   implemented method must be documented.
+- Bookmarks and saved progress use existing document scopes; they need
+  no live reader sharing or reader-control grant. The consent screen names both.
 
 ### Documents and uploads
 

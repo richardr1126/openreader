@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { apiErrorResponse } from '@/lib/server/api/responses';
 import type { ServerLogger } from '@/lib/server/logger';
 import type { TTSSentenceAlignment } from '@/types/tts';
 import { listCompletedTtsPlaybackSegments, type TtsPlaybackSessionRow } from './playback-sessions';
@@ -29,7 +30,7 @@ export async function readCanonicalPlaybackTimeline(
     const limit = Number(limitRaw);
     if (!minOrdinalRaw?.trim() || !limitRaw?.trim() || !Number.isSafeInteger(minOrdinal)
       || minOrdinal < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 256) {
-      return NextResponse.json({ error: 'Invalid playback timeline window' }, { status: 400 });
+      return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid playback timeline window.');
     }
     readWindow = { minOrdinal, limit };
   }
@@ -43,6 +44,9 @@ export async function readCanonicalPlaybackTimeline(
     listCompletedTtsPlaybackSegments(session, readWindow),
     readTtsPlaybackPlanArtifact(session.planObjectKey),
   ]);
+  if (artifact.storageUserId && artifact.storageUserId !== session.storageUserId) {
+    return apiErrorResponse(403, 'PLAYBACK_PLAN_SCOPE_MISMATCH', 'The playback plan is not available for this session.');
+  }
   const completedSegments = new Map(segments.map((segment) => [segment.ordinal, {
     alignment: parseAlignment(segment.alignmentJson),
     alignmentSource: segment.alignmentSource,

@@ -8,7 +8,7 @@ import { useAuthSession } from '@/hooks/useAuthSession';
 import {
   createDocumentBookmark,
   deleteDocumentBookmark,
-  listDocumentBookmarks,
+  listReaderMarks,
   renameDocumentBookmark,
   editDocumentHighlights,
 } from '@/lib/client/api/bookmarks';
@@ -46,7 +46,7 @@ export function useDocumentBookmarks(documentId: string) {
 
   const query = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => listDocumentBookmarks(documentId, { signal }),
+    queryFn: ({ signal }) => listReaderMarks(documentId, { signal }),
     enabled: !isPending && Boolean(documentId),
   });
   const rows = useMemo(() => query.data ?? [], [query.data]);
@@ -54,6 +54,7 @@ export function useDocumentBookmarks(documentId: string) {
   const highlights = useMemo(() => resolveHighlights(playbackSegments, rows), [playbackSegments, rows]);
   // Saved highlights the current text can't place (still preparing, or re-planned).
   const unplacedHighlights = rows.filter(isHighlight).length - highlights.length;
+  const isSavedHighlight = (id: string) => rows.some(row => row.id === id && isHighlight(row));
 
   const snapshot = useCallback(async () => {
     await queryClient.cancelQueries({ queryKey: key });
@@ -92,7 +93,7 @@ export function useDocumentBookmarks(documentId: string) {
 
   const rename = useMutation({
     mutationKey: key,
-    mutationFn: (input: { id: string; label: string | null }) => renameDocumentBookmark(documentId, input.id, input.label),
+    mutationFn: (input: { id: string; label: string | null }) => renameDocumentBookmark(documentId, input.id, input.label, { highlight: isSavedHighlight(input.id) }),
     onMutate: async (input) => {
       const previous = await snapshot();
       const label = input.label?.trim() || null;
@@ -139,8 +140,8 @@ export function useDocumentBookmarks(documentId: string) {
 
   const remove = useMutation({
     mutationKey: key,
-    mutationFn: (id: string) => deleteDocumentBookmark(documentId, id),
-    onMutate: async (id) => {
+    mutationFn: ({ id, highlight }: { id: string; highlight: boolean }) => deleteDocumentBookmark(documentId, id, { highlight }),
+    onMutate: async ({ id }) => {
       const previous = await snapshot();
       queryClient.setQueryData<DocumentBookmark[]>(key, (rows = []) => rows.filter((row) => row.id !== id));
       return { previous };
@@ -162,6 +163,9 @@ export function useDocumentBookmarks(documentId: string) {
 
   const { mutate: createMutate } = create;
   const { mutate: removeMutate } = remove;
+  const removeMark = useCallback((id: string) => {
+    removeMutate({ id, highlight: rows.some(row => row.id === id && isHighlight(row)) });
+  }, [removeMutate, rows]);
   const { mutate: mergeMutate } = merge;
   // A toggle while the previous one is in flight would race its request
   // (a delete reaching the server before the create it undoes).
@@ -171,7 +175,7 @@ export function useDocumentBookmarks(documentId: string) {
   const toggleCurrent = useCallback(() => {
     if (rangeBusy) return;
     if (currentBookmark) {
-      removeMutate(currentBookmark.id);
+      removeMutate({ id: currentBookmark.id, highlight: false });
       return;
     }
     if (!currentSegment) return;
@@ -222,6 +226,6 @@ export function useDocumentBookmarks(documentId: string) {
     /** The header toggle for the current playback sentence. */
     sentenceBookmark,
     rename: rename.mutate,
-    remove: removeMutate,
+    remove: removeMark,
   };
 }

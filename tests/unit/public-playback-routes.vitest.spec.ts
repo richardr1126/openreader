@@ -10,7 +10,7 @@ vi.mock('@/lib/server/api/principal', () => ({
   resolveApiPrincipal: async () => ({ userId: 'owner', scopes: ['documents:read', 'audio:generate'] }),
 }));
 vi.mock('@/lib/server/documents/blobstore', () => ({ isValidDocumentId: (id: string) => id === mocks.documentId }));
-vi.mock('@/lib/server/reader/bootstrap', () => ({ resolveOwnedReaderBootstrapState: mocks.bootstrap }));
+vi.mock('@/lib/server/reader/bootstrap', () => ({ resolveOwnedReaderPreparation: mocks.bootstrap }));
 vi.mock('@/lib/server/tts/segments-auth', () => ({
   resolveUserDocumentScope: async () => ({ storageUserId: 'owner', documentVersion: 1, readerType: 'pdf' }),
 }));
@@ -65,15 +65,17 @@ test('session start separates an unavailable bootstrap from a changed layout', a
   expect(unavailable.status).toBe(503);
   expect(await unavailable.json()).toMatchObject({ error: { code: 'READER_BOOTSTRAP_FAILED' } });
   expect(mocks.start).not.toHaveBeenCalled();
-  mocks.bootstrap.mockResolvedValueOnce({ result: { status: 'ready', payload: {
+  const loadInitialTimeline = vi.fn();
+  mocks.bootstrap.mockResolvedValueOnce({ readyPlan: {
     plan: { planId: 'plan', planSignature: 'signature', planObjectKey: 'plan.json', segments: [{ ordinal: 0 }] },
-    playback: { request: {} },
-  } } });
+    request: {}, loadInitialTimeline,
+  } });
   mocks.start.mockRejectedValue(new Error('layout moved'));
   mocks.refusal.mockReturnValue({ status: 409, code: 'PLAN_LAYOUT_CHANGED' });
   const changed = await begin();
   expect(changed.status).toBe(409);
   expect(await changed.json()).toMatchObject({ error: { code: 'PLAYBACK_PLAN_CHANGED' } });
+  expect(loadInitialTimeline).not.toHaveBeenCalled();
 });
 
 test('cursor validation rejects coercion and only an explicit valid renewal returns a new URL', async () => {

@@ -26,7 +26,7 @@ test('keyboard user controls reader panels and playback shortcuts', async ({ pag
 
   // Hold audio startup so the play/pause shortcut can be tested without a TTS provider.
   const preparation = Promise.withResolvers<void>();
-  await page.route('**/api/tts/stream/sessions', async (route) => {
+  await page.route('**/api/v1/documents/*/playback/sessions', async (route) => {
     await preparation.promise;
     await route.abort();
   });

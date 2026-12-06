@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
+import { db } from '@openreader/database';
 import { documents, userDocumentBookmarks } from '@openreader/database/schema';
 import { runInDbTransaction } from '@openreader/database/run-in-transaction';
-import { and, eq } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { DocumentBookmark, HighlightSourceText } from '@/types/bookmarks';
+import { nowTimestampMs } from '@/lib/shared/timestamps';
 import { parseReadingPositionInput } from '@/lib/shared/reading-position';
 
 export const BOOKMARK_LABEL_MAX_LENGTH = 200;
@@ -159,4 +162,76 @@ export function toDocumentBookmark(row: BookmarkRow): DocumentBookmark {
     createdAtMs: Number(row.createdAt ?? 0),
     updatedAtMs: Number(row.updatedAt ?? 0),
   };
+}
+
+
+type MarkKind = 'bookmark' | 'highlight';
+
+function markWhere(documentId: string, userId: string, kind?: MarkKind, id?: string) {
+  return and(eq(userDocumentBookmarks.userId, userId), eq(userDocumentBookmarks.documentId, documentId),
+    id === undefined ? undefined : eq(userDocumentBookmarks.id, id),
+    kind === 'bookmark' ? isNull(userDocumentBookmarks.endSegmentOrdinal)
+      : kind === 'highlight' ? isNotNull(userDocumentBookmarks.endSegmentOrdinal) : undefined);
+}
+
+/** Public bookmarks never read private highlight rows. The reader's private view combines both in one read. */
+export async function listDocumentMarks(documentId: string, userId: string, kind?: MarkKind) {
+  return await db.select(bookmarkSelection).from(userDocumentBookmarks)
+    .where(markWhere(documentId, userId, kind))
+    .orderBy(desc(userDocumentBookmarks.createdAt), desc(userDocumentBookmarks.id)) as BookmarkRow[];
+}
+
+export function renameDocumentMark(documentId: string, userId: string, id: string, kind: MarkKind, label: string | null) {
+  return editBookmarksAtomically(documentId, userId, async conn => {
+    const [row] = (await conn.update(userDocumentBookmarks).set({ label, updatedAt: nowTimestampMs() })
+      .where(markWhere(documentId, userId, kind, id)).returning(bookmarkSelection)) as BookmarkRow[];
+    return row ?? null;
+  });
+}
+
+export function deleteDocumentMark(documentId: string, userId: string, id: string, kind: MarkKind) {
+  return editBookmarksAtomically(documentId, userId, async conn => {
+    const rows = await conn.delete(userDocumentBookmarks)
+      .where(markWhere(documentId, userId, kind, id)).returning({ id: userDocumentBookmarks.id });
+    return rows.length > 0;
+  });
+}
+
+export function toPublicBookmark(row: BookmarkRow) {
+  return {
+    id: row.id, documentId: row.documentId, segmentKey: row.segmentKey, segmentOrdinal: Number(row.segmentOrdinal),
+    label: row.label ?? null, snippet: row.snippet ?? '',
+    createdAtMs: Number(row.createdAt ?? 0), updatedAtMs: Number(row.updatedAt ?? 0),
+  };
+}
+
+
+type SentenceBookmarkInput = Pick<ParsedBookmarkCreate, 'id' | 'segmentKey' | 'segmentOrdinal' | 'label' | 'snippet'>;
+
+type CreateSentenceBookmarkResult = { status: 'created' | 'existing'; row: BookmarkRow } | { status: 'conflict' } | { status: 'limit' };
+
+export function createSentenceBookmark(documentId: string, userId: string, input: SentenceBookmarkInput): Promise<CreateSentenceBookmarkResult> {
+  return editBookmarksAtomically(documentId, userId, async conn => {
+    const findById = async (id: string): Promise<BookmarkRow | undefined> => {
+      const [row] = await conn.select(bookmarkSelection).from(userDocumentBookmarks)
+        .where(and(eq(userDocumentBookmarks.id, id), eq(userDocumentBookmarks.userId, userId))).limit(1) as BookmarkRow[];
+      return row;
+    };
+    const existing = input.id ? await findById(input.id) : undefined;
+    if (existing) return existing.documentId === documentId && existing.endSegmentOrdinal === null
+      ? { status: 'existing', row: existing } : { status: 'conflict' };
+
+    // Highlights and bookmarks share the same storage cap and document lock.
+    const [{ value }] = await conn.select({ value: count() }).from(userDocumentBookmarks)
+      .where(markWhere(documentId, userId));
+    if (Number(value) >= MAX_BOOKMARKS_PER_DOCUMENT) return { status: 'limit' };
+
+    const id = input.id ?? randomUUID();
+    const now = nowTimestampMs();
+    const [stored] = await conn.insert(userDocumentBookmarks).values({
+      id, documentId, userId, segmentKey: input.segmentKey, segmentOrdinal: input.segmentOrdinal,
+      label: input.label, snippet: input.snippet, createdAt: now, updatedAt: now,
+    }).onConflictDoNothing().returning(bookmarkSelection) as BookmarkRow[];
+    return stored ? { status: 'created', row: stored } : { status: 'conflict' };
+  });
 }

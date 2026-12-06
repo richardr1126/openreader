@@ -82,7 +82,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => layout })));
   mocks.createSession.mockImplementation(async () => ({
     sessionId: 'canonical', sessionInstanceId: `instance-${mocks.createSession.mock.calls.length}`,
-    audioUrl: '/audio', timelineUrl: '/timeline',
+    audioUrl: '/audio', timelineUrl: '/timeline', eventTicketUrl: '/event-ticket', cursorUrl: '/cursor',
   }));
   mocks.activity.mockImplementation(async () => undefined);
   mocks.recovery.mockReturnValue({ check: vi.fn(), stop: vi.fn() });
@@ -105,7 +105,7 @@ async function fixture(initialLayout = layout) {
   let playback!: ReturnType<typeof useTtsPlayback>;
   let publishLayout!: (value: TtsPlaybackSeekLayout) => void;
   const plan: TtsPlaybackPlan = {
-    planId: 'plan', planObjectKey: 'plans/document', sessionId: 'canonical',
+    planId: 'plan', planSignature: 'signature', planObjectKey: 'plans/document', sessionId: 'canonical',
     documentId: 'document', readerType: 'html',
     segments: segments.map((segment) => ({
       ordinal: segment.ordinal, segmentKey: segment.key, text: segment.text, locator: segment.ownerLocator,
@@ -165,7 +165,7 @@ test('Play after recovery exhaustion reinstalls media events and advances the pr
   await act(async () => playback.togglePlay());
   await vi.waitFor(() => expect(mocks.recovery).toHaveBeenCalledTimes(2));
   expect(mocks.createSession).toHaveBeenCalledTimes(2);
-  expect(mocks.createSession.mock.calls[1][0]).toMatchObject({ planId: 'plan', startIntent: { selectedOrdinal: 1 } });
+  expect(mocks.createSession.mock.calls[1][0]).toMatchObject({ planId: 'plan', ordinal: 1 });
   expect(f.playback.playbackPhase).toBe('playing');
   expect(audio.onplaying).toBeTypeOf('function');
   await act(async () => { audio.currentTime = 5; audio.ontimeupdate?.(new Event('timeupdate')); });
@@ -229,7 +229,7 @@ test('resuming a session another tab cleared starts a new session from the same 
   mocks.activity.mockImplementationOnce(async () => { throw new PlaybackSessionGoneError(); });
   await act(async () => f.playback.togglePlay());
   await vi.waitFor(() => expect(mocks.createSession).toHaveBeenCalledTimes(2));
-  expect(mocks.createSession.mock.calls[1][0]).toMatchObject({ startIntent: { selectedOrdinal: 1 } });
+  expect(mocks.createSession.mock.calls[1][0]).toMatchObject({ ordinal: 1 });
   await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
   expect(toast.error).not.toHaveBeenCalled();
 });

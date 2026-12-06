@@ -136,7 +136,7 @@ describe('reader server-state ownership', () => {
     expect(progressTypes).not.toContain('EpubProgressLocator');
     expect(progressTypes).not.toContain('location: string');
 
-    const progressRoute = source('src/app/api/user/state/progress/route.ts');
+    const progressRoute = source('src/app/api/v1/documents/[id]/progress/route.ts');
     expect(progressRoute).toContain('parseReadingPositionInput(body)');
     expect(progressRoute).not.toContain('readerType');
 

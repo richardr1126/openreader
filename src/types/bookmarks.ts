@@ -28,6 +28,10 @@ export type DocumentBookmark = {
   updatedAtMs: number;
 };
 
+/** An ordinary sentence bookmark. Highlight range metadata stays in the reader. */
+export type PublicDocumentBookmark = Pick<DocumentBookmark,
+  'id' | 'documentId' | 'segmentKey' | 'segmentOrdinal' | 'label' | 'snippet' | 'createdAtMs' | 'updatedAtMs'>;
+
 export type CreateDocumentBookmarkInput = {
   /** Optional client-generated UUID, making a retried create idempotent. */
   id?: string;

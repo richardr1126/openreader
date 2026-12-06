@@ -16,7 +16,7 @@ describe('playback locator projection', () => {
       vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
       const root = createRoot(dom.document.getElementById('root') as unknown as HTMLElement);
       const session = { sessionId: 'session', sessionInstanceId: 'instance', planId: 'plan',
-        timelineUrl: '/timeline', audioUrl: 'http://localhost/audio' };
+        timelineUrl: '/timeline', cursorUrl: '/cursor', eventTicketUrl: '/event-ticket', audioUrl: 'http://localhost/audio' };
       const grid = (gap = false, prefixMs = 5000) => normalizePlaybackGrid({ sessionId: 'session', status: 'running',
         segments: [
           { ordinal: 0, startMs: 0, endMs: prefixMs, durationMs: prefixMs },
@@ -93,7 +93,7 @@ describe('playback locator projection', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const root = createRoot(dom.document.getElementById('root') as unknown as HTMLElement);
     const session = { sessionId: 'session', sessionInstanceId: 'instance', planId: 'plan',
-      timelineUrl: '/timeline', audioUrl: 'http://localhost/audio' };
+      timelineUrl: '/timeline', cursorUrl: '/cursor', eventTicketUrl: '/event-ticket', audioUrl: 'http://localhost/audio' };
     const word = vi.fn();
     const alignment = { sentenceIndex: 1, sentence: 'Hello world',
       words: [{ text: 'Hello', startSec: 0, endSec: 0.5 }, { text: 'world', startSec: 0.5, endSec: 1.2 }] };

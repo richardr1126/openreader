@@ -12,7 +12,6 @@ import {
   PlaybackSessionGoneError,
   type TtsPlaybackPlanPayload,
   type TtsPlaybackSeekLayout,
-  type TtsPlaybackSessionPayload,
 } from '@/lib/client/api/tts';
 import type { TTSRequestHeaders } from '@/types/client';
 import type { TtsPlaybackPlan } from '@/lib/shared/playback-plan';
@@ -97,7 +96,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   const playbackInFlightRef = useRef(false);
   const playbackSessionRef = useRef<PlaybackSessionState | null>(null);
   const playbackActiveRef = useRef(false);
-  const playbackRequestHeadersRef = useRef<TTSRequestHeaders | null>(null);
   const playbackRequestAbortRef = useRef<AbortController | null>(null);
   const playbackRecoveryRef = useRef<ReturnType<typeof createPlaybackRecovery> | null>(null);
   const latestSeekLayoutRef = useRef(playbackSeekLayout);
@@ -159,7 +157,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     refreshPlaybackOverview,
   } = usePlaybackForegroundSync({
     playbackCursorOrdinalRef,
-    playbackRequestHeadersRef,
     playbackRunIdRef,
     playbackSessionRef,
     refreshPlaybackTimeline,
@@ -274,7 +271,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     stopPlaybackForegroundSync();
     playbackActiveRef.current = false;
     playbackSessionRef.current = null;
-    playbackRequestHeadersRef.current = null;
     if (options?.clearSeekLayout) {
       latestSeekLayoutRef.current = null;
       setPlaybackSeekLayout(null);
@@ -358,7 +354,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     try {
       const plan = controller.getPlaybackPlan();
       if (runId !== playbackRunIdRef.current) return;
-      if (!plan?.planId || !plan.planObjectKey) {
+      if (!plan?.planId || !plan.planSignature) {
         throw new Error('The bootstrap playback plan is not ready');
       }
       const sessionRequest = controller.buildPlaybackSessionRequest();
@@ -366,22 +362,18 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       if (!sessionRequest || !Number.isFinite(Number(selectedOrdinal))) {
         throw new Error('TTS playback requires a selected worker-plan segment');
       }
-      const { payload, headers } = sessionRequest;
-      const sessionPayload: TtsPlaybackSessionPayload = {
-        documentId: payload.documentId,
-        settings: payload.settings,
-        ...(payload.planning ? { planning: payload.planning } : {}),
-        startIntent: { selectedOrdinal: Math.max(0, Math.floor(Number(selectedOrdinal))) },
-        ...(plan.planId ? { planId: plan.planId } : {}),
-        planObjectKey: plan.planObjectKey,
-        ...(plan.planSignature ? { planSignature: plan.planSignature } : {}),
+      const sessionPayload = {
+        documentId: sessionRequest.payload.documentId,
+        planId: plan.planId,
+        planSignature: plan.planSignature,
+        ordinal: Math.max(0, Math.floor(Number(selectedOrdinal))),
       };
       const requestController = new AbortController();
       playbackRequestAbortRef.current?.abort();
       playbackRequestAbortRef.current = requestController;
       const session = await (async () => {
         try {
-          return await createTtsPlaybackSession(sessionPayload, headers, requestController.signal);
+          return await createTtsPlaybackSession(sessionPayload, requestController.signal);
         } finally {
           if (playbackRequestAbortRef.current === requestController) {
             playbackRequestAbortRef.current = null;
@@ -398,9 +390,10 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         planId: plan.planId,
         audioUrl: session.audioUrl,
         timelineUrl: session.timelineUrl,
+        eventTicketUrl: session.eventTicketUrl,
+        cursorUrl: session.cursorUrl,
       };
       latestSeekLayoutRef.current = null;
-      playbackRequestHeadersRef.current = headers;
       setPlaybackPhase('ready');
 
       controller.applyPlaybackPlan(plan);

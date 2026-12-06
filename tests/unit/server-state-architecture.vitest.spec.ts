@@ -301,8 +301,8 @@ describe('server-state architecture', () => {
       '/api/admin/users/[id]',
       '/api/admin/users/delete',
       '/api/auth/[...all]',
-      '/api/documents/[id]/bookmarks',
-      '/api/documents/[id]/bookmarks/[bookmarkId]',
+      '/api/documents/[id]/annotations',
+      '/api/documents/[id]/annotations/[annotationId]',
       '/api/documents/[id]/pdf-layout/dismiss',
       '/api/documents/[id]/reader-bootstrap',
       '/api/documents/[id]/settings',
@@ -328,17 +328,12 @@ describe('server-state architecture', () => {
       '/api/reader/presence/commands',
       '/api/tts/cloned-voices',
       '/api/tts/models',
-      '/api/tts/playback/plans/[planId]/seek-layout',
       '/api/tts/segments/clear',
       '/api/tts/shared-providers',
       '/api/tts/storage',
       '/api/tts/storage/document',
       '/api/tts/storage/document/reclaim',
       '/api/tts/storage/reclaim',
-      '/api/tts/stream/[sessionId]/cursor',
-      '/api/tts/stream/[sessionId]/event-ticket',
-      '/api/tts/stream/[sessionId]/timeline',
-      '/api/tts/stream/sessions',
       '/api/tts/voice-preview',
       '/api/user/claim',
       '/api/user/connected-apps',
@@ -349,7 +344,6 @@ describe('server-state architecture', () => {
       '/api/user/state/changelog/version-check',
       '/api/user/state/onboarding',
       '/api/user/state/preferences',
-      '/api/user/state/progress',
       '/api/v1/documents',
       '/api/v1/documents/[id]',
       '/api/v1/documents/[id]/audiobooks',
@@ -358,6 +352,8 @@ describe('server-state architecture', () => {
       '/api/v1/documents/[id]/audiobooks/event-ticket',
       '/api/v1/documents/[id]/audiobooks/files/[artifactId]',
       '/api/v1/documents/[id]/audiobooks/lookup',
+      '/api/v1/documents/[id]/bookmarks',
+      '/api/v1/documents/[id]/bookmarks/[bookmarkId]',
       '/api/v1/documents/[id]/cached-voices',
       '/api/v1/documents/[id]/chapters',
       '/api/v1/documents/[id]/file',
@@ -367,6 +363,7 @@ describe('server-state architecture', () => {
       '/api/v1/documents/[id]/playback/sessions/[sessionId]/event-ticket',
       '/api/v1/documents/[id]/playback/sessions/[sessionId]/timeline',
       '/api/v1/documents/[id]/playback/voice',
+      '/api/v1/documents/[id]/progress',
       '/api/v1/documents/[id]/search',
       '/api/v1/folders',
       '/api/v1/folders/[id]',
@@ -465,7 +462,6 @@ describe('server-state architecture', () => {
     const audiobooks = source('src/lib/server/audiobooks/audiobooks.ts');
     const audiobookFileRoute = source('src/app/api/v1/documents/[id]/audiobooks/files/[artifactId]/route.ts');
     const audiobookEventsRoute = source('src/app/api/v1/documents/[id]/audiobooks/event-ticket/route.ts');
-    const seekLayoutRoute = source('src/app/api/tts/playback/plans/[planId]/seek-layout/route.ts');
     const workerRoutes = computeWorkerRouteSource();
     const workerHandlers = computeWorkerJobSource();
     const workerSchemas = source('packages/compute-worker/src/api/schemas.ts');
@@ -653,7 +649,6 @@ describe('server-state architecture', () => {
     expect(workerRoutes).toContain('session.generationStartOrdinal');
     expect(workerRoutes).toContain('query.fromOrdinal');
     expect(streamTimelineRoute).toContain('startOrdinal: 0');
-    expect(seekLayoutRoute).toContain('const START_ORDINAL = 0;');
     expect(workerHandlers).not.toContain('startOrdinal, cursorOrdinal: startOrdinal');
     expect(source('src/lib/server/tts/playback-request.ts')).toContain("typeof rec.nativeSpeed !== 'number'");
     expect(source('src/lib/server/tts/playback-request.ts')).toContain("readOptionalInt(startRec, 'page', 1)");
@@ -768,20 +763,13 @@ describe('server-state architecture', () => {
     expect(source('src/lib/client/api/tts.ts')).not.toContain('startOrdinal?: number');
     expect(source('src/lib/server/tts/playback-request.ts')).not.toContain('startOrdinal?: number');
     expect(source('src/lib/server/tts/playback-request.ts')).not.toContain("readOptionalInt(rec, 'startOrdinal'");
-    expect(seekLayoutRoute).not.toContain('export async function POST');
-    expect(source('src/app/api/tts/stream/[sessionId]/event-ticket/route.ts')).toContain('operationEventTicketResponse');
+    expect(source('src/app/api/v1/documents/[id]/playback/sessions/[sessionId]/event-ticket/route.ts')).toContain('operationEventTicketResponse');
     expect(source('src/lib/server/tts/canonical-playback-cursor.ts')).toContain('cursorOrdinal');
-    expect(seekLayoutRoute).toContain('buildPlaybackGrid');
-    expect(seekLayoutRoute).toContain('readTtsPlaybackPlanArtifact(session.planObjectKey)');
-    expect(seekLayoutRoute).not.toContain('resolveTtsPlaybackPlanOperation');
-    expect(seekLayoutRoute).toContain('listCompletedTtsPlaybackSegments(session)');
-    expect(seekLayoutRoute).not.toContain('minOrdinal');
     expect(streamTimelineRoute).toContain('buildPlaybackGrid');
     expect(streamTimelineRoute).toContain('listCompletedTtsPlaybackSegments(session, readWindow)');
     expect(streamTimelineRoute).toContain("throw new Error('TTS playback timeline requires a canonical plan artifact')");
     expect(streamTimelineRoute).toContain('segments: responseSegments');
     expect(streamTimelineRoute).toContain('completedSegments');
-    expect(seekLayoutRoute).toContain('segments: layout.segments');
     expect(streamTimelineRoute).not.toContain('let cursorMs');
     expect(existsSync(path.join(root, 'src/app/api/tts/stream/[sessionId]/media.m3u8/route.ts'))).toBe(false);
     expect(existsSync(path.join(root, 'src/lib/client/tts/hls-audio-controller.ts'))).toBe(false);
@@ -805,7 +793,7 @@ describe('server-state architecture', () => {
   });
 
   test('keeps playback generation as idempotent jobs over a shared segment cache', () => {
-    const streamSessionRoute = source('src/app/api/tts/stream/sessions/route.ts');
+    const streamSessionRoute = source('src/app/api/v1/documents/[id]/playback/sessions/route.ts');
     const workerKeys = source('packages/compute-worker/src/operations/keys.ts');
     const workerSchemas = source('packages/compute-worker/src/api/schemas.ts');
     const workerHandlers = computeWorkerJobSource();
@@ -818,7 +806,7 @@ describe('server-state architecture', () => {
     const canonicalSession = source('src/lib/server/tts/canonical-playback-session.ts');
     expect(canonicalSession).toContain('buildTtsPlaybackCanonicalSessionId');
     expect(canonicalSession).toContain("purpose: parsed.generationExtent === 'document' ? 'export-document' : 'live'");
-    expect(streamSessionRoute).toContain("return NextResponse.json({ error: 'TTS playback session requires a canonical planObjectKey' }");
+    expect(streamSessionRoute).toContain('plan.planSignature !== planSignature || !plan.planObjectKey');
     expect(canonicalSession).not.toContain('randomUUID()');
     expect(streamSessionRoute).toContain('prepareCanonicalPlaybackSession');
     expect(source('src/app/api/v1/documents/[id]/playback/sessions/route.ts')).toContain('prepareCanonicalPlaybackSession');

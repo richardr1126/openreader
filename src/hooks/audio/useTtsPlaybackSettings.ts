@@ -8,7 +8,7 @@ import type { TTSSentenceAlignment } from '@/types/tts';
 import type { AppConfigValues } from '@/types/config';
 import type { TtsProviderType } from '@openreader/tts/provider-catalog';
 import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings, type BookSpeechSettings } from '@/types/document-settings';
-import { putDocumentSettings } from '@/lib/client/api/documents';
+import { documentPlaybackVoice, putDocumentSettings } from '@/lib/client/api/documents';
 import { mergeDocumentSettings } from '@/lib/shared/document-settings';
 import { queryKeys } from '@/lib/client/query-keys';
 
@@ -187,20 +187,23 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
               ttsInstructions: '', ttsModelOptions: '' });
             switched = true;
           }
-          // The audio controller's snapshot does not own live font, color or sharing edits.
-          // Omit those fields so the server preserves their latest values.
-          const saved = await putDocumentSettings(
-            documentId, { ...next, typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined },
-            { voiceChange: { expected: previous.voiceOverride ?? null } },
-          );
-          // A newer change owns the book's settings now; this one's reply is stale.
-          if (seq !== voiceChangeSeq.current) return;
-          onSettingsSaved(saved.settings);
-          if (!saved.applied) {
-            // Another tab saved newer settings, which the reply carries.
+          let saved;
+          try {
+            saved = await documentPlaybackVoice(documentId, {
+              override: next.voiceOverride ?? null, expectedOverride: previous.voiceOverride ?? null,
+            });
+          } catch (error) {
+            if ((error as { status?: number } | null)?.status !== 409) throw error;
+            const latest = await documentPlaybackVoice(documentId);
+            if (seq !== voiceChangeSeq.current) return;
+            const restored = { ...previous, voiceOverride: latest.override ?? undefined };
+            setReaderSettings(restored);
             reconciled = true;
-            throw new Error('Newer settings for this book were saved elsewhere');
+            throw error;
           }
+          if (seq !== voiceChangeSeq.current) return;
+          const acknowledged = { ...next, voiceOverride: saved.override ?? undefined };
+          setReaderSettings(acknowledged);
         } catch (error) {
           console.error('Could not save book voice:', error);
           toast.error('Could not save this book\'s voice');
@@ -227,7 +230,6 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     defaultVoice,
     defaultVoiceSpeed,
     documentId,
-    onSettingsSaved,
     providerRef,
     providerType,
     queryClient,

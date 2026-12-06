@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { resolveReaderBootstrapState } from '@/lib/server/reader/bootstrap';
+import { resolveOwnedReaderPreparation, resolveReaderBootstrapState } from '@/lib/server/reader/bootstrap';
 import type { ParsedPdfDocument } from '@/types/parsed-pdf';
 
 import { ComputeAdmissionLimitedError } from '@/lib/server/compute-limits/run-admitted';
@@ -31,7 +31,7 @@ vi.mock('@/lib/server/runtime-config', () => ({
 vi.mock('@/lib/server/storage/s3', () => ({
   getS3InternalClient: () => ({ send: mocks.object }), getS3Config: () => ({ bucket: 'test' }),
 }));
-vi.mock('@/lib/server/reader/playback', () => ({ resolveReaderPlayback: mocks.playback }));
+vi.mock('@/lib/server/reader/playback', () => ({ resolveReaderPlaybackPlan: mocks.playback }));
 
 const turkish = readFileSync('tests/files/turkish-sample.txt', 'utf8');
 const request = new NextRequest('http://localhost/api/documents/book/reader-bootstrap');
@@ -61,7 +61,7 @@ beforeEach(() => {
   mocks.pdf.mockResolvedValue({ artifact: { objectKey: 'parsed/book.json' }, operation: null });
   mocks.object.mockResolvedValue({ Body: { transformToString: async () => JSON.stringify(parsed([turkish])) } });
   mocks.recordReplacement.mockResolvedValue(true);
-  mocks.playback.mockResolvedValue({ plan: {}, playback: {} });
+  mocks.playback.mockResolvedValue({ plan: {}, request: {}, loadInitialTimeline: () => Promise.resolve({}) });
   mocks.set.mockReturnValue({ where: async () => undefined });
 });
 
@@ -136,6 +136,14 @@ describe('document language in reader bootstrap', () => {
     await resolveReaderBootstrapState(request, 'book');
     expect(mocks.playback.mock.calls[1]?.[5]).toBe('tr');
     expect(mocks.set.mock.calls[1]?.[0]).not.toHaveProperty('language');
+  });
+
+  test('public plan resolution can persist detected language without recording an open', async () => {
+    rows();
+    const scope = await mocks.scope();
+    await expect(resolveOwnedReaderPreparation(request, 'book', scope))
+      .resolves.toMatchObject({ readyPlan: { plan: {} } });
+    expect(mocks.set).toHaveBeenCalledExactlyOnceWith({ language: 'tr' });
   });
 
   test.each(['de-DE', 'en-GB'])('preserves existing PDF metadata %s instead of guessing Turkish', async (language) => {
