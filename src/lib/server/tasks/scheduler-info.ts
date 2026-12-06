@@ -21,4 +21,3 @@ export function getTaskSchedulerInfo(): TaskSchedulerInfo {
     minimumIntervalMs: TICK_INTERVAL_MS,
   };
 }
-
