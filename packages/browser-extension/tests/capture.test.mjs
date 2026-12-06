@@ -1,8 +1,9 @@
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { createImport, extractPage } from '../src/capture-model.js';
-import { browserAuthorization, browserAuthorizationResult, connectionScopes, hostPermission, instanceOrigin, instanceUrl, publicState, readerControls, tokenRecord } from '../src/api.js';
+import { browserAuthorization, browserAuthorizationResult, CALLBACK_PATH, connectionScopes, hostPermission, instanceOrigin, instanceUrl, publicState, readerControls, tokenRecord } from '../src/api.js';
 
 test('legacy OpenReader instances never get playback scopes on initial connect', () => {
   const saving = ['documents:read', 'documents:write', 'offline_access'];
@@ -76,9 +77,15 @@ test('the popup never receives token material and disables remote controls for n
   assert.equal(readerControls({ source: 'live', open: 'reader', playback: 'paused' }, true), true);
 });
 
+test('the official OAuth metadata lists the exact extension return route', async () => {
+  const metadata = JSON.parse(await readFile(new URL('../../../public/oauth/browser-extension.json', import.meta.url), 'utf8'));
+  assert.deepEqual(metadata.redirect_uris, [new URL(metadata.client_id).origin + CALLBACK_PATH]);
+  assert.equal(CALLBACK_PATH, '/oauth/browser-extension-return');
+});
+
 test('browser sign-in uses PKCE and accepts only the exact callback and matching state', async () => {
   const origin = 'https://reader.example';
-  const redirect = origin + '/oauth/browser-extension-return.html';
+  const redirect = origin + CALLBACK_PATH;
   const pending = { kind: 'browser', ...await browserAuthorization({
     authorize: origin + '/api/auth/oauth2/authorize', resource: origin + '/api/v1',
   }, origin + '/oauth/client.json', redirect, ['documents:read']) };
@@ -92,7 +99,7 @@ test('browser sign-in uses PKCE and accepts only the exact callback and matching
   assert.deepEqual(browserAuthorizationResult(pending, redirect + '?error=access_denied&state=' + pending.state), { denied: true });
   for (const value of [redirect + '?code=fixture&state=wrong', redirect + args + '&state=wrong',
     redirect + args + '&code=duplicate', redirect + args + '#fragment',
-    redirect + '/wrong' + args, 'https://foreign.example/oauth/browser-extension-return.html' + args]) {
+    redirect + '/wrong' + args, redirect + '.html' + args, 'https://foreign.example/oauth/browser-extension-return' + args]) {
     assert.equal(browserAuthorizationResult(pending, value), null);
   }
 });

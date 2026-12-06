@@ -33,7 +33,7 @@ const server = createServer(async (req, res) => {
     issuer: auth, token_endpoint: auth + '/oauth2/token', registration_endpoint: auth + '/oauth2/register',
     authorization_endpoint: auth + '/oauth2/authorize',
   });
-  const callback = origin() + '/oauth/browser-extension-return.html';
+  const callback = origin() + '/oauth/browser-extension-return';
   if (pathname === '/api/auth/oauth2/register') {
     const body = JSON.parse(Buffer.concat(parts).toString());
     assert.deepEqual(body.redirect_uris, [callback]);
@@ -57,7 +57,7 @@ const server = createServer(async (req, res) => {
     else target.searchParams.set('code', 'code-fixture');
     return res.writeHead(303, { Location: target.href }).end();
   }
-  if (pathname === '/oauth/browser-extension-return.html') return res.writeHead(200).end('You can return to OpenReader.');
+  if (pathname === '/oauth/browser-extension-return') return res.writeHead(200).end('You can return to OpenReader.');
   if (pathname === '/api/auth/oauth2/token') {
     assert.equal(form.get('grant_type'), 'authorization_code');
     assert.equal(form.get('code'), 'code-fixture');
@@ -115,6 +115,12 @@ try {
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
   });
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 15000 });
+  await worker.evaluate(legacyOrigin => chrome.storage.local.set({
+    openreaderConnection: {
+      origin: legacyOrigin, connectionKind: 'browser', clientId: 'old-preview-client',
+      redirectUri: legacyOrigin + '/oauth/browser-extension-return' + '.html',
+    },
+  }), origin());
   const popupUrl = new URL('index.html', worker.url()).href;
   popup = await context.newPage();
   await popup.goto(popupUrl);

@@ -2,7 +2,7 @@
   "client_id": "https://openreader.richardr.dev/oauth/browser-extension.json",
   "client_name": "OpenReader Browser Extension",
   "client_uri": "https://openreader.richardr.dev/extension",
-  "redirect_uris": ["https://openreader.richardr.dev/oauth/browser-extension-return.html"],
+  "redirect_uris": ["https://openreader.richardr.dev/oauth/browser-extension-return"],
   "logo_uri": "https://openreader.richardr.dev/icon.png",
   "application_type": "web",
   "grant_types": ["authorization_code", "refresh_token"],

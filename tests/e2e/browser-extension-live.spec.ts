@@ -52,7 +52,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
         if (playbackOnFirstApproval) await checkbox.check();
       }
       await approval.getByRole('button', { name: 'Allow access', exact: true }).click();
-      await expect(approval).toHaveURL(/\/oauth\/browser-extension-return\.html$/);
+      await expect(approval).toHaveURL(/\/oauth\/browser-extension-return$/);
       await expect(popup.getByRole('heading', { name: 'Save to OpenReader' })).toBeVisible({ timeout: 20000 });
       const grantedScopes = () => worker.evaluate(async () => {
         const chromeApi = (globalThis as unknown as { chrome: { storage: { local: {
@@ -132,7 +132,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
         await expect(readerConsent.getByRole('checkbox')).toHaveCount(6);
         for (const scope of allScopes) await expect(readerConsent.getByRole('checkbox', { name: API_SCOPE_LABELS[scope] })).toBeChecked();
         await readerConsent.getByRole('button', { name: 'Allow access', exact: true }).click();
-        await expect(readerConsent).toHaveURL(/\/oauth\/browser-extension-return\.html$/);
+        await expect(readerConsent).toHaveURL(/\/oauth\/browser-extension-return$/);
         await expect.poll(grantedScopes, { timeout: 20000 }).toEqual(allScopes);
       }
       if (!playbackOnFirstApproval && process.env.OPENREADER_EXTENSION_AUDIO_SMOKE === '1') {

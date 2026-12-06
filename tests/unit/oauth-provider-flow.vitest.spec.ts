@@ -406,7 +406,7 @@ test('a client ID metadata document connects without registering and shows its d
 
 test('the proposed extension metadata resolves as verified and authorizes the public API', async () => {
   const client = 'https://openreader.richardr.dev/oauth/browser-extension.json';
-  const callback = 'https://openreader.richardr.dev/oauth/browser-extension-return.html';
+  const callback = 'https://openreader.richardr.dev/oauth/browser-extension-return';
   const intent = await authorize('documents:read documents:write', resource, client, callback);
   const { oauthRequestInfo, disconnectApp } = await import('@/lib/server/auth/connected-apps');
   const info = await oauthRequestInfo(new NextRequest(`${origin}/api/oauth/request?${new URLSearchParams({ query: intent.query })}`));

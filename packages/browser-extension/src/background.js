@@ -23,7 +23,9 @@ async function startConnection(value, enableReader) {
   const hosted = origin === DEFAULT_ORIGIN;
   if (hosted && !endpoints.cimd) throw new Error('The official OpenReader server doesn’t advertise verified extension sign-in.');
   const current = old.origin === origin ? old : { origin };
-  let clientId = hosted ? EXTENSION_CLIENT_ID : current.connectionKind === 'browser' ? current.clientId : null;
+  // Dynamic registrations only authorize their original exact return URL.
+  const reuseRegistration = current.connectionKind === 'browser' && current.redirectUri === redirectUri;
+  let clientId = hosted ? EXTENSION_CLIENT_ID : reuseRegistration ? current.clientId : null;
   if (!clientId) {
     if (!endpoints.registration) throw new Error('This instance has disabled registration for new connected apps.');
     const client = await request(origin, endpoints.registration, { json: {
@@ -72,7 +74,7 @@ async function completeBrowserSignIn(tabId, value) {
       client_id: clientId, grant_type: 'authorization_code', resource: endpoints.resource,
       code: result.code, redirect_uri: pending.redirectUri, code_verifier: pending.verifier,
     } });
-    return await acceptToken({ ...state, endpoints, clientId }, token);
+    return await acceptToken({ ...state, endpoints, clientId, redirectUri: pending.redirectUri }, token);
   } catch (error) {
     const next = { ...state, pending: null, connectionProblem: error.message };
     await write(next);
@@ -100,7 +102,7 @@ async function checkApproval() {
   const state = await read();
   const { pending } = state;
   if (pending?.kind !== 'browser') return publicState(state);
-  if (pending.expires <= Date.now()) {
+  if (pending.expires <= Date.now() || pending.redirectUri !== state.origin + CALLBACK_PATH) {
     const next = { ...state, pending: null, connectionProblem: 'Sign-in expired. Connect again.' };
     await write(next);
     return publicState(next);
@@ -183,7 +185,7 @@ const handlers = {
   }),
   disconnect: () => serial(async () => {
     const old = await read();
-    const state = { origin: old.origin, clientId: old.clientId, connectionKind: old.connectionKind };
+    const state = { origin: old.origin, clientId: old.clientId, connectionKind: old.connectionKind, redirectUri: old.redirectUri };
     await write(state); return publicState(state);
   }),
   folders: async ({ origin, accountId, connectionId }) => {
