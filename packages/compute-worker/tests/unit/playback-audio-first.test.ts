@@ -753,6 +753,7 @@ describe('playback audio-first segment generation', () => {
     });
 
     expect(putAudioObject).toHaveBeenCalledTimes(1);
+    expect(sidecars[1]?.leaseExpiresAt).toBe(sidecars[1]!.updatedAt + 150_000);
     expect(sidecars.at(-1)).toMatchObject({ status: 'completed' });
   });
 
