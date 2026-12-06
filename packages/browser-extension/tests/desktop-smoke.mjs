@@ -63,20 +63,29 @@ const local = createServer(async (req, res) => {
   if (req.url === '/api/v1/me') return respond(res, { id: 'desktop-owner' });
   return respond(res, { data: [], nextCursor: null });
 });
-const listen = server => new Promise(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
+const listen = server => new Promise((resolveListen, rejectListen) => {
+  server.once('error', rejectListen);
+  server.listen(0, '127.0.0.1', () => {
+    server.removeListener('error', rejectListen);
+    resolveListen();
+  });
+});
 const address = server => 'http://127.0.0.1:' + server.address().port;
-await Promise.all([listen(web), listen(local)]);
-const temp = await mkdtemp(resolve(tmpdir(), 'openreader-desktop-fixture-'));
-const extension = resolve(temp, 'extension');
-const build = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../dist/chrome', import.meta.url));
-await cp(build, extension, { recursive: true });
-const manifestFile = resolve(extension, 'manifest.json');
-const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
-manifest.host_permissions = ['http://127.0.0.1/*'];
-await writeFile(manifestFile, JSON.stringify(manifest));
-
-let context;
+let temp, context;
 try {
+  // Settle both listeners so cleanup cannot race a still-starting server.
+  const listening = await Promise.allSettled([listen(web), listen(local)]);
+  const failed = listening.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  temp = await mkdtemp(resolve(tmpdir(), 'openreader-desktop-fixture-'));
+  const extension = resolve(temp, 'extension');
+  const build = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../dist/chrome', import.meta.url));
+  await cp(build, extension, { recursive: true });
+  const manifestFile = resolve(extension, 'manifest.json');
+  const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
+  manifest.host_permissions = ['http://127.0.0.1/*'];
+  await writeFile(manifestFile, JSON.stringify(manifest));
+
   context = await chromium.launchPersistentContext(resolve(temp, 'profile'), {
     channel: 'chromium', headless: true, args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
   });
@@ -152,5 +161,5 @@ try {
 } finally {
   await context?.close();
   await Promise.all([web, local].map(server => new Promise(close => server.close(close))));
-  await rm(temp, { recursive: true, force: true });
+  if (temp) await rm(temp, { recursive: true, force: true });
 }

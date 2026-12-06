@@ -9,6 +9,7 @@ void browser.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
 // One serial owner for refresh-token rotation and persistent OAuth state.
 let tail = Promise.resolve();
 let desktopApprovalAttempt;
+let desktopApprovalEpoch = 0;
 function serial(run) {
   const next = tail.then(run, run);
   tail = next.catch(() => {});
@@ -180,7 +181,7 @@ async function openApproval() {
   await browser.tabs.update(tab.id, { url: state.pending.verifyUrl });
 }
 
-async function checkApproval() {
+async function checkApproval(epoch) {
   const state = await read();
   const { pending } = state;
   if (!pending) return publicState(state);
@@ -189,7 +190,7 @@ async function checkApproval() {
     await write(next);
     return publicState(next);
   }
-  if (pending.kind === 'desktop') return checkDesktopApproval(state);
+  if (pending.kind === 'desktop') return epoch === desktopApprovalEpoch ? checkDesktopApproval(state) : publicState(state);
   if (pending.kind !== 'browser') return publicState(state);
   const tab = pending.tabId && await browser.tabs.get(pending.tabId).catch(() => null);
   return tab ? completeBrowserSignIn(tab.id, tab.url) : publicState(state);
@@ -278,18 +279,23 @@ const articlePlayback = registerDocumentArticlePlayback(browser, apiCall, connec
 const handlers = {
   ...articlePlayback,
   status: async () => {
+    const epoch = desktopApprovalEpoch;
     const state = await read();
-    return state.pending ? serial(checkApproval) : connectionStatus();
+    return state.pending ? serial(() => checkApproval(epoch)) : connectionStatus();
   },
   connect: async ({ origin, reader, desktop }) => {
     await articlePlayback.stopArticlePlayback();
     return serial(() => startConnection(origin, reader, desktop === true));
   },
-  checkApproval: () => serial(checkApproval),
+  checkApproval: () => {
+    const epoch = desktopApprovalEpoch;
+    return serial(() => checkApproval(epoch));
+  },
   openApproval: () => serial(openApproval).then(() => true),
   cancel: () => {
     // Abort before joining the queue so a delayed token response cannot
     // commit the Desktop connection ahead of the user's cancellation.
+    desktopApprovalEpoch++;
     desktopApprovalAttempt?.controller.abort();
     return serial(async () => {
       const state = { ...await read(), pending: null }; await write(state); return publicState(state);
