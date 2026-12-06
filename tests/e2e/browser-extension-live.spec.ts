@@ -15,20 +15,17 @@ test(`the installed extension saves into the real reader with playback ${playbac
   test.skip(browserName !== 'chromium', 'Chromium loads the unpacked extension; Safari requires its signed companion.');
   test.setTimeout(120_000);
   const instance = baseURL!;
-  const browserFlow = process.env.OPENREADER_EXTENSION_BROWSER_SIGN_IN === '1';
   const root = resolve('packages/browser-extension');
-  execFileSync(process.execPath, [resolve(root, 'scripts/build.mjs'), 'chrome'], { stdio: 'inherit', env: {
-    ...process.env, OPENREADER_BROWSER_OAUTH: browserFlow ? '1' : '', OPENREADER_BROWSER_OAUTH_TEST: browserFlow ? '1' : '',
-  } });
+  execFileSync(process.execPath, [resolve(root, 'scripts/build.mjs'), 'chrome'], { stdio: 'inherit' });
   const temp = await mkdtemp(resolve(tmpdir(), 'openreader-extension-e2e-'));
-  const account = await createAccount(playwright, 'extension-reader');
+  const account = await createAccount(playwright, 'extension-reader', instance);
   try {
     const extensionPath = resolve(temp, 'extension');
     await cp(resolve(root, 'dist/chrome'), extensionPath, { recursive: true });
     const manifestPath = resolve(extensionPath, 'manifest.json');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     // DOM automation cannot answer Chrome's native permission dialog.
-    manifest.host_permissions = ['http://localhost/*'];
+    manifest.host_permissions = [new URL(instance).protocol + '//' + new URL(instance).hostname + '/*'];
     await writeFile(manifestPath, JSON.stringify(manifest));
     const context = await chromium.launchPersistentContext(resolve(temp, 'profile'), {
       channel: 'chromium', headless: true,
@@ -39,20 +36,13 @@ test(`the installed extension saves into the real reader with playback ${playbac
       const popup = await context.newPage();
       await popup.goto(new URL('index.html', worker.url()).href);
       await popup.getByRole('textbox', { name: 'Instance URL' }).fill(instance);
-      await popup.getByRole('button', { name: 'Connect', exact: true }).click();
-      const [approval] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Open approval page' }).click()]);
-      if (browserFlow) {
-        await expect(approval.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
-        await declineOptionalCookies(approval);
-      } else {
-        await expect(approval.getByRole('heading', { name: 'Sign in to connect', exact: true })).toBeVisible();
-        await declineOptionalCookies(approval);
-        await approval.getByRole('link', { name: 'Sign in', exact: true }).click();
-      }
+      const [approval] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Connect', exact: true }).click()]);
+      await expect(approval.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+      await declineOptionalCookies(approval);
       await approval.getByPlaceholder('me@example.com').fill(account.email);
       await approval.getByPlaceholder('Password', { exact: true }).fill(account.password);
       await approval.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await expect(approval.getByRole('heading', { name: browserFlow ? 'Browser sign-in fixture wants to connect' : 'OpenReader Browser Extension wants to connect' })).toBeVisible();
+      await expect(approval.getByRole('heading', { name: 'OpenReader Browser Extension wants to connect' })).toBeVisible();
       const saving = ['documents:read', 'documents:write', 'offline_access'];
       await expect(approval.getByRole('checkbox')).toHaveCount(6);
       for (const scope of saving) await expect(approval.getByRole('checkbox', { name: API_SCOPE_LABELS[scope] })).toBeChecked();
@@ -62,11 +52,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
         if (playbackOnFirstApproval) await checkbox.check();
       }
       await approval.getByRole('button', { name: 'Allow access', exact: true }).click();
-      if (browserFlow) {
-        await expect(approval).toHaveURL(/\/oauth\/browser-extension-return\.html$/);
-      } else {
-        await expect(approval.getByRole('status')).toContainText('Device approved');
-      }
+      await expect(approval).toHaveURL(/\/oauth\/browser-extension-return\.html$/);
       await expect(popup.getByRole('heading', { name: 'Save to OpenReader' })).toBeVisible({ timeout: 20000 });
       const grantedScopes = () => worker.evaluate(async () => {
         const chromeApi = (globalThis as unknown as { chrome: { storage: { local: {
@@ -142,13 +128,11 @@ test(`the installed extension saves into the real reader with playback ${playbac
 
       if (!playbackOnFirstApproval) {
         await popup.getByRole('button', { name: 'Now Reading', exact: true }).click();
-        await popup.getByRole('button', { name: 'Enable reader controls' }).click();
-        const [readerConsent] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Open approval page' }).click()]);
+        const [readerConsent] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Enable reader controls' }).click()]);
         await expect(readerConsent.getByRole('checkbox')).toHaveCount(6);
         for (const scope of allScopes) await expect(readerConsent.getByRole('checkbox', { name: API_SCOPE_LABELS[scope] })).toBeChecked();
         await readerConsent.getByRole('button', { name: 'Allow access', exact: true }).click();
-        if (browserFlow) await expect(readerConsent).toHaveURL(/\/oauth\/browser-extension-return\.html$/);
-        else await expect(readerConsent.getByRole('status')).toContainText('Device approved');
+        await expect(readerConsent).toHaveURL(/\/oauth\/browser-extension-return\.html$/);
         await expect.poll(grantedScopes, { timeout: 20000 }).toEqual(allScopes);
       }
       if (!playbackOnFirstApproval && process.env.OPENREADER_EXTENSION_AUDIO_SMOKE === '1') {

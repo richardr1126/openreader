@@ -1,8 +1,8 @@
-import { ApiError, DEFAULT_ORIGIN, DEVICE_GRANT, CALLBACK_PATH, EXTENSION_CLIENT_ID, browserAuthorization, browserAuthorizationResult, connectionScopes, discover, instanceOrigin, instanceUrl, publicState, request, sameConnection, tokenRecord } from './api.js';
-import { EXTENSION_APP_NAME, EXTENSION_READER_OPT_IN } from '../../../src/lib/shared/extension-consent.ts';
+import { ApiError, DEFAULT_ORIGIN, CALLBACK_PATH, CONNECTION_STORAGE_KEY, EXTENSION_CLIENT_ID, browserAuthorization, browserAuthorizationResult, connectionScopes, discover, instanceOrigin, instanceUrl, publicState, request, sameConnection, tokenRecord } from './api.js';
+import { EXTENSION_APP_NAME } from '../../../src/lib/shared/extension-consent.ts';
 
 const browser = globalThis.browser ?? globalThis.chrome;
-const KEY = 'openreaderConnection';
+const KEY = CONNECTION_STORAGE_KEY;
 void browser.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => {});
 // One serial owner for refresh-token rotation and persistent OAuth state.
 let tail = Promise.resolve();
@@ -19,95 +19,50 @@ async function startConnection(value, enableReader) {
   const old = await read();
   const endpoints = await discover(origin);
   const scopes = connectionScopes(endpoints.scopeSelection, enableReader);
-  // The hosted authorization-code path remains opt-in for development until
-  // installed Chrome and Safari both pass the return journey.
-  const browserFlow = import.meta.env.OPENREADER_BROWSER_OAUTH === '1';
-  const fixture = import.meta.env.OPENREADER_BROWSER_OAUTH_TEST === '1' &&
-    /^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin);
   const redirectUri = origin + CALLBACK_PATH;
-  if (endpoints.authorize && browserFlow && (fixture || origin === DEFAULT_ORIGIN && endpoints.cimd)) {
-    let clientId = EXTENSION_CLIENT_ID;
-    if (fixture && old.origin === origin && old.connectionKind === 'browser' && old.clientId && old.clientId !== EXTENSION_CLIENT_ID) {
-      clientId = old.clientId;
-    } else if (fixture) {
-      const client = await request(origin, endpoints.registration, { json: {
-        client_name: 'Browser sign-in fixture', application_type: 'native', token_endpoint_auth_method: 'none',
-        redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
-        scope: connectionScopes(true, false).join(' '), resources: [endpoints.resource],
-      } });
-      if (typeof client.client_id !== 'string') throw new Error('The local fixture did not return a client ID.');
-      clientId = client.client_id;
-    }
-    const details = await browserAuthorization(endpoints, clientId, redirectUri, scopes, endpoints.scopeSelection && !enableReader);
-    const reuse = old.origin === origin && old.clientId === clientId;
-    const next = { origin, endpoints, clientId, connectionKind: 'browser', token: reuse ? old.token : null, accountId: reuse ? old.accountId : null, connectionId: reuse ? old.connectionId : null,
-      pending: { kind: 'browser', ...details, expires: Date.now() + 10 * 60 * 1000 } };
-    await write(next);
-    return publicState(next);
-  }
-  let clientId = origin === old.origin && old.clientId !== EXTENSION_CLIENT_ID && old.connectionKind !== 'browser' ? old.clientId : null;
+  const hosted = origin === DEFAULT_ORIGIN;
+  if (hosted && !endpoints.cimd) throw new Error('The official OpenReader server doesn’t advertise verified extension sign-in.');
+  const current = old.origin === origin ? old : { origin };
+  let clientId = hosted ? EXTENSION_CLIENT_ID : current.connectionKind === 'browser' ? current.clientId : null;
   if (!clientId) {
     if (!endpoints.registration) throw new Error('This instance has disabled registration for new connected apps.');
     const client = await request(origin, endpoints.registration, { json: {
-      client_name: EXTENSION_APP_NAME, application_type: 'native',
-      token_endpoint_auth_method: 'none', grant_types: [DEVICE_GRANT, 'refresh_token'],
-      response_types: [],
+      client_name: EXTENSION_APP_NAME, application_type: new URL(origin).protocol === 'http:' ? 'native' : 'web',
+      token_endpoint_auth_method: 'none', redirect_uris: [redirectUri],
+      grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
       scope: connectionScopes(true, false).join(' '), resources: [endpoints.resource],
     } });
-    if (typeof client.client_id !== 'string' || !client.client_id) throw new Error('OpenReader did not return a client ID.');
+    if (typeof client.client_id !== 'string' || !client.client_id) throw new Error('OpenReader did not return a usable browser client ID.');
     clientId = client.client_id;
   }
-  let code;
-  try {
-    code = await request(origin, endpoints.device, { form: { client_id: clientId, scope: scopes.join(' '), resource: endpoints.resource } });
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'invalid_client' && old.origin === origin && old.clientId === clientId) {
-      await write({ origin });
-      throw new Error('This OpenReader connection ended. Connect again to register a new one.');
-    }
-    throw error;
-  }
-  if (typeof code.device_code !== 'string' || typeof code.user_code !== 'string' ||
-      typeof code.verification_uri !== 'string' || !Number.isFinite(code.expires_in) || code.expires_in <= 0) {
-    throw new Error('OpenReader did not return a usable sign-in code.');
-  }
-  const interval = Math.max(5, Number(code.interval) || 5) * 1000;
-  const now = Date.now();
-  const reuse = origin === old.origin && old.clientId === clientId;
-  const verifyUrl = new URL(instanceUrl(code.verification_uri_complete || code.verification_uri, origin));
-  if (endpoints.scopeSelection && enableReader) {
-    verifyUrl.searchParams.set('user_code', code.user_code);
-    verifyUrl.searchParams.set(EXTENSION_READER_OPT_IN, '1');
-  }
-  const nextState = { origin, endpoints, clientId, connectionKind: 'device',
-    token: reuse ? old.token : null,
-    accountId: reuse ? old.accountId : null,
-    connectionId: reuse ? old.connectionId : null,
-    pending: { deviceCode: code.device_code, userCode: code.user_code,
-      verifyUrl: verifyUrl.href,
-      expires: now + code.expires_in * 1000, interval, next: now + interval } };
-  await write(nextState);
-  return publicState(nextState);
+  const details = await browserAuthorization(endpoints, clientId, redirectUri, scopes, endpoints.scopeSelection && !enableReader);
+  // A cancelled or denied upgrade from device code should leave the old grant usable.
+  const next = { ...current, connectionProblem: null,
+    pending: { kind: 'browser', ...details, clientId, endpoints, expires: Date.now() + 10 * 60 * 1000 } };
+  await write(next);
+  await openApproval();
+  return publicState(next);
 }
 
-async function acceptToken(state, token, connectionKind) {
+async function acceptToken(state, token) {
   const credentials = tokenRecord(token);
   let accountId = null;
   if (credentials.scopes.includes('documents:read')) {
     const me = await request(state.origin, '/api/v1/me', { accessToken: credentials.value }).catch(() => null);
     if (typeof me?.id === 'string') accountId = me.id;
   }
-  const next = { ...state, pending: null, connectionProblem: null, connectionKind, token: credentials, accountId, connectionId: crypto.randomUUID() };
+  const next = { ...state, pending: null, connectionProblem: null, connectionKind: 'browser', token: credentials, accountId, connectionId: crypto.randomUUID() };
   await write(next);
   return publicState(next);
 }
 
 async function completeBrowserSignIn(tabId, value) {
   const state = await read();
-  const { pending, origin, endpoints, clientId } = state;
+  const { pending, origin } = state;
   if (pending?.kind !== 'browser' || pending.tabId !== tabId || pending.expires <= Date.now()) return publicState(state);
   const result = browserAuthorizationResult(pending, value);
   if (!result) return publicState(state);
+  const { endpoints, clientId } = pending;
   // Remove the callback parameters from the visible page and never expose
   // the verifier, code, or token to the popup or the return page.
   void browser.tabs.update(tabId, { url: pending.redirectUri }).catch(() => {});
@@ -117,7 +72,7 @@ async function completeBrowserSignIn(tabId, value) {
       client_id: clientId, grant_type: 'authorization_code', resource: endpoints.resource,
       code: result.code, redirect_uri: pending.redirectUri, code_verifier: pending.verifier,
     } });
-    return await acceptToken(state, token, 'browser');
+    return await acceptToken({ ...state, endpoints, clientId }, token);
   } catch (error) {
     const next = { ...state, pending: null, connectionProblem: error.message };
     await write(next);
@@ -127,45 +82,25 @@ async function completeBrowserSignIn(tabId, value) {
 
 async function openApproval() {
   const state = await read();
-  if (!state.pending) return;
-  if (state.pending.kind !== 'browser') { await browser.tabs.create({ url: state.pending.verifyUrl }); return; }
+  if (state.pending?.kind !== 'browser' || state.pending.expires <= Date.now()) return;
   const oldTab = state.pending.tabId && await browser.tabs.get(state.pending.tabId).catch(() => null);
-  if (oldTab?.url?.startsWith(state.origin + '/')) { await browser.tabs.update(oldTab.id, { active: true }); return; }
+  if (oldTab) { await browser.tabs.update(oldTab.id, { active: true }); return; }
   const tab = await browser.tabs.create({ url: 'about:blank' });
   await write({ ...state, pending: { ...state.pending, tabId: tab.id } });
   await browser.tabs.update(tab.id, { url: state.pending.verifyUrl });
 }
 
-async function poll() {
+async function checkApproval() {
   const state = await read();
-  const { pending, origin, endpoints, clientId } = state;
-  if (!pending) return publicState(state);
+  const { pending } = state;
+  if (pending?.kind !== 'browser') return publicState(state);
   if (pending.expires <= Date.now()) {
-    await write({ ...state, pending: null });
-    throw new Error('This sign-in code expired. Start again for a new code.');
+    const next = { ...state, pending: null, connectionProblem: 'Sign-in expired. Connect again.' };
+    await write(next);
+    return publicState(next);
   }
-  if (pending.kind === 'browser') {
-    const tab = pending.tabId && await browser.tabs.get(pending.tabId).catch(() => null);
-    return tab ? completeBrowserSignIn(tab.id, tab.url) : publicState(state);
-  }
-  if (pending.next > Date.now()) return publicState(state);
-  try {
-    const token = await request(origin, endpoints.token, { form: {
-      client_id: clientId, grant_type: DEVICE_GRANT, resource: endpoints.resource, device_code: pending.deviceCode,
-    } });
-    return await acceptToken(state, token, 'device');
-  } catch (error) {
-    if (error.code === 'authorization_pending' || error.code === 'slow_down') {
-      const interval = pending.interval + (error.code === 'slow_down' ? 5000 : 0);
-      await write({ ...state, pending: { ...pending, interval, next: Date.now() + interval } });
-      return publicState(state);
-    }
-    if (error instanceof ApiError && error.status < 500) {
-      if (error.code === 'invalid_client' && clientId !== EXTENSION_CLIENT_ID) await write({ origin });
-      else await write({ ...state, pending: null });
-    }
-    throw error;
-  }
+  const tab = pending.tabId && await browser.tabs.get(pending.tabId).catch(() => null);
+  return tab ? completeBrowserSignIn(tab.id, tab.url) : publicState(state);
 }
 
 function requireSameConnection(state, expected) {
@@ -230,9 +165,12 @@ async function connectionStatus() {
 }
 
 const handlers = {
-  status: connectionStatus,
+  status: async () => {
+    const state = await read();
+    return state.pending?.kind === 'browser' ? serial(checkApproval) : connectionStatus();
+  },
   connect: ({ origin, reader }) => serial(() => startConnection(origin, reader)),
-  poll: () => serial(poll),
+  checkApproval: () => serial(checkApproval),
   openApproval: () => serial(openApproval).then(() => true),
   cancel: () => serial(async () => {
     const state = { ...await read(), pending: null }; await write(state); return publicState(state);

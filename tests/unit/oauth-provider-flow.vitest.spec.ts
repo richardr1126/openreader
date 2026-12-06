@@ -165,10 +165,10 @@ test('wrong resource, redirect URI, missing PKCE and forged consent requests fai
   expect(tampered.status).toBe(400);
 });
 
-test('a browser extension can register for device-only authorization without a callback URL', async () => {
+test('a headless client can register for device-only authorization without a callback URL', async () => {
   const deviceGrant = 'urn:ietf:params:oauth:grant-type:device_code';
   const client = await call('/oauth2/register', {
-    client_name: 'Browser extension fixture', application_type: 'native', token_endpoint_auth_method: 'none',
+    client_name: 'Headless client fixture', application_type: 'native', token_endpoint_auth_method: 'none',
     grant_types: [deviceGrant, 'refresh_token'], response_types: [],
     scope: 'documents:read documents:write offline_access', resources: [resource],
   });

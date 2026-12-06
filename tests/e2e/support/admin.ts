@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type PlaywrightWorkerArgs } from '@playwright/test';
 
-const baseURL = 'http://localhost:3003';
+const defaultBaseURL = 'http://localhost:3003';
 
 type StorageState = Awaited<ReturnType<APIRequestContext['storageState']>>;
 
@@ -10,7 +10,7 @@ type StorageState = Awaited<ReturnType<APIRequestContext['storageState']>>;
  * connection so no idle admin socket survives the browser journey and races
  * the server's keep-alive timeout when cleanup reuses it.
  */
-export async function signInAdmin(playwright: PlaywrightWorkerArgs['playwright']) {
+export async function signInAdmin(playwright: PlaywrightWorkerArgs['playwright'], baseURL = defaultBaseURL) {
   const request = async <T>(storageState: StorageState | undefined, send: (request: APIRequestContext) => Promise<T>) => {
     const context = await playwright.request.newContext({
       baseURL, storageState, extraHTTPHeaders: { Connection: 'close' },
@@ -49,7 +49,7 @@ export async function signInAdmin(playwright: PlaywrightWorkerArgs['playwright']
  * settings, such as the reader sharing default, then cannot leak between
  * parallel journeys that would otherwise share the seeded administrator.
  */
-export async function createAccount(playwright: PlaywrightWorkerArgs['playwright'], label: string) {
+export async function createAccount(playwright: PlaywrightWorkerArgs['playwright'], label: string, baseURL = defaultBaseURL) {
   const email = `${label}-${crypto.randomUUID().slice(0, 8)}@example.test`;
   const password = 'TestAccount#2026';
   const anonymous = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Connection: 'close' } });
@@ -59,7 +59,7 @@ export async function createAccount(playwright: PlaywrightWorkerArgs['playwright
   } finally {
     await anonymous.dispose();
   }
-  const admin = await signInAdmin(playwright);
+  const admin = await signInAdmin(playwright, baseURL);
   const context = await playwright.request.newContext({ baseURL, storageState: { cookies: admin.cookies, origins: [] },
     extraHTTPHeaders: { Connection: 'close' } });
   try {

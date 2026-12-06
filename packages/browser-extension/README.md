@@ -18,6 +18,14 @@ When iterating on Safari, verify the *painted popup*, not just its accessibility
 
 Browser and Mac icons are generated from the default artwork layer of the native app’s `OpenReader.icon`. The source layer is vendored so CI does not need the iOS repo or Icon Composer. It is flattened on the landing-page red, clipped to the same proportional corner radius, and exported with transparent corners. The Safari companion uses the plain mark inside its window and a white frame with a puzzle piece for its macOS app icon. Update the source layer and its position in `scripts/icons.mjs` together if the native brand changes.
 
+## Browser sign-in
+
+Connect opens the selected instance's approval tab. After approving, reopen
+the toolbar popup. The official instance shows the verified hosted identity.
+Local and self-hosted installs need client registration enabled for their first
+connection and show an unverified OAuth identity; this is separate from Safari
+code signing. Sign-in tokens always come from the selected instance.
+
 ## Beta rollout
 
 The **Browser Extension** workflow follows Desktop's release trigger. A GitHub release builds from its exact tag, uses that app version in both packages, and attaches `OpenReader-Chrome.zip` and `OpenReader-Safari.dmg`. The docs site's cached release feed discovers those assets for the landing page, `/extension`, and the in-app banner. The links may take time to appear as the caches refresh. A merge alone does not publish anything.

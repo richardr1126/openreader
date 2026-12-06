@@ -28,21 +28,22 @@ OpenReader instance owns saved documents, folders, and playback.
 
 ## Connection and permissions
 
-Device-code sign-in through the instance is the beta default. Extension
-requests target the Public API, not MCP. The browser and device consent screens
-share the editable permissions. On compatible instances, first approval shows
-all six, with only the saving and stay-connected permissions checked. Users can
-opt into playback immediately or approve it later. Older instances without
-editable device consent receive a saving-only initial request. The device
-registration name is only a hint for checkbox defaults, not verified identity.
+The extension uses browser authorization code with S256 PKCE for the Public API,
+not MCP. The official instance uses the extension's hosted HTTPS client metadata
+document (CIMD) and production return URL. Localhost and self-hosted instances
+register a public OAuth client with their exact same-origin return URL. Those
+registrations show as unverified OAuth clients, even if the extension is signed.
+If a self-hosted instance disables client registration, its administrator must
+enable registration before the extension can connect for the first time.
 
-Device approval narrows the pending code and writes the selected Public API
-consent in the same database transaction. Code exchange is single-use; neither
-code nor tokens should inherit unchecked scopes. The browser PKCE path remains
-gated by `OPENREADER_BROWSER_OAUTH`. Do not enable it for hosted rollout until
-the HTTPS metadata and installed Chrome and Safari return paths have been
-verified, including denial and partial grants. The loopback test client is not
-the verified hosted identity. See [Authentication](AUTHENTICATION.md).
+First approval shows all six permissions on compatible instances. Only saving
+and stay-connected permissions are checked by default. The user can approve
+playback in the same screen or opt in later. The extension waits for its own
+approval tab to return, checks state and the exact callback, and exchanges the
+one-time code with its verifier. Older device-code grants can keep refreshing;
+the next connection uses browser sign-in. Device authorization remains in the
+Public API for clients that cannot receive a browser callback.
+See [Authentication](AUTHENTICATION.md).
 
 ## Discovery and release
 
