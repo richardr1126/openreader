@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http';
 import type { ComputeWorkerRouteContext } from './route-context';
 import { createPlaybackSessionController } from './playback/session-controller';
 import { createPlaybackSessionReadModel } from './playback/session-read-model';
@@ -53,7 +54,30 @@ export function registerComputeWorkerRoutes(context: ComputeWorkerRouteContext) 
   registerMaintenanceRoutes(context);
   registerPlaybackExportJobRoutes(context);
   registerDocumentResolutionRoutes(context);
-  registerOperationRoutes(context);
-  if (context.readerPresence) registerReaderPresenceRoutes(context, context.readerPresence);
+  // Fastify waits for active HTTP responses, but these hijacked connections
+  // can stay open indefinitely. Disconnect only worker-owned event streams
+  // before server.close waits; normal requests still get to finish.
+  const eventStreams = new Set<() => void>();
+  let closingEventStreams = false;
+  const trackEventStream = (stream: ServerResponse, close: () => void): boolean => {
+    const disconnect = () => {
+      stream.destroy();
+      close();
+    };
+    if (closingEventStreams) {
+      disconnect();
+      return false;
+    }
+    eventStreams.add(disconnect);
+    stream.once('close', () => eventStreams.delete(disconnect));
+    return true;
+  };
+  context.app.addHook('preClose', async () => {
+    closingEventStreams = true;
+    for (const disconnect of eventStreams) disconnect();
+    eventStreams.clear();
+  });
+  registerOperationRoutes(context, trackEventStream);
+  if (context.readerPresence) registerReaderPresenceRoutes(context, context.readerPresence, trackEventStream);
   return cleanup;
 }

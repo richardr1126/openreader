@@ -642,13 +642,14 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   };
 
   const registerSignalHandlers = (): void => {
-    process.once('SIGINT', () => {
+    const stopFromSignal = (): void => {
+      // A POSIX group signal can be followed by the watcher's forwarded
+      // signal. Neither a repeat nor the other signal may interrupt cleanup.
+      if (stopping) return;
       void close().finally(() => process.exit(0));
-    });
-
-    process.once('SIGTERM', () => {
-      void close().finally(() => process.exit(0));
-    });
+    };
+    process.on('SIGINT', stopFromSignal);
+    process.on('SIGTERM', stopFromSignal);
   };
 
   return {

@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { verifyReaderCommandsToken, verifyReaderStateToken } from '@openreader/tts/playback-token';
 import { requireEnv } from '../../infrastructure/config';
@@ -46,7 +47,11 @@ const zodValidates = () => (data: unknown) => ({ value: data });
  * tab's own command stream, which the browser opens here with a short-lived
  * token Next.js signed, so a page left open holds no function on the app's host.
  */
-export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext, store: ReaderPresenceStore) {
+export function registerReaderPresenceRoutes(
+  context: ComputeWorkerRouteContext,
+  store: ReaderPresenceStore,
+  trackEventStream: (stream: ServerResponse, close: () => void) => boolean,
+) {
   const { app, releaseHttp, onActiveSseChanged, markActivity } = context;
 
   app.put('/v1/reader-presence/:userKey/answers/:queryId', {
@@ -180,7 +185,7 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
       unsubscribe?.();
       if (!active) return;
       onActiveSseChanged(-1);
-      if (!reply.raw.writableEnded) reply.raw.end();
+      if (!reply.raw.destroyed && !reply.raw.writableEnded) reply.raw.end();
     };
     reply.raw.on('close', close);
     let subscription: Awaited<ReturnType<ReaderPresenceStore['watchChanges']>>;
@@ -195,6 +200,7 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
     if (dropped) { unsubscribe(); return reply; }
     reply.hijack();
     releaseHttp(request);
+    if (!trackEventStream(reply.raw, close)) return reply;
     active = true;
     onActiveSseChanged(1);
     reply.raw.setHeader('Access-Control-Allow-Origin', '*');
@@ -258,7 +264,7 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
       unsubscribe?.();
       if (!streaming) return;
       onActiveSseChanged(-1);
-      if (!reply.raw.writableEnded) reply.raw.end();
+      if (!reply.raw.destroyed && !reply.raw.writableEnded) reply.raw.end();
     };
     reply.raw.on('close', close);
 
@@ -292,6 +298,7 @@ export function registerReaderPresenceRoutes(context: ComputeWorkerRouteContext,
       subscription.unsubscribe();
       return reply;
     }
+    if (!trackEventStream(reply.raw, close)) return reply;
     streaming = true;
     onActiveSseChanged(1);
     markActivity('reader_commands_started');

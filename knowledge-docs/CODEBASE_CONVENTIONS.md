@@ -53,6 +53,32 @@ configuration source. Keep connection, secret and startup infrastructure
 settings in the environment. Changing sign-in provider configuration is a
 separate auth design, not a runtime seed change.
 
+## Development startup
+
+Bootstrap owns the complete `pnpm dev` service lifecycle. Its embedded worker
+runs through the worker's installed `tsx watch` CLI, watching worker `src/`
+(including thread entrypoints and assets) and the shared `tts/src/` and
+`runtime-config/src/` trees. Worker edits restart only the worker; Next keeps
+its own Fast Refresh lifecycle. Generated `dist/`, application sources and
+runtime data stay outside the worker's explicit watches.
+
+The development watcher and its worker share a process group on POSIX so
+bootstrap can stop both on shutdown, including forced termination. Production,
+Docker and desktop starts run built JavaScript without watching. An explicitly
+configured external worker remains outside bootstrap's lifecycle.
+
+On source edits, tsx gives the worker five seconds to exit before forcing a
+restart. Durable work follows the existing JetStream redelivery and artifact
+publication contracts in `COMPUTE_LIMITS.md`; development does not add a separate
+queue or retry policy. On Windows, bootstrap stops the source worker's entire
+process tree with the built-in `taskkill /t /f`, because a Windows termination
+signal cannot run the watcher's forwarding handlers.
+The development-only IPC preloader runs in both tsx and the source worker.
+If bootstrap exits before cleanup can run (for example, a terminal hangup),
+losing its IPC channel stops tsx; losing the watcher also stops the worker.
+This is independent of process-tree cleanup. POSIX gives processes time to
+shut down, and repeat signals do not interrupt the worker's cleanup.
+
 ## Compatibility register
 
 Every retained compatibility path has an owner, a reason and a removal

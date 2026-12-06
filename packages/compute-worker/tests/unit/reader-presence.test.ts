@@ -264,7 +264,7 @@ describe('reader presence routes', () => {
     vi.unstubAllEnvs();
   });
 
-  const build = (store: ReaderPresenceStore) => {
+  const build = (store: ReaderPresenceStore, track: Parameters<typeof registerReaderPresenceRoutes>[2] = () => true) => {
     const app = Fastify();
     apps.push(app);
     const activity: string[] = [];
@@ -273,7 +273,7 @@ describe('reader presence routes', () => {
       releaseHttp: () => undefined,
       onActiveSseChanged: (change: number) => { activity.push(`sse ${change}`); },
       markActivity: (reason: string) => { activity.push(reason); },
-    } as unknown as ComputeWorkerRouteContext, store);
+    } as unknown as ComputeWorkerRouteContext, store, track);
     return { app, activity };
   };
 
@@ -300,6 +300,23 @@ describe('reader presence routes', () => {
     await expect(publish(token('publish'))).resolves.toMatchObject({ statusCode: 204 });
     expect((await event).value).toBe('event: changed\ndata: {}\n\n');
     await reader.cancel();
+  });
+
+  test('registers the reader-state observer for event-stream shutdown', async () => {
+    let closeObserver: (() => void) | undefined;
+    const { app, activity } = build(worker(fakeNats()), (stream, close) => {
+      closeObserver = () => { stream.destroy(); close(); };
+      return true;
+    });
+    const token = createReaderStateToken({ userKey: USER, role: 'observe', exp: Date.now() + 60_000 }, SECRET);
+    const base = await app.listen({ port: 0, host: '127.0.0.1' });
+    const response = await fetch(`${base}/v1/reader-state/stream?token=${token}`, { signal: controller.signal });
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+    expect((await reader.read()).value).toBe(': ready\n\n');
+    expect(closeObserver).toBeTypeOf('function');
+    closeObserver!();
+    await reader.read().catch(() => undefined);
+    expect(activity).toEqual(expect.arrayContaining(['sse 1', 'sse -1']));
   });
 
   test('carries a question to the stream and its answer back, rejecting fields it does not know', async () => {

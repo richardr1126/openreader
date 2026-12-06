@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http';
 import { verifyOperationEventsToken } from '@openreader/tts/playback-token';
 import { encodeSseFrame } from '../../operations/sse';
 import type { StreamedOperationState } from '../../operations/recovery';
@@ -18,7 +19,7 @@ const OP_EVENTS_MAX_BUFFER_BYTES = 256 * 1024;
 const OP_EVENTS_RECONNECT_HINT_MS = 120_000;
 const errorResponseSchema = jsonSchema(apiErrorResponseSchema);
 
-export function registerOperationRoutes(context: ComputeWorkerRouteContext): void {
+export function registerOperationRoutes(context: ComputeWorkerRouteContext, trackEventStream: (stream: ServerResponse, close: () => void) => boolean): void {
   const {
     app,
     deps,
@@ -156,6 +157,7 @@ export function registerOperationRoutes(context: ComputeWorkerRouteContext): voi
       if (!reply.raw.destroyed && !reply.raw.writableEnded) reply.raw.end();
     };
     reply.raw.once('close', closeStream);
+    if (!trackEventStream(reply.raw, closeStream)) return reply;
 
     try {
       let signature = JSON.stringify(initial);

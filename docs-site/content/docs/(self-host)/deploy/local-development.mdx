@@ -84,7 +84,11 @@ Open [http://localhost:3003](http://localhost:3003) and sign in. Change the pass
 
 If a required value is missing, startup lists every problem and exits.
 
-To run a production build instead, use `pnpm build` then `pnpm start`. The build compiles the worker to JavaScript; `pnpm dev` runs it from its TypeScript sources.
+`pnpm dev` hot reloads the web app and automatically restarts the embedded compute worker when its sources or shared TTS/runtime configuration sources change. Worker restarts leave the web app, storage and queue running. An external worker (`COMPUTE_WORKER_URL`) manages its own restarts.
+
+Saving worker sources can interrupt an active job. Durable jobs follow their normal retry and recovery policy after the restart, so they may take longer to finish.
+
+To run a production build instead, use `pnpm build` then `pnpm start`. The build compiles the worker to JavaScript; production starts do not watch source files.
 
 Migrations and [scheduled tasks](/configure/maintenance#scheduled-tasks) run automatically, as on any self-hosted install.
 
