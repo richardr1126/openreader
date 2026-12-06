@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createReaderCommandsToken } from '@openreader/tts/playback-token';
+import { createReaderCommandsToken, createReaderStateToken } from '@openreader/tts/playback-token';
 import { apiCatchResponse, apiErrorResponse } from '@/lib/server/api/responses';
 import { requireAuthContext } from '@/lib/server/auth/auth';
 import { getComputeWorkerPublicBaseUrl } from '@/lib/server/compute-worker/client';
@@ -30,7 +30,11 @@ export async function GET(request: NextRequest) {
     const token = createReaderCommandsToken({ userKey: readerUserKey(auth.userId!), readerId, exp: Date.now() + TOKEN_TTL_MS }, secret);
     const url = new URL('/v1/reader-commands/stream', getComputeWorkerPublicBaseUrl());
     url.searchParams.set('token', token);
-    return NextResponse.json({ url: url.toString() }, { headers: { 'Cache-Control': 'private, no-store' } });
+    const changeUrl = new URL('/v1/reader-state/changed', url);
+    changeUrl.searchParams.set('token', createReaderStateToken({
+      userKey: readerUserKey(auth.userId!), role: 'publish', exp: Date.now() + 6 * 60_000,
+    }, secret));
+    return NextResponse.json({ url: url.toString(), changeUrl: changeUrl.toString() }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return apiCatchResponse(error, { logger, event: 'reader.commands.failed', msg: 'Reader command stream failed', normalize: { code: 'READER_COMMANDS_FAILED', errorClass: 'unknown' } });
   }

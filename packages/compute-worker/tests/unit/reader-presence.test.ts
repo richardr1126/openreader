@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { NoRespondersError, TimeoutError, type NatsConnection } from '@nats-io/transport-node';
-import { createReaderCommandsToken, createTtsPlaybackToken } from '@openreader/tts/playback-token';
+import { createReaderCommandsToken, createReaderStateToken, createTtsPlaybackToken } from '@openreader/tts/playback-token';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { READER_STREAM_LIFETIME_MS, registerReaderPresenceRoutes } from '../../src/api/routes/reader-presence';
 import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
@@ -276,6 +276,31 @@ describe('reader presence routes', () => {
     } as unknown as ComputeWorkerRouteContext, store);
     return { app, activity };
   };
+
+  test('streams a payload-free change only to the matching account with a reader-state observer ticket', async () => {
+    const { app } = build(worker(fakeNats()));
+    const token = (role: 'publish' | 'observe', userKey = USER) =>
+      createReaderStateToken({ userKey, role, exp: Date.now() + 60_000 }, SECRET);
+    const publish = (value: string) => app.inject({ method: 'POST', url: `/v1/reader-state/changed?token=${value}` });
+    await expect(publish(token('observe'))).resolves.toMatchObject({ statusCode: 403 });
+    await expect(app.inject({ method: 'GET', url: `/v1/reader-state/stream?token=${token('publish')}` }))
+      .resolves.toMatchObject({ statusCode: 403 });
+    await expect(app.inject({ method: 'GET', url: `/v1/reader-state/stream?${streamUrl().split('?')[1]}` }))
+      .resolves.toMatchObject({ statusCode: 403 });
+    const base = await app.listen({ port: 0, host: '127.0.0.1' });
+    const stream = await fetch(`${base}/v1/reader-state/stream?token=${token('observe')}`, { signal: controller.signal });
+    expect(stream.headers.get('access-control-allow-origin')).toBe('*');
+    const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
+    expect((await reader.read()).value).toBe(': ready\n\n');
+    let received = false;
+    const event = reader.read().then(value => { received = true; return value; });
+    await expect(publish(token('publish', 'b'.repeat(64)))).resolves.toMatchObject({ statusCode: 204 });
+    await new Promise(resolve => setTimeout(resolve, 25));
+    expect(received).toBe(false);
+    await expect(publish(token('publish'))).resolves.toMatchObject({ statusCode: 204 });
+    expect((await event).value).toBe('event: changed\ndata: {}\n\n');
+    await reader.cancel();
+  });
 
   test('carries a question to the stream and its answer back, rejecting fields it does not know', async () => {
     const { app } = build(worker(fakeNats()));

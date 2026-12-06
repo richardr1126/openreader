@@ -64,6 +64,7 @@ type ReaderAppsContextValue = {
   apps: ReaderSharingApp[];
   /** The reader view that answers for this tab; null when it closes. */
   setView: (view: ReaderView | null) => void;
+  notifyReaderChanged: (flush?: boolean) => void;
 };
 
 const ReaderAppsContext = createContext<ReaderAppsContextValue | null>(null);
@@ -128,6 +129,24 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const apps = found?.sessionId === sessionId ? found.apps : [];
   const [question, setQuestion] = useState<{ id: string; appName: string } | null>(null);
   const viewRef = useRef<ReaderView | null>(null);
+  const publisher = useRef<{ url: string; account: string } | null>(null);
+  const lastSignal = useRef(0);
+  const queuedSignal = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const notifyReaderChanged = useCallback((flush = false) => {
+    const send = () => {
+      queuedSignal.current = undefined;
+      const current = publisher.current;
+      if (!current || current.account !== sessionId) return;
+      lastSignal.current = Date.now();
+      void fetch(current.url, { method: 'POST', credentials: 'omit', keepalive: true,
+        referrerPolicy: 'no-referrer' }).catch(() => undefined);
+    };
+    if (!publisher.current) return;
+    if (flush) { clearTimeout(queuedSignal.current); send(); return; }
+    if (queuedSignal.current) return;
+    const wait = Math.max(0, 750 - (Date.now() - lastSignal.current));
+    if (wait) queuedSignal.current = setTimeout(send, wait); else send();
+  }, [sessionId]);
   const idleTime = useIdleTime();
   const askingRef = useLatestRef(preferencesReady && readerSharing === 'ask');
 
@@ -168,6 +187,9 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const inReader = READER_PATH.test(pathname ?? '');
   // Away from a book, apps see only that OpenReader is open, and only when the user shares by default.
   const libraryShared = linked && !inReader && preferencesReady && readerSharing === 'share';
+
+  const librarySharedRef = useLatestRef(libraryShared);
+  const lastVisibleSharing = useRef<{ account: string; shared: boolean } | null>(null);
 
   /** What this tab shows now, asked for by an app. */
   const answer = useLatestRef(async (queryId: string) => {
@@ -236,11 +258,16 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
       const response = await fetch(`/api/reader/presence/commands?readerId=${readerId}`, { signal: stopped.signal, cache: 'no-store' })
         .catch(() => null);
       if (stopped.signal.aborted) return;
-      const url = response?.ok ? await response.json().then((body: { url?: string }) => body.url, () => undefined) : undefined;
-      if (!url || stopped.signal.aborted) return refused();
+      const ticket = response?.ok
+        ? await response.json().then((body: { url?: string; changeUrl?: string }) => body, () => undefined) : undefined;
+      if (!ticket?.url || stopped.signal.aborted) return refused();
+      publisher.current = ticket.changeUrl ? { url: ticket.changeUrl, account: sessionId } : null;
       let openedAt = 0;
-      source = new EventSource(url);
-      source.addEventListener('open', () => { openedAt = Date.now(); });
+      source = new EventSource(ticket.url);
+      source.addEventListener('open', () => {
+        openedAt = Date.now();
+        if (viewRef.current?.state() || librarySharedRef.current) notifyReaderChanged();
+      });
       source.addEventListener('query', (event) => {
         const query = parse<{ id: string }>(event);
         if (query) void answer.current(query.id);
@@ -261,6 +288,7 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
       // The browser's own retry would reuse a token that has expired, so this one owns reconnecting.
       source.onerror = () => {
         source?.close();
+        publisher.current = null;
         // One that keeps dropping at once backs off like a refusal.
         if (!openedAt || Date.now() - openedAt < STREAM_HEALTHY_MS) return refused();
         delay = STREAM_RECONNECT_MS;
@@ -272,12 +300,37 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
       stopped.abort();
       window.clearTimeout(retry);
       source?.close();
+      publisher.current = null;
+      clearTimeout(queuedSignal.current);
+      queuedSignal.current = undefined;
     };
-  }, [answer, apply, askingRef, discover, linked, queryClient, readerId, sessionId]);
+  }, [answer, apply, askingRef, discover, librarySharedRef, linked, notifyReaderChanged, queryClient, readerId, sessionId]);
+
+  useEffect(() => {
+    if (!linked) return;
+    const signalVisibleChange = () => {
+      const previous = lastVisibleSharing.current;
+      const shared = Boolean(viewRef.current?.state()) || libraryShared;
+      if (shared || (previous?.account === sessionId && previous.shared)) notifyReaderChanged();
+      lastVisibleSharing.current = { account: sessionId, shared };
+    };
+    signalVisibleChange();
+    const signalPageExit = () => {
+      if (lastVisibleSharing.current?.shared || viewRef.current?.state()) notifyReaderChanged(true);
+    };
+    document.addEventListener('visibilitychange', signalVisibleChange);
+    window.addEventListener('focus', signalVisibleChange);
+    window.addEventListener('pagehide', signalPageExit);
+    return () => {
+      document.removeEventListener('visibilitychange', signalVisibleChange);
+      window.removeEventListener('focus', signalVisibleChange);
+      window.removeEventListener('pagehide', signalPageExit);
+    };
+  }, [libraryShared, linked, notifyReaderChanged, pathname, sessionId]);
 
   const setView = useCallback((view: ReaderView | null) => { viewRef.current = view; }, []);
 
-  return <ReaderAppsContext.Provider value={{ apps: linked ? apps : [], setView }}>
+  return <ReaderAppsContext.Provider value={{ apps: linked ? apps : [], setView, notifyReaderChanged }}>
     {children}
     {question && <SharingQuestion key={question.id} appName={question.appName} onDone={() => setQuestion(null)} />}
   </ReaderAppsContext.Provider>;

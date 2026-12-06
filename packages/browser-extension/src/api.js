@@ -129,6 +129,7 @@ export const publicState = state => ({
   saveEnabled: Boolean(state.token && SAVE_SCOPES.every(scope => state.token.scopes.includes(scope))),
   connectionProblem: state.connectionProblem ?? null,
   readerEnabled: Boolean(state.token && READER_SCOPES.every(scope => state.token.scopes.includes(scope))),
+  articleEnabled: Boolean(state.token?.scopes.includes('audio:generate')),
   pending: state.pending?.kind === 'browser' && { expires: state.pending.expires },
 });
 

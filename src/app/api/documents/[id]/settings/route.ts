@@ -37,20 +37,35 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     const scope = await resolveOwnedDocumentAccess(req, documentId);
     if (scope instanceof Response) return scope;
 
-    const body = (await req.json().catch(() => null)) as { settings?: unknown; clientUpdatedAtMs?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { settings?: unknown; clientUpdatedAtMs?: unknown; voiceChange?: unknown } | null;
+    const voiceChange = body?.voiceChange;
+    if (voiceChange !== undefined && (!voiceChange || typeof voiceChange !== 'object' || !('expected' in voiceChange))) {
+      return NextResponse.json({ error: 'A voice change must include the previously loaded voice override.' }, { status: 400 });
+    }
+    const expectedVoice = voiceChange && 'expected' in voiceChange
+      ? mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { voiceOverride: voiceChange.expected }).voiceOverride : undefined;
     const incoming = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, body?.settings ?? null);
     const clientUpdatedAtMs = normalizeClientUpdatedAtMs(body?.clientUpdatedAtMs);
 
     let response = { settings: incoming, clientUpdatedAtMs, applied: true };
     await updateDocumentSettingsRow({ documentId, userId: scope.ownerUserId }, (row) => {
       const previous = parseStored(row?.data);
-      if (row && clientUpdatedAtMs < row.clientUpdatedAtMs) {
-        response = { settings: previous, clientUpdatedAtMs: row.clientUpdatedAtMs, applied: false };
+      // Appearance and other reader saves carry a snapshot, not a voice edit.
+      // An explicit voice edit may only replace the value its caller saw;
+      // a delayed request must not undo a newer edit made in the extension.
+      const staleVoice = voiceChange !== undefined
+        && JSON.stringify(expectedVoice) !== JSON.stringify(previous.voiceOverride);
+      if (staleVoice || (row && clientUpdatedAtMs < row.clientUpdatedAtMs)) {
+        response = { settings: previous, clientUpdatedAtMs: row?.clientUpdatedAtMs ?? 0, applied: false };
         return null;
       }
       // The server owns the layout pin; a client snapshot never moves it.
       const settings: DocumentSettings = { ...preserveDocumentAppearance(incoming, previous), pdfLayout: previous.pdfLayout };
       if (!settings.pdfLayout) delete settings.pdfLayout;
+      if (voiceChange === undefined) {
+        if (previous.voiceOverride) settings.voiceOverride = previous.voiceOverride;
+        else delete settings.voiceOverride;
+      }
       response = { settings, clientUpdatedAtMs, applied: true };
       return { data: settings as unknown as Record<string, unknown>, clientUpdatedAtMs };
     });

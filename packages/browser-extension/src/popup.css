@@ -73,3 +73,49 @@ label { display: block; font-size: 12px; font-weight: 600; } label input, label 
 .player .transport { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; background: var(--accent-wash); border-color: transparent; color: var(--accent); }
 .transport:hover:not(:disabled) { border-color: var(--accent); }
 .reading-line { margin: 0; padding: 9px 10px; border-inline-start: 3px solid var(--accent); border-radius: 0 7px 7px 0; background: var(--accent-wash); overflow-wrap: anywhere; font-size: 13px; }
+
+.article-voice { border-top: 1px solid var(--line-soft); padding-top: 10px; min-width: 0; }
+.article-voice > .muted { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.article-voice .row { flex-wrap: wrap; }
+
+.article-voice-pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.article-voice-field { display: grid; gap: 4px; min-width: 0; }
+.article-voice-field:last-child { grid-column: 1 / -1; }
+.article-voice-label { font-size: 11px; font-weight: 650; color: var(--soft); }
+.article-voice-trigger {
+  position: relative; width: 100%; min-width: 0; min-height: 34px; justify-content: start;
+  padding: 6px 29px 6px 10px; border-radius: 6px; background: var(--surface-sunken);
+  text-align: start; font-size: 13px; font-weight: 500;
+}
+.article-voice-trigger:hover:not(:disabled),
+.article-voice-trigger[aria-expanded="true"] {
+  border-color: var(--accent-line); background: var(--accent-wash); color: var(--foreground);
+}
+.article-voice-trigger > span:first-child {
+  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.article-voice-trigger > span:last-child {
+  position: absolute; inset-block: 0; inset-inline-end: 7px; display: grid; align-items: center;
+  color: var(--soft); pointer-events: none;
+}
+.article-voice-trigger svg { width: 17px; height: 17px; }
+/* The shared Select positions its menu in a portal, outside the popup's scroll container. */
+.article-voice-options {
+  z-index: 50; width: var(--button-width); --anchor-gap: 4px; --anchor-padding: 8px;
+  --anchor-max-height: 208px; max-height: var(--anchor-max-height); overflow: auto; overscroll-behavior: contain;
+  padding: 4px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--foreground); box-shadow: 0 6px 18px rgb(0 0 0 / .16); outline: none;
+}
+.article-voice-option {
+  position: relative; padding: 6px 8px 6px 27px; border-radius: 4px;
+  font-size: 13px; overflow-wrap: anywhere; cursor: pointer; user-select: none;
+}
+.article-voice-option[data-focus] { background: var(--accent-wash); }
+.article-voice-option[aria-selected="true"] {
+  background: var(--accent); color: var(--openreader-dark-background); font-weight: 550;
+}
+.article-voice-option[aria-selected="true"][data-focus] { box-shadow: inset 0 0 0 2px currentColor; }
+.article-voice-option > span {
+  display: grid; position: absolute; inset-block: 0; inset-inline-start: 6px; align-items: center;
+}
+.article-voice-option svg { width: 15px; height: 15px; }

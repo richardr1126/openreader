@@ -1,6 +1,6 @@
 # OpenReader Browser Extension
 
-One WebExtension for Chrome and Safari on Mac. The popup captures visible content only when opened or explicitly invoked from the selection menu. OpenReader authenticates it as a connected app and the web reader owns playback. The companion app does not contain the reader or a second server.
+One WebExtension for Chrome and Safari on Mac. The popup captures visible content only when opened or explicitly invoked from the selection menu. OpenReader authenticates it as a connected app. Save & play on this page plays a normal library document on the original article and highlights the spoken text. It needs an OpenReader app and worker that support document playback through the Public API. If the browser blocks autoplay, press Play in the on-page bar. The companion app does not contain the reader or a second server.
 
 Article capture keeps image URLs, alt text, and captions in Markdown. Preview & Edit stays text-only. The popup does not fetch the images or store offline copies; the saved article uses the web reader’s existing remote-image controls. Selection capture is still text-only.
 

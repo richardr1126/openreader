@@ -1,7 +1,7 @@
 import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import type { BaseDocument, DocumentType } from '@/types/documents';
 import type { DocumentListPage, LibraryQuery } from '@/types/document-list-api';
-import type { DocumentSettings } from '@/types/document-settings';
+import type { DocumentSettings, DocumentVoiceOverride } from '@/types/document-settings';
 import type { DocumentResource, DocumentUploadResource, PreparedDocumentUpload } from '@/types/document-api';
 import type { ReaderBootstrapRestart } from '@/types/reader-bootstrap';
 import { parseApiError } from '@/lib/client/api/http';
@@ -238,7 +238,7 @@ type DocumentSettingsResponse = {
 export async function putDocumentSettings(
   id: string,
   settings: DocumentSettings,
-  options?: { signal?: AbortSignal; clientUpdatedAtMs?: number },
+  options?: { signal?: AbortSignal; clientUpdatedAtMs?: number; voiceChange?: { expected: DocumentVoiceOverride | null } },
 ): Promise<DocumentSettingsResponse & { applied: boolean }> {
   const res = await fetch(`/api/documents/${encodeURIComponent(id)}/settings`, {
     method: 'PUT',
@@ -246,6 +246,7 @@ export async function putDocumentSettings(
     body: JSON.stringify({
       settings,
       clientUpdatedAtMs: options?.clientUpdatedAtMs ?? Date.now(),
+      voiceChange: options?.voiceChange,
     }),
     signal: options?.signal,
   });

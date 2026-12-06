@@ -68,7 +68,7 @@ export function paintRangeHighlights(
   document: Document,
   name: string,
   ranges: readonly Range[],
-  declarations: string,
+  declarations: string | null,
   priority = 0,
 ): boolean {
   const view = document.defaultView as HighlightWindow | null;
@@ -76,16 +76,20 @@ export function paintRangeHighlights(
   const Highlight = view?.Highlight;
   if (!registry || !Highlight) return false;
 
-  const selector = `style[data-openreader-highlight="${name}"]`;
-  const rule = `::highlight(${name}) { ${declarations} }`;
-  const existingStyle = document.head.querySelector<HTMLStyleElement>(selector);
-  if (existingStyle) {
-    if (existingStyle.textContent !== rule) existingStyle.textContent = rule;
-  } else {
-    const style = document.createElement('style');
-    style.dataset.openreaderHighlight = name;
-    style.textContent = rule;
-    document.head.appendChild(style);
+  // Callers that load CSS themselves (such as an extension on other
+  // sites) can share range registration without injecting an inline style.
+  if (declarations !== null) {
+    const selector = `style[data-openreader-highlight="${name}"]`;
+    const rule = `::highlight(${name}) { ${declarations} }`;
+    const existingStyle = document.head.querySelector<HTMLStyleElement>(selector);
+    if (existingStyle) {
+      if (existingStyle.textContent !== rule) existingStyle.textContent = rule;
+    } else {
+      const style = document.createElement('style');
+      style.dataset.openreaderHighlight = name;
+      style.textContent = rule;
+      document.head.appendChild(style);
+    }
   }
 
   // Register each highlight once and only ever update its ranges. Replacing

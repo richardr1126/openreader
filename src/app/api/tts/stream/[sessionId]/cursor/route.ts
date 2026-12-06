@@ -1,29 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  TTS_PLAYBACK_SESSION_TTL_MS,
-  resolveTtsPlaybackSession,
-} from '@/lib/server/tts/playback-sessions';
-import { computeWorkerRefusal, getComputeWorkerClient } from '@/lib/server/compute-worker/client';
+import { resolveTtsPlaybackSession } from '@/lib/server/tts/playback-sessions';
+import { updateCanonicalPlaybackCursor } from '@/lib/server/tts/canonical-playback-cursor';
+import { computeWorkerRefusal } from '@/lib/server/compute-worker/client';
 import { createRequestLogger } from '@/lib/server/logger';
 import { errorResponse } from '@/lib/server/errors/next-response';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-function parseCursorUpdate(value: unknown): { ordinal: number; playbackActive?: boolean; sessionInstanceId: string } | null {
-  if (!value || typeof value !== 'object') return null;
-  const record = value as Record<string, unknown>;
-  const ordinal = Number(record.ordinal);
-  if (!Number.isFinite(ordinal)) return null;
-  if (record.playbackActive !== undefined && typeof record.playbackActive !== 'boolean') return null;
-  if (typeof record.sessionInstanceId !== 'string'
-    || !record.sessionInstanceId.trim() || record.sessionInstanceId.length > 256) return null;
-  return {
-    ordinal: Math.max(0, Math.floor(ordinal)),
-    sessionInstanceId: record.sessionInstanceId,
-    ...(typeof record.playbackActive === 'boolean' ? { playbackActive: record.playbackActive } : {}),
-  };
-}
 
 /**
  * Heartbeat the client's playback cursor for a playback session. The compute
@@ -44,30 +27,7 @@ export async function POST(
     const session = await resolveTtsPlaybackSession(request, sessionId);
     if (session instanceof Response) return session;
 
-    const cursorUpdate = parseCursorUpdate(await request.json().catch(() => null));
-    if (cursorUpdate === null) {
-      return NextResponse.json({ error: 'Invalid playback cursor update' }, { status: 400 });
-    }
-
-    const now = Date.now();
-    const expiresAt = now + TTS_PLAYBACK_SESSION_TTL_MS;
-    const updated = await getComputeWorkerClient().updateTtsPlaybackCursor({
-      sessionId: session.sessionId,
-      sessionInstanceId: cursorUpdate.sessionInstanceId,
-      ordinal: cursorUpdate.ordinal,
-      ...(cursorUpdate.playbackActive === undefined
-        ? {}
-        : { playbackActive: cursorUpdate.playbackActive }),
-      expiresAt,
-    });
-
-    return NextResponse.json({
-      sessionId: session.sessionId,
-      workerOpId: updated.workerOpId,
-      cursorOrdinal: cursorUpdate.ordinal,
-      playbackActive: cursorUpdate.playbackActive ?? session.playbackActive ?? true,
-      expiresAt,
-    });
+    return await updateCanonicalPlaybackCursor(session, await request.json().catch(() => null));
   } catch (error) {
     const refusal = computeWorkerRefusal(error);
     if (refusal?.status === 404 || refusal?.status === 409) {

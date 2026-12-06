@@ -16,6 +16,7 @@ function isTicketPath(path: string): boolean {
   return /^\/v1\/tts-playback\/sessions\/[^/]+\/audio$/.test(path)
     || /^\/v1\/tts-playback\/exports\/[^/]+\/download$/.test(path)
     || path === '/v1/reader-commands/stream'
+    || path === '/v1/reader-state/stream' || path === '/v1/reader-state/changed'
     || /^\/v1\/operations\/[^/]+\/events$/.test(path);
 }
 
