@@ -193,8 +193,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const eventsStreamMaxBytes = readPositiveIntEnv('COMPUTE_EVENTS_STREAM_MAX_BYTES', 128 * 1024 * 1024);
   const jobStatesMaxBytes = readPositiveIntEnv('COMPUTE_JOB_STATES_MAX_BYTES', 64 * 1024 * 1024);
   const natsReplicas = normalizeNatsReplicas(readPositiveIntEnv('COMPUTE_NATS_REPLICAS', 1));
-  const defaultOpStaleMs = getComputeOpStaleMs();
-  const opStaleMs = () => jobSettings.computeOpStaleMs ?? defaultOpStaleMs;
+  const opStaleMs = () => jobSettings.computeOpStaleMs ?? getComputeOpStaleMs(whisperTimeoutMs(), pdfTimeoutMs());
 
   const connectOpts: ConnectionOptions = { servers: natsServers };
   const natsCreds = process.env.NATS_CREDS?.trim();

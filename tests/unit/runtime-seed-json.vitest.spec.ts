@@ -281,8 +281,10 @@ describe('scheduled task JSON seeding', () => {
     const task = async () => (await listTasks()).find((row) => row.key === key);
     try {
       await removeRow();
-      await withEnv(env, __seedInternals.runSeed);
-      expect(await task()).toMatchObject({ enabled: true, intervalMs: 90_000_000 });
+      await withEnv(env, async () => {
+        // Maintenance may be the first request after startup; seed before defaults.
+        expect(await task()).toMatchObject({ enabled: true, intervalMs: 90_000_000 });
+      });
       await updateTask(key, { enabled: false, intervalMs: 100_000_000 });
       await withEnv(env, __seedInternals.runSeed);
       expect(await task()).toMatchObject({ enabled: false, intervalMs: 100_000_000 });
