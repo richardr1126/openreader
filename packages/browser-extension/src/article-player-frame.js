@@ -101,7 +101,8 @@ const refresh = createCoalescedPlaybackRefresh(async () => {
   const readingSession = session;
   const sync = wakeSync;
   // The last painted word can predate a long stretch of audible playback.
-  const audibleOrdinal = sync ? projectionAt(audio.currentTime).segment?.ordinal ?? ordinal : ordinal;
+  const audibleOrdinal = boundaryWaitUntil !== undefined ? mapping.lastOrdinal
+    : sync ? Math.min(projectionAt(audio.currentTime).segment?.ordinal ?? ordinal, mapping.lastOrdinal) : ordinal;
   // Earlier estimates in this media stream can still change the positions of
   // every later word. Never let the cursor move the window past one of them.
   const unresolved = grid.segments.find(row => row.ordinal >= audioStartOrdinal
@@ -193,13 +194,18 @@ function projectCurrentAudio(paint = true) {
   renderTimeline();
   if (hit.segment) {
     if (hit.segment.ordinal > mapping.lastOrdinal) {
-      // An estimated last paragraph can put the audio clock past a boundary
-      // it has not reached. Let an outstanding read correct it, but do not
-      // paint or send a cursor for provenance, or wait indefinitely on a read.
-      const last = grid.segments.find(row => row.ordinal === mapping.lastOrdinal);
-      if (last?.durationSource === 'estimated' && refresh.isPending()) {
-        boundaryWaitUntil ??= performance.now() + BOUNDARY_TIMING_GRACE_MS;
-        if (performance.now() < boundaryWaitUntil) return;
+      // Estimates anywhere in the active media can shift the final boundary.
+      // Give one existing or new read a short chance to correct it. Never
+      // paint or send a cursor for provenance, or retry on every frame.
+      const estimated = grid.segments.some(row => row.ordinal >= audioStartOrdinal
+        && row.ordinal <= mapping.lastOrdinal && row.durationSource === 'estimated' && row.audioState !== 'error');
+      if (estimated) {
+        const now = performance.now();
+        if (boundaryWaitUntil === undefined) {
+          boundaryWaitUntil = now + BOUNDARY_TIMING_GRACE_MS;
+          if (!refresh.isPending()) refresh.request();
+        }
+        if (refresh.isPending() && now < boundaryWaitUntil) return;
       }
       void pause('Finished');
       return;
