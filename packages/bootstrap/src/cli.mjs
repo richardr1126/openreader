@@ -5,7 +5,6 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { setTimeout as delay } from 'node:timers/promises';
 import * as dotenv from 'dotenv';
 import { runMigrations } from '@openreader/database/migrate';
 import { resolveStorageTransport } from '@openreader/runtime-config/storage-transport';
@@ -24,6 +23,7 @@ import { resolveDevelopmentFfmpeg, resolveEmbeddedWorkerLaunch } from './embedde
 import { evaluateStartupConfig, formatConfigProblems, formatConfigWarnings } from './preflight.mjs';
 import { applyEmbeddedPlaybackSecret, embeddedServiceEnv } from './runtime-secrets.mjs';
 import { detectPreV5Database, formatV4UpgradeNotice } from './v4-upgrade.mjs';
+import { terminateChild } from './terminate-child.mjs';
 
 function applyStorageTransportEnv(env, options = {}) {
   const resolved = resolveStorageTransport(env, options);
@@ -90,7 +90,7 @@ function embeddedCredentialBrokerUrl(env) {
 }
 
 // `openreader [--worker-source] -- <command> [args]`. --worker-source runs the
-// embedded worker from its TypeScript sources (development only).
+// embedded worker from its TypeScript sources with automatic restarts (development only).
 function parseArgs(argv) {
   const marker = argv.indexOf('--');
   if (marker < 0) return { options: [], command: argv };
@@ -155,46 +155,6 @@ function hasS3Config(env) {
     && env.S3_ACCESS_KEY_ID?.trim()
     && env.S3_SECRET_ACCESS_KEY?.trim()
   );
-}
-
-function sendSignal(child, signal, useProcessGroup) {
-  if (!child) return false;
-  if (useProcessGroup && process.platform !== 'win32' && typeof child.pid === 'number' && child.pid > 0) {
-    try {
-      process.kill(-child.pid, signal);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  try {
-    child.kill(signal);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function terminateChild(child, signal = 'SIGTERM', graceMs = 3000, useProcessGroup = false) {
-  if (!child) return;
-  if (child.exitCode != null) return;
-
-  if (!sendSignal(child, signal, useProcessGroup)) return;
-
-  const exited = await Promise.race([
-    once(child, 'exit').then(() => true).catch(() => true),
-    delay(graceMs).then(() => false),
-  ]);
-
-  if (exited) return;
-
-  if (!sendSignal(child, 'SIGKILL', useProcessGroup)) return;
-
-  await Promise.race([
-    once(child, 'exit').then(() => true).catch(() => true),
-    delay(1000).then(() => false),
-  ]);
 }
 
 async function main() {
@@ -277,7 +237,7 @@ async function main() {
     shutdownPromise = (async () => {
       await Promise.all([
         terminateChild(appProc, signal, 4000),
-        terminateChild(workerProc, 'SIGTERM', 4000),
+        terminateChild(workerProc, 'SIGTERM', runWorkerFromSource ? 6000 : 4000, runWorkerFromSource),
         terminateChild(natsProc, 'SIGTERM', 4000),
         terminateChild(weedProc, 'SIGTERM', 4000),
       ]);
@@ -516,7 +476,12 @@ async function main() {
         {
           cwd: workerLaunch.cwd,
           env: workerEnv,
-          stdio: ['ignore', 'pipe', 'pipe'],
+          // tsx passes an IPC channel through to its worker; the development
+          // preloader exits that worker if the watcher disappears, on any OS.
+          stdio: runWorkerFromSource ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
+          // The development watcher owns a child worker. Keep both in a group
+          // so shutdown's forced termination cannot leave a worker behind.
+          detached: runWorkerFromSource && process.platform !== 'win32',
         },
       );
       stopWorkerStdoutForward = forwardChildStream(workerProc.stdout, process.stdout);
