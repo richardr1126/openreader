@@ -1,11 +1,20 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { GET } from '@/app/api/tts/stream/[sessionId]/timeline/route';
-import { listCompletedTtsPlaybackSegments, resolveTtsPlaybackSession } from '@/lib/server/tts/playback-sessions';
+import { GET } from '@/app/api/v1/documents/[id]/playback/sessions/[sessionId]/timeline/route';
+import { listCompletedTtsPlaybackSegments, resolveOwnedTtsPlaybackSession } from '@/lib/server/tts/playback-sessions';
+import { resolveUserDocumentScope } from '@/lib/server/tts/segments-auth';
 import { readTtsPlaybackPlanArtifact } from '@/lib/server/tts/playback-plans';
 
+vi.mock('@/lib/server/api/principal', () => ({
+  resolveApiPrincipal: vi.fn(async () => ({ userId: 'reader', scopes: ['audio:generate', 'documents:read'] })),
+}));
+vi.mock('@/lib/server/tts/segments-auth', () => ({ resolveUserDocumentScope: vi.fn() }));
+const documentId = 'a'.repeat(64);
+const route = 'http://localhost/api/v1/documents/' + documentId + '/playback/sessions/session/timeline';
+const ctx = { params: Promise.resolve({ id: documentId, sessionId: 'session' }) };
+
 vi.mock('@/lib/server/tts/playback-sessions', () => ({
-  listCompletedTtsPlaybackSegments: vi.fn(), resolveTtsPlaybackSession: vi.fn(),
+  listCompletedTtsPlaybackSegments: vi.fn(), resolveOwnedTtsPlaybackSession: vi.fn(),
 }));
 vi.mock('@/lib/server/tts/playback-plans', async (original) => ({
   ...await original<typeof import('@/lib/server/tts/playback-plans')>(),
@@ -15,12 +24,13 @@ vi.mock('@/lib/server/logger', () => ({ createRequestLogger: () => ({ logger: { 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(resolveTtsPlaybackSession).mockResolvedValue({
-    sessionId: 'session', documentId: 'document', status: 'running', settingsJson: {},
+  vi.mocked(resolveUserDocumentScope).mockResolvedValue({ storageUserId: 'owner', documentVersion: 1, readerType: 'epub' } as never);
+  vi.mocked(resolveOwnedTtsPlaybackSession).mockResolvedValue({
+    sessionId: 'session', documentId, storageUserId: 'owner', documentVersion: 1, readerType: 'epub', status: 'running', settingsJson: {},
     planObjectKey: 'plan', generationStartOrdinal: 8000, updatedAt: 10,
   } as never);
   vi.mocked(readTtsPlaybackPlanArtifact).mockResolvedValue({
-    artifact: { segments: Array.from({ length: 10_000 }, (_, ordinal) => ({ ordinal, text: 'A sentence.', segmentKey: `key-${ordinal}` })) },
+    artifact: { storageUserId: 'owner', segments: Array.from({ length: 10_000 }, (_, ordinal) => ({ ordinal, text: 'A sentence.', segmentKey: `key-${ordinal}` })) },
   } as never);
   vi.mocked(listCompletedTtsPlaybackSegments).mockResolvedValue({
     segments: [{ ordinal: 8000, durationMs: 12_000, alignmentJson: null, alignmentSource: null }],
@@ -29,9 +39,7 @@ beforeEach(() => {
 });
 
 test('a deep startup window preserves the canonical plan and bounds worker metadata reads', async () => {
-  const response = await GET(new NextRequest('http://localhost/api/tts/stream/session/timeline?minOrdinal=8000&limit=64'), {
-    params: Promise.resolve({ sessionId: 'session' }),
-  });
+  const response = await GET(new NextRequest(route + '?minOrdinal=8000&limit=64'), ctx);
   expect(response.status).toBe(200);
   const grid = await response.json();
   expect(listCompletedTtsPlaybackSegments).toHaveBeenCalledWith(expect.anything(), { minOrdinal: 8000, limit: 64 });
@@ -42,9 +50,7 @@ test('a deep startup window preserves the canonical plan and bounds worker metad
 });
 
 test('a client holding the grid receives only the window rows, failed sentences marked', async () => {
-  const response = await GET(new NextRequest('http://localhost/api/tts/stream/session/timeline?minOrdinal=8000&limit=64&rows=window'), {
-    params: Promise.resolve({ sessionId: 'session' }),
-  });
+  const response = await GET(new NextRequest(route + '?minOrdinal=8000&limit=64&rows=window'), ctx);
   expect(response.status).toBe(200);
   const grid = await response.json();
   expect(grid.segments).toHaveLength(64);
@@ -54,18 +60,22 @@ test('a client holding the grid receives only the window rows, failed sentences 
 });
 
 test('an overview still reads every cached chapter', async () => {
-  const response = await GET(new NextRequest('http://localhost/api/tts/stream/session/timeline'), {
-    params: Promise.resolve({ sessionId: 'session' }),
-  });
+  const response = await GET(new NextRequest(route), ctx);
   expect(response.status).toBe(200);
   expect(listCompletedTtsPlaybackSegments).toHaveBeenCalledWith(expect.anything(), undefined);
+  expect(readTtsPlaybackPlanArtifact).toHaveBeenCalledWith('plan');
   expect((await response.json()).readWindow).toBeUndefined();
 });
 
 test.each(['minOrdinal=-1&limit=64', 'minOrdinal=1&limit=257', 'minOrdinal=1', 'limit=64', 'minOrdinal=&limit=64', 'minOrdinal=%20&limit=64'])('rejects an invalid read window: %s', async (query) => {
-  const response = await GET(new NextRequest(`http://localhost/api/tts/stream/session/timeline?${query}`), {
-    params: Promise.resolve({ sessionId: 'session' }),
-  });
+  const response = await GET(new NextRequest(route + '?' + query), ctx);
   expect(response.status).toBe(400);
   expect(listCompletedTtsPlaybackSegments).not.toHaveBeenCalled();
+});
+
+test('an artifact outside the session’s storage scope is not returned', async () => {
+  vi.mocked(readTtsPlaybackPlanArtifact).mockResolvedValue({ artifact: { storageUserId: 'elsewhere' } } as never);
+  const response = await GET(new NextRequest(route), ctx);
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ error: { code: 'PLAYBACK_PLAN_SCOPE_MISMATCH' } });
 });

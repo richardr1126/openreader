@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   createDocumentBookmark,
   deleteDocumentBookmark,
-  listDocumentBookmarks,
+  listReaderMarks,
   renameDocumentBookmark,
 } from '@/lib/client/api/bookmarks';
 import { importGutenbergBook } from '@/lib/client/api/documents';
@@ -27,26 +27,30 @@ describe('bookmarks client API', () => {
     const fetchMock = stubFetch((url, init) => {
       if (init?.method === 'DELETE') return Response.json({ deleted: true });
       if (init?.method === 'POST' || init?.method === 'PATCH') return Response.json({ bookmark });
-      return Response.json({ bookmarks: [bookmark] });
+      return Response.json(url.startsWith('/api/v1/') ? { data: [bookmark], nextCursor: null } : { bookmarks: [bookmark] });
     });
 
-    await expect(listDocumentBookmarks(DOC)).resolves.toEqual([bookmark]);
     await createDocumentBookmark(DOC, { segmentKey: 'k', segmentOrdinal: 0, snippet: 's' });
     await renameDocumentBookmark(DOC, MARK, 'Named');
     await expect(deleteDocumentBookmark(DOC, MARK)).resolves.toBe(true);
+    await expect(listReaderMarks(DOC)).resolves.toEqual([bookmark]);
+    await renameDocumentBookmark(DOC, MARK, 'Annotation', { highlight: true });
+    await deleteDocumentBookmark(DOC, MARK, { highlight: true });
 
     expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method ?? 'GET'])).toEqual([
-      [`/api/documents/${DOC}/bookmarks`, 'GET'],
-      [`/api/documents/${DOC}/bookmarks`, 'POST'],
-      [`/api/documents/${DOC}/bookmarks/${MARK}`, 'PATCH'],
-      [`/api/documents/${DOC}/bookmarks/${MARK}`, 'DELETE'],
+      [`/api/v1/documents/${DOC}/bookmarks`, 'POST'],
+      [`/api/v1/documents/${DOC}/bookmarks/${MARK}`, 'PATCH'],
+      [`/api/v1/documents/${DOC}/bookmarks/${MARK}`, 'DELETE'],
+      [`/api/documents/${DOC}/annotations`, 'GET'],
+      [`/api/documents/${DOC}/annotations/${MARK}`, 'PATCH'],
+      [`/api/documents/${DOC}/annotations/${MARK}`, 'DELETE'],
     ]);
-    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ label: 'Named' });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ label: 'Named' });
   });
 
   test('surfaces the server error message', async () => {
-    stubFetch(() => Response.json({ error: 'Not found' }, { status: 404 }));
-    const failure = await listDocumentBookmarks(DOC).catch((error: unknown) => error);
+    stubFetch(() => Response.json({ error: { code: 'DOCUMENT_NOT_FOUND', message: 'Not found' } }, { status: 404 }));
+    const failure = await renameDocumentBookmark(DOC, MARK, null).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ApiError);
     expect((failure as ApiError).status).toBe(404);
     expect((failure as ApiError).message).toBe('Not found');

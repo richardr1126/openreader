@@ -1,6 +1,4 @@
-import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
-import { requireAuthContext } from '@/lib/server/auth/auth';
 import {
   getComputeWorkerClient,
   isComputeWorkerAvailable,
@@ -22,28 +20,7 @@ export type TtsPlaybackSegmentRow = TtsPlaybackCompletedSegment & {
   locator: TTSSegmentLocator | null;
 };
 
-export async function resolveTtsPlaybackSession(
-  request: NextRequest,
-  sessionId: string,
-): Promise<TtsPlaybackSessionRow | Response> {
-  const normalizedSessionId = sessionId.trim();
-  if (!normalizedSessionId) {
-    return NextResponse.json({ error: 'Missing playback session id' }, { status: 400 });
-  }
-  if (!isComputeWorkerAvailable()) {
-    return NextResponse.json(
-      { error: 'Compute worker is required for progressive TTS playback.' },
-      { status: 503 },
-    );
-  }
-
-  const ctxOrRes = await requireAuthContext(request);
-  if (ctxOrRes instanceof Response) return ctxOrRes;
-  if (!ctxOrRes.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  return resolveOwnedTtsPlaybackSession(ctxOrRes.userId, normalizedSessionId);
-}
-
-/** Shared authorization check after a cookie or a public principal is verified. */
+/** Checks session ownership and expiry after the v1 principal is verified. */
 export async function resolveOwnedTtsPlaybackSession(
   userId: string, sessionId: string,
 ): Promise<TtsPlaybackSessionRow | Response> {

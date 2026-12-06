@@ -15,6 +15,22 @@ description: List providers and voices, and speak short text.
 </Step>
 <Step>
 
+### Document voice and model speed
+
+`GET /api/v1/documents/{id}/playback/voice` gives the effective provider,
+model, voice, and native synthesis speed. `maxModelSpeed: null` means the
+model does not support changing how fast it speaks.
+
+`PUT` updates that document only. Send `selection` with `provider`, `model`,
+and `voice`, and optionally `modelSpeed`. Omit speed to keep a compatible
+override, or send `modelSpeed: null` to inherit speed. Send both `selection`
+and `modelSpeed` as null to reset voice and speed. An optional
+`expectedOverride` from the last read prevents overwriting a newer save;
+reload before retrying a `409 VOICE_OVERRIDE_CHANGED`. This setting changes
+generated speech, not the player's playback rate. Read access needs
+`documents:read`; writes need both `documents:read` and `documents:write`
+and follow the instance’s voice-selection policy.
+
 ### List voices
 
 `GET /api/v1/voices` follows the caller's saved provider and model, then the instance default. `provider` and `model` select others, within the administrator's policy.

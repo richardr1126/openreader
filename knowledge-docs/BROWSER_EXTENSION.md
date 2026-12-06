@@ -46,6 +46,12 @@ playback session and timeline. The article player is another playback surface.
   discovery and manual refresh can request sharing. Background updates never
   prompt, subscribe to the private command stream, or poll.
 
+The web reader and extension share the v1 document playback session and voice
+settings routes. The extension preserves a loaded voice override as its save
+precondition and can use the shared model-speed control for supported models.
+A document voice or synthesis-speed edit leaves account defaults and the
+player’s playback-rate slider alone.
+
 ## Connection and permissions
 
 The extension uses browser authorization code with S256 PKCE for the Public API,

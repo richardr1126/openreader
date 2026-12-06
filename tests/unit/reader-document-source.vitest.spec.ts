@@ -202,7 +202,9 @@ test('an appearance save after an acknowledged book voice save keeps the new voi
   // The voice save goes through the playback controller, not this hook.
   act(() => latest!.acknowledgeSettings({ ...initial.settings, presentation: {}, voiceOverride }));
   await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
-  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ voiceOverride, presentation: { showsLayout: true } });
+  const last = mocks.putDocumentSettings.mock.calls.at(-1);
+  expect(last?.[1]).toEqual({ presentation: { showsLayout: true } });
+  expect(last?.[2]).toEqual({ appearanceOnly: true });
 });
 
 test('retry adopts a new pending operation when settings refetch failed over cached ready data', async () => {
@@ -237,7 +239,7 @@ test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance s
   await act(async () => { saving = latest!.updateSettings({ ...initial.settings, pdf: { skipBlockKinds: [] } }); });
   await waitFor(() => mocks.getReaderBootstrap.mock.calls.length === 2);
   await act(async () => { await latest!.updateReaderSettings({ presentation: {} }); });
-  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ pdf: { skipBlockKinds: [] }, presentation: {} });
+  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toEqual({ presentation: {} });
   if (delivery === 'http') {
     await act(async () => { pending.resolve({ status: 'ready', payload: initial }); await saving; });
   } else {
@@ -261,7 +263,7 @@ test('an appearance save while the open reader replans succeeds without waiting 
   await act(async () => { await latest!.updateSettings({ ...initial.settings, pdf: { skipBlockKinds: [] } }); });
   await waitFor(() => latest?.replanning === true);
   await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
-  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toMatchObject({ pdf: { skipBlockKinds: [] }, presentation: { showsLayout: true } });
+  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toEqual({ presentation: { showsLayout: true } });
   // The reader still shows its retained result while it replans; the change shows there too.
   await act(async () => { await latest!.updateReaderSettings({ shareWithApps: false }); });
   expect(latest!.replanning).toBe(true);
@@ -285,8 +287,8 @@ test('reader settings saves run one at a time and send only the fields they chan
   expect(mocks.putDocumentSettings).toHaveBeenCalledTimes(1);
   await act(async () => { slow.resolve({ settings: payload('pdf').settings }); await appearance; await sharing; });
   const [first, second] = mocks.putDocumentSettings.mock.calls.map(call => call[1]);
-  expect(first).toMatchObject({ presentation: { showsLayout: true }, shareWithApps: undefined });
-  expect(second).toMatchObject({ shareWithApps: false, presentation: undefined });
+  expect(first).toEqual({ presentation: { showsLayout: true } });
+  expect(second).toEqual({ shareWithApps: false });
 });
 
 test('a reader settings save queued before opening another document still saves to its own', async () => {

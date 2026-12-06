@@ -235,18 +235,19 @@ type DocumentSettingsResponse = {
   hasStoredSettings?: boolean;
 };
 
+export type DocumentAppearancePatch = Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps'>;
+
 export async function putDocumentSettings(
   id: string,
-  settings: DocumentSettings,
-  options?: { signal?: AbortSignal; clientUpdatedAtMs?: number; voiceChange?: { expected: DocumentVoiceOverride | null } },
+  settings: DocumentSettings | DocumentAppearancePatch,
+  options?: { signal?: AbortSignal; clientUpdatedAtMs?: number; appearanceOnly?: true },
 ): Promise<DocumentSettingsResponse & { applied: boolean }> {
   const res = await fetch(`/api/documents/${encodeURIComponent(id)}/settings`, {
-    method: 'PUT',
+    method: options?.appearanceOnly ? 'PATCH' : 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       settings,
       clientUpdatedAtMs: options?.clientUpdatedAtMs ?? Date.now(),
-      voiceChange: options?.voiceChange,
     }),
     signal: options?.signal,
   });
@@ -254,6 +255,25 @@ export async function putDocumentSettings(
     throw await parseApiError(res, 'Failed to update document settings');
   }
   return (await res.json()) as DocumentSettingsResponse & { applied: boolean };
+}
+
+export async function documentPlaybackVoice(
+  id: string,
+  change?: { override: DocumentVoiceOverride | null; expectedOverride: DocumentVoiceOverride | null },
+): Promise<{ override: DocumentVoiceOverride | null }> {
+  const { override, expectedOverride } = change ?? {};
+  const response = await fetch(`/api/v1/documents/${encodeURIComponent(id)}/playback/voice`, change ? {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      selection: override ? { provider: override.providerRef, model: override.ttsModel, voice: override.voice ?? null } : null,
+      modelSpeed: override?.voiceSpeed ?? null,
+      ...(override ? { pinProvider: override.scope === 'document' } : {}),
+      expectedOverride,
+    }),
+  } : undefined);
+  if (!response.ok) throw await parseApiError(response, 'Failed to update document voice');
+  return response.json();
 }
 
 export async function uploadDocumentSources(sources: UploadSource[], options?: UploadOptions): Promise<BaseDocument[]> {

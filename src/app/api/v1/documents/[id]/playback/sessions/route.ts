@@ -4,7 +4,7 @@ import { apiRequest } from '@/lib/server/api/request';
 import { apiErrorResponse } from '@/lib/server/api/responses';
 import { computeWorkerRefusal } from '@/lib/server/compute-worker/client';
 import { isValidDocumentId } from '@/lib/server/documents/blobstore';
-import { resolveOwnedReaderBootstrapState } from '@/lib/server/reader/bootstrap';
+import { resolveOwnedReaderPreparation } from '@/lib/server/reader/bootstrap';
 import { prepareCanonicalPlaybackSession } from '@/lib/server/tts/canonical-playback-session';
 import { parseTtsPlaybackRequestBody, validateTtsPlaybackSessionStartOrdinal } from '@/lib/server/tts/playback-request';
 import { resolveUserDocumentScope } from '@/lib/server/tts/segments-auth';
@@ -26,15 +26,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         || !Number.isSafeInteger(ordinal) || ordinal < 0) {
       return apiErrorResponse(400, 'REQUEST_INVALID', 'A plan ID, signature, and start ordinal are required.');
     }
-    const preparation = await resolveOwnedReaderBootstrapState(request, documentId, scope, { throwAdmissionLimit: true });
+    const preparation = await resolveOwnedReaderPreparation(request, documentId, scope, { throwAdmissionLimit: true });
     if (preparation instanceof Response) return preparation;
-    if (preparation.result.status === 'error') {
-      return apiErrorResponse(preparation.result.retryable ? 503 : 409, 'READER_BOOTSTRAP_FAILED', preparation.result.message);
-    }
-    if (preparation.result.status !== 'ready') {
+    if ('result' in preparation) {
+      if (preparation.result.status === 'error') {
+        return apiErrorResponse(preparation.result.retryable ? 503 : 409, 'READER_BOOTSTRAP_FAILED', preparation.result.message);
+      }
       return apiErrorResponse(409, 'PLAYBACK_PLAN_CHANGED', 'Prepare the current reading plan before starting playback.');
     }
-    const { plan, playback } = preparation.result.payload;
+    const { plan, request: playbackRequest } = preparation.readyPlan;
     if (plan.planId !== planId || plan.planSignature !== planSignature || !plan.planObjectKey) {
       return apiErrorResponse(409, 'PLAYBACK_PLAN_CHANGED', 'Prepare the current reading plan before starting playback.');
     }
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return apiErrorResponse(400, 'REQUEST_INVALID', 'The start ordinal is not in the reading plan.');
     }
     const parsed = parseTtsPlaybackRequestBody({
-      ...playback.request, documentId, planId, planSignature, planObjectKey: plan.planObjectKey,
+      ...playbackRequest, documentId, planId, planSignature, planObjectKey: plan.planObjectKey,
       startIntent: { selectedOrdinal: ordinal },
     });
     if (!parsed) throw new Error('Canonical playback preparation has invalid settings');

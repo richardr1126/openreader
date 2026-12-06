@@ -52,6 +52,10 @@ type Tag = keyof typeof TAGS;
 
 /** What each operation does. One with a longer contract of its own describes itself in `extra` instead. */
 const DESCRIPTIONS: Record<string, string> = {
+  listDocumentBookmarks: 'Returns the caller’s bookmarks for this document, newest first. Does not include highlight ranges.',
+  createDocumentBookmark: 'Saves a sentence position and optional label. Supply an ID to retry safely.',
+  deleteDocumentBookmark: 'Removes an owned sentence bookmark without touching reader highlights.',
+  getDocumentProgress: 'Reads the caller’s last saved resume position without opening the reader.',
   getDocumentPlaybackVoice: 'Resolves the saved document choice or the current account defaults without writing preferences.',
   getOpenApi: 'Returns this document. It needs no authentication, so a client can read it before connecting.',
   getMe: 'Returns the caller, the scopes this request carries, and the speech usage and storage limits that apply to new generation.',
@@ -156,6 +160,41 @@ export const publicApiSpec = {
         { requestBody: body(object({ name: { ...string, minLength: 1 }, folderId: nullableString }, []), { rename: { summary: 'Rename', value: { name: 'paper.pdf' } }, unfile: { summary: 'Take out of its folder', value: { folderId: null } } }) }),
       delete: operation('deleteDocument', 'Documents', 'Delete a document', 'documents:write', { '204': noContent }),
     },
+    '/documents/{id}/bookmarks': { parameters: [parameter('id', 'path', docId)],
+      get: operation('listDocumentBookmarks', 'Documents', 'List sentence bookmarks', 'documents:read', {
+        '200': response('Bookmarks, newest first. Reader highlights are not included.', object({ data: array(ref('DocumentBookmark')), nextCursor: { type: 'null' } })),
+      }),
+      post: operation('createDocumentBookmark', 'Documents', 'Bookmark a sentence', 'documents:write', {
+        '201': response('Bookmark created.', object({ bookmark: ref('DocumentBookmark') })),
+        '200': response('The supplied bookmark ID already exists on this document.', object({ bookmark: ref('DocumentBookmark') })),
+      }, { requestBody: body({
+        ...object({ id: { ...string, format: 'uuid' }, segmentKey: { ...string, minLength: 1, maxLength: 512 },
+          segmentOrdinal: { ...integer, minimum: 0, maximum: 2_147_483_647 }, label: nullableString, snippet: string,
+        }, ['segmentKey', 'segmentOrdinal', 'snippet']),
+        not: { anyOf: ['endSegmentKey', 'endSegmentOrdinal', 'startOffset', 'endOffset', 'sourceTexts'].map(key => ({ required: [key] })) },
+      }) }),
+    },
+    '/documents/{id}/bookmarks/{bookmarkId}': { parameters: [parameter('id', 'path', docId), parameter('bookmarkId', 'path', { ...string, format: 'uuid' })],
+      patch: operation('renameDocumentBookmark', 'Documents', 'Rename a bookmark', 'documents:write', {
+        '200': response('Renamed bookmark.', object({ bookmark: ref('DocumentBookmark') })),
+      }, { requestBody: body(object({ label: nullableString })), description: 'Send null or a blank label to clear it.' }),
+      delete: operation('deleteDocumentBookmark', 'Documents', 'Delete a bookmark', 'documents:write', {
+        '200': response('Deleted is false if the bookmark is already gone.', object({ deleted: boolean })),
+      }),
+    },
+    '/documents/{id}/progress': { parameters: [parameter('id', 'path', docId)],
+      get: operation('getDocumentProgress', 'Documents', 'Read a saved position', 'documents:read', {
+        '200': response('The document’s saved position, or null when unread.', object({ progress: { anyOf: [ref('DocumentProgress'), { type: 'null' }] } })),
+      }),
+      put: operation('putDocumentProgress', 'Documents', 'Save a reading position', 'documents:write', {
+        '200': response('Current position. Applied is false when a newer save already won.', object({ progress: ref('DocumentProgress'), applied: boolean })),
+      }, { requestBody: body(object({
+        segmentKey: { ...string, minLength: 1, maxLength: 512 },
+        segmentOrdinal: { ...integer, minimum: 0, maximum: 2_147_483_647 },
+        progress: { ...nullableNumber, description: 'Optional document fraction; finite values are clamped to 0–1.' },
+        clientUpdatedAtMs: { ...integer, minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: 'Optional client Unix time in milliseconds, at most five minutes ahead of server time. Older positions cannot replace newer ones.' },
+      }, ['segmentKey', 'segmentOrdinal'])), description: 'Updates the saved resume point. It does not seek or control a live reader.' }),
+    },
     '/documents/{id}/file': { parameters: [parameter('id', 'path', docId)],
       get: operation('getDocumentFile', 'Documents', 'Get the file', 'documents:read', { '200': fileResponse, '307': redirectResponse }) },
     '/uploads': { post: operation('prepareUpload', 'Uploads', 'Prepare an upload', 'documents:write', { '201': response('Transfer descriptor. PUT bytes to url using every returned header, then POST /documents.', ref('PreparedUpload')) },
@@ -218,10 +257,17 @@ export const publicApiSpec = {
       }),
       put: operation('putDocumentPlaybackVoice', 'Speech', 'Change the voice for one document', ['documents:write', 'documents:read'], {
         '200': response('The resulting document voice and provider settings.', ref('DocumentPlaybackVoice')),
-        '403': { ...errorResponse, description: 'Required scope or admin permission to change the voice is missing.' },
+        '403': { ...errorResponse, description: 'Required scope or admin permission to change the voice or provider is missing.' },
+        '409': { ...errorResponse, description: 'VOICE_OVERRIDE_CHANGED: reload the document voice before making another edit.' },
       }, {
-        requestBody: body(object({ selection: { anyOf: [object({ provider: string, model: string, voice: string }), { type: 'null' }] } })),
-        description: 'A null selection resets the document to the account defaults. Updates this document only; never changes account defaults or starts narration.',
+        requestBody: body(object({
+          selection: { anyOf: [object({ provider: string, model: string, voice: nullableString }), { type: 'null' }],
+            description: 'A null selection clears the pinned provider and voice. On a selected model, null voice follows its default.' },
+          modelSpeed: { ...nullableNumber, minimum: 0.5, maximum: 3, description: 'Native synthesis speed. Omission preserves a compatible override. Null clears it. Supported limits depend on the model.' },
+          expectedOverride: { anyOf: [ref('DocumentVoiceOverride'), { type: 'null' }], description: 'Optional previously read override for rejecting a stale edit.' },
+          pinProvider: { ...boolean, description: 'False keeps following the account provider and model, which must match selection.' },
+        }, ['selection'])),
+        description: 'Updates this document only; never changes account defaults or starts narration. To clear both voice and speed, send selection and modelSpeed as null.',
       }),
     },
     '/documents/{id}/playback/prepare': { parameters: [parameter('id', 'path', docId)],
@@ -366,7 +412,18 @@ export const publicApiSpec = {
       ProviderList: object({ data: array(object({ id: string, name: string, type: string, defaultModel: string, selected: boolean, selectedModel: { type: ['string', 'null'] }, models: array(object({ id: string, name: string })), acceptsCustomModel: boolean })), nextCursor: { type: 'null' } }),
       VoiceList: object({ data: array(object({ id: string, name: string })), nextCursor: { type: 'null' }, provider: string, model: string,
         status: { ...enumeration('listed', 'defaults', 'unreachable'), description: 'listed: the provider named these voices. defaults: it has no voice list, so these are its standard voices. unreachable: it did not answer, so they are unconfirmed.' } }),
-      DocumentPlaybackVoice: object({ title: string, provider: string, model: string, voice: string, voiceName: string, editable: boolean, overridden: boolean }),
+      DocumentBookmark: object({
+        id: { ...string, format: 'uuid' }, documentId: docId, segmentKey: string, segmentOrdinal: integer,
+        label: nullableString, snippet: string, createdAtMs: integer, updatedAtMs: integer,
+      }),
+      DocumentProgress: object({ documentId: docId, segmentKey: nullableString, segmentOrdinal: integer,
+        progress: nullableNumber, clientUpdatedAtMs: integer, updatedAtMs: integer }),
+      DocumentVoiceOverride: object({
+        scope: enumeration('document'), providerRef: string, ttsModel: string, voice: string, voiceSpeed: number,
+      }, ['providerRef', 'ttsModel']),
+      DocumentPlaybackVoice: object({ title: string, provider: string, model: string, voice: string, voiceName: string, editable: boolean, overridden: boolean,
+        modelSpeed: number, defaultModelSpeed: { ...number, description: 'Account default before applying the selected model’s speed limit.' }, maxModelSpeed: nullableNumber, override: { anyOf: [ref('DocumentVoiceOverride'), { type: 'null' }] },
+      }),
       CachedVoiceList: object({ data: array(object({ provider: string, model: string, voice: string, name: string,
         modelSpeed: { type: 'number', description: 'Speaking rate the cached audio was generated at.' },
         segments: integer, durationMs: { ...integer, description: 'Cached narration at 1x.' }, updatedAt: number })), nextCursor: { type: 'null' } }),

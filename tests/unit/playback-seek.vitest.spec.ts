@@ -35,7 +35,7 @@ async function fixture() {
     audioRef: { current: { src: 'http://localhost/audio', error: null, play, pause: vi.fn() } as unknown as HTMLAudioElement },
     audioSpeed: 1, isPlayingRef: { current: true }, onPendingSeekExpired: vi.fn(), onBlocked: vi.fn(),
     playbackActiveRef: { current: true }, playbackRunIdRef: { current: 1 }, playbackSeekLayout: layout(),
-    playbackSessionRef: { current: { sessionId: 'session', sessionInstanceId: 'instance', planId: 'plan', audioUrl: '/audio', timelineUrl: '/timeline' } },
+    playbackSessionRef: { current: { sessionId: 'session', sessionInstanceId: 'instance', planId: 'plan', audioUrl: '/audio', timelineUrl: '/timeline', cursorUrl: '/cursor', eventTicketUrl: '/event-ticket' } },
     cancelMediaPosition: vi.fn(), projectPlaybackTime: vi.fn(), publishPlaybackTimeSec: vi.fn(),
     setAudioDocumentTime: vi.fn(async () => true), setPlaybackPhase: vi.fn(),
     setSelectedOrdinal: vi.fn(), syncPlaybackLocator: vi.fn(), updateWorkerPlaybackCursor: vi.fn(),

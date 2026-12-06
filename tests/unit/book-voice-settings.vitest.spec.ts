@@ -4,10 +4,12 @@ import { parseHTML } from 'linkedom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, test, vi } from 'vitest';
 import { useTtsPlaybackSettings } from '@/hooks/audio/useTtsPlaybackSettings';
-import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings } from '@/types/document-settings';
+import { DEFAULT_DOCUMENT_SETTINGS, type DocumentVoiceOverride } from '@/types/document-settings';
 
-const { save } = vi.hoisted(() => ({ save: vi.fn(async (_id: string, settings: DocumentSettings) => ({ settings, applied: true })) }));
-vi.mock('@/lib/client/api/documents', () => ({ putDocumentSettings: save }));
+const { save } = vi.hoisted(() => ({ save: vi.fn(async (_id: string, change?: {
+  override: DocumentVoiceOverride | null; expectedOverride: DocumentVoiceOverride | null;
+}) => ({ override: change?.override ?? null })) }));
+vi.mock('@/lib/client/api/documents', () => ({ documentPlaybackVoice: save }));
 
 test('changing only native speed preserves the saved book voice and leaves account defaults alone', async () => {
   const { window, document } = parseHTML('<html><body><div id="root"></div></body></html>');
@@ -32,15 +34,15 @@ test('changing only native speed preserves the saved book voice and leaves accou
   try {
     await act(async () => root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Probe))));
     await act(async () => controls.setBookVoiceAndRestart({ nativeSpeed: 1.25 }));
-    expect(save.mock.lastCall?.[1].voiceOverride).toEqual({ ...voiceOverride, voiceSpeed: 1.25 });
+    expect(save.mock.lastCall?.[1]).toEqual({ override: { ...voiceOverride, voiceSpeed: 1.25 }, expectedOverride: voiceOverride });
     expect(input.updateConfig).not.toHaveBeenCalled();
     await act(async () => controls.setBookVoiceAndRestart({ voice: null, nativeSpeed: null }));
-    expect(save.mock.lastCall?.[1].voiceOverride).toBeUndefined();
+    expect(save.mock.lastCall?.[1]?.override).toBeNull();
     expect(input.updateConfig).not.toHaveBeenCalled();
 
     let unblock!: () => void;
     const blocked = new Promise<void>(resolve => { unblock = resolve; });
-    save.mockImplementationOnce(async (_id, settings) => { await blocked; return { settings, applied: true }; });
+    save.mockImplementationOnce(async (_id, change) => { await blocked; return { override: change?.override ?? null }; });
     const before = save.mock.calls.length;
     await act(async () => {
       controls.setBookVoiceAndRestart({ voice: 'sarah' });
@@ -48,7 +50,7 @@ test('changing only native speed preserves the saved book voice and leaves accou
     });
     expect(save.mock.calls).toHaveLength(before + 1);
     await act(async () => { unblock(); await blocked; });
-    expect(save.mock.lastCall?.[1].voiceOverride?.voice).toBe('sarah');
+    expect(save.mock.lastCall?.[1]?.override?.voice).toBe('sarah');
   } finally {
     await act(async () => root.unmount());
     queryClient.clear();

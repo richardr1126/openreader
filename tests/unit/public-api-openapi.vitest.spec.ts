@@ -47,6 +47,18 @@ test('the response checker notices a response that breaks the specification', ()
   expect(schemaProblems({ anyOf: [{ type: 'null' }, { type: 'number' }] }, 'x')).toEqual(['$: matches no anyOf branch']);
 });
 
+test('the sentence bookmark request rejects highlight-only fields, even when null', () => {
+  const { requestBody } = publicApiSpec.paths['/documents/{id}/bookmarks'].post as unknown as {
+    requestBody: { content: { 'application/json': { schema: Record<string, unknown> } } };
+  };
+  const { schema } = requestBody.content['application/json'];
+  const bookmark = { segmentKey: 'key', segmentOrdinal: 0, snippet: 'A sentence.' };
+  expect(schemaProblems(schema, bookmark)).toEqual([]);
+  for (const field of ['endSegmentKey', 'endSegmentOrdinal', 'startOffset', 'endOffset', 'sourceTexts']) {
+    expect(schemaProblems(schema, { ...bookmark, [field]: null })).not.toEqual([]);
+  }
+});
+
 test('document statuses and upload fields match what the server sends and accepts', () => {
   const { requestBody } = publicApiSpec.paths['/uploads'].post as unknown as { requestBody: { content: { 'application/json': { schema: { properties: Record<string, { minimum?: number }> } } } } };
   const uploads = requestBody.content['application/json'].schema;

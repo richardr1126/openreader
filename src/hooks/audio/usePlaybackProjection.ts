@@ -24,6 +24,8 @@ export type PlaybackSessionState = {
   planId: string;
   audioUrl: string;
   timelineUrl: string;
+  eventTicketUrl: string;
+  cursorUrl: string;
 };
 
 function locatorProjectionKey(locator: TTSSegmentLocator | null): string {

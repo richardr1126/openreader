@@ -1,7 +1,6 @@
 import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import type {
   TTSRequestError,
-  TTSRequestHeaders,
   TTSSegmentLocator,
   TTSSegmentSettings,
   VoicesResponse,
@@ -10,7 +9,7 @@ import type { ParsedPdfBlockKind } from '@/types/parsed-pdf';
 import type { TTSSentenceAlignment } from '@/types/tts';
 import type { Audiobook } from '@/types/tts-export';
 import type { CachedVoiceResource, VoiceListResource } from '@/types/voice-api';
-import { parseApiError } from './http';
+import { type ApiError, parseApiError } from './http';
 
 export const getVoices = async (selection: { provider: string; model: string }, signal?: AbortSignal): Promise<VoicesResponse> => {
   const query = new URLSearchParams();
@@ -37,50 +36,43 @@ export const getCachedVoices = async (documentId: string, signal?: AbortSignal):
   return (await response.json() as { data: CachedVoiceResource[] }).data;
 };
 
+export type PlaybackSessionStart = {
+  documentId: string;
+  planId: string;
+  planSignature: string;
+  ordinal: number;
+};
+
 export const createTtsPlaybackSession = async (
-  payload: TtsPlaybackSessionPayload,
-  headers: TTSRequestHeaders,
+  { documentId, ...selection }: PlaybackSessionStart,
   signal?: AbortSignal,
 ): Promise<{
   sessionId: string;
-  sessionInstanceId?: string;
-  operation: unknown;
+  sessionInstanceId: string;
   audioUrl: string;
   timelineUrl: string;
   eventTicketUrl: string;
-  seekLayoutUrl: string;
+  cursorUrl: string;
   expiresAt: number;
 }> => {
-  const response = await fetch('/api/tts/stream/sessions', {
+  const response = await fetch(`/api/v1/documents/${encodeURIComponent(documentId)}/playback/sessions`, {
     method: 'POST',
-    headers: headers as HeadersInit,
-    body: JSON.stringify(payload),
+    headers: JSON_HEADERS,
+    body: JSON.stringify(selection),
     signal: AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])]),
   });
-
   if (!response.ok) {
-    let problem: unknown = null;
-    try {
-      problem = await response.json();
-    } catch {
-      problem = null;
-    }
-    const err = new Error(`TTS playback session failed with status ${response.status}`) as TTSRequestError;
-    err.status = response.status;
-    if (typeof problem === 'object' && problem !== null) {
-      const rec = problem as Record<string, unknown>;
-      if (typeof rec.code === 'string') err.code = rec.code;
-      if (typeof rec.type === 'string') err.type = rec.type;
-      if (typeof rec.title === 'string') err.title = rec.title;
-      if (typeof rec.detail === 'string') err.detail = rec.detail;
-    }
-    throw err;
+    const cause = await parseApiError(response, 'Could not start playback');
+    const error = cause as ApiError & TTSRequestError;
+    const problem = cause.body as { error?: { code?: unknown } } | null;
+    if (typeof problem?.error?.code === 'string') error.code = problem.error.code;
+    throw error;
   }
-
   return await response.json();
 };
 
-export type AudiobookRequestPayload = Pick<TtsPlaybackSessionPayload, 'settings' | 'planning' | 'planObjectKey'> & {
+export type AudiobookRequestPayload = Pick<TtsPlaybackPlanPayload, 'settings' | 'planning'> & {
+  planObjectKey: string;
   format: 'mp3' | 'm4b';
   speed: number;
   /** Resolve or build one chapter's download instead of the whole book. */
@@ -174,15 +166,6 @@ export type TtsPlaybackPlanPayload = {
   settings: TTSSegmentSettings;
   /** Segmentation knobs only; reading text is derived server-side. */
   planning?: { maxBlockLength?: number; language?: string; skipBlockKinds?: ParsedPdfBlockKind[] };
-};
-
-export type TtsPlaybackSessionPayload = TtsPlaybackPlanPayload & {
-  /** Worker-plan start intent. Required for playback sessions. */
-  startIntent: { selectedOrdinal: number };
-  planId?: string;
-  planObjectKey: string;
-  planSignature?: string;
-  generationExtent?: 'window' | 'document';
 };
 
 export type TtsPlaybackSeekLayoutSegment = {
@@ -290,7 +273,7 @@ export function parseTtsPlaybackSnapshotFrame(data: string): TtsPlaybackEventSna
  * itself is owned by the worker progressive MP3 response.
  */
 export const subscribeTtsPlaybackEvents = (
-  sessionId: string,
+  eventTicketUrl: string,
   handlers: {
     onSnapshot: (snapshot: TtsPlaybackEventSnapshot) => void;
     onError?: (error: unknown) => void;
@@ -298,7 +281,7 @@ export const subscribeTtsPlaybackEvents = (
   operationId?: string,
 ): (() => void) => {
   const suffix = operationId ? `?operationId=${encodeURIComponent(operationId)}` : '';
-  return subscribeOperationEvents(`/api/tts/stream/${encodeURIComponent(sessionId)}/event-ticket${suffix}`, {
+  return subscribeOperationEvents(`${eventTicketUrl}${suffix}`, {
     operationId,
     onSnapshot: event => {
       if (!(event instanceof MessageEvent)) return;
@@ -394,14 +377,13 @@ export const subscribeTtsExportArtifactEvents = (
  * the worker keeps generating to the admin background extent. Best-effort.
  */
 export const postTtsPlaybackCursor = async (
-  sessionId: string,
+  cursorUrl: string,
   ordinal: number,
-  headers: TTSRequestHeaders,
   options: { keepalive?: boolean; signal?: AbortSignal; playbackActive?: boolean; sessionInstanceId: string; requireAcknowledgement?: boolean },
 ): Promise<{ workerOpId: string | null } | null> => {
-  const response = await fetch(`/api/tts/stream/${encodeURIComponent(sessionId)}/cursor`, {
+  const response = await fetch(cursorUrl, {
     method: 'POST',
-    headers: headers as HeadersInit,
+    headers: JSON_HEADERS,
     body: JSON.stringify({
       ordinal,
       sessionInstanceId: options.sessionInstanceId,
@@ -414,8 +396,9 @@ export const postTtsPlaybackCursor = async (
   }).catch(() => null);
   if (!response?.ok) {
     if (!options.requireAcknowledgement) return null;
-    const code = response ? await response.json().then((body: { code?: unknown }) => body?.code, () => null) : null;
+    const code = response ? await response.json().then((body: { error?: { code?: unknown } }) => body?.error?.code, () => null) : null;
     throw code === PLAYBACK_SESSION_GONE
+      || (code === 'PLAYBACK_SESSION_UNAVAILABLE' && (response?.status === 404 || response?.status === 410))
       ? new PlaybackSessionGoneError()
       : new Error('Playback activation could not be confirmed');
   }
@@ -434,7 +417,8 @@ export class PlaybackSessionGoneError extends Error {
 
 /** The tab's reading plan predates a PDF layout redo; it must re-plan first. */
 export function isPlanLayoutChangedError(error: unknown): boolean {
-  return (error as TTSRequestError | null)?.code === 'PLAN_LAYOUT_CHANGED';
+  const code = (error as TTSRequestError | null)?.code;
+  return code === 'PLAN_LAYOUT_CHANGED' || code === 'PLAYBACK_PLAN_CHANGED';
 }
 
 /** A voice preview the server refused, with a message fit to show inline. */
