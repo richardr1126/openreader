@@ -268,6 +268,12 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
             type: 'http',
             scheme: 'bearer',
           },
+          operationEventTicket: {
+            type: 'apiKey',
+            in: 'query',
+            name: 'token',
+            description: 'Short-lived, read-only operation stream ticket signed by the app.',
+          },
         },
         schemas: {
           ParsedPdfDocument: jsonSchema(parsedPdfDocumentSchema),
@@ -437,7 +443,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const ensureOrphanedOpRecovery = () => reconciler.run();
   const getOpState = (opId: string) => reconciler.getOpState(opId);
 
-  const { releaseHttp } = registerHttpHooks({
+  const { releaseHttp, hasWorkerBearer } = registerHttpHooks({
     app,
     workerToken,
     markActivity,
@@ -468,6 +474,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     getOpState,
     getNatsConnected: () => sessionManager.isConnected(),
     releaseHttp,
+    hasWorkerBearer,
     markActivity,
     onActiveSseChanged: (delta) => {
       activeSse = Math.max(0, activeSse + delta);

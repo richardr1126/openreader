@@ -119,3 +119,29 @@ export function verifyReaderCommandsToken(
   if (exp <= (options?.nowMs ?? Date.now())) throw new Error('Playback token expired');
   return { userKey: parsed.userKey, readerId: parsed.readerId, exp };
 }
+
+/** Read-only access to one operation's worker event stream. */
+export type OperationEventsTokenPayload = { opId: string; exp: number; view: 'operation' | 'reader-bootstrap' };
+
+const operationEventsMessage = (body: string) => `operation-events.${body}`;
+
+export function createOperationEventsToken(payload: OperationEventsTokenPayload, secret: string): string {
+  const normalizedSecret = secret.trim();
+  if (!normalizedSecret) throw new Error('TTS playback token secret is required');
+  const body = base64UrlEncode(JSON.stringify({ opId: payload.opId, exp: Math.floor(payload.exp), view: payload.view }));
+  return `${body}.${sign(operationEventsMessage(body), normalizedSecret)}`;
+}
+
+export function verifyOperationEventsToken(
+  token: string,
+  secret: string,
+  options?: { nowMs?: number },
+): OperationEventsTokenPayload {
+  const parsed = verifiedBody(token, secret, operationEventsMessage) as Record<string, unknown> | null;
+  if (!parsed || typeof parsed.opId !== 'string' || !parsed.opId || typeof parsed.exp !== 'number' || !Number.isSafeInteger(parsed.exp)
+    || (parsed.view !== 'operation' && parsed.view !== 'reader-bootstrap')) {
+    throw new Error('Invalid operation events token payload');
+  }
+  if (parsed.exp <= (options?.nowMs ?? Date.now())) throw new Error('Operation events token expired');
+  return { opId: parsed.opId, exp: parsed.exp, view: parsed.view };
+}

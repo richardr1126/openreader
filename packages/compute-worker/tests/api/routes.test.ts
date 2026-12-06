@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { createOperationEventsToken, createReaderCommandsToken } from '@openreader/tts/playback-token';
 import { createComputeWorkerApp } from '../../src/api/app';
 import { buildTtsPlaybackOperationKey } from '../../src/operations/keys';
 import { PDF_PARSER_VERSION, PDF_PARSER_VERSIONS } from '../../src/operations/contracts';
@@ -36,6 +37,7 @@ describe('compute worker API routes', () => {
 
   afterEach(async () => {
     await runtime.close();
+    vi.unstubAllEnvs();
   });
 
   test('allows unauthenticated health checks but protects operation routes', async () => {
@@ -595,6 +597,39 @@ describe('compute worker API routes', () => {
     expect(stream.body).toContain('event: snapshot');
     expect(stream.body).toContain('id: 7');
     expect(stream.body).toContain('"status":"succeeded"');
+  });
+
+  test('authorizes a direct worker event ticket for only its operation and purpose', async () => {
+    const now = Date.now();
+    const secret = 'unit-test-worker-operation-signing-key';
+    vi.stubEnv('TTS_PLAYBACK_TOKEN_SECRET', secret);
+    fake.seedState({
+      opId: 'op-ticket', opKey: 'k-ticket', kind: 'pdf_layout', jobId: 'job-ticket',
+      status: 'succeeded', queuedAt: now - 500, updatedAt: now,
+      result: { parsedObjectKey: 'internal-layout-object' },
+    });
+    const ticket = (opId: string, exp: number, view: 'operation' | 'reader-bootstrap' = 'operation') =>
+      createOperationEventsToken({ opId, exp, view }, secret);
+    const open = (token: string) => runtime.app.inject({
+      method: 'GET', url: `/v1/operations/op-ticket/events?token=${encodeURIComponent(token)}&sinceEventId=7`,
+      headers: { origin: 'https://app.example' },
+    });
+    const response = await open(ticket('op-ticket', now + 60_000));
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe('*');
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(snapshotSequence(response.body)).toEqual([{ eventId: 7, status: 'succeeded' }]);
+
+    expect((await open(ticket('different-op', now + 60_000))).statusCode).toBe(403);
+    expect((await open(ticket('op-ticket', now - 1))).statusCode).toBe(403);
+    expect((await open(createReaderCommandsToken({ userKey: 'user', readerId: 'reader', exp: now + 60_000 }, secret))).statusCode).toBe(403);
+    expect((await runtime.app.inject({ method: 'GET', url: '/v1/operations/op-ticket/events' })).statusCode).toBe(401);
+    expect((await runtime.app.inject({ method: 'GET', url: `/v1/operations/op-ticket?token=${ticket('op-ticket', now + 60_000)}` })).statusCode).toBe(401);
+
+    const restricted = await open(ticket('op-ticket', now + 60_000, 'reader-bootstrap'));
+    expect(snapshotSequence(restricted.body)).toEqual([{ eventId: 7, status: 'succeeded' }]);
+    expect(restricted.body).not.toContain('internal-layout-object');
+    expect(restricted.body).not.toContain('"subject"');
   });
 
   test('cleans up a subscription that replays completion before returning its teardown', async () => {
