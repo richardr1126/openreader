@@ -16,7 +16,7 @@ import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from '@openreader/tts
 import { prepareKokoro, synthesizeKokoro } from '../../inference/kokoro/engine';
 import { runWhisperAlignmentFromAudioBuffer } from '../../inference/runtime';
 import { mapWordsToSentenceOffsets } from '../../inference/whisper/timestamps';
-import { withTimeout } from '../../infrastructure/config';
+import { getComputeTimeoutConfig, withTimeout } from '../../infrastructure/config';
 import { isPreconditionFailed } from '../../infrastructure/storage';
 import type { TtsPlaybackStorage } from '../../playback/storage';
 import type { JobAttempt } from '../../operations/types';
@@ -43,6 +43,11 @@ const PROVIDER_FAILURE_SEGMENT_LIMIT = 3;
 const TTS_SYNTHESIS_PIPELINE_DEPTH = 3;
 const GENERATION_LEASE_MIN_MS = 60_000;
 const GENERATION_LEASE_GRACE_MS = 30_000;
+export const DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS = 120_000;
+
+function generationLeaseDurationMs(synthesisTimeoutMs: number): number {
+  return Math.max(GENERATION_LEASE_MIN_MS, synthesisTimeoutMs + GENERATION_LEASE_GRACE_MS);
+}
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 class SegmentPublicationError extends Error {
@@ -441,6 +446,8 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       error: metadata.error ?? null,
       leaseOwnerId: metadata.leaseOwnerId ?? null,
       leaseUpdatedAt: status === 'generating' ? updatedAt : null,
+      leaseExpiresAt: status === 'generating' && metadata.leaseOwnerId
+        ? updatedAt + generationLeaseDurationMs(input.synthesisTimeoutMs) : null,
       updatedAt,
     }, input.attempt);
     if (input.attempt) await write;
@@ -469,7 +476,6 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     generationRunId: leaseRun.generationRunId,
     attempt: leaseRun.attempt,
   });
-  const leaseStaleMs = Math.max(GENERATION_LEASE_MIN_MS, input.synthesisTimeoutMs + GENERATION_LEASE_GRACE_MS);
   const minCacheEpoch = Math.max(0, Math.floor(Number(input.cacheEpoch ?? 0)));
   const freshSidecar = async (segment: (typeof normalized)[number]) => {
     const raw = await readSidecar(segment).catch(() => null);
@@ -485,8 +491,16 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     // A seek, resume, or restart replaces the session's generation run; the
     // new run takes over its predecessor's in-flight segments immediately.
     if (leaseReclaimableByRun(sidecar.leaseOwnerId, leaseRun)) return false;
+    if (typeof sidecar.leaseExpiresAt === 'number' && Number.isFinite(sidecar.leaseExpiresAt)) {
+      return now < sidecar.leaseExpiresAt;
+    }
+    // A sidecar from before the worker could refresh its timeout has only a
+    // timestamp. Give old writers their deployment timeout (and document floor).
     const leaseUpdatedAt = Number(sidecar.leaseUpdatedAt ?? sidecar.updatedAt ?? 0);
-    return Number.isFinite(leaseUpdatedAt) && now - leaseUpdatedAt < leaseStaleMs;
+    const legacyTimeoutMs = Math.max(
+      getComputeTimeoutConfig().ttsPlaybackSegmentTimeoutMs, DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS,
+    );
+    return Number.isFinite(leaseUpdatedAt) && now - leaseUpdatedAt < generationLeaseDurationMs(legacyTimeoutMs);
   };
 
   const releaseOwnLease = async (segment: (typeof normalized)[number], audioKey: string): Promise<void> => {

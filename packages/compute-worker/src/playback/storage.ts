@@ -65,6 +65,7 @@ export interface TtsPlaybackSegmentMetadata {
   error: unknown | null;
   leaseOwnerId?: string | null;
   leaseUpdatedAt?: number | null;
+  leaseExpiresAt?: number | null;
   updatedAt: number;
 }
 

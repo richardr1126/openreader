@@ -621,6 +621,65 @@ describe('playback audio-first segment generation', () => {
     expect(sidecars[1]).toMatchObject({ status: 'generating', error: null, leaseOwnerId: null, leaseUpdatedAt: 0 });
   });
 
+  test('a shorter timeout cannot steal another session’s live segment lease', async () => {
+    const { generateExplicitTtsPlaybackSegments } = await import('../../src/jobs/playback/segment-generation');
+    const now = Date.now();
+    const foreign = {
+      status: 'generating',
+      ordinal: 0,
+      audioKey: '',
+      leaseOwnerId: JSON.stringify({ sessionId: 'session-live', generationRunId: 'active-live-run' }),
+      leaseUpdatedAt: now - 70_000,
+      leaseExpiresAt: now + 80_000,
+      updatedAt: now - 70_000,
+    } as TtsPlaybackSegmentMetadata;
+    let current = foreign;
+    const write = vi.fn(async () => 'sidecar-0');
+    const onCompleted = vi.fn(async () => undefined);
+    vi.useFakeTimers();
+    try {
+      const generation = generateExplicitTtsPlaybackSegments({
+        request: {
+          sessionId: 'session-export', userId: 'user-1', storageUserId: 'user-1',
+          documentId: 'document-1', documentVersion: 1, readerType: 'epub', settingsHash: 'settings-1',
+          settingsJson: {
+            providerRef: 'local-kokoro', providerType: 'custom-openai', ttsModel: 'kokoro',
+            voice: 'af_heart', nativeSpeed: 1, ttsInstructions: '', language: 'en',
+          },
+          planning: {}, planObjectKey: 'plan-key', generationExtent: 'document',
+        },
+        sessionInstanceId: 'export-instance',
+        s3Prefix: 'openreader',
+        segments: [{
+          ordinal: 0, segmentKey: 'segment-0', text: 'The live session is already narrating this.',
+          locator: { readerType: 'epub', spineHref: 'chapter.xhtml', spineIndex: 0, charOffset: 0 },
+        }],
+        putAudioObject: vi.fn(async () => undefined),
+        audioObjectExists: vi.fn(async (key: string) => {
+          foreign.audioKey = key;
+          return false;
+        }),
+        playbackStorage: { artifacts: {
+          readSegmentMetadata: vi.fn(async () => current),
+          putSegmentMetadata: write,
+          getScopeEpoch: vi.fn(async () => 0),
+        } } as unknown as TtsPlaybackStorage,
+        synthesisTimeoutMs: 1_000,
+        onSegmentCompleted: onCompleted,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(write).not.toHaveBeenCalled();
+      expect(mocks.generateTTSBuffer).not.toHaveBeenCalled();
+      current = { ...foreign, status: 'completed' };
+      await vi.advanceTimersByTimeAsync(1_000);
+      await generation;
+      expect(onCompleted).toHaveBeenCalledWith(0);
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('a resumed run takes over a fresh lease left by a worker that died mid-segment', async () => {
     const { generateExplicitTtsPlaybackSegments } = await import('../../src/jobs/playback/segment-generation');
     const settingsJson = {
