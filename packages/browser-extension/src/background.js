@@ -84,7 +84,10 @@ async function openApproval() {
   const state = await read();
   if (state.pending?.kind !== 'browser' || state.pending.expires <= Date.now()) return;
   const oldTab = state.pending.tabId && await browser.tabs.get(state.pending.tabId).catch(() => null);
-  if (oldTab) { await browser.tabs.update(oldTab.id, { active: true }); return; }
+  if (oldTab?.url?.startsWith(state.origin + '/')) {
+    await browser.tabs.update(oldTab.id, { active: true });
+    return;
+  }
   const tab = await browser.tabs.create({ url: 'about:blank' });
   await write({ ...state, pending: { ...state.pending, tabId: tab.id } });
   await browser.tabs.update(tab.id, { url: state.pending.verifyUrl });

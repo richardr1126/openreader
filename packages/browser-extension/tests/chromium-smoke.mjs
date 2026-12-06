@@ -129,7 +129,10 @@ try {
   const denied = await openSignIn('Connect');
   await denied.getByRole('button', { name: 'Deny fixture' }).click();
   await expect(popup.getByRole('alert')).toContainText('wasn’t approved');
-  const approval = await openSignIn('Connect');
+  const abandoned = await openSignIn('Connect');
+  await expect(abandoned.getByRole('button', { name: 'Approve fixture' })).toBeVisible();
+  await abandoned.goto('about:blank');
+  const approval = await openSignIn('Open approval page');
   await approval.getByRole('button', { name: 'Approve fixture' }).click();
   await popup.getByRole('heading', { name: 'Save to OpenReader' }).waitFor({ timeout: 18000 });
   assert.equal(grant, 'documents:read documents:write offline_access');
