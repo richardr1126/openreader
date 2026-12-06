@@ -4,7 +4,7 @@ vi.mock('../../packages/browser-extension/src/article-player-icons.jsx', () => (
 
 afterEach(() => vi.unstubAllGlobals());
 
-test.each(['visibility', 'frame-gap'])('resyncs continuing audio after %s without reopening media', async trigger => {
+test.each(['visibility', 'frame-gap', 'article-end'])('handles %s after the display stops drawing', async trigger => {
   vi.resetModules();
   class FakeAudio extends EventTarget {
     paused = true;
@@ -54,7 +54,7 @@ test.each(['visibility', 'frame-gap'])('resyncs continuing audio after %s withou
       case 'connect': return { value: { id: 'article' } };
       case 'prepare': return { value: { status: 'ready', segments: [] } };
       case 'voice': return { value: { voiceName: 'Voice' } };
-      case 'map': return { value: { covered: true, firstOrdinal: 0, lastOrdinal: 2 } };
+      case 'map': return { value: { covered: true, firstOrdinal: 0, lastOrdinal: trigger === 'article-end' ? 1 : 2 } };
       case 'session': return { value: { sessionId: 'one', sessionInstanceId: 'instance', audioUrl: 'https://worker.test/v1/tts-playback/sessions/one/audio' } };
       case 'timeline': {
         if (++timelineReads === 1) return { value: timeline };
@@ -77,6 +77,17 @@ test.each(['visibility', 'frame-gap'])('resyncs continuing audio after %s withou
     const previousSrc = audio.src;
     const now = performance.now();
     raf!(now);
+    if (trigger === 'article-end') {
+      audio.currentTime = 24;
+      doc.dispatchEvent(new Event('visibilitychange'));
+      // The worker has not answered yet. Use the known boundary to stop.
+      expect(timelineReads).toBe(2);
+      raf!(now + 1500);
+      expect(audio.pause).toHaveBeenCalledTimes(1);
+      expect(nodes.get('#status-label').textContent).toBe('Finished');
+      finishRefresh!({ value: timeline });
+      return;
+    }
     if (trigger === 'visibility') {
       audio.currentTime = 12;
       doc.dispatchEvent(new Event('visibilitychange'));

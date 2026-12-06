@@ -112,7 +112,10 @@ label { display: block; font-size: 12px; font-weight: 600; } label input, label 
   font-size: 13px; overflow-wrap: anywhere; cursor: pointer; user-select: none;
 }
 .article-voice-option[data-focus] { background: var(--accent-wash); }
-.article-voice-option[aria-selected="true"] { background: var(--accent); color: var(--background); font-weight: 550; }
+.article-voice-option[aria-selected="true"] {
+  background: var(--accent); color: var(--openreader-dark-background); font-weight: 550;
+}
+.article-voice-option[aria-selected="true"][data-focus] { box-shadow: inset 0 0 0 2px currentColor; }
 .article-voice-option > span {
   display: grid; position: absolute; inset-block: 0; inset-inline-start: 6px; align-items: center;
 }

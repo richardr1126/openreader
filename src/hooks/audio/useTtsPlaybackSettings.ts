@@ -77,6 +77,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
   } = input;
   /** The latest book voice change; an older one that fails must not undo it. */
   const voiceChangeSeq = useRef(0);
+  const voiceSaveInFlight = useRef(false);
   const queryClient = useQueryClient();
 
   const clearSegmentCaches = useCallback(() => {
@@ -141,7 +142,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
    * provider being left.
    */
   const setBookVoiceAndRestart = useCallback((change: BookVoiceChange) => {
-    if (!documentId || !readerSettings) return;
+    if (!documentId || !readerSettings || voiceSaveInFlight.current) return;
     if (change.voice === undefined && change.nativeSpeed === undefined) return;
     const switching = change.target
       && (change.target.providerRef !== providerRef || change.target.ttsModel !== ttsModel)
@@ -169,6 +170,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     });
     const previous = readerSettings;
     const seq = ++voiceChangeSeq.current;
+    voiceSaveInFlight.current = true;
     void restartAfterConfigUpdate(
       () => setReaderSettings(next),
       async () => {
@@ -217,7 +219,10 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
           if (switching) void queryClient.invalidateQueries({ queryKey: queryKeys.allCachedVoices() });
         }
       },
-    );
+    ).catch((error: unknown) => {
+      console.error('Could not reload playback after saving book voice:', error);
+      setIsProcessing(false);
+    }).finally(() => { voiceSaveInFlight.current = false; });
   }, [
     defaultVoice,
     defaultVoiceSpeed,
@@ -228,6 +233,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     queryClient,
     readerSettings,
     restartAfterConfigUpdate,
+    setIsProcessing,
     setReaderSettings,
     ttsInstructions,
     ttsModel,

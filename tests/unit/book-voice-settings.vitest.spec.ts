@@ -37,6 +37,18 @@ test('changing only native speed preserves the saved book voice and leaves accou
     await act(async () => controls.setBookVoiceAndRestart({ voice: null, nativeSpeed: null }));
     expect(save.mock.lastCall?.[1].voiceOverride).toBeUndefined();
     expect(input.updateConfig).not.toHaveBeenCalled();
+
+    let unblock!: () => void;
+    const blocked = new Promise<void>(resolve => { unblock = resolve; });
+    save.mockImplementationOnce(async (_id, settings) => { await blocked; return { settings, applied: true }; });
+    const before = save.mock.calls.length;
+    await act(async () => {
+      controls.setBookVoiceAndRestart({ voice: 'sarah' });
+      controls.setBookVoiceAndRestart({ voice: 'other' });
+    });
+    expect(save.mock.calls).toHaveLength(before + 1);
+    await act(async () => { unblock(); await blocked; });
+    expect(save.mock.lastCall?.[1].voiceOverride?.voice).toBe('sarah');
   } finally {
     await act(async () => root.unmount());
     queryClient.clear();

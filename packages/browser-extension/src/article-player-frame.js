@@ -186,14 +186,17 @@ function resyncVisibleAudio() {
   refresh.request();
 }
 
-function projectCurrentAudio() {
+function projectCurrentAudio(paint = true) {
   lastMediaTime = audio.currentTime;
   const hit = projectionAt(lastMediaTime);
   renderTimeline();
   if (hit.segment) {
+    // Provenance is outside the article even when highlight paint is waiting
+    // for fresh timings after display wake.
+    if (hit.segment.ordinal > mapping.lastOrdinal) { void pause('Finished'); return; }
+    if (!paint) return;
     const changed = ordinal !== hit.segment.ordinal;
     ordinal = hit.segment.ordinal;
-    if (ordinal > mapping.lastOrdinal) { void pause('Finished'); return; }
     if (changed) { updateSkipButtons(); void cursor().catch(() => {}); }
     const word = hit.wordIndex == null ? null : hit.segment.alignment?.words?.[hit.wordIndex];
     const found = word && Number.isInteger(word.charStart) && Number.isInteger(word.charEnd)
@@ -231,7 +234,7 @@ function draw(at = performance.now()) {
   if (!audio.error) lastMediaTime = mediaTime;
   // If the network is still waking up too, don't freeze the highlight for
   // the API timeout: continue projecting the cached timeline after a grace.
-  if (!wakeSync || performance.now() >= wakeSync.suppressUntil) projectCurrentAudio();
+  projectCurrentAudio(!wakeSync || performance.now() >= wakeSync.suppressUntil);
   if (canPaint()) raf = requestAnimationFrame(draw);
 }
 

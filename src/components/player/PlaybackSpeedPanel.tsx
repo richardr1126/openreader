@@ -46,6 +46,7 @@ export function PlaybackSpeedPanel({
         onMouseUp={commit}
         onKeyUp={commit}
         onTouchEnd={commit}
+        onTouchCancel={commit}
       />
       <p className={styles.help}>Applies instantly without regenerating audio.</p>
     </div>

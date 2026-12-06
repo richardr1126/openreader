@@ -493,6 +493,8 @@ try {
     const selected = voiceMenu.getByRole('option', { name: 'alloy', exact: true });
     await expect(selected).toHaveAttribute('aria-selected', 'true');
     await expect(selected).toHaveCSS('background-color', accent);
+    await expect(selected).toHaveCSS('color', 'rgb(17, 17, 17)');
+    await expect(selected).toHaveCSS('box-shadow', /inset/);
     await expect.poll(async () => {
       const box = await voiceMenu.boundingBox();
       return Boolean(box && box.x >= 0 && box.x + box.width <= 365 && box.y >= 0 && box.y + box.height <= 465);

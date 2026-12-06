@@ -32,3 +32,32 @@ describe('on-page timeline', () => {
     expect(articleSeekTarget(null, 0)).toBeNull();
   });
 });
+
+test('undo returns to the original sentence after an earlier duration changes', async () => {
+  const { parseHTML } = await import('linkedom');
+  const { bindArticleTimeline } = await import('../../packages/browser-extension/src/article-timeline.js');
+  const { document, Event } = parseHTML(`
+    <input id="article-scrubber"><i id="article-rail"></i><i id="article-heard"></i><i id="article-ready"></i>
+    <span id="article-time"></span><span id="article-ahead"><strong></strong></span><span id="article-ahead-details"></span>
+    <button id="article-undo-scrub" hidden></button>`);
+  const visits: unknown[] = [];
+  const binding = bindArticleTimeline(document, (target: unknown) => visits.push(target));
+  const input = document.querySelector<HTMLInputElement>('#article-scrubber')!;
+  Object.defineProperty(input, 'valueAsNumber', { get: () => Number(input.value) });
+  const mapping = { firstOrdinal: 0, lastOrdinal: 3 };
+  const grid = { sessionId: 'one', segments: rows };
+  try {
+    binding!.update(grid, mapping, 5, 1, false);
+    input.value = '11';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('pointerup'));
+    expect(visits).toEqual([{ ordinal: 3, offset: 1 }]);
+    // The first correction moves the original 5s timestamp into row zero.
+    const corrected = { sessionId: 'one', segments: rows.map((row, index) => index === 0
+      ? { ...row, durationMs: 6000, endMs: 6000 }
+      : { ...row, startMs: row.startMs + 4000, endMs: row.endMs + 4000 }) };
+    binding!.update(corrected, mapping, 15, 1, false);
+    document.querySelector<HTMLButtonElement>('#article-undo-scrub')!.click();
+    expect(visits.at(-1)).toEqual({ ordinal: 1, offset: 0 });
+  } finally { binding!.dispose(); }
+});

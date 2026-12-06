@@ -1,6 +1,6 @@
 import { formatPlaybackTime } from '../../../src/lib/client/format-playback-time';
 import {
-  isTimelineEstimated, measureTimelineAhead, readyTimelineBands, scrubUndoTargetSec,
+  isTimelineEstimated, measureTimelineAhead, readyTimelineBands,
   timelineBandsGradient, timelineFraction,
 } from '../../../src/lib/client/tts/playback-timeline-track';
 import { findPlaybackGridSegmentAtMs } from '../../../src/lib/client/tts/playback-grid';
@@ -48,7 +48,7 @@ export function bindArticleTimeline(document, seek) {
   heard.classList.add(tracks.heard);
   ready.classList.add(tracks.ready);
   let gridRef, mappingRef, layout, positionSec = 0, rate = 1, playing = false;
-  let origin = null, preview = null, undoTime = null, timer, estimate = false;
+  let originOrdinal = null, preview = null, undoOrdinal = null, timer, estimate = false;
   let nextReadoutAt = 0;
   function paint(force = false) {
     if (!layout) return;
@@ -74,7 +74,7 @@ export function bindArticleTimeline(document, seek) {
   function update(grid, mapping, documentSec, speed, audible, force = false) {
     if (gridRef !== grid || mappingRef !== mapping) {
       if (!grid || grid.sessionId !== gridRef?.sessionId) {
-        origin = preview = undoTime = null;
+        originOrdinal = preview = undoOrdinal = null;
         clearTimeout(timer);
         undo.hidden = true;
       }
@@ -100,21 +100,21 @@ export function bindArticleTimeline(document, seek) {
     playing = audible;
     paint(force);
   }
-  function cancel() { origin = preview = null; paint(true); }
+  function cancel() { originOrdinal = preview = null; paint(true); }
   function commit() {
     if (preview === null) return;
     const target = articleSeekTarget(layout, preview);
-    const back = scrubUndoTargetSec(layout, origin, preview);
-    origin = preview = null;
+    const back = target && target.ordinal !== originOrdinal ? originOrdinal : null;
+    originOrdinal = preview = null;
     if (!target) { paint(true); return; }
     seek(target);
-    undoTime = back;
+    undoOrdinal = back;
     clearTimeout(timer);
     undo.hidden = back === null;
-    if (back !== null) timer = setTimeout(() => { undoTime = null; undo.hidden = true; }, 10_000);
+    if (back !== null) timer = setTimeout(() => { undoOrdinal = null; undo.hidden = true; }, 10_000);
   }
   input.addEventListener('input', () => {
-    origin ??= positionSec;
+    originOrdinal ??= articleSeekTarget(layout, positionSec)?.ordinal ?? null;
     preview = input.valueAsNumber;
     paint(true);
   });
@@ -123,11 +123,11 @@ export function bindArticleTimeline(document, seek) {
   input.addEventListener('blur', commit);
   input.addEventListener('pointercancel', cancel);
   undo.addEventListener('click', () => {
-    const target = undoTime === null ? null : articleSeekTarget(layout, undoTime);
+    const ordinal = undoOrdinal;
     clearTimeout(timer);
-    undoTime = null;
+    undoOrdinal = null;
     undo.hidden = true;
-    if (target) seek(target);
+    if (layout?.segments.some(row => row.ordinal === ordinal)) seek({ ordinal, offset: 0 });
     input.focus();
   });
   return { update, dispose: () => clearTimeout(timer) };
