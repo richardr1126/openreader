@@ -278,7 +278,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
   } = useTtsPlaybackModel();
   const [readerSettings, setReaderSettings] = useState<DocumentSettings | null>(null);
   const [playbackPlanRequest, setPlaybackPlanRequest] = useState<TtsPlaybackPlanRequest | null>(null);
-  const { providerRef, providerType, ttsModel, availableVoices, voice, speed, bookVoice, bookProviderScoped } = useReaderVoice(
+  const { providerRef, providerType, ttsModel, availableVoices, defaultVoice, speed, bookVoice, bookProviderScoped } = useReaderVoice(
     readerSettings?.voiceOverride, playbackPlanRequest?.payload.settings,
     { providerRef: configProviderRef, providerType: configProviderType, ttsModel: configTTSModel, configVoice, voiceSpeed, configIsLoading },
   );
@@ -604,7 +604,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     ttsModel,
     ttsInstructions: configTtsInstructions,
     ttsModelOptions: configTtsModelOptions,
-    defaultVoice: voice,
+    defaultVoice,
     defaultVoiceSpeed: speed,
     updateConfigKey,
     updateConfig,

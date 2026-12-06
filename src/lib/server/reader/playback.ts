@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { parseLocalKokoroVoiceBlend } from '@openreader/tts/kokoro';
 import { resolveTtsLanguage } from '@openreader/tts/language';
 import { resolveEffectiveOpenRouterOptions } from '@openreader/tts/openrouter';
 import { normalizeSpeechText } from '@openreader/tts/speech-text';
@@ -123,6 +124,12 @@ export async function resolveSpeechSettings(
     const clones = await listClonedVoices(userId);
     if (!clones.some(({ id, providerRef, model: cloneModel }) => id === selection.voice && providerRef === provider.providerRef && cloneModel === model)) {
       return { error: 'That voice is not available for this provider and model. Use one from the list of voices.', invalid: true };
+    }
+  } else if (selection.voice && policy.voiceSource === 'static' && provider.providerType === 'kokoro-local') {
+    try {
+      parseLocalKokoroVoiceBlend(selection.voice, voice => policy.defaultVoices.includes(voice));
+    } catch {
+      return { error: 'Choose listed Kokoro voices with correctly formatted blend weights that add up to more than zero.', invalid: true };
     }
   } else if (selection.voice && policy.voiceSource === 'static' && !selection.voice.includes('+') && !policy.defaultVoices.includes(selection.voice)) {
     return { error: 'That voice is not available for this provider and model. Use an ID from the list of voices.', invalid: true };

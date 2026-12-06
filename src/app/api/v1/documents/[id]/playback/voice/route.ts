@@ -14,7 +14,6 @@ import { getResolvedRuntimeConfig } from '@/lib/server/runtime-config';
 import { listClonedVoices } from '@/lib/server/tts/cloned-voices';
 import { resolveUserDocumentScope } from '@/lib/server/tts/segments-auth';
 import { mergeDocumentSettings } from '@/lib/shared/document-settings';
-import { nowTimestampMs } from '@/lib/shared/timestamps';
 import { DEFAULT_DOCUMENT_SETTINGS } from '@/types/document-settings';
 
 export const dynamic = 'force-dynamic';
@@ -80,7 +79,9 @@ function handle(request: NextRequest, context: Route, editing: boolean) {
         // Patch this one field rather than replacing the reader's appearance,
         // sharing, layout and other settings from an older snapshot.
         const data = { ...current?.data, voiceOverride: override };
-        return { data, clientUpdatedAtMs: Math.max(nowTimestampMs(), (current?.clientUpdatedAtMs ?? 0) + 1) };
+        // Advance from the last acknowledged client clock; server wall time
+        // would reject subsequent edits from a browser whose clock is behind.
+        return { data, clientUpdatedAtMs: (current?.clientUpdatedAtMs ?? 0) + 1 };
       });
     }
     const effective = await resolveSpeechSettings(scope.userId, settings, preferences);

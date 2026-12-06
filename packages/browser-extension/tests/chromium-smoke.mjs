@@ -28,9 +28,10 @@ const preparationOp = '8bd96ba7-08bf-4f6b-8545-40631f510b8c';
 const preparationPath = '/v1/operations/' + preparationOp + '/events';
 let preparationReads = 0, preparationConnections = 0;
 let articleSessions = 0, audioRenewals = 0, expiredAudioRequests = 0, renewedAudioRequests = 0;
+let holdVoicePause = false, releaseVoicePause;
 const audioPath = '/v1/tts-playback/sessions/article-session/audio';
-// Local 12-second PCM fixture, used only to check playback recovery in an installed browser.
-const wave = Buffer.alloc(44 + 16_000 * 2 * 12);
+// Local 24-second PCM fixture, used only to check playback recovery in an installed browser.
+const wave = Buffer.alloc(44 + 16_000 * 2 * 24);
 wave.write('RIFF'); wave.writeUInt32LE(wave.length - 8, 4); wave.write('WAVEfmt ', 8);
 wave.writeUInt32LE(16, 16); wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22);
 wave.writeUInt32LE(16_000, 24); wave.writeUInt32LE(32_000, 28); wave.writeUInt16LE(2, 32);
@@ -169,12 +170,16 @@ const server = createServer(async (req, res) => {
     if (!articleSession[1]) {
       articleSessions++;
       return response(res, { sessionId: 'article-session', sessionInstanceId: 'article-instance',
-        audioUrl: origin() + audioPath + '?token=expired' }, 202);
+        audioUrl: origin() + audioPath + (articleSessions === 1 ? '?token=expired' : '?token=renewed') }, 202);
     }
     if (articleSession[1] === 'timeline') return response(res, { sessionId: 'article-session',
-      status: 'running', durationMs: 12_000, segments: [{ ordinal: 0, startMs: 0, endMs: 12_000,
-        durationMs: 12_000, durationSource: 'exact', audioState: 'ready' }] });
+      status: 'running', durationMs: 24_000, segments: [{ ordinal: 0, startMs: 0, endMs: 24_000,
+        durationMs: 24_000, durationSource: 'exact', audioState: 'ready' }] });
     const cursor = JSON.parse(Buffer.concat(parts).toString());
+    if (holdVoicePause && cursor.playbackActive === false) {
+      holdVoicePause = false;
+      await new Promise(resolve => { releaseVoicePause = resolve; });
+    }
     if (cursor.renewAudio) {
       audioRenewals++;
       assert.equal(cursor.sessionInstanceId, 'article-instance');
@@ -405,7 +410,7 @@ try {
   assert.ok(expiredAudioRequests >= 1 && renewedAudioRequests >= 1, 'audio reopens with the renewed URL');
   assert.equal(audioRenewals, 1);
   assert.equal(articleSessions, 1, 'expired media never creates a second playback session');
-  await articleControls.getByRole('button', { name: 'Pause', exact: true }).click();
+  holdVoicePause = true;
 
   await expect(popup.getByRole('heading', { name: 'Voice & playback' })).toBeVisible();
   await expect(popup.getByRole('combobox', { name: 'Provider' })).toHaveValue('primary');
@@ -421,16 +426,22 @@ try {
   await applyVoice.click();
   await expect(popup.getByText('Voice saved for this article.')).toBeVisible();
   assert.deepEqual(articleVoice, { provider: 'second', model: 'model-b', voice: 'voice-b' });
+  await expect.poll(() => Boolean(releaseVoicePause)).toBe(true);
   await popup.getByRole('button', { name: 'Reset to default' }).click();
   await expect(popup.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('alloy');
   assert.equal(articleVoice, null);
   assert.equal(voiceWrites, 2);
+  releaseVoicePause();
+  await expect(articleControls.locator('#status-label')).toHaveText('Loading highlights…');
+  assert.equal(articleSessions, 2, 'the latest voice change resumes once with the original play intent');
+  await articleControls.getByRole('button', { name: 'Pause', exact: true }).click();
 
   console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump, PDF upload event-driven import resume, and document voice apply/reset passed.');
 } catch (error) {
   if (popup) console.error('Popup at failure:', (await popup.locator('body').innerText().catch(() => '')).slice(0, 1500));
   throw error;
 } finally {
+  releaseVoicePause?.();
   await context?.close();
   await new Promise(close => server.close(close));
   await rm(profile, { recursive: true, force: true });

@@ -20,10 +20,11 @@ export function useReaderVoice(
   const providerType = (scoped?.providerType ?? config.providerType) as TtsProviderType;
   const ttsModel = scoped?.ttsModel ?? config.ttsModel;
   const { availableVoices } = useVoiceManagement(providerRef, providerType, ttsModel);
-  const { voice, speed } = useDefaultVoice({
+  const usesAccountVoice = providerRef === config.providerRef && ttsModel === config.ttsModel;
+  const { voice: defaultVoice, speed } = useDefaultVoice({
     configIsLoading: config.configIsLoading, voiceSpeed: config.voiceSpeed,
-    configVoice: scoped?.voice ?? config.configVoice, availableVoices, providerRef, providerType, ttsModel,
+    configVoice: usesAccountVoice ? config.configVoice : '', availableVoices, providerRef, providerType, ttsModel,
   });
-  const bookVoice = resolveBookVoice({ override, providerRef, ttsModel, defaultVoice: voice, defaultVoiceSpeed: speed });
-  return { providerRef, providerType, ttsModel, availableVoices, voice, speed, bookVoice, bookProviderScoped: Boolean(scoped) };
+  const bookVoice = resolveBookVoice({ override, providerRef, ttsModel, defaultVoice, defaultVoiceSpeed: speed });
+  return { providerRef, providerType, ttsModel, availableVoices, defaultVoice, speed, bookVoice, bookProviderScoped: Boolean(scoped) };
 }

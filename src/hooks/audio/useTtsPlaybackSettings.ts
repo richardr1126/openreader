@@ -152,7 +152,8 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     const documentScoped = current?.scope === 'document';
     const matching = current?.providerRef === boundRef && current.ttsModel === boundModel ? current : undefined;
     const pick = <T,>(next: T | null | undefined, existing: T | undefined, fallback: T): T | undefined => {
-      const value = next === undefined ? existing : next ?? undefined;
+      if (next === undefined) return existing;
+      const value = next ?? undefined;
       return !switching && value === fallback ? undefined : value;
     };
     const next = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, {

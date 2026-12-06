@@ -18,7 +18,7 @@ const reader = document.querySelector('#reader');
 mountArticlePlayerIcons();
 const launch = window.location.hash.slice(1);
 let grant, session, mapping, grid, anchorSec, audioStartOrdinal, ordinal, segments;
-let voiceName = '', preparing = Promise.resolve();
+let voiceName = '', preparing = Promise.resolve(), voiceChangePosition;
 let followRevision = 0, following = true;
 let preparationEpoch = 0;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
@@ -159,6 +159,7 @@ async function prepare(position, epoch = preparationEpoch, readyPlan) {
   if (!current()) return;
   setMediaSource(row);
   listen.disabled = false;
+  voiceChangePosition = undefined;
   if (!position || position.playing) play();
   else announce(voiceName || 'Paused', 'Paused.');
 }
@@ -166,13 +167,15 @@ async function prepare(position, epoch = preparationEpoch, readyPlan) {
 function changeVoice(changes) {
   if (!grant || changes.openreaderDocumentVoiceChange?.newValue?.id !== grant || stopped) return;
   const epoch = ++preparationEpoch;
+  const position = voiceChangePosition ??= {
+    ordinal, key: segments?.find(row => row.ordinal === ordinal)?.segmentKey, playing: wantsPlay,
+  };
   stopPreparing?.();
   preparing = preparing.catch(() => {}).then(async () => {
-    if (stopped) return;
-    const position = { ordinal, key: segments?.find(row => row.ordinal === ordinal)?.segmentKey, playing: wantsPlay };
+    if (stopped || epoch !== preparationEpoch) return;
     listen.disabled = true;
     await pause('Changing voice…');
-    if (stopped) return;
+    if (stopped || epoch !== preparationEpoch) return;
     stopPreparing?.();
     events.update(null);
     session = undefined;
@@ -242,6 +245,7 @@ async function pause(message = 'Paused', detail = '') {
 
 function failed(error) {
   if (stopped) return;
+  voiceChangePosition = undefined;
   if (grant) reader.hidden = false;
   void pause('Can’t play here', error?.message ?? 'Playback couldn’t continue.');
 }
@@ -313,7 +317,11 @@ function setFollowing(enabled) {
 follow.addEventListener('click', () => setFollowing(!following));
 returnButton.addEventListener('click', () => setFollowing(true));
 reader.addEventListener('click', () => { void request('openReader').catch(failed); });
-document.querySelector('#speed').addEventListener('change', event => { audio.playbackRate = Number(event.target.value); });
+document.querySelector('#speed').addEventListener('change', event => {
+  const speed = Number(event.target.value);
+  audio.defaultPlaybackRate = speed;
+  audio.playbackRate = speed;
+});
 document.querySelector('#close').addEventListener('click', () => {
   const last = session && { sessionInstanceId: session.sessionInstanceId, ordinal };
   stopped = true;

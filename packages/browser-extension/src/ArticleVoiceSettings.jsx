@@ -81,7 +81,7 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
         {draft.voice && !voices?.data.some(item => item.id === draft.voice) && <option value={draft.voice}>{draft.voice === saved.voice ? saved.voiceName : draft.voice}</option>}
         {voices?.data.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
       </select></label>
-      {voices?.unavailable && <p className="muted">Couldn’t load voices from this provider.</p>}
+      {voices?.unavailable && <p role="status" className="muted">Couldn’t load voices from this provider.</p>}
       <div className="row">
         <button type="button" disabled={busy || !draft.voice || !voices || voices.unavailable || same(draft, saved)}
           onClick={() => apply({ provider: draft.provider, model: draft.model, voice: draft.voice })}>Apply to this article</button>
