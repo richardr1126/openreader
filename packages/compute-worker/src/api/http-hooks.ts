@@ -12,10 +12,11 @@ function isHealthPath(path: string): boolean {
 }
 
 /** Routes the browser calls itself; each checks a token Next.js signed. */
-function isPublicPlaybackPath(path: string): boolean {
+function isTicketPath(path: string): boolean {
   return /^\/v1\/tts-playback\/sessions\/[^/]+\/audio$/.test(path)
     || /^\/v1\/tts-playback\/exports\/[^/]+\/download$/.test(path)
-    || path === '/v1/reader-commands/stream';
+    || path === '/v1/reader-commands/stream'
+    || /^\/v1\/operations\/[^/]+\/events$/.test(path);
 }
 
 function isAuthed(request: FastifyRequest, expectedToken: string): boolean {
@@ -65,7 +66,7 @@ export function registerHttpHooks(input: {
     reply.raw.once('close', () => {
       releaseHttp(request);
     });
-    if (!isHealthPath(path) && !isPublicPlaybackPath(path) && !isAuthed(request, input.workerToken)) {
+    if (!isHealthPath(path) && !isTicketPath(path) && !isAuthed(request, input.workerToken)) {
       return reply.code(401).send({ error: 'Unauthorized' });
     }
   });
@@ -86,5 +87,5 @@ export function registerHttpHooks(input: {
     }, 'http.error');
   });
 
-  return { releaseHttp };
+  return { releaseHttp, hasWorkerBearer: (request: FastifyRequest) => isAuthed(request, input.workerToken) };
 }

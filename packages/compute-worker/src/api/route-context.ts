@@ -77,6 +77,7 @@ export interface ComputeWorkerRouteContext {
   getOpState: (opId: string) => Promise<StreamedOperationState | null>;
   getNatsConnected: () => boolean;
   releaseHttp: (request: FastifyRequest) => void;
+  hasWorkerBearer: (request: FastifyRequest) => boolean;
   markActivity: (reason: string) => void;
   onActiveSseChanged: (delta: number) => void;
   /** Credential broker, provider limiter, and synthesis bound for in-request voice previews. */
