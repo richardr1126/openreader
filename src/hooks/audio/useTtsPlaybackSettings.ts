@@ -150,6 +150,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     const boundModel = switching?.ttsModel ?? ttsModel;
     const current = readerSettings.voiceOverride;
     const documentScoped = current?.scope === 'document';
+    const resetProvider = !switching && change.voice === null && change.nativeSpeed === null;
     const matching = current?.providerRef === boundRef && current.ttsModel === boundModel ? current : undefined;
     const pick = <T,>(next: T | null | undefined, existing: T | undefined, fallback: T): T | undefined => {
       if (next === undefined) return existing;
@@ -159,7 +160,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     const next = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, {
       ...readerSettings,
       voiceOverride: {
-        ...(documentScoped ? { scope: 'document' } : {}),
+        ...(documentScoped && !resetProvider ? { scope: 'document' } : {}),
         providerRef: boundRef,
         ttsModel: boundModel,
         voice: pick(change.voice, matching?.voice, defaultVoice),
@@ -186,7 +187,10 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
           }
           // The audio controller's snapshot does not own live font, color or sharing edits.
           // Omit those fields so the server preserves their latest values.
-          const saved = await putDocumentSettings(documentId, { ...next, typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined });
+          const saved = await putDocumentSettings(
+            documentId, { ...next, typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined },
+            { voiceChange: { expected: previous.voiceOverride ?? null } },
+          );
           // A newer change owns the book's settings now; this one's reply is stale.
           if (seq !== voiceChangeSeq.current) return;
           onSettingsSaved(saved.settings);

@@ -112,3 +112,22 @@ test('the reader can still save after a public voice edit when its clock is behi
     language: 'en', voiceOverride: { voice: draft.voice, scope: 'document' },
   } });
 });
+
+test('delayed reader settings writes cannot undo a newer extension voice choice', async () => {
+  const later = Date.now() - 10 * 60_000;
+  sqlite.prepare('insert into document_settings (document_id,user_id,data_json,client_updated_at_ms,updated_at) values (?,?,?,?,?)')
+    .run(id, 'alice', '{}', later - 10, later - 10);
+  const stale = { language: 'en', voiceOverride: { scope: 'document', providerRef: 'kokoro', ttsModel: 'kokoro-82m', voice: 'af_bella' } };
+  const save = async (settings: unknown, voiceChange?: { expected: unknown }) =>
+    (await saveReaderSettings(new NextRequest('http://localhost/api/documents/' + id + '/settings', {
+      method: 'PUT', body: JSON.stringify({ settings, voiceChange, clientUpdatedAtMs: later }),
+    }), ctx())).json();
+  expect((await put(draft)).status).toBe(200);
+  expect(await save(stale, { expected: null })).toMatchObject({ applied: false, settings: {
+    voiceOverride: { voice: draft.voice },
+  } });
+  const appearance = await save(stale);
+  expect(appearance).toMatchObject({ applied: true, settings: { language: 'en', voiceOverride: { voice: draft.voice } } });
+  expect(await save({ language: 'en' }, { expected: appearance.settings.voiceOverride })).toMatchObject({ applied: true });
+  expect(await (await get()).json()).toMatchObject({ provider: 'kokoro', voice: 'af_heart', overridden: false });
+});

@@ -34,6 +34,9 @@ test('changing only native speed preserves the saved book voice and leaves accou
     await act(async () => controls.setBookVoiceAndRestart({ nativeSpeed: 1.25 }));
     expect(save.mock.lastCall?.[1].voiceOverride).toEqual({ ...voiceOverride, voiceSpeed: 1.25 });
     expect(input.updateConfig).not.toHaveBeenCalled();
+    await act(async () => controls.setBookVoiceAndRestart({ voice: null, nativeSpeed: null }));
+    expect(save.mock.lastCall?.[1].voiceOverride).toBeUndefined();
+    expect(input.updateConfig).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
     queryClient.clear();
