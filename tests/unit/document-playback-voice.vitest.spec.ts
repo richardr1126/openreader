@@ -152,6 +152,15 @@ test('keeps an omitted same-model speed and clears it independently when specifi
   expect(await result.json()).toMatchObject({ error: { code: 'MODEL_SPEED_UNAVAILABLE' } });
 });
 
+test('exposes the account default independently of the current model’s speed support', async () => {
+  sqlite.prepare('update user_preferences set data_json=? where user_id=?')
+    .run(JSON.stringify({ ...account, voiceSpeed: 1.5 }), 'alice');
+  const fixedSpeed = { provider: 'gemini', model: 'gemini-2.5-flash-preview-tts', voice: null };
+  expect(await (await put(fixedSpeed)).json()).toMatchObject({ modelSpeed: 1, defaultModelSpeed: 1.5, maxModelSpeed: null });
+  const adjustable = { provider: 'kokoro', model: 'kokoro-82m', voice: 'af_bella' };
+  expect(await (await put(adjustable)).json()).toMatchObject({ modelSpeed: 1.5, defaultModelSpeed: 1.5 });
+});
+
 test('cookie guests can customize the account model without bypassing the administrator’s provider lock', async () => {
   state.bearer = false;
   state.anonymous = true;

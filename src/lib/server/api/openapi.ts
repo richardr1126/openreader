@@ -167,9 +167,12 @@ export const publicApiSpec = {
       post: operation('createDocumentBookmark', 'Documents', 'Bookmark a sentence', 'documents:write', {
         '201': response('Bookmark created.', object({ bookmark: ref('DocumentBookmark') })),
         '200': response('The supplied bookmark ID already exists on this document.', object({ bookmark: ref('DocumentBookmark') })),
-      }, { requestBody: body(object({ id: { ...string, format: 'uuid' }, segmentKey: { ...string, minLength: 1, maxLength: 512 },
-        segmentOrdinal: { ...integer, minimum: 0, maximum: 2_147_483_647 }, label: nullableString, snippet: string,
-      }, ['segmentKey', 'segmentOrdinal', 'snippet'])) }),
+      }, { requestBody: body({
+        ...object({ id: { ...string, format: 'uuid' }, segmentKey: { ...string, minLength: 1, maxLength: 512 },
+          segmentOrdinal: { ...integer, minimum: 0, maximum: 2_147_483_647 }, label: nullableString, snippet: string,
+        }, ['segmentKey', 'segmentOrdinal', 'snippet']),
+        not: { anyOf: ['endSegmentKey', 'endSegmentOrdinal', 'startOffset', 'endOffset', 'sourceTexts'].map(key => ({ required: [key] })) },
+      }) }),
     },
     '/documents/{id}/bookmarks/{bookmarkId}': { parameters: [parameter('id', 'path', docId), parameter('bookmarkId', 'path', { ...string, format: 'uuid' })],
       patch: operation('renameDocumentBookmark', 'Documents', 'Rename a bookmark', 'documents:write', {
@@ -189,7 +192,7 @@ export const publicApiSpec = {
         segmentKey: { ...string, minLength: 1, maxLength: 512 },
         segmentOrdinal: { ...integer, minimum: 0, maximum: 2_147_483_647 },
         progress: { ...nullableNumber, description: 'Optional document fraction; finite values are clamped to 0–1.' },
-        clientUpdatedAtMs: { ...integer, minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: 'Optional client Unix time in milliseconds. Older positions cannot replace newer ones.' },
+        clientUpdatedAtMs: { ...integer, minimum: 1, maximum: Number.MAX_SAFE_INTEGER, description: 'Optional client Unix time in milliseconds, at most five minutes ahead of server time. Older positions cannot replace newer ones.' },
       }, ['segmentKey', 'segmentOrdinal'])), description: 'Updates the saved resume point. It does not seek or control a live reader.' }),
     },
     '/documents/{id}/file': { parameters: [parameter('id', 'path', docId)],
@@ -419,7 +422,7 @@ export const publicApiSpec = {
         scope: enumeration('document'), providerRef: string, ttsModel: string, voice: string, voiceSpeed: number,
       }, ['providerRef', 'ttsModel']),
       DocumentPlaybackVoice: object({ title: string, provider: string, model: string, voice: string, voiceName: string, editable: boolean, overridden: boolean,
-        modelSpeed: number, defaultModelSpeed: number, maxModelSpeed: nullableNumber, override: { anyOf: [ref('DocumentVoiceOverride'), { type: 'null' }] },
+        modelSpeed: number, defaultModelSpeed: { ...number, description: 'Account default before applying the selected model’s speed limit.' }, maxModelSpeed: nullableNumber, override: { anyOf: [ref('DocumentVoiceOverride'), { type: 'null' }] },
       }),
       CachedVoiceList: object({ data: array(object({ provider: string, model: string, voice: string, name: string,
         modelSpeed: { type: 'number', description: 'Speaking rate the cached audio was generated at.' },

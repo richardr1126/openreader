@@ -143,8 +143,8 @@ function handle(request: NextRequest, context: Route, editing: boolean) {
     return NextResponse.json({
       title: scope.documentName, provider: providerRef, model: ttsModel, voice,
       voiceName: clone?.name ?? catalogVoiceName(voice), editable,
-      modelSpeed: nativeSpeed, defaultModelSpeed: policy.supportsNativeModelSpeed
-        ? Math.min(effective.preferences.voiceSpeed, policy.maxNativeModelSpeed) : 1, maxModelSpeed: policy.supportsNativeModelSpeed ? policy.maxNativeModelSpeed : null,
+      modelSpeed: nativeSpeed, defaultModelSpeed: effective.preferences.voiceSpeed,
+      maxModelSpeed: policy.supportsNativeModelSpeed ? policy.maxNativeModelSpeed : null,
       overridden: Boolean(settings.voiceOverride),
       override: settings.voiceOverride ?? null,
     });

@@ -90,7 +90,8 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
     ? resolveTtsProviderModelPolicy({ providerRef: providerId, providerType: provider.type, model: modelId }) : null;
   const maxModelSpeed = isSavedModel ? saved?.maxModelSpeed
     : saved?.modelSpeed !== undefined && draftPolicy?.supportsNativeModelSpeed ? draftPolicy.maxNativeModelSpeed : null;
-  const modelSpeed = Math.min(draft?.modelSpeed ?? (isSavedModel ? saved?.modelSpeed ?? saved?.defaultModelSpeed : 1) ?? 1, maxModelSpeed ?? 1);
+  const baseModelSpeed = isSavedModel && !draft?.resetModelSpeed ? saved?.modelSpeed : saved?.defaultModelSpeed;
+  const modelSpeed = Math.min(draft?.modelSpeed ?? baseModelSpeed ?? saved?.defaultModelSpeed ?? 1, maxModelSpeed ?? 1);
   const voices = options && options.provider === providerId && options.model === modelId ? options : null;
   return <div className="stack article-voice">
     <h2>Voice &amp; playback</h2>
@@ -125,7 +126,7 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
         description="Changes how fast the voice speaks, not the player’s playback speed."
         action={isSavedModel && saved.override?.voiceSpeed !== undefined && !draft.resetModelSpeed
           ? <button type="button" className="quiet" disabled={busy} onClick={() => {
-            setNotice(''); setDraft({ ...draft, modelSpeed: saved.defaultModelSpeed, resetModelSpeed: true });
+            setNotice(''); setDraft({ ...draft, modelSpeed: undefined, resetModelSpeed: true });
           }}>Use default speed</button> : undefined}
         onChange={value => { setNotice(''); setDraft({ ...draft, modelSpeed: Number(value.toFixed(2)), resetModelSpeed: false }); }}
       />}

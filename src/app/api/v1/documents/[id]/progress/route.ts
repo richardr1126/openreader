@@ -13,6 +13,8 @@ import type { DocumentProgressRecord } from '@/types/user-state';
 
 export const dynamic = 'force-dynamic';
 
+const MAX_CLIENT_CLOCK_LEAD_MS = 5 * 60_000;
+
 type Route = { params: Promise<{ id: string }> };
 
 const progressSelection = {
@@ -60,12 +62,16 @@ function handle(request: NextRequest, context: Route, editing: boolean) {
     if (body.progress != null && (typeof body.progress !== 'number' || !Number.isFinite(body.progress))) {
       return apiErrorResponse(400, 'REQUEST_INVALID', 'Progress must be a number or null.');
     }
-    const clientUpdatedAtMs = body.clientUpdatedAtMs === undefined ? nowTimestampMs() : body.clientUpdatedAtMs;
+    const updatedAt = nowTimestampMs();
+    const clientUpdatedAtMs = body.clientUpdatedAtMs === undefined ? updatedAt : body.clientUpdatedAtMs;
     if (typeof clientUpdatedAtMs !== 'number' || !Number.isSafeInteger(clientUpdatedAtMs) || clientUpdatedAtMs <= 0) {
       return apiErrorResponse(400, 'REQUEST_INVALID', 'clientUpdatedAtMs must be a positive integer timestamp in milliseconds.');
     }
+    if (clientUpdatedAtMs > updatedAt + MAX_CLIENT_CLOCK_LEAD_MS) {
+      return apiErrorResponse(400, 'REQUEST_INVALID', 'clientUpdatedAtMs cannot be more than five minutes ahead of server time.');
+    }
     const progress = typeof body.progress === 'number' ? Math.max(0, Math.min(1, body.progress)) : null;
-    const delta = { ...position, progress, clientUpdatedAtMs, updatedAt: nowTimestampMs() };
+    const delta = { ...position, progress, clientUpdatedAtMs, updatedAt };
 
     // Decide and report whether the write won in the same statement. A newer
     // concurrent save between a separate read and upsert must not be reported

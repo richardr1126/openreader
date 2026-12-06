@@ -1414,7 +1414,36 @@
                   "segmentKey",
                   "segmentOrdinal",
                   "snippet"
-                ]
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "endSegmentKey"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "endSegmentOrdinal"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "startOffset"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "endOffset"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "sourceTexts"
+                      ]
+                    }
+                  ]
+                }
               }
             }
           }
@@ -1797,7 +1826,7 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9007199254740991,
-                    "description": "Optional client Unix time in milliseconds. Older positions cannot replace newer ones."
+                    "description": "Optional client Unix time in milliseconds, at most five minutes ahead of server time. Older positions cannot replace newer ones."
                   }
                 },
                 "required": [
@@ -5970,7 +5999,8 @@
             "type": "number"
           },
           "defaultModelSpeed": {
-            "type": "number"
+            "type": "number",
+            "description": "Account default before applying the selected model’s speed limit."
           },
           "maxModelSpeed": {
             "type": [

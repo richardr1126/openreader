@@ -18,6 +18,7 @@ export function schemaProblems(schema: Schema, value: unknown, at = '$'): string
     return schemaProblems(schemas[name], value, at);
   }
   const problems: string[] = [];
+  if (schema.not && schemaProblems(schema.not as Schema, value, at).length === 0) problems.push(`${at}: matches the forbidden schema`);
   for (const part of (schema.allOf ?? []) as Schema[]) problems.push(...schemaProblems(part, value, at));
   for (const keyword of ['anyOf', 'oneOf'] as const) {
     const parts = schema[keyword] as Schema[] | undefined;

@@ -243,6 +243,15 @@ describe('progress route', () => {
     expect((await request('GET', DOC('a'))).status).toBe(401);
   });
 
+  test('rejects far-future progress without blocking a subsequent save', async () => {
+    const position = { segmentKey: 'v7:x', segmentOrdinal: 5 };
+    expect((await request('PUT', DOC('a'), { ...position, clientUpdatedAtMs: Date.now() + 60_000 })).status).toBe(200);
+    const future = await request('PUT', DOC('b'), { ...position, clientUpdatedAtMs: Date.now() + 24 * 60 * 60_000 });
+    expect(future.status).toBe(400);
+    const later = await request('PUT', DOC('b'), position);
+    expect(await later.json()).toMatchObject({ applied: true, progress: position });
+  });
+
   test('bounds its input and keeps equal timestamps writable', async () => {
     const body = { segmentKey: 'v7:x', segmentOrdinal: 5, clientUpdatedAtMs: 100 };
     const tied = await request('PUT', DOC('a'), { ...body, progress: 1.2 });
