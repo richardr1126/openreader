@@ -170,7 +170,7 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
         return toArticle(owner.tabId, { type: 'openreader.document.map', id: owner.id, segments: message.segments });
       }
       if (message.intent === 'word') {
-        return toArticle(owner.tabId, { type: 'openreader.document.word', id: owner.id, word: message.word });
+        return toArticle(owner.tabId, { type: 'openreader.document.word', id: owner.id, ordinal: message.ordinal, word: message.word });
       }
       if (message.intent === 'close') return ordered(async () => {
         if ((await active())?.id !== owner.id) return true;

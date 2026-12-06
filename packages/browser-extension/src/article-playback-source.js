@@ -108,22 +108,27 @@ export function readArticlePlaybackSource(document) {
   if (!blocks.length || withoutWhitespace(blocks.map(block => block.text).join('')) !== withoutWhitespace(article.content.textContent ?? '')) {
     return null;
   }
+  function rangeForText(block, start, end) {
+    const source = blocks[block];
+    if (!source?.original.isConnected || !visible(source.original) || !Number.isInteger(start) || !Number.isInteger(end)
+        || start < 0 || end <= start || end > source.text.length) return null;
+    const { text, locations } = readText(source.original, true, visibleStyle);
+    const first = locations[start], last = locations[end - 1];
+    if (source.text !== text || !first || !last) return null;
+    const range = document.createRange();
+    range.setStart(first.node, first.offset);
+    range.setEnd(last.node, last.offset + 1);
+    return range;
+  }
+
   return {
     title: article.title?.trim() || document.title,
     language: article.lang || document.documentElement.lang || undefined,
     blocks: blocks.map(({ text }) => text),
     markdown: url ? articleMarkdown(article.content.innerHTML, url, base) : null,
+    rangeForText,
     rangeForWord(block, start, end) {
-      const source = blocks[block];
-      if (!source?.original.isConnected || !visible(source.original) || !Number.isInteger(start) || !Number.isInteger(end)
-          || start < 0 || end <= start || end > source.text.length || end - start > MAX_WORD_RANGE) return null;
-      const { text, locations } = readText(source.original, true, visibleStyle);
-      const first = locations[start], last = locations[end - 1];
-      if (source.text !== text || !first || !last) return null;
-      const range = document.createRange();
-      range.setStart(first.node, first.offset);
-      range.setEnd(last.node, last.offset + 1);
-      return range;
+      return end - start <= MAX_WORD_RANGE ? rangeForText(block, start, end) : null;
     },
   };
 }

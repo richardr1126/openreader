@@ -1,8 +1,10 @@
+import { clearRangeHighlight, paintRangeHighlights } from '../../../src/lib/client/highlight-range-painter.ts';
 import { readArticlePlaybackSource } from './article-playback-source.js';
 import { mapDocumentPlanToArticle } from './article-document-map.js';
 
 const browser = globalThis.browser ?? globalThis.chrome;
-const label = 'openreader-canonical-word';
+const segmentLabel = 'openreader-canonical-segment';
+const wordLabel = 'openreader-canonical-word';
 let active;
 
 function currentArticle() {
@@ -13,7 +15,8 @@ function removePlayer() {
   if (!active) return;
   active.observers.abort();
   active.frame.remove();
-  CSS.highlights.delete(label);
+  clearRangeHighlight(document, segmentLabel);
+  clearRangeHighlight(document, wordLabel);
   active = null;
 }
 
@@ -26,7 +29,7 @@ function mount(id, launch, article) {
   frame.src = browser.runtime.getURL('article-player.html') + '#' + encodeURIComponent(launch);
   frame.style.cssText = 'border:0;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147483646;width:min(570px,calc(100vw - 24px));height:68px;color-scheme:light dark;';
   const observers = new AbortController();
-  const player = { id, frame, article, observers, map: null, range: null, following: true, followRevision: 0 };
+  const player = { id, frame, article, observers, map: null, range: null, segmentOrdinal: null, segmentRanges: [], following: true, followRevision: 0 };
   active = player;
   const stopFollowing = () => {
     if (!player.following) return;
@@ -84,13 +87,21 @@ if (!globalThis.__openReaderCanonicalPage) {
       reply({ active: true, title: player.article.title });
     } else if (message.type === 'openreader.document.map') {
       player.map = mapDocumentPlanToArticle(player.article, message.segments);
+      player.segmentOrdinal = null;
       reply({ firstOrdinal: player.map.firstOrdinal, lastOrdinal: player.map.lastOrdinal, covered: player.map.covered });
     } else if (message.type === 'openreader.document.word') {
-      const { word } = message;
-      player.range = word && player.map?.rangeForWord(word.ordinal, word.start, word.end);
-      CSS.highlights.delete(label);
+      const { word, ordinal } = message;
+      if (player.segmentOrdinal !== ordinal) {
+        player.segmentOrdinal = ordinal;
+        player.segmentRanges = player.map?.rangesForSegment(ordinal) ?? [];
+        if (player.segmentRanges.length) paintRangeHighlights(document, segmentLabel, player.segmentRanges, null, 1);
+        else clearRangeHighlight(document, segmentLabel);
+      }
+      const wordRange = word && word.ordinal === ordinal && player.map?.rangeForWord(ordinal, word.start, word.end);
+      if (wordRange) paintRangeHighlights(document, wordLabel, [wordRange], null, 2);
+      else clearRangeHighlight(document, wordLabel);
+      player.range = wordRange || player.segmentRanges[0];
       if (player.range) {
-        CSS.highlights.set(label, new Highlight(player.range));
         const bounds = player.range.getBoundingClientRect();
         if (player.following && (bounds.top < 55 || bounds.bottom > innerHeight * .75)) jump(player);
       }

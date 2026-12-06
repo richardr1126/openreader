@@ -10,7 +10,9 @@
     <main aria-label="OpenReader on-page player">
       <p class="status" role="status"><span id="status-label">Preparing…</span><span id="status-detail" class="sr-only"></span></p>
       <div class="controls">
+        <button id="skip-backward" class="skip" aria-label="Skip backward" title="Skip backward" disabled><span aria-hidden="true" data-icon="skipBackward"></span></button>
         <button id="listen" class="transport" aria-label="Play" title="Play" disabled><span aria-hidden="true" data-icon="play"></span></button>
+        <button id="skip-forward" class="skip" aria-label="Skip forward" title="Skip forward" disabled><span aria-hidden="true" data-icon="skipForward"></span></button>
         <label class="speed"><span aria-hidden="true" data-icon="speed"></span><select id="speed" aria-label="Playback speed">
           <option value="0.75">0.75×</option><option value="1" selected>1×</option>
           <option value="1.25">1.25×</option><option value="1.5">1.5×</option>

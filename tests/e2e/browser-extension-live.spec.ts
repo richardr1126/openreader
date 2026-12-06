@@ -130,7 +130,9 @@ test(`the installed extension saves into the real reader with playback ${playbac
         const startHere = controls.getByRole('button', { name: 'Play', exact: true });
         const followHere = controls.getByRole('button', { name: 'Follow narration' });
         const returnHere = controls.getByRole('button', { name: 'Return to narration' });
-        const highlighted = () => approval.evaluate(() => CSS.highlights.has('openreader-canonical-word'));
+        const highlighted = () => approval.evaluate(() =>
+          (CSS.highlights.get('openreader-canonical-word')?.size ?? 0) > 0
+          && (CSS.highlights.get('openreader-canonical-segment')?.size ?? 0) > 0);
         // Chromium may already have autoplayed, in which case the Play
         // button is named Pause. Don't wait for Play to exist in that case.
         await expect.poll(async () => await highlighted()

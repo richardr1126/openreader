@@ -49,7 +49,15 @@ const importReceipt = () => ({
 });
 const importEvent = status => 'event: snapshot\nid: ' + (status === 'succeeded' ? 2 : 1) + '\ndata: ' +
   JSON.stringify({ snapshot: { opId: operationId, status } }) + '\n\n';
-const prose = 'The lighthouse stood at the edge of the valley. We walked slowly while the sun went down. '.repeat(10);
+const articleParagraphs = [
+  'The lighthouse stood at the edge of the valley. We walked slowly while the sun went down. '.repeat(5).trim(),
+  'After that, the water was calm again. We could see straight through to the rocks below. '.repeat(5).trim(),
+];
+const articleTimeline = articleParagraphs.map((text, ordinal) => ({
+  ordinal, startMs: ordinal * 12_000, endMs: (ordinal + 1) * 12_000, durationMs: 12_000,
+  durationSource: 'exact', audioState: 'ready',
+  alignment: { words: [{ charStart: 0, charEnd: text.indexOf(' '), startSec: 0, endSec: 12 }] },
+}));
 const origin = () => 'http://127.0.0.1:' + server.address().port;
 const response = (res, body, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 const server = createServer(async (req, res) => {
@@ -78,7 +86,7 @@ const server = createServer(async (req, res) => {
     return response(res, { access_token: 'token-fixture', refresh_token: 'refresh-fixture', expires_in: 900, scope: grant });
   }
   if (pathname === '/article') {
-    return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Coast chapter</title><nav>Do not save navigation</nav><article><h1>Coast chapter</h1><p>' + prose + '</p></article>');
+    return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Coast chapter</title><nav>Do not save navigation</nav><article><h1>Coast chapter</h1><p>' + articleParagraphs.join(' ') + '</p></article>');
   }
   if (pathname === '/html/fixture') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>Saved chapter</h1>');
   if (pathname === '/app') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>OpenReader library</h1>');
@@ -161,7 +169,7 @@ const server = createServer(async (req, res) => {
       if (preparationReads === 1) return response(res, { status: 'pending', operationId: preparationOp,
         eventTicket: { operationId: preparationOp, url: origin() + preparationPath + '?token=initial-preparation' } }, 202);
       return response(res, { status: 'ready', planId: 'article-plan', planSignature: 'article-signature',
-        segments: [{ ordinal: 0, text: prose.trim() }] });
+        segments: articleParagraphs.map((text, ordinal) => ({ ordinal, text })) });
     }
     if (!capturedArticle[2]) return response(res, { ...item, id: capturedArticle[1], name: 'Coast chapter.md' });
   }
@@ -173,8 +181,7 @@ const server = createServer(async (req, res) => {
         audioUrl: origin() + audioPath + (articleSessions === 1 ? '?token=expired' : '?token=renewed') }, 202);
     }
     if (articleSession[1] === 'timeline') return response(res, { sessionId: 'article-session',
-      status: 'running', durationMs: 24_000, segments: [{ ordinal: 0, startMs: 0, endMs: 24_000,
-        durationMs: 24_000, durationSource: 'exact', audioState: 'ready' }] });
+      status: 'running', durationMs: 24_000, segments: articleTimeline });
     const cursor = JSON.parse(Buffer.concat(parts).toString());
     if (holdVoicePause && cursor.playbackActive === false) {
       holdVoicePause = false;
@@ -396,15 +403,26 @@ try {
   const returnToNarration = articleControls.getByRole('button', { name: 'Return to narration' });
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await expect(returnToNarration).toBeHidden();
+  const highlightLayers = () => approval.evaluate(() => {
+    const segment = CSS.highlights.get('openreader-canonical-segment');
+    const word = CSS.highlights.get('openreader-canonical-word');
+    const firstText = rangeSet => [...(rangeSet ?? [])][0]?.toString() ?? '';
+    const paragraph = document.querySelector('article p');
+    const decoration = getComputedStyle(paragraph, '::highlight(openreader-canonical-word)').textDecorationLine;
+    return { segment: firstText(segment), word: firstText(word), higherWord: word?.priority > segment?.priority, decoration };
+  });
+  await expect.poll(highlightLayers).toEqual({
+    segment: articleParagraphs[0], word: 'The', higherWord: true, decoration: 'none',
+  });
   await approval.locator('body').dispatchEvent('wheel', { deltaY: 450 });
   await expect(follow).toHaveAttribute('aria-pressed', 'false');
   await expect(returnToNarration).toBeVisible();
-  await expect(returnToNarration).toBeDisabled(); // Fixture has no generated word yet.
+  await expect(returnToNarration).toBeEnabled();
   await follow.focus();
   await follow.press('Enter');
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await expect(returnToNarration).toBeHidden();
-  await expect(articleControls.locator('#status-label')).toHaveText('Loading highlights…');
+  await expect(articleControls.locator('#status-label')).toHaveText('alloy');
   assert.equal(preparationReads, 2, 'on disconnect, a fresh ready response continues into mapping');
   assert.equal(preparationConnections, 1, 'the expired SSE URL is not reused');
   assert.ok(expiredAudioRequests >= 1 && renewedAudioRequests >= 1, 'audio reopens with the renewed URL');
@@ -461,9 +479,37 @@ try {
   assert.equal(articleVoice, null);
   assert.equal(voiceWrites, 2);
   releaseVoicePause();
-  await expect(articleControls.locator('#status-label')).toHaveText('Loading highlights…');
+  await expect(articleControls.locator('#status-label')).toHaveText('alloy');
   assert.equal(articleSessions, 2, 'the latest voice change resumes once with the original play intent');
-  await articleControls.getByRole('button', { name: 'Pause', exact: true }).click();
+  await approval.bringToFront();
+  await articleControls.getByRole('button', { name: 'Pause', exact: true }).press('Enter');
+  await expect(articleControls.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  const back = articleControls.getByRole('button', { name: 'Skip backward', exact: true });
+  const next = articleControls.getByRole('button', { name: 'Skip forward', exact: true });
+  await expect(back).toBeDisabled();
+  await next.focus();
+  await next.press('Enter');
+  await expect(articleControls.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect(next).toBeDisabled();
+  await expect.poll(async () => {
+    const { segment, word } = await highlightLayers();
+    return { segment, word };
+  }).toEqual({ segment: articleParagraphs[1], word: '' });
+  await articleControls.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+  await expect.poll(async () => {
+    const { segment, word } = await highlightLayers();
+    return { segment, word };
+  }).toEqual({ segment: articleParagraphs[1], word: 'After' });
+  await back.focus();
+  await back.press('Enter');
+  await expect.poll(async () => (await highlightLayers()).segment).toBe(articleParagraphs[0]);
+  assert.equal(articleSessions, 2, 'paused and playing skips stay in the same worker session');
+  await articleControls.getByRole('button', { name: 'Close player' }).press('Enter');
+  await expect(approval.locator('iframe[title="OpenReader on-page player"]')).toHaveCount(0);
+  await expect.poll(async () => {
+    const { segment, word } = await highlightLayers();
+    return { segment, word };
+  }).toEqual({ segment: '', word: '' });
 
   console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump, PDF upload event-driven import resume, and document voice apply/reset with shared light/dark pickers passed.');
 } catch (error) {

@@ -53,11 +53,35 @@ function matchPlan(source, segments, useAudioNormalization) {
     cursor = end;
     while (/\s/u.test(article[cursor] ?? '')) cursor += 1;
   }
+  function projectBlock(block, from, to, makeRange) {
+    const localFrom = from - starts[block], localTo = to - starts[block];
+    const mapped = blocks[block].mapped;
+    return makeRange(block, mapped ? mapped[localFrom].pos : localFrom,
+      mapped ? mapped[localTo - 1].endPos : localTo);
+  }
   return {
     firstOrdinal: matches.keys().next().value ?? null,
     lastOrdinal: [...matches.keys()].at(-1) ?? null,
     count: matches.size,
     covered: cursor === article.length,
+    rangesForSegment(ordinal) {
+      const match = matches.get(ordinal);
+      if (!match) return [];
+      const ranges = [];
+      const end = match.at + match.text.length;
+      for (let block = starts.findLastIndex(start => start <= match.at);
+        block >= 0 && block < blocks.length && starts[block] < end; block++) {
+        const from = Math.max(match.at, starts[block]);
+        const to = Math.min(end, starts[block] + blocks[block].length);
+        if (from >= to) continue;
+        const range = projectBlock(block, from, to, source.rangeForText);
+        // Re-check DOM text in every mapped block. Don't partially paint a
+        // changed segment or reach into content between retained blocks.
+        if (!range) return [];
+        ranges.push(range);
+      }
+      return ranges;
+    },
     rangeForWord(ordinal, charStart, charEnd) {
       const match = matches.get(ordinal);
       if (!match || !Number.isInteger(charStart) || !Number.isInteger(charEnd)
@@ -69,10 +93,7 @@ function matchPlan(source, segments, useAudioNormalization) {
       const to = match.at + last + 1;
       const block = starts.findLastIndex(start => start <= from);
       if (block < 0 || to > starts[block] + blocks[block].length) return null;
-      const localFrom = from - starts[block], localTo = to - starts[block];
-      const mapped = blocks[block].mapped;
-      return source.rangeForWord(block, mapped ? mapped[localFrom].pos : localFrom,
-        mapped ? mapped[localTo - 1].endPos : localTo);
+      return projectBlock(block, from, to, source.rangeForWord);
     },
   };
 }

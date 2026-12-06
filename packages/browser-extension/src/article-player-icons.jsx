@@ -1,12 +1,14 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ChevronUpDownIcon, CrosshairIcon, ExternalLinkIcon, PauseIcon, PlayIcon, ReturnIcon, SpeedometerIcon, XIcon,
+  ChevronUpDownIcon, CrosshairIcon, ExternalLinkIcon, PauseIcon, PlayIcon, ReturnIcon, SkipBackwardIcon, SkipForwardIcon, SpeedometerIcon, XIcon,
 } from '../../../src/components/icons/Icons';
 
 export function mountArticlePlayerIcons() {
   const icons = {
     play: <><PlayIcon className="play-icon" /><PauseIcon className="pause-icon" /></>,
+    skipBackward: <SkipBackwardIcon />,
+    skipForward: <SkipForwardIcon />,
     speed: <SpeedometerIcon />,
     speedChevron: <ChevronUpDownIcon />,
     follow: <CrosshairIcon />,

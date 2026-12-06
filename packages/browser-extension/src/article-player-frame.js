@@ -9,6 +9,8 @@ import './article-player-frame.css';
 const browser = globalThis.browser ?? globalThis.chrome;
 const audio = new Audio();
 const listen = document.querySelector('#listen');
+const skipBackward = document.querySelector('#skip-backward');
+const skipForward = document.querySelector('#skip-forward');
 const status = document.querySelector('[role="status"]');
 const statusLabel = document.querySelector('#status-label');
 const statusDetail = document.querySelector('#status-detail');
@@ -23,7 +25,7 @@ let followRevision = 0, following = true;
 let preparationEpoch = 0;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
 let writes = Promise.resolve(), heartbeat, stopPreparing;
-let recovery, recoveryUsed = false, lastMediaTime = 0;
+let recovery, recoveryUsed = false, lastMediaTime = 0, pendingStartOrdinal;
 let lastFrameAt, lastFrameMediaTime, wakeSync, advancedAcrossFrameGap = false;
 const DISPLAY_GAP_MS = 1000;
 const ACTIVE_FRAME_MS = 250;
@@ -124,14 +126,14 @@ function projectCurrentAudio() {
     const changed = ordinal !== hit.segment.ordinal;
     ordinal = hit.segment.ordinal;
     if (ordinal > mapping.lastOrdinal) { void pause('Finished'); return; }
-    if (changed) void cursor().catch(() => {});
+    if (changed) { updateSkipButtons(); void cursor().catch(() => {}); }
     const word = hit.wordIndex == null ? null : hit.segment.alignment?.words?.[hit.wordIndex];
     const found = word && Number.isInteger(word.charStart) && Number.isInteger(word.charEnd)
       ? { ordinal, start: word.charStart, end: word.charEnd } : null;
-    const key = JSON.stringify(found);
+    const key = JSON.stringify([ordinal, found]);
     if (key !== displayed) {
       displayed = key;
-      void request('word', { word: found }).then(result => {
+      void request('word', { ordinal, word: found }).then(result => {
         returnButton.disabled = !result.matched;
         updateFollowing(result);
       }).catch(() => {});
@@ -215,8 +217,10 @@ async function prepare(position, epoch = preparationEpoch, readyPlan) {
   const row = grid.segments.find(segment => segment.ordinal === ordinal);
   if (!row) throw new Error('The reading position is missing from the playback timeline.');
   if (!current()) return;
+  pendingStartOrdinal = undefined;
   setMediaSource(row);
   listen.disabled = false;
+  updateSkipButtons();
   voiceChangePosition = undefined;
   if (!position || position.playing) play();
   else announce(voiceName || 'Paused', 'Paused.');
@@ -232,6 +236,7 @@ function changeVoice(changes) {
   preparing = preparing.catch(() => {}).then(async () => {
     if (stopped || epoch !== preparationEpoch) return;
     listen.disabled = true;
+    updateSkipButtons();
     await pause('Changing voice…');
     if (stopped || epoch !== preparationEpoch) return;
     stopPreparing?.();
@@ -240,11 +245,60 @@ function changeVoice(changes) {
     grid = undefined;
     displayed = '';
     returnButton.disabled = true;
-    void request('word', { word: null }).catch(() => {});
+    void request('word', { ordinal: null, word: null }).catch(() => {});
     audio.removeAttribute('src');
     audio.load();
     await prepare(position, epoch);
   }).catch(error => { if (epoch === preparationEpoch) failed(error); });
+}
+
+function skipTarget(direction) {
+  if (!grid || !session || !mapping || listen.disabled || stopped) return null;
+  const projected = canPaint() && !buffering ? projectionAt(audio.currentTime).segment?.ordinal : undefined;
+  const current = projected ?? ordinal;
+  const index = grid.segments.findIndex(row => row.ordinal === current);
+  const target = index < 0 ? null : grid.segments[index + direction];
+  return target && target.ordinal >= mapping.firstOrdinal && target.ordinal <= mapping.lastOrdinal ? target : null;
+}
+
+function updateSkipButtons() {
+  skipBackward.disabled = !skipTarget(-1);
+  skipForward.disabled = !skipTarget(1);
+}
+
+function skip(direction) {
+  const target = skipTarget(direction);
+  if (!target) return;
+  const active = wantsPlay;
+  recovery?.abort();
+  recovery = undefined;
+  wakeSync = undefined;
+  cancelAnimationFrame(raf);
+  ordinal = target.ordinal;
+  pendingStartOrdinal = target.ordinal;
+  // Preview the destination sentence while paused, without marking a word
+  // spoken. Active playback will replace this with the audio clock's word.
+  displayed = '';
+  returnButton.disabled = true;
+  const selected = ordinal;
+  const selectedSession = session;
+  void request('word', { ordinal: selected, word: null }).then(result => {
+    if (!stopped && session === selectedSession && ordinal === selected && !wantsPlay
+      && pendingStartOrdinal === selected) {
+      returnButton.disabled = !result.matched;
+      updateFollowing(result);
+    }
+  }).catch(() => {});
+  if (active) {
+    // The click still supplies Safari's user activation. Play reopens the
+    // canonical worker media at the selected row without creating a session.
+    audio.pause();
+    play();
+  } else {
+    announce(voiceName || 'Paused', 'Paused.');
+    void cursor(false).catch(() => {});
+  }
+  updateSkipButtons();
 }
 
 function setMediaSource(row) {
@@ -302,6 +356,7 @@ async function pause(message = 'Paused', detail = '') {
   listen.dataset.playing = 'false';
   listen.setAttribute('aria-label', 'Play');
   listen.title = 'Play';
+  updateSkipButtons();
   announce(message, detail);
   await cursor(false).catch(() => {});
 }
@@ -314,6 +369,17 @@ function failed(error) {
 }
 
 function play() {
+  if (pendingStartOrdinal !== undefined) {
+    const row = grid?.segments.find(segment => segment.ordinal === pendingStartOrdinal);
+    if (!row) return;
+    try {
+      setMediaSource(row);
+      pendingStartOrdinal = undefined;
+    } catch (error) {
+      failed(error);
+      return;
+    }
+  }
   const attempt = ++playbackAttempt;
   recoveryUsed = false;
   wantsPlay = true;
@@ -364,6 +430,8 @@ audio.addEventListener('ended', () => { void pause('Finished'); });
 audio.addEventListener('waiting', () => { if (wantsPlay) { buffering = true; announce('Buffering audio…'); } });
 audio.addEventListener('error', () => { if (wantsPlay) refresh.request(); });
 listen.addEventListener('click', () => { if (wantsPlay) void pause(); else play(); });
+skipBackward.addEventListener('click', () => skip(-1));
+skipForward.addEventListener('click', () => skip(1));
 function updateFollowing(state) {
   if (!state || state.revision < followRevision) return;
   followRevision = state.revision;

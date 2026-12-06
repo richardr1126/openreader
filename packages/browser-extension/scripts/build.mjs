@@ -21,18 +21,19 @@ for (const browser of browsers) {
     'import.meta.env.OPENREADER_BROWSER_OAUTH_TEST': JSON.stringify(process.env.OPENREADER_BROWSER_OAUTH_TEST ?? ''),
   } };
   common.resolve = { alias: { '@': resolve(root, '../../src') } };
+  // All extension entry points are already client-rendered. Next and
+  // Headless UI's RSC boundary markers don't apply to these browser bundles.
+  function onwarn(warning, warn) {
+    if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && warning.message.includes('"use client"')) return;
+    warn(warning);
+  }
   await build({ ...common, build: { outDir, emptyOutDir: false, target: 'safari18', rollupOptions: {
     input: { popup: resolve(root, 'index.html'), articlePlayer: resolve(root, 'article-player.html') },
-    // The popup is always client-rendered. Shared app components and
-    // Headless UI's RSC boundary markers don't apply to this bundle.
-    onwarn(warning, warn) {
-      if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && warning.message.includes('"use client"')) return;
-      warn(warning);
-    },
+    onwarn,
   } } });
   for (const entry of ['capture', 'background', 'article-playback-content']) {
     await build({ ...common, build: {
-      outDir, emptyOutDir: false, target: 'safari18',
+      outDir, emptyOutDir: false, target: 'safari18', rollupOptions: { onwarn },
       lib: { entry: resolve(root, 'src', entry + '.js'), name: 'OpenReader' + entry.replaceAll('-', '_'), formats: ['iife'], fileName: () => entry + '.js' },
     } });
   }
