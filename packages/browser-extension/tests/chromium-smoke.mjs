@@ -17,6 +17,20 @@ const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 manifest.host_permissions = ['http://127.0.0.1/*'];
 await writeFile(manifestPath, JSON.stringify(manifest));
 let grant = '', approved = false, captured, playback = 'paused', uploaded = 0;
+const receiptId = 'ed86be9b-eb27-4d4d-af51-8706e68ca6da';
+const operationId = '3031e6ad-2b4b-4d08-b0bd-bfc3cb460a12';
+const importStatusUrl = '/api/v1/uploads/' + receiptId;
+const importEventsPath = '/v1/operations/' + operationId + '/events';
+const importStreams = new Set();
+const readerStreams = new Set();
+let readerSnapshotReads = 0;
+let pendingSubmissions = 0, importStatusReads = 0, importStreamCount = 0, importFinished = false;
+const importReceipt = () => ({
+  id: receiptId, statusUrl: importStatusUrl, operationId, status: importFinished ? 'ready' : 'processing',
+  document: importFinished ? { id: 'fixture', type: 'html', name: 'Converted fixture.docx', webUrl: origin() + '/html/fixture' } : null,
+});
+const importEvent = status => 'event: snapshot\nid: ' + (status === 'succeeded' ? 2 : 1) + '\ndata: ' +
+  JSON.stringify({ snapshot: { opId: operationId, status } }) + '\n\n';
 const prose = 'The lighthouse stood at the edge of the valley. We walked slowly while the sun went down. '.repeat(10);
 const origin = () => 'http://127.0.0.1:' + server.address().port;
 const response = (res, body, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
@@ -50,6 +64,25 @@ const server = createServer(async (req, res) => {
   }
   if (pathname === '/html/fixture') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>Saved chapter</h1>');
   if (pathname === '/app') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>OpenReader library</h1>');
+  if (pathname === importEventsPath && req.url?.includes('token=fixture-worker')) {
+    if (req.headers.authorization) return res.writeHead(400).end('Unexpected API credential');
+    importStreamCount++;
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+    if (importFinished) return res.end(importEvent('succeeded'));
+    importStreams.add(res);
+    res.on('close', () => importStreams.delete(res));
+    res.write(importEvent('running'));
+    return;
+  }
+  if (pathname === '/v1/reader-state/stream') {
+    assert.equal(req.headers.authorization, undefined);
+    assert.equal(new URL(req.url, origin()).searchParams.get('token'), 'reader-fixture');
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*' });
+    res.write(': ready\n\n');
+    readerStreams.add(res);
+    res.on('close', () => readerStreams.delete(res));
+    return;
+  }
   if (req.headers.authorization !== 'Bearer token-fixture') return response(res, { error: { code: 'UNAUTHORIZED', message: 'Sign in.' } }, 401);
   if (pathname === '/api/v1/me') return response(res, { id: 'fixture-user' });
   if (pathname === '/api/v1/folders') return response(res, { data: [{ id: 'folder', name: 'Test folder' }], nextCursor: null });
@@ -62,12 +95,30 @@ const server = createServer(async (req, res) => {
   }
   if (pathname === '/api/v1/documents' && req.method === 'POST') {
     captured = JSON.parse(Buffer.concat(parts).toString());
+    if (captured.source?.type === 'url' && captured.source.url.endsWith('/pending-conversion.docx')) {
+      pendingSubmissions++;
+      return response(res, importReceipt(), 202);
+    }
     return response(res, { id: 'fixture', type: 'html', name: captured.name }, 201);
+  }
+  if (pathname === importStatusUrl) {
+    importStatusReads++;
+    return response(res, importReceipt());
+  }
+  if (pathname === importStatusUrl + '/event-ticket' && form.size === 0 &&
+      new URL(req.url, origin()).searchParams.get('opId') === operationId) {
+    return response(res, { operationId, url: origin() + importEventsPath + '?token=fixture-worker' });
   }
   const item = { id: 'fixture', type: 'html', name: captured?.name ?? 'Coast chapter.md', webUrl: origin() + '/html/fixture' };
   if (pathname === '/api/v1/documents') return response(res, { data: [{ ...item, name: 'Legacy unsorted row' }], nextCursor: null });
   if (pathname === '/api/v1/documents/fixture') return response(res, item);
-  if (pathname === '/api/v1/reader') return response(res, { open: 'reader', source: 'live', document: item, playback, webUrl: item.webUrl });
+  if (pathname === '/api/v1/reader/event-ticket') return response(res, {
+    url: origin() + '/v1/reader-state/stream?token=reader-fixture',
+  });
+  if (pathname === '/api/v1/reader') {
+    readerSnapshotReads++;
+    return response(res, { open: 'reader', source: 'live', document: item, playback, webUrl: item.webUrl });
+  }
   if (pathname === '/api/v1/reader/commands') {
     playback = JSON.parse(Buffer.concat(parts).toString()).type === 'play' ? 'playing' : 'paused';
     return response(res, { outcome: 'done', webUrl: null });
@@ -102,9 +153,10 @@ try {
   await popup.getByText('CODE-ABCD').waitFor({ timeout: 10000 });
   const [approval] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Open approval page' }).click()]);
   await approval.getByRole('button', { name: 'Approve fixture' }).click();
+  const tabs = popup.getByRole('navigation', { name: 'Extension sections' });
+  await tabs.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 18000 });
   await popup.getByRole('heading', { name: 'Save to OpenReader' }).waitFor({ timeout: 18000 });
   assert.equal(grant, 'documents:read documents:write offline_access');
-  const tabs = popup.getByRole('navigation', { name: 'Extension sections' });
   const modes = popup.getByRole('group', { name: 'What to save' });
   for (const [colorScheme, text, fill] of [
     ['light', 'rgb(255, 255, 255)', 'rgb(239, 68, 68)'],
@@ -149,6 +201,7 @@ try {
   const sourceTab = await worker.evaluate(async url => (await chrome.tabs.query({ url: url + '/*' })).find(t => t.url === url + '/article')?.id, origin());
   await worker.evaluate(id => chrome.tabs.update(id, { active: true }), sourceTab);
   await popup.reload();
+  await tabs.getByRole('button', { name: 'Save', exact: true }).click();
   await popup.getByRole('button', { name: /Preview and edit/ }).click();
   assert.match(await popup.getByRole('textbox', { name: 'Text to save' }).inputValue(), /lighthouse/);
   const folderPicker = popup.getByRole('combobox', { name: 'Folder' });
@@ -172,7 +225,7 @@ try {
   assert.equal(captured.source.type, 'text');
   assert.match(captured.source.text, /Original page/);
   assert.doesNotMatch(captured.source.text, /Do not save navigation/);
-  await popup.getByRole('button', { name: 'Now Reading' }).click();
+  await popup.getByRole('button', { name: 'OpenReader tab', exact: true }).click();
   await popup.getByRole('button', { name: 'Enable reader controls' }).click();
   await popup.getByText('CODE-ABCD').waitFor();
   const [controlApproval] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Open approval page' }).click()]);
@@ -180,13 +233,21 @@ try {
   const play = popup.getByRole('button', { name: 'Play', exact: true });
   await play.waitFor({ timeout: 18000 });
   assert.match(grant, /reader:control/);
-  await play.click();
-  await popup.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect.poll(() => readerStreams.size).toBe(1);
+  await expect.poll(() => readerSnapshotReads).toBeGreaterThanOrEqual(2);
+  const readsBeforeChange = readerSnapshotReads;
+  playback = 'playing'; // Started from the reader, not from the popup.
+  for (const stream of readerStreams) stream.write('event: changed\ndata: {}\n\n');
+  const pause = popup.getByRole('button', { name: 'Pause', exact: true });
+  await expect(pause).toBeVisible();
+  assert.equal(readerSnapshotReads, readsBeforeChange + 1);
+  await pause.click();
   await play.waitFor();
   assert.equal(playback, 'paused');
   await popup.getByRole('button', { name: 'Jump to Reader' }).click();
   assert.equal(await worker.evaluate(async () => (await chrome.tabs.query({ currentWindow: true, active: true }))[0].url), origin() + '/html/fixture');
   await popup.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => readerStreams.size).toBe(0);
   await popup.getByRole('button', { name: 'PDF', exact: true }).click();
   await popup.getByLabel('Or choose a PDF file').setInputFiles(
     resolve(dirname(fileURLToPath(import.meta.url)), '../../../tests/files/sample.pdf'),
@@ -195,7 +256,31 @@ try {
   await popup.getByText('Saved to your library.', { exact: true }).waitFor();
   assert.ok(uploaded > 0);
   assert.equal(captured.source.type, 'upload');
-  console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump and upload a PDF passed.');
+
+  await popup.getByRole('button', { name: 'Link', exact: true }).click();
+  await popup.getByRole('textbox', { name: 'Web URL' }).fill(origin() + '/pending-conversion.docx');
+  await popup.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await expect(popup.getByText('Preparing your document…', { exact: true })).toBeVisible();
+  await expect.poll(() => importStreamCount).toBe(1);
+  assert.equal(importStatusReads, 0);
+  await popup.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(popup.getByRole('button', { name: 'Change connection' })).toBeDisabled();
+  await expect(popup.getByRole('button', { name: 'Sign out here' })).toBeDisabled();
+
+  await popup.close();
+  popup = await context.newPage();
+  await popup.goto(popupUrl);
+  await expect(popup.getByText('Preparing your document…', { exact: true })).toBeVisible();
+  await expect.poll(() => importStreamCount).toBe(2);
+  assert.equal(importStatusReads, 1); // One lookup to resume, not interval polling.
+  assert.equal(pendingSubmissions, 1);
+  importFinished = true;
+  for (const stream of importStreams) stream.end(importEvent('succeeded'));
+  await expect(popup.getByText('Saved to your library.', { exact: true })).toBeVisible();
+  await expect(popup.getByRole('button', { name: 'Open saved document' })).toBeVisible();
+  assert.equal(importStatusReads, 2); // One terminal lookup resolves the real document.
+  assert.equal(pendingSubmissions, 1);
+  console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump, PDF upload and event-driven import resume passed.');
 } catch (error) {
   if (popup) console.error('Popup at failure:', (await popup.locator('body').innerText().catch(() => '')).slice(0, 1500));
   throw error;

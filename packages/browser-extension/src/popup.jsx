@@ -2,7 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DEFAULT_ORIGIN, readerControls } from './api.js';
 import { createImport } from './capture-model.js';
-import { activeCapture, connect, isPreview, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, uploadPdf } from './browser.js';
+import { finishImport } from './import-progress.js';
+import { subscribeOperationEvents } from '../../../src/lib/client/api/operation-events';
+import { activeCapture, activePlaybackArticle, connect, isPreview, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, startPagePlayback, uploadPdf } from './browser.js';
+import { watchReaderState } from './reader-state-stream.js';
 import { ChevronUpDownIcon, PlayIcon, PauseIcon } from '../../../src/components/icons/Icons';
 import './popup.css';
 
@@ -23,11 +26,25 @@ function Icon({ name }) {
   return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">{paths[name]}</svg>;
 }
 
+function FolderPicker({ value, onChange, folders }) {
+  return <label>Folder
+    <span className="folder-picker">
+      <select value={value} onChange={event => onChange(event.target.value)}>
+        <option value="">Library</option>
+        {folders.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+      <ChevronUpDownIcon aria-hidden="true" />
+    </span>
+  </label>;
+}
+
 function Popup() {
   const [session, setSession] = useState(null);
   const [origin, setOrigin] = useState(DEFAULT_ORIGIN);
   const [screen, go] = useState(null);
   const [capture, setCapture] = useState(null);
+  const [article, setArticle] = useState(null);
+  const [activeArticle, setActiveArticle] = useState(null);
   const [mode, setMode] = useState('article');
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
@@ -39,9 +56,14 @@ function Popup() {
   const [pdfFile, setPdfFile] = useState(null);
   const [pdfPermission, setPdfPermission] = useState(null);
   const [saved, setSaved] = useState(null);
+  const [pendingImport, setPendingImport] = useState(null);
+  const importWatch = useRef(null);
+  const savingImport = useRef(false);
+  useEffect(() => () => importWatch.current?.abort(), []);
   const [recentlyAdded, setRecentlyAdded] = useState(null);
   const [readerResult, setReader] = useState(null);
   const readerRequest = useRef(0);
+  const listenOnPageButton = useRef(null);
   const captureEdits = useRef({});
   const captureRequest = useRef(null);
   const [busy, setBusy] = useState('');
@@ -50,7 +72,6 @@ function Popup() {
 
   const switchScreen = name => {
     go(name); setProblem(''); setNotice(''); setPdfPermission(null);
-    if (name === 'save' || name === 'reader') void preferredScreen(name).catch(() => {});
   };
   const run = async (label, fn) => {
     setBusy(label); setProblem(''); setNotice('');
@@ -118,22 +139,49 @@ function Popup() {
   const accountId = session?.accountId ?? null;
   const connectionId = session?.connectionId ?? null;
   const readerKey = JSON.stringify([instance, accountId, connectionId]);
+  useEffect(() => {
+    if (screen !== 'listen' || !session?.connected || session.pending) return;
+    let current = true;
+    setArticle(null); setActiveArticle(null);
+    activePlaybackArticle(instance).then(value => { if (current) setArticle(value); })
+      .catch(() => { if (current) setArticle({}); });
+    rpc('articlePlaybackStatus').then(value => { if (current) setActiveArticle(value); }).catch(() => {});
+    return () => { current = false; };
+  }, [screen, session?.connected, Boolean(session?.pending), instance, connectionId]);
   const reader = readerResult?.key === readerKey ? readerResult.value : null;
-  async function loadReader() {
+  async function loadReader(sharedOnly = false) {
     const id = ++readerRequest.current;
-    setReader(null);
     try {
-      const value = await rpc('reader', { origin: instance, accountId, connectionId });
+      const value = await rpc('reader', { origin: instance, accountId, connectionId, sharedOnly });
       if (id === readerRequest.current) setReader({ key: readerKey, value });
     } catch (error) {
-      if (id === readerRequest.current) throw error;
+      if (id !== readerRequest.current) return;
+      // Invalidation cannot turn into an automatic sharing prompt or leave
+      // a just-unshared book displayed. The manual/initial path can still ask.
+      if (sharedOnly && [403, 404].includes(error.status)) { setReader(null); return; }
+      throw error;
     }
   }
   useEffect(() => {
     if (screen !== 'reader' || !session?.readerEnabled || session.pending) return;
     let active = true;
+    let running = false;
+    let pending = false;
+    async function refreshLive() {
+      if (!active) return;
+      if (running) { pending = true; return; }
+      running = true;
+      try { await loadReader(true); } catch { /* manual refresh can report errors */ }
+      finally {
+        running = false;
+        if (pending) { pending = false; void refreshLive(); }
+      }
+    }
+    const stop = watchReaderState(() => rpc('readerEventTicket', { origin: instance, accountId, connectionId }), refreshLive);
+    // Initial discovery can be waiting for a sharing choice; never block a
+    // newer push-triggered read behind that potentially long request.
     loadReader().catch(error => { if (active) setProblem(errorText(error)); });
-    return () => { active = false; readerRequest.current++; };
+    return () => { active = false; stop(); readerRequest.current++; };
   }, [screen, session?.readerEnabled, Boolean(session?.pending), readerKey]);
 
   const canListRecent = session?.connected && !session.pending && screen === 'save' && !!accountId;
@@ -154,33 +202,108 @@ function Popup() {
     setProblem(''); setNotice(''); setSaved(null);
   }
   const link = target => run('open', () => openInstance(instance, target));
-  const start = (address, readerMode) => run('connect', async () => {
-    const result = await connect(address, readerMode);
-    setSession(result);
-    setFolder('');
-    setSaved(null);
-  });
-  const commit = (listen, transfer) => run('save', async () => {
-    setPdfPermission(null);
-    let uploadId = null;
-    if (mode === 'pdf' && pdfFile) {
-      try {
-        uploadId = transfer ? await transfer() : await uploadPdf(session, pdfFile, title);
-      } catch (error) {
-        if (!error.authorizeUpload) throw error;
-        setPdfPermission({ error, file: pdfFile, title, connectionId, listen });
+  const importInProgress = () => Boolean(savingImport.current || importWatch.current);
+  const start = (address, readerMode) => {
+    if (importInProgress()) return;
+    return run('connect', async () => {
+      const result = await connect(address, readerMode);
+      setSession(result);
+      setFolder('');
+      setSaved(null);
+    });
+  };
+  const disconnect = () => {
+    if (importInProgress()) return;
+    return run('disconnect', async () => {
+      setSession(await rpc('disconnect'));
+      setReader(null);
+      setSaved(null);
+      switchScreen('save');
+    });
+  };
+  const importConnection = { origin: instance, accountId, connectionId };
+  async function followImport(receipt, checkFirst = false) {
+    const controller = new AbortController();
+    importWatch.current?.abort();
+    importWatch.current = controller;
+    setPendingImport(receipt.status === 'ready' || receipt.status === 'failed' ? null : receipt);
+    setNotice('Preparing your document…');
+    const readStatus = async id => {
+      const result = await rpc('importStatus', { ...importConnection, id }).catch(error => {
+        if (!controller.signal.aborted && [404, 410].includes(error.status)) setPendingImport(null);
+        throw error;
+      });
+      if (!controller.signal.aborted)
+        setPendingImport(result.status === 'ready' || result.status === 'failed' ? null : result);
+      return result;
+    };
+    try {
+      const current = checkFirst ? await readStatus(receipt.id) : receipt;
+      return await finishImport(current, {
+        readStatus,
+        readTicket: (id, operationId) => rpc('importTicket', { ...importConnection, id, operationId }),
+        subscribe: subscribeOperationEvents,
+        signal: controller.signal,
+      });
+    } finally {
+      if (importWatch.current === controller) importWatch.current = null;
+      if (!controller.signal.aborted) setNotice('');
+    }
+  }
+  function resumeImport(receipt) {
+    return run('save', async () => {
+      const document = await followImport(receipt, true);
+      setSaved(document);
+      setNotice('Saved to your library.');
+    });
+  }
+  useEffect(() => {
+    let current = true;
+    setPendingImport(null);
+    if (session?.connected && !session.pending) {
+      void rpc('pendingImport', { origin: instance, accountId, connectionId }).then(receipt => {
+        if (current && receipt && !savingImport.current && !importWatch.current) {
+          go('save');
+          void resumeImport(receipt);
+        }
+      }).catch(() => {});
+    }
+    return () => {
+      current = false;
+      importWatch.current?.abort();
+    };
+  }, [instance, accountId, connectionId, session?.connected, Boolean(session?.pending)]);
+  const commit = (listen, transfer) => {
+    if (savingImport.current || importWatch.current) return;
+    savingImport.current = true;
+    return run('save', async () => {
+      setPdfPermission(null);
+      let uploadId = null;
+      if (mode === 'pdf' && pdfFile) {
+        try {
+          uploadId = transfer ? await transfer() : await uploadPdf(session, pdfFile, title);
+        } catch (error) {
+          if (!error.authorizeUpload) throw error;
+          setPdfPermission({ error, file: pdfFile, title, connectionId, listen });
+          return;
+        }
+      }
+      const document = createImport({ mode: uploadId ? 'file' : mode, name: title, text: draft, url, folderId: folder, uploadId });
+      const submitted = await rpc('save', { document, origin: instance, accountId, connectionId });
+      const result = submitted.receipt ? await followImport(submitted.receipt, submitted.resumed) : submitted;
+      setSaved(result);
+      if (submitted.resumed) {
+        setNotice('Finished your earlier import. The new document was not submitted.');
         return;
       }
-    }
-    const document = createImport({ mode: uploadId ? 'file' : mode, name: title, text: draft, url, folderId: folder, uploadId });
-    const result = await rpc('save', { document, origin: instance, accountId, connectionId });
-    setSaved(result);
-    void preferredFolder(session, folder).catch(() => {});
-    if (listen) {
-      setNotice('Saved. Press Play in the reader to listen.');
-      await openInstance(instance, savedUrl(result));
-    } else setNotice('Saved to your library.');
-  });
+      void preferredFolder(session, folder).catch(() => {});
+      if (listen) {
+        await rpc('stopArticlePlayback');
+        setNotice('Saved. Press Play in the reader to listen.');
+        await openInstance(instance, savedUrl(result));
+      } else setNotice('Saved to your library.');
+    }).finally(() => { savingImport.current = false; });
+  };
   const control = () => run('reader', async () => {
     const command = reader?.playback === 'playing' ? 'pause' : 'play';
     const { outcome } = await rpc('command', { command, documentId: reader.document.id, origin: instance, accountId, connectionId });
@@ -190,7 +313,7 @@ function Popup() {
     } else if (outcome === 'done') {
       await loadReader();
     } else if (outcome === 'sent') {
-      setNotice('Command sent. Refresh to check playback.');
+      setNotice('Command sent. Waiting for the reader to update.');
     } else if (outcome === 'not_open') {
       setReader(null); setNotice('No shared reader is open.');
     } else {
@@ -221,11 +344,12 @@ function Popup() {
         {session?.connected && !connecting && <button className="quiet library-shortcut" aria-label="Open library" onClick={() => link('/app')}>Library <Icon name="launch" /></button>}
         {isPreview && <span className="badge">Preview</span>}
       </div>
-      <button className="quiet" onClick={() => switchScreen(screen === 'settings' ? 'save' : 'settings')}>{screen === 'settings' ? <><Icon name="back" /> Back</> : 'Settings'}</button>
+      <button className="quiet" onClick={() => switchScreen(screen === 'settings' ? 'listen' : 'settings')}>{screen === 'settings' ? <><Icon name="back" /> Back</> : 'Settings'}</button>
     </header>
     {session?.connected && screen !== 'settings' && <nav className="tabs" aria-label="Extension sections">
+      <button aria-current={screen === 'listen' ? 'page' : undefined} onClick={() => switchScreen('listen')}>Listen</button>
       <button aria-current={screen === 'save' ? 'page' : undefined} onClick={() => switchScreen('save')}>Save</button>
-      <button aria-current={screen === 'reader' ? 'page' : undefined} onClick={() => switchScreen('reader')}>Now Reading</button>
+      <button aria-current={screen === 'reader' ? 'page' : undefined} onClick={() => switchScreen('reader')}>OpenReader tab</button>
     </nav>}
     {(problem || session?.connectionProblem) && <div className="feedback error" role="alert">{problem || session.connectionProblem}</div>}
     {notice && <div className="feedback" role="status">{notice}</div>}
@@ -246,12 +370,46 @@ function Popup() {
       <p className="muted">Use OpenReader on the web or enter your own server address.</p>
       <form className="stack" onSubmit={event => { event.preventDefault(); start(origin, false); }}>
         <label>Instance URL<input autoComplete="url" type="url" required value={origin} onChange={event => setOrigin(event.target.value)} /></label>
-        <button className="primary" disabled={Boolean(busy)}>{busy === 'connect' ? 'Connecting…' : session.connected ? 'Change connection' : 'Connect'}</button>
+        <button className="primary" disabled={Boolean(busy) || importInProgress()}>{busy === 'connect' ? 'Connecting…' : session.connected ? 'Change connection' : 'Connect'}</button>
       </form>
       {session.connected && <div className="row">
         <button className="quiet" onClick={() => link('/app/settings?section=connected-apps')}>Connected apps <Icon name="launch" /></button>
-        <button onClick={() => run('disconnect', async () => { setSession(await rpc('disconnect')); setReader(null); setSaved(null); switchScreen('save'); })}>Sign out here</button>
+        <button disabled={Boolean(busy) || importInProgress()} onClick={disconnect}>Sign out here</button>
       </div>}
+    </section>}
+
+    {session?.connected && !connecting && screen === 'listen' && <section className="card stack" onKeyDownCapture={event => {
+      if (event.key !== 'Enter' || !event.altKey || event.metaKey || event.ctrlKey || event.shiftKey
+        || event.repeat || !listenOnPageButton.current || listenOnPageButton.current.disabled) return;
+      event.preventDefault();
+      listenOnPageButton.current.click();
+    }}>
+      <h1>Listen on this page</h1>
+      {activeArticle?.title && activeArticle.tabId !== article?.tabId && <div className="row">
+        <p className="muted">On-page player: {activeArticle.title}</p>
+        <button type="button" onClick={() => run('open', () => rpc('focusArticlePlayback'))}>Go to article tab</button>
+      </div>}
+      {!article ? <p className="muted" role="status">Checking this tab…</p> : article.readerTab ? <>
+        <p className="muted">You’re already in OpenReader. Use the OpenReader tab controls to play or pause there.</p>
+        <button type="button" onClick={() => switchScreen('reader')}>Control OpenReader tab</button>
+      </> : !article.article ? <>
+        <p className="muted">This page doesn’t have article text the extension can reliably highlight.</p>
+        <button type="button" onClick={() => switchScreen('save')}>Save and open in OpenReader</button>
+      </> : activeArticle?.tabId === article.tabId ? <p className="muted">Use the player on this page to play, pause, or jump to the spoken word.</p>
+      : !session.articleEnabled || !session.saveEnabled ? <>
+        <p className="muted">Allow saving and audio generation to listen here. Reader control isn’t required.</p>
+        <button className="primary" type="button" disabled={Boolean(busy)} onClick={() => start(instance, 'article')}>Enable on-page playback</button>
+      </> : <>
+        <p className="muted">{article.title} · Uses a real library document and highlights words on the original page.</p>
+        <FolderPicker value={folder} onChange={setFolder} folders={folders} />
+        <button ref={listenOnPageButton} aria-keyshortcuts="Alt+Enter" className="primary" type="button" disabled={Boolean(busy)} onClick={() => run('article', async () => {
+          const result = await startPagePlayback(article, session, folder || null);
+          if (!result?.supported) throw new Error('Could not open the player here. You can listen in OpenReader.');
+          setActiveArticle({ tabId: article.tabId, title: article.title });
+          void preferredFolder(session, folder).catch(() => {});
+          setNotice('Saved to OpenReader. The player is on the article page.');
+        })}><PlayIcon aria-hidden="true" />{busy === 'article' ? 'Saving…' : 'Save & play on this page'}</button>
+      </>}
     </section>}
 
     {session?.connected && !connecting && screen === 'save' && <section className="card stack">
@@ -291,7 +449,10 @@ function Popup() {
           <p className="muted" role="status">Allow access to {pdfPermissionRequest.error.uploadHost} to transfer this PDF.</p>
           <button className="primary" disabled={Boolean(busy)} onClick={allowPdfUpload}>Allow storage access and save</button>
         </div>}
-        {!pdfPermissionRequest && <div className="cta">
+        {pendingImport && <div className="cta">
+          <button disabled={Boolean(busy)} onClick={() => resumeImport(pendingImport)}>Check import status</button>
+        </div>}
+        {!pdfPermissionRequest && !pendingImport && <div className="cta">
           <button disabled={Boolean(busy) || !canSave} onClick={() => commit(false)}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
           <button className="primary" disabled={Boolean(busy) || !canSave} onClick={() => commit(true)}><PlayIcon aria-hidden="true" />Save &amp; Listen</button>
         </div>}
@@ -308,7 +469,7 @@ function Popup() {
     </section>}
 
     {session?.connected && !connecting && screen === 'reader' && <section className="card stack">
-      <h1>Now Reading</h1>
+      <h1>Control OpenReader tab</h1>
       {!session.readerEnabled ? <>
         <p className="muted">Connect reader controls to play or pause from here. This is optional and doesn’t affect saving.</p>
         <button className="primary" disabled={Boolean(busy)} onClick={() => start(instance, true)}>Enable reader controls</button>
@@ -324,7 +485,7 @@ function Popup() {
         <div className="row">
           <button className="primary" disabled={Boolean(busy)} onClick={() => run('open', () => reader?.webUrl
             ? openInstance(instance, reader.webUrl, true) : openExistingReader(instance))}>{reader?.webUrl ? 'Jump to Reader' : 'Open OpenReader'} <Icon name="launch" /></button>
-          <button disabled={Boolean(busy)} onClick={() => run('reader', loadReader)}>Refresh</button>
+          <button disabled={Boolean(busy)} onClick={() => run('reader', () => loadReader())}>Refresh</button>
         </div>
       </>}
     </section>}

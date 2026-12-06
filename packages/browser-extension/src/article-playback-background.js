@@ -1,0 +1,181 @@
+import { findOrSaveArticleDocument } from './article-document.js';
+import { instanceUrl } from './api.js';
+import { PLAYBACK_CURSOR_READ_LIMIT } from '../../../src/lib/client/tts/playback-control';
+
+const KEY = 'openreaderDocumentPlayback';
+const FRAME = 'article-player.html';
+
+/** The article tab renders ranges; only the extension frame receives worker URLs. */
+export function registerDocumentArticlePlayback(browser, apiCall, getConnection) {
+  const storage = browser.storage.session ?? browser.storage.local;
+  const active = async () => (await storage.get(KEY))[KEY] ?? null;
+  const toArticle = (tabId, message) => browser.tabs.sendMessage(tabId, message, { frameId: 0 });
+  let transitions = Promise.resolve();
+  const ordered = (job) => {
+    const next = transitions.then(job);
+    transitions = next.catch(() => {});
+    return next;
+  };
+  const pendingCursors = new Map();
+  const waitForCursor = owner => pendingCursors.get(owner.id)?.catch(() => {});
+  async function settle(owner, cursor) {
+    if (!owner.sessionId) return;
+    await waitForCursor(owner);
+    const current = await active();
+    const last = cursor ?? (current?.id === owner.id ? current.cursor : owner.cursor);
+    if (!last) return;
+    await apiCall('/documents/' + owner.documentId + '/playback/sessions/' + encodeURIComponent(owner.sessionId) + '/cursor',
+      { ...last, playbackActive: false }, owner.connection).catch(() => {});
+  }
+
+  async function stopCurrent() {
+    const owner = await active();
+    if (!owner) return;
+    await toArticle(owner.tabId, { type: 'openreader.document.stop', id: owner.id }).catch(() => {});
+    await settle(owner);
+    if ((await active())?.id === owner.id) await storage.remove(KEY);
+  }
+
+  const cleanupTab = tabId => void ordered(async () => {
+    const owner = await active();
+    if (owner?.tabId === tabId) await stopCurrent();
+  }).catch(() => {});
+  browser.tabs.onRemoved?.addListener(cleanupTab);
+  browser.tabs.onUpdated?.addListener((tabId, change) => {
+    if (change.status === 'loading') cleanupTab(tabId);
+  });
+
+  const methods = {
+    async articlePlaybackStatus() {
+      const owner = await active();
+      if (!owner) return {};
+      const current = await toArticle(owner.tabId, { type: 'openreader.document.status', id: owner.id }).catch(() => null);
+      return current?.active ? { tabId: owner.tabId, title: current.title } : {};
+    },
+    async focusArticlePlayback() {
+      const current = await methods.articlePlaybackStatus();
+      if (current.tabId === undefined) return false;
+      const tab = await browser.tabs.update(current.tabId, { active: true });
+      if (tab?.windowId !== undefined) await browser.windows?.update(tab.windowId, { focused: true }).catch(() => {});
+      return true;
+    },
+    startArticlePlayback: (message, sender) => {
+      if (sender.url !== browser.runtime.getURL('index.html')) return null;
+      return ordered(async () => {
+        const { tabId, article, origin, connectionId, accountId } = message;
+        if (!Number.isInteger(tabId)) throw new Error('Open the article first.');
+        const tab = await browser.tabs.get(tabId);
+        if (!tab.url || tab.url !== article?.url) throw new Error('This tab changed. Open the extension again.');
+        const prepared = await toArticle(tabId, { type: 'openreader.document.probe' }).catch(() => null);
+        if (!prepared?.supported) return { supported: false };
+        const connection = { origin, connectionId, accountId };
+        if ((await getConnection()).readerEnabled) {
+          const current = await apiCall('/reader?mode=shared-live', undefined, connection).catch(error => {
+            if (error.status === 404 || error.status === 403) return null;
+            throw error;
+          });
+          if (current?.source === 'live' && current.open === 'reader'
+              && (current.playback === 'playing' || current.playback === 'preparing')) {
+            const paused = await apiCall('/reader/commands', { type: 'pause', documentId: current.document.id }, connection);
+            if (!['done', 'not_open'].includes(paused.outcome)) {
+              throw new Error('Pause the OpenReader tab before starting playback here.');
+            }
+          }
+        }
+        // Both actions use the same library document. Existing copies keep
+        // their name, folder, article version and already-generated audio.
+        const { document } = await findOrSaveArticleDocument(article, {
+          get: id => apiCall('/documents/' + id, undefined, connection),
+          save: payload => apiCall('/documents', payload, connection),
+        });
+        await stopCurrent();
+        const owner = { id: crypto.randomUUID(), launch: crypto.randomUUID(), tabId, documentId: document.id, sessionId: null, connection };
+        await storage.set({ [KEY]: owner });
+        try {
+          const result = await toArticle(tabId, { type: 'openreader.document.mount', id: owner.id, launch: owner.launch });
+          if (!result?.supported) await storage.remove(KEY);
+          return result;
+        } catch (error) {
+          await storage.remove(KEY);
+          throw error;
+        }
+      });
+
+    },
+    stopArticlePlayback: () => ordered(stopCurrent),
+    async articleFrame(message, sender) {
+      // Safari and Chromium disagree on how a DOM MessagePort crosses this
+      // origin. Authenticate every request at the extension runtime instead.
+      // The URL fragment bootstraps only this rendered player; the private
+      // grant, account credentials and worker URLs never cross into the page.
+      if (sender.url?.split('#')[0] !== browser.runtime.getURL(FRAME)) return null;
+      const owner = await active();
+      if (!owner || owner.launch !== message.launch || (sender.tab?.id !== undefined && owner.tabId !== sender.tab.id)
+        || (message.intent !== 'connect' && owner.id !== message.id)) {
+        throw new Error('Open the extension to start this article.');
+      }
+      if (message.intent === 'connect') return { id: owner.id };
+      const base = '/documents/' + owner.documentId + '/playback';
+      if (message.intent === 'prepare') return apiCall(base + '/prepare', {}, owner.connection);
+      if (message.intent === 'openReader') {
+        const doc = await apiCall('/documents/' + owner.documentId, undefined, owner.connection);
+        await browser.tabs.create({ url: instanceUrl(doc.webUrl || '/app', owner.connection.origin) });
+        return true;
+      }
+      if (message.intent === 'map') {
+        return toArticle(owner.tabId, { type: 'openreader.document.map', id: owner.id, segments: message.segments });
+      }
+      if (message.intent === 'word') {
+        return toArticle(owner.tabId, { type: 'openreader.document.word', id: owner.id, word: message.word });
+      }
+      if (message.intent === 'close') return ordered(async () => {
+        if ((await active())?.id !== owner.id) return true;
+        // Close the UI immediately. The worker pause is settled in the
+        // background after any earlier in-flight cursor update.
+        await toArticle(owner.tabId, { type: 'openreader.document.close', id: owner.id }).catch(() => {});
+        await settle(owner, message.cursor);
+        if ((await active())?.id === owner.id) await storage.remove(KEY);
+        return true;
+      });
+      if (message.intent === 'jump') {
+        return toArticle(owner.tabId, { type: 'openreader.document.' + message.intent, id: owner.id });
+      }
+      if (message.intent === 'session') {
+        const value = await apiCall(base + '/sessions', message.start, owner.connection);
+        if ((await active())?.id !== owner.id) throw new Error('This article is no longer playing.');
+        await storage.set({ [KEY]: { ...owner, sessionId: value.sessionId,
+          cursor: { sessionInstanceId: value.sessionInstanceId, ordinal: message.start.ordinal } } });
+        return value;
+      }
+      if (!owner.sessionId) throw new Error('The playback session needs to be prepared.');
+      const session = base + '/sessions/' + encodeURIComponent(owner.sessionId);
+      if (message.intent === 'cursor') {
+        const update = (async () => {
+          const result = await apiCall(session + '/cursor', message.cursor, owner.connection);
+          const fresh = await active();
+          if (fresh?.id === owner.id && fresh.cursor?.ordinal !== message.cursor.ordinal) {
+            await storage.set({ [KEY]: { ...fresh, cursor: {
+              sessionInstanceId: message.cursor.sessionInstanceId, ordinal: message.cursor.ordinal,
+            } } });
+          }
+          return result;
+        })();
+        pendingCursors.set(owner.id, update);
+        try { return await update; }
+        finally { if (pendingCursors.get(owner.id) === update) pendingCursors.delete(owner.id); }
+      }
+      if (message.intent === 'timeline') {
+        const start = message.minOrdinal;
+        const query = Number.isSafeInteger(start) && start >= 0
+          ? `?minOrdinal=${start}&limit=${PLAYBACK_CURSOR_READ_LIMIT}&rows=window` : '';
+        return apiCall(session + '/timeline' + query, undefined, owner.connection);
+      }
+      if (message.intent === 'eventTicket') {
+        const suffix = message.operationId ? '?operationId=' + encodeURIComponent(message.operationId) : '';
+        return apiCall(session + '/event-ticket' + suffix, undefined, owner.connection);
+      }
+      throw new Error('Unknown article playback request.');
+    },
+  };
+  return methods;
+}

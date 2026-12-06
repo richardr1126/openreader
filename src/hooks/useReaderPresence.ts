@@ -49,7 +49,7 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
 }) {
   const { currentSentenceOrdinal, playbackSegments, playbackPhase, isPlaying, currDocPageNumber, skipToOrdinal, togglePlay, pause } = useTTS();
   const router = useRouter();
-  const { apps, setView } = useReaderApps();
+  const { apps, setView, notifyReaderChanged } = useReaderApps();
   // The server refused this document because it was made private on another device.
   const [withheldId, setWithheldId] = useState<string | null>(null);
   // Bumped when the user shares the book again, so a refusal already on its way cannot undo that.
@@ -114,6 +114,14 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
     });
     return () => setView(null);
   }, [apply, controllable, setView, state]);
+
+  // Signal document and transport transitions, not the word/sentence clock.
+  // A view becoming private invalidates the last shared snapshot once.
+  const wasSharing = useRef(false);
+  useEffect(() => {
+    if (sharing || wasSharing.current) notifyReaderChanged();
+    wasSharing.current = sharing;
+  }, [sharing, documentId, isPlaying, playbackPhase, notifyReaderChanged]);
 
   /** Turning sharing back on here clears a refusal from another device's setting. */
   const clearWithheld = useCallback(() => {

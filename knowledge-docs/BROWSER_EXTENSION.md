@@ -3,7 +3,8 @@
 One WebExtension in `packages/browser-extension` builds the Chrome package and
 a standalone macOS Safari companion. The companion installs the extension; it
 does not contain a reader, server, or Electron integration. The configured
-OpenReader instance owns saved documents, folders, and playback.
+OpenReader instance owns documents, folders, preparation, and the canonical
+playback session and timeline. The article player is another playback surface.
 
 ## Capture and library
 
@@ -14,17 +15,30 @@ OpenReader instance owns saved documents, folders, and playback.
 - Keep image URLs, alt text and captions in saved article Markdown. Preview & Edit
   is text-only, and the popup does not download or store images. The web reader's
   existing remote-image setting controls display. Selection capture is text-only;
-  PDF capture uses the existing document upload flow.
+  PDF capture uses the existing document upload flow. If an import needs
+  conversion, the popup follows the upload's ticket directly to the worker SSE,
+  then reads the receipt once for the saved document. Closing and reopening the
+  popup reconnects to the same import rather than submitting it again.
 - The popup uses the app's shared light/dark theme tokens. Its compact Library
   action opens the signed-in instance. Recently added reads the five newest
   documents via the public API (`sort=added&limit=5`) when the Save view opens or a
   save finishes. It only renders the section if the server confirms that sort.
   There is no extension-owned save history.
+- **Save & play on this page** saves an ordinary visible library document (or
+  opens the identical existing document without touching its version or folder).
+  The extension prepares the normal reader plan, follows the canonical worker
+  audio stream, and draws the matched words on the original article. Playback
+  does not use the single-clip speech API. An extension-origin frame owns audio,
+  timing and credentials so the article can receive positions but not tickets.
+  The article can keep playing when the popup is closed. If the browser blocks
+  autoplay, the player remains on the page and prompts the user to press Play
+  without saving again.
 - Save & Listen opens the web reader. Remote playback operates on an eligible
-  reader tab via the scoped [reader API](READER_AGENT_CONTEXT.md). The popup
-  refreshes reader state on open, explicit refresh, or after its own command.
-  It does not own audio playback, subscribe to the private command stream, or
-  poll in the background.
+  reader tab via the scoped [reader API](READER_AGENT_CONTEXT.md). While the
+  Now reading panel is open, a separate read-only worker stream signals changes;
+  the popup fetches the authorized shared snapshot only on a signal. Initial
+  discovery and manual refresh can request sharing. Background updates never
+  prompt, subscribe to the private command stream, or poll.
 
 ## Connection and permissions
 

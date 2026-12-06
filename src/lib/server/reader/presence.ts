@@ -161,18 +161,28 @@ export async function readReaderContext(principal: ApiPrincipal): Promise<Reader
   return found.context;
 }
 
+/** A passive check for an already shared, open reader: never asks for consent. */
+export async function readSharedLiveReaderContext(principal: ApiPrincipal): Promise<ReaderContext | null> {
+  const live = await readLiveReader(principal.userId);
+  if (!live?.documentId) return null;
+  return sharedLiveContext(principal.userId, live, await readerSharingDefault(principal.userId));
+}
+
+async function sharedLiveContext(userId: string, live: ReaderPresence | null, fallback: ReaderSharingDefault): Promise<ReaderContext | null> {
+  if (!live?.documentId) return null;
+  const found = await sharedDocument(userId, live.documentId, fallback);
+  if (!found?.shared) return null;
+  const document = { id: found.id, name: found.name, type: found.type };
+  return { source: 'live', open: 'reader', document, segmentKey: live.segmentKey, segmentOrdinal: live.segmentOrdinal, page: live.page,
+    sentence: live.sentence, selection: live.selection, playback: live.playback, progress: null, updatedAt: live.updatedAt,
+    webUrl: readerPositionUrl(document, live.segmentKey, live.page) };
+}
+
 async function sharedContext(userId: string, live: ReaderPresence | null, fallback: ReaderSharingDefault): Promise<ReaderContext | null> {
   // A tab away from any book answers only when the user shares by default.
   const open = live?.documentId === null && fallback === 'share' ? 'library' : null;
-  if (live?.documentId) {
-    const found = await sharedDocument(userId, live.documentId, fallback);
-    if (found?.shared) {
-      const document = { id: found.id, name: found.name, type: found.type };
-      return { source: 'live', open: 'reader', document, segmentKey: live.segmentKey, segmentOrdinal: live.segmentOrdinal, page: live.page,
-        sentence: live.sentence, selection: live.selection, playback: live.playback, progress: null, updatedAt: live.updatedAt,
-        webUrl: readerPositionUrl(document, live.segmentKey, live.page) };
-    }
-  }
+  const current = await sharedLiveContext(userId, live, fallback);
+  if (current) return current;
   const row = await lastSharedOpened(userId, fallback);
   if (!row) return null;
   const document = { id: row.id, name: row.name, type: row.type as DocumentType };

@@ -232,7 +232,94 @@
             }
           }
         },
-        "description": "A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user's default; until the user has chosen that default, the first call asks them. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database."
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "shared-live"
+              ]
+            },
+            "description": "Only already shared live playback, without prompting or looking up saved progress."
+          }
+        ],
+        "description": "A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user's default; until the user has chosen that default, the first call can ask them. The shared-live mode never asks. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database."
+      }
+    },
+    "/reader/event-ticket": {
+      "get": {
+        "operationId": "getReaderEventTicket",
+        "tags": [
+          "Reader"
+        ],
+        "summary": "Authorize live reader updates",
+        "x-required-scope": "reader:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "reader:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connect to the returned worker URL. The changed event contains no document data; re-read the authorized shared reader snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Opens a direct worker subscription for coarse reader-state changes. It does not deliver commands or contain reader content."
       }
     },
     "/reader/commands": {
@@ -2801,6 +2888,706 @@
           }
         },
         "description": "Formats and speeds of the same settings share one generation run, so stopping it also cancels the other whole-book requests that share it. POST to the collection with the same settings resumes from the cached audio."
+      }
+    },
+    "/documents/{id}/playback/prepare": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "prepareDocumentPlayback",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Prepare the document reading plan",
+        "x-required-scope": "audio:generate",
+        "security": [
+          {
+            "oauth": [
+              "audio:generate",
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canonical reading plan for this document version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ready"
+                      ]
+                    },
+                    "documentId": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "documentVersion": {
+                      "type": "integer"
+                    },
+                    "readerType": {
+                      "type": "string",
+                      "enum": [
+                        "html",
+                        "epub",
+                        "pdf"
+                      ]
+                    },
+                    "planId": {
+                      "type": "string"
+                    },
+                    "planSignature": {
+                      "type": "string"
+                    },
+                    "segments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ordinal": {
+                            "type": "integer"
+                          },
+                          "segmentKey": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "locator": {
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "ordinal",
+                          "segmentKey",
+                          "text",
+                          "locator"
+                        ]
+                      }
+                    },
+                    "initialPosition": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "documentId",
+                    "documentVersion",
+                    "readerType",
+                    "planId",
+                    "planSignature",
+                    "segments",
+                    "initialPosition"
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Plan is preparing. Wait for the direct worker event, then repeat preparation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending"
+                      ]
+                    },
+                    "operationId": {
+                      "type": "string"
+                    },
+                    "eventTicket": {
+                      "$ref": "#/components/schemas/OperationEventTicket"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "operationId",
+                    "eventTicket"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Also requires documents:read. Uses the ordinary reader plan and saved voice and document settings. Does not start narration."
+      }
+    },
+    "/documents/{id}/playback/sessions": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "prepareDocumentPlaybackSession",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Prepare a document playback session",
+        "x-required-scope": "audio:generate",
+        "security": [
+          {
+            "oauth": [
+              "audio:generate",
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The canonical session and its direct worker audio URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string"
+                    },
+                    "sessionInstanceId": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    },
+                    "audioUrl": {
+                      "type": "string"
+                    },
+                    "timelineUrl": {
+                      "type": "string"
+                    },
+                    "eventTicketUrl": {
+                      "type": "string"
+                    },
+                    "cursorUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "sessionInstanceId",
+                    "expiresAt",
+                    "audioUrl",
+                    "timelineUrl",
+                    "eventTicketUrl",
+                    "cursorUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PLAYBACK_PLAN_CHANGED: re-prepare the current document plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "planId": {
+                    "type": "string"
+                  },
+                  "planSignature": {
+                    "type": "string"
+                  },
+                  "ordinal": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "planId",
+                  "planSignature",
+                  "ordinal"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Also requires documents:read. Uses a prepared plan for this owned document. Activate playback with the cursor URL and play audio directly from the worker."
+      }
+    },
+    "/documents/{id}/playback/sessions/{sessionId}/cursor": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "sessionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "updateDocumentPlaybackCursor",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Update the document playback cursor",
+        "x-required-scope": "audio:generate",
+        "security": [
+          {
+            "oauth": [
+              "audio:generate",
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current generation operation. A new ID means the event subscription has moved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string"
+                    },
+                    "workerOpId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "cursorOrdinal": {
+                      "type": "integer"
+                    },
+                    "playbackActive": {
+                      "type": "boolean"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "workerOpId",
+                    "cursorOrdinal",
+                    "playbackActive",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ordinal": {
+                    "type": "integer"
+                  },
+                  "sessionInstanceId": {
+                    "type": "string"
+                  },
+                  "playbackActive": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ordinal",
+                  "sessionInstanceId"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Also requires documents:read. Set playbackActive to start or pause the canonical session; subsequent writes keep the worker cursor current. An old session instance cannot control a newer one."
+      }
+    },
+    "/documents/{id}/playback/sessions/{sessionId}/timeline": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "sessionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "readDocumentPlaybackTimeline",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Read the document playback timeline",
+        "x-required-scope": "audio:generate",
+        "security": [
+          {
+            "oauth": [
+              "audio:generate",
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canonical audio states, timings and alignments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string"
+                    },
+                    "documentId": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "sessionUpdatedAt": {
+                      "type": "integer"
+                    },
+                    "startOrdinal": {
+                      "type": "integer"
+                    },
+                    "generationStartOrdinal": {
+                      "type": "integer"
+                    },
+                    "durationMs": {
+                      "type": "number"
+                    },
+                    "segments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "readWindow": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "sessionId",
+                    "documentId",
+                    "status",
+                    "sessionUpdatedAt",
+                    "startOrdinal",
+                    "generationStartOrdinal",
+                    "durationMs",
+                    "segments"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "minOrdinal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            }
+          },
+          {
+            "name": "rows",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "window"
+              ]
+            }
+          }
+        ],
+        "description": "Also requires documents:read. Read once on activation and refresh on direct worker events. With minOrdinal, limit and rows=window, merge the bounded rows into the current session grid."
+      }
+    },
+    "/documents/{id}/playback/sessions/{sessionId}/event-ticket": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "sessionId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getDocumentPlaybackEventTicket",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Authorize direct playback events",
+        "x-required-scope": "audio:generate",
+        "security": [
+          {
+            "oauth": [
+              "audio:generate",
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Direct worker ticket for the current generation operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationEventTicket"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PLAYBACK_OPERATION_CHANGED: there is no matching current operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Also requires documents:read. Follow the current cursor operation on the worker directly; never replay an earlier operation’s event cursor."
       }
     },
     "/documents/{id}/cached-voices": {

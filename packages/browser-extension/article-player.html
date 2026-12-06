@@ -1,0 +1,29 @@
+<!doctype html>
+<html data-openreader-system-theme lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>OpenReader article player</title>
+  </head>
+  <body>
+    <main aria-label="OpenReader on-page player">
+      <div class="heading">
+        <strong>OpenReader · On this page</strong>
+        <p role="status">Preparing your saved article…</p>
+      </div>
+      <div class="controls">
+        <button id="listen" class="transport" aria-label="Play" title="Play" disabled><span aria-hidden="true" data-icon="play"></span></button>
+        <label class="speed"><span aria-hidden="true" data-icon="speed"></span><select id="speed" aria-label="Playback speed">
+          <option value="0.75">0.75×</option><option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option><option value="1.5">1.5×</option>
+          <option value="1.75">1.75×</option><option value="2">2×</option>
+        </select><span aria-hidden="true" data-icon="speedChevron"></span></label>
+        <button id="jump" title="Jump to spoken text" aria-label="Jump to spoken text" disabled><span aria-hidden="true" data-icon="jump"></span><span class="jump-label">Jump to spoken text</span></button>
+        <button id="reader" hidden><span aria-hidden="true" data-icon="reader"></span>Open in OpenReader</button>
+        <button id="close" aria-label="Close player" title="Close player"><span aria-hidden="true" data-icon="close"></span></button>
+      </div>
+    </main>
+    <script type="module" src="/src/article-player-frame.js"></script>
+  </body>
+</html>

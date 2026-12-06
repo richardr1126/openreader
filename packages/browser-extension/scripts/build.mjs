@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { build } from 'vite';
@@ -20,23 +20,28 @@ for (const browser of browsers) {
     'import.meta.env.OPENREADER_BROWSER_OAUTH': JSON.stringify(process.env.OPENREADER_BROWSER_OAUTH ?? ''),
     'import.meta.env.OPENREADER_BROWSER_OAUTH_TEST': JSON.stringify(process.env.OPENREADER_BROWSER_OAUTH_TEST ?? ''),
   } };
-  await build({ ...common, build: { outDir, emptyOutDir: false, target: 'safari18' } });
-  for (const entry of ['capture', 'background']) {
+  common.resolve = { alias: { '@': resolve(root, '../../src') } };
+  await build({ ...common, build: { outDir, emptyOutDir: false, target: 'safari18', rollupOptions: { input: {
+    popup: resolve(root, 'index.html'), articlePlayer: resolve(root, 'article-player.html'),
+  } } } });
+  for (const entry of ['capture', 'background', 'article-playback-content']) {
     await build({ ...common, build: {
       outDir, emptyOutDir: false, target: 'safari18',
-      lib: { entry: resolve(root, 'src', entry + '.js'), name: 'OpenReader' + entry, formats: ['iife'], fileName: () => entry + '.js' },
+      lib: { entry: resolve(root, 'src', entry + '.js'), name: 'OpenReader' + entry.replaceAll('-', '_'), formats: ['iife'], fileName: () => entry + '.js' },
     } });
   }
+  await copyFile(resolve(root, 'src/article-highlight.css'), resolve(outDir, 'article-highlight.css'));
   const icons = await writeBrowserIcons(brand, outDir);
   await writeFile(resolve(outDir, 'manifest.json'), JSON.stringify({
     manifest_version: 3,
     name: 'OpenReader',
     version,
-    description: 'Save pages and selections to OpenReader and control your reader.',
+    description: 'Save and play articles right on the page with OpenReader.',
     icons,
     action: { default_title: 'OpenReader', default_popup: 'index.html', default_icon: { 16: icons[16], 32: icons[32] } },
     permissions: ['activeTab', 'scripting', 'storage', 'contextMenus'],
     optional_host_permissions: ['https://*/*', 'http://127.0.0.1/*', 'http://localhost/*', 'http://[::1]/*'],
+    web_accessible_resources: [{ resources: ['article-player.html'], matches: ['https://*/*', 'http://*/*'] }],
     background: browser === 'chrome' ? { service_worker: 'background.js' } : { scripts: ['background.js'] },
   }, null, 2) + '\n');
   console.log('Built ' + browser + ': ' + outDir);

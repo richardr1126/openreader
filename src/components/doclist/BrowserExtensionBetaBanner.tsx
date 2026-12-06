@@ -13,7 +13,7 @@ export function BrowserExtensionBetaBanner({ onDismiss }: { onDismiss: () => voi
       </span>
       <p className="min-w-0 flex-1 truncate text-[13px] leading-tight text-foreground">
         <strong>Browser Extension Beta</strong>
-        <span className="hidden text-soft md:inline">{' · '}Save what you’re reading straight to OpenReader.</span>
+        <span className="hidden text-soft md:inline">{' · '}Save articles and listen right on the page.</span>
       </p>
       <Link href="/extension" className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-accent-line bg-surface px-2.5 text-xs font-semibold text-accent hover:bg-accent hover:text-background focus-visible:ring-2 focus-visible:ring-accent">
         Get the extension <ExternalLinkIcon className="size-3.5" aria-hidden="true" />

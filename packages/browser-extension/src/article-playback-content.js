@@ -1,0 +1,91 @@
+import { readArticlePlaybackSource } from './article-playback-source.js';
+import { mapDocumentPlanToArticle } from './article-document-map.js';
+
+const browser = globalThis.browser ?? globalThis.chrome;
+const label = 'openreader-canonical-word';
+let active;
+
+function currentArticle() {
+  return globalThis.CSS?.highlights && globalThis.Highlight ? readArticlePlaybackSource(document) : null;
+}
+
+function removePlayer() {
+  if (!active) return;
+  active.observers.abort();
+  active.frame.remove();
+  CSS.highlights.delete(label);
+  active = null;
+}
+
+function mount(id, launch, article) {
+  removePlayer();
+  const frame = document.createElement('iframe');
+  frame.title = 'OpenReader on-page player';
+  frame.allow = 'autoplay';
+  frame.referrerPolicy = 'no-referrer';
+  frame.src = browser.runtime.getURL('article-player.html') + '#' + encodeURIComponent(launch);
+  frame.style.cssText = 'border:0;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147483646;width:min(570px,calc(100vw - 24px));height:105px;color-scheme:light dark;';
+  const observers = new AbortController();
+  const player = { id, frame, article, observers, map: null, range: null, following: true };
+  active = player;
+  const stopFollowing = () => { player.following = false; };
+  for (const event of ['wheel', 'touchmove']) {
+    window.addEventListener(event, stopFollowing, { passive: true, signal: observers.signal });
+  }
+  window.addEventListener('keydown', event => {
+    if (['PageDown', 'PageUp', 'Home', 'End', 'ArrowDown', 'ArrowUp'].includes(event.key)) stopFollowing();
+  }, { signal: observers.signal });
+  window.addEventListener('pagehide', removePlayer, { once: true, signal: observers.signal });
+  document.body.append(frame);
+}
+
+function jump(player) {
+  if (!player.range) return false;
+  player.following = true;
+  const box = player.range.getBoundingClientRect();
+  window.scrollTo({ top: window.scrollY + box.top - Math.max(60, innerHeight * .25), behavior: 'instant' });
+  return true;
+}
+
+if (!globalThis.__openReaderCanonicalPage) {
+  globalThis.__openReaderCanonicalPage = true;
+  browser.runtime.onMessage.addListener((message, sender, reply) => {
+    if (sender.id !== browser.runtime.id || !message?.type?.startsWith('openreader.document.')) return;
+    if (message.type === 'openreader.document.probe') {
+      const article = currentArticle();
+      reply({ supported: Boolean(article),
+        ...(article && message.includeArticle ? { capture: { url: window.location.href, title: article.title,
+          article: article.markdown, language: article.language } } : {}) });
+      return;
+    }
+    if (message.type === 'openreader.document.mount') {
+      const article = currentArticle();
+      if (article) mount(message.id, message.launch, article);
+      reply({ supported: Boolean(article) });
+      return;
+    }
+    const player = active;
+    if (!player || message.id !== player.id) return;
+    if (message.type === 'openreader.document.status') {
+      reply({ active: true, title: player.article.title });
+    } else if (message.type === 'openreader.document.map') {
+      player.map = mapDocumentPlanToArticle(player.article, message.segments);
+      reply({ firstOrdinal: player.map.firstOrdinal, lastOrdinal: player.map.lastOrdinal, covered: player.map.covered });
+    } else if (message.type === 'openreader.document.word') {
+      const { word } = message;
+      player.range = word && player.map?.rangeForWord(word.ordinal, word.start, word.end);
+      CSS.highlights.delete(label);
+      if (player.range) {
+        CSS.highlights.set(label, new Highlight(player.range));
+        const bounds = player.range.getBoundingClientRect();
+        if (player.following && (bounds.top < 55 || bounds.bottom > innerHeight * .75)) jump(player);
+      }
+      reply({ matched: Boolean(player.range) });
+    } else if (message.type === 'openreader.document.jump') {
+      reply({ moved: jump(player) });
+    } else if (message.type === 'openreader.document.close' || message.type === 'openreader.document.stop') {
+      removePlayer();
+      reply({ closed: true });
+    }
+  });
+}

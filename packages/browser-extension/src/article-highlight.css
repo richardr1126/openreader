@@ -1,0 +1,4 @@
+::highlight(openreader-canonical-word) { background: color-mix(in srgb, #ef4444 28%, transparent); text-decoration: underline #ef4444; }
+@media (prefers-color-scheme: dark) {
+  ::highlight(openreader-canonical-word) { background: color-mix(in srgb, #f87171 34%, transparent); text-decoration-color: #f87171; }
+}
