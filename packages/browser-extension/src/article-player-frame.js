@@ -24,6 +24,10 @@ let preparationEpoch = 0;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
 let writes = Promise.resolve(), heartbeat, stopPreparing;
 let recovery, recoveryUsed = false, lastMediaTime = 0;
+let lastFrameAt, lastFrameMediaTime, wakeSync, advancedAcrossFrameGap = false;
+const DISPLAY_GAP_MS = 1000;
+const ACTIVE_FRAME_MS = 250;
+const WAKE_PAINT_GRACE_MS = 1500;
 function announce(label, detail = '') {
   if (statusLabel.textContent !== label) statusLabel.textContent = label;
   if (statusDetail.textContent !== detail) statusDetail.textContent = detail;
@@ -39,20 +43,36 @@ async function request(intent, payload = {}) {
 const refresh = createCoalescedPlaybackRefresh(async () => {
   if (!grid || !Number.isSafeInteger(ordinal)) return;
   const readingSession = session;
+  const sync = wakeSync;
+  // The last painted word can predate a long stretch of audible playback.
+  const audibleOrdinal = sync ? projectionAt(audio.currentTime).segment?.ordinal ?? ordinal : ordinal;
   // Earlier estimates in this media stream can still change the positions of
   // every later word. Never let the cursor move the window past one of them.
   const unresolved = grid.segments.find(row => row.ordinal >= audioStartOrdinal
-    && row.ordinal < ordinal && row.durationSource === 'estimated' && row.audioState !== 'error');
-  const minOrdinal = unresolved?.ordinal ?? ordinal;
-  const value = await request('timeline', ordinal - minOrdinal < PLAYBACK_CURSOR_READ_LIMIT ? { minOrdinal } : {});
-  if (stopped || session !== readingSession || value.sessionId !== session?.sessionId) return;
-  grid = mergePlaybackGrid(grid, normalizePlaybackGrid(value));
-  const anchor = grid.segments.find(row => row.ordinal === audioStartOrdinal);
-  if (anchor) anchorSec = anchor.startMs / 1000;
-  const segment = grid.segments.find(row => row.ordinal === ordinal);
-  if (audio.error && segment?.audioState === 'ready' && wantsPlay && !recovery) {
-    if (recoveryUsed) failed(new Error('The audio connection dropped again. Press Play to retry.'));
-    else void reopenAt(segment);
+    && row.ordinal < audibleOrdinal && row.durationSource === 'estimated' && row.audioState !== 'error');
+  const minOrdinal = unresolved?.ordinal ?? audibleOrdinal;
+  try {
+    const value = await request('timeline', audibleOrdinal - minOrdinal < PLAYBACK_CURSOR_READ_LIMIT ? { minOrdinal } : {});
+    if (stopped || session !== readingSession || value.sessionId !== session?.sessionId) return;
+    grid = mergePlaybackGrid(grid, normalizePlaybackGrid(value));
+    const anchor = grid.segments.find(row => row.ordinal === audioStartOrdinal);
+    if (anchor) anchorSec = anchor.startMs / 1000;
+    const segment = grid.segments.find(row => row.ordinal === ordinal);
+    if (audio.error && segment?.audioState === 'ready' && wantsPlay && !recovery) {
+      if (recoveryUsed) failed(new Error('The audio connection dropped again. Press Play to retry.'));
+      else void reopenAt(segment);
+    }
+  } finally {
+    if (sync && wakeSync === sync) {
+      wakeSync = undefined;
+      // Audio kept moving while the read was in flight. Do not reuse the
+      // position used to pick the refresh window.
+      if (readingSession === session && canPaint()) {
+        projectCurrentAudio();
+        lastFrameAt = performance.now();
+        lastFrameMediaTime = lastMediaTime;
+      }
+    }
   }
 }, { minIntervalMs: 250 });
 
@@ -82,10 +102,24 @@ function cursor(playbackActive, renewAudio = false) {
   return write;
 }
 
-function draw() {
-  if (!wantsPlay || audio.paused || stopped || !grid) return;
+function projectionAt(mediaTime) {
+  return projectPlaybackGridAtTime(grid, anchorSec + mediaTime, { wordLeadSec: WORD_HIGHLIGHT_LEAD_SEC });
+}
+
+function canPaint() {
+  return wantsPlay && !audio.paused && !audio.ended && !stopped && Boolean(grid);
+}
+
+function resyncVisibleAudio() {
+  if (document.visibilityState !== 'visible' || !canPaint() || audio.error || wakeSync) return;
+  advancedAcrossFrameGap = false;
+  wakeSync = { suppressUntil: performance.now() + WAKE_PAINT_GRACE_MS };
+  refresh.request();
+}
+
+function projectCurrentAudio() {
   lastMediaTime = audio.currentTime;
-  const hit = projectPlaybackGridAtTime(grid, anchorSec + lastMediaTime, { wordLeadSec: WORD_HIGHLIGHT_LEAD_SEC });
+  const hit = projectionAt(lastMediaTime);
   if (hit.segment) {
     const changed = ordinal !== hit.segment.ordinal;
     ordinal = hit.segment.ordinal;
@@ -104,7 +138,31 @@ function draw() {
     }
     if (!buffering) announce(hit.segment.alignment ? voiceName || 'Playing' : 'Loading highlights…');
   }
-  raf = requestAnimationFrame(draw);
+}
+
+function draw(at = performance.now()) {
+  if (!canPaint()) return;
+  const mediaTime = audio.currentTime;
+  // A display wake doesn't necessarily dispatch visibilitychange in Safari.
+  // A long frame gap with an advancing media clock only needs one re-read.
+  if (lastFrameAt !== undefined) {
+    const frameGap = at - lastFrameAt;
+    if (frameGap >= DISPLAY_GAP_MS && mediaTime > lastFrameMediaTime + 0.25) {
+      advancedAcrossFrameGap = true;
+    } else if (advancedAcrossFrameGap && frameGap >= 0 && frameGap < ACTIVE_FRAME_MS) {
+      // Wait for normal animation cadence so a tab throttled to one frame per
+      // second doesn't turn into an interval timeline poll.
+      advancedAcrossFrameGap = false;
+      resyncVisibleAudio();
+    }
+  }
+  lastFrameAt = at;
+  lastFrameMediaTime = mediaTime;
+  if (!audio.error) lastMediaTime = mediaTime;
+  // If the network is still waking up too, don't freeze the highlight for
+  // the API timeout: continue projecting the cached timeline after a grace.
+  if (!wakeSync || performance.now() >= wakeSync.suppressUntil) projectCurrentAudio();
+  if (canPaint()) raf = requestAnimationFrame(draw);
 }
 
 async function prepare(position, epoch = preparationEpoch, readyPlan) {
@@ -200,6 +258,8 @@ function setMediaSource(row) {
   audioStartOrdinal = row.ordinal;
   url.searchParams.set('fromOrdinal', String(row.ordinal));
   lastMediaTime = 0;
+  lastFrameAt = undefined;
+  advancedAcrossFrameGap = false;
   audio.src = url.href;
 }
 
@@ -230,6 +290,9 @@ async function reopenAt(row) {
 async function pause(message = 'Paused', detail = '') {
   wantsPlay = false;
   ++playbackAttempt;
+  wakeSync = undefined;
+  lastFrameAt = undefined;
+  advancedAcrossFrameGap = false;
   recovery?.abort();
   recovery = undefined;
   buffering = false;
@@ -294,6 +357,8 @@ async function stop() {
   audio.load();
 }
 
+document.addEventListener('visibilitychange', resyncVisibleAudio);
+window.addEventListener('focus', resyncVisibleAudio);
 audio.addEventListener('playing', () => { buffering = false; cancelAnimationFrame(raf); draw(); });
 audio.addEventListener('ended', () => { void pause('Finished'); });
 audio.addEventListener('waiting', () => { if (wantsPlay) { buffering = true; announce('Buffering audio…'); } });
