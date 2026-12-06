@@ -18,15 +18,24 @@ description: Use OpenAI's speech models with an API key.
 [OpenAI's pricing](https://platform.openai.com/docs/pricing) lists what each model costs.
 
 <Accordions>
-<Accordion title="Add it from the environment instead">
+<Accordion title="Seed it at deploy time">
 
-```dotenv
-API_BASE=https://api.openai.com/v1
-API_KEY=sk-...
-API_MODEL_NAME=tts-1
+Add this provider entry to your [runtime JSON seed](/reference/environment-variables#runtime-json-seed). It creates the provider only if that slug does not already exist.
+
+```json
+{
+  "version": 1,
+  "providers": [
+    {
+      "slug": "openai",
+      "displayName": "OpenAI",
+      "providerType": "openai",
+      "defaultModel": "tts-1",
+      "apiKey": "REPLACE_WITH_OPENAI_KEY"
+    }
+  ]
+}
 ```
-
-This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
 </Accordion>
 </Accordions>

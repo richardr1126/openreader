@@ -1,4 +1,4 @@
-import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
+import type { WorkerGenerationSettings, WorkerJobSettings } from '@openreader/runtime-config/compute-limit-broker';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import swagger from '@fastify/swagger';
 import {
@@ -162,10 +162,11 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
 
   let computePolicy = cloneComputeLimitPolicyDocument();
   let generation: WorkerGenerationSettings = {};
+  let jobSettings: WorkerJobSettings = {};
   let computePolicyLastFetchedAt = 0;
   if (!disableWorkers) {
     try {
-      ({ policy: computePolicy, generation } = await fetchComputeLimitPolicy());
+      ({ policy: computePolicy, generation, jobs: jobSettings } = await fetchComputeLimitPolicy());
       computePolicyLastFetchedAt = Date.now();
     } catch (error) {
       computePolicy.worker.maxExecutingPerWorker = 1;
@@ -181,17 +182,19 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const jobConcurrency = computePolicy.worker.maxExecutingPerWorker;
   configureComputeJobConcurrency(jobConcurrency);
   let computePolicyRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-  const whisperTimeoutMs = timeoutConfig.whisperTimeoutMs;
-  const pdfTimeoutMs = timeoutConfig.pdfTimeoutMs;
+  const whisperTimeoutMs = () => jobSettings.computeWhisperTimeoutMs ?? timeoutConfig.whisperTimeoutMs;
+  const pdfTimeoutMs = () => jobSettings.computePdfTimeoutMs ?? timeoutConfig.pdfTimeoutMs;
   const pdfHardCapMs = timeoutConfig.pdfHardCapMs;
   const ttsPlaybackSegmentTimeoutMs = timeoutConfig.ttsPlaybackSegmentTimeoutMs;
-  const pdfAttempts = readPositiveIntEnv('COMPUTE_PDF_JOB_ATTEMPTS', 3);
+  const defaultPdfAttempts = readPositiveIntEnv('COMPUTE_PDF_JOB_ATTEMPTS', 3);
+  const pdfAttempts = () => jobSettings.computePdfJobAttempts ?? defaultPdfAttempts;
   const prewarmModels = readBoolEnv('COMPUTE_PREWARM_MODELS', false);
   const jobsStreamMaxBytes = readPositiveIntEnv('COMPUTE_JOBS_STREAM_MAX_BYTES', 256 * 1024 * 1024);
   const eventsStreamMaxBytes = readPositiveIntEnv('COMPUTE_EVENTS_STREAM_MAX_BYTES', 128 * 1024 * 1024);
   const jobStatesMaxBytes = readPositiveIntEnv('COMPUTE_JOB_STATES_MAX_BYTES', 64 * 1024 * 1024);
   const natsReplicas = normalizeNatsReplicas(readPositiveIntEnv('COMPUTE_NATS_REPLICAS', 1));
-  const opStaleMs = getComputeOpStaleMs();
+  const defaultOpStaleMs = getComputeOpStaleMs();
+  const opStaleMs = () => jobSettings.computeOpStaleMs ?? defaultOpStaleMs;
 
   const connectOpts: ConnectionOptions = { servers: natsServers };
   const natsCreds = process.env.NATS_CREDS?.trim();
@@ -305,10 +308,10 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   });
   app.log.info({
     jobConcurrency,
-    whisperTimeoutMs,
-    pdfTimeoutMs,
-    pdfAttempts,
-    opStaleMs,
+    whisperTimeoutMs: whisperTimeoutMs(),
+    pdfTimeoutMs: pdfTimeoutMs(),
+    pdfAttempts: pdfAttempts(),
+    opStaleMs: opStaleMs(),
     availableCpuCores: getAvailableCpuCores(),
     onnxThreadsPerJob: getOnnxThreadsPerJob(),
     natsApiTimeoutMs: NATS_API_TIMEOUT_MS,
@@ -412,7 +415,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     logger: app.log,
     // A publish that starts within this age is acknowledged, or times out,
     // before the stream forgets the job ID.
-    maxAgeMs: Math.min(opStaleMs, JOB_DEDUPE_WINDOW_MS - NATS_API_TIMEOUT_MS),
+    get maxAgeMs() { return Math.min(opStaleMs(), JOB_DEDUPE_WINDOW_MS - NATS_API_TIMEOUT_MS); },
     expire: (job) => defaultOrchestrator.failUnpublishedJob(job),
   });
   const defaultOrchestrator = new OperationOrchestrator({
@@ -422,7 +425,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     terminalSettlement,
     publication,
     config: {
-      opStaleMs,
+      get opStaleMs() { return opStaleMs(); },
       maxCasRetries: 10,
     },
   });
@@ -433,10 +436,10 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const reconciler = createOperationReconciler({
     stateStore: operationStateStore,
     orchestrator,
-    whisperTimeoutMs,
-    pdfTimeoutMs,
+    get whisperTimeoutMs() { return whisperTimeoutMs(); },
+    get pdfTimeoutMs() { return pdfTimeoutMs(); },
     pdfRecoveryMinMs: 2 * WORKER_ACK_WAIT_MS,
-    opStaleMs,
+    get opStaleMs() { return opStaleMs(); },
     getGeneration: () => options.routeDeps ? 0 : sessionManager.getGeneration(),
     logger: app.log,
     legacySweepUntilMs: options.routeDeps ? undefined : Date.now() + COMPUTE_STATE_TTL_MS,
@@ -472,7 +475,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     playbackStorage: options.routeDeps ? undefined : playbackStorage,
     s3Prefix,
     ensureOrphanedOpRecovery,
-    opStaleMs,
+    get opStaleMs() { return opStaleMs(); },
     getOpState,
     getNatsConnected: () => sessionManager.isConnected(),
     releaseHttp,
@@ -496,7 +499,8 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const jobHandlers = createJobHandlers({
     storage,
     playbackStorage,
-    pdfTimeoutMs,
+    get whisperTimeoutMs() { return whisperTimeoutMs(); },
+    get pdfTimeoutMs() { return pdfTimeoutMs(); },
     pdfHardCapMs,
     ttsPlaybackSegmentTimeoutMs,
     getGenerationSettings: () => generation,
@@ -514,7 +518,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     handlers: { ...jobHandlers, runMaintenance: createMaintenanceHandler({ storage, s3Prefix, cleanup, logger: app.log }) },
     logger: app.log,
     getComputePolicy: () => computePolicy,
-    pdfAttempts,
+    get pdfAttempts() { return pdfAttempts(); },
     pdfCodec: layoutJobCodec,
     ttsPlaybackCodec: ttsPlaybackJobCodec,
     ttsPlaybackPlanCodec: ttsPlaybackPlanJobCodec,
@@ -538,7 +542,9 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   let initialPolicyRetries = 0;
   const refreshComputePolicy = (): Promise<void> => {
     if (computePolicyRefresh) return computePolicyRefresh;
-    computePolicyRefresh = fetchComputeLimitPolicy().then(({ policy: nextPolicy, generation: nextGeneration }) => {
+    computePolicyRefresh = fetchComputeLimitPolicy().then(async ({ policy: nextPolicy, generation: nextGeneration, jobs: nextJobs }) => {
+      await sessionManager.applyPdfAttempts(nextJobs.computePdfJobAttempts ?? defaultPdfAttempts);
+      jobSettings = nextJobs;
       computePolicy = nextPolicy;
       generation = nextGeneration;
       computePolicyLastFetchedAt = Date.now();
@@ -576,7 +582,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   sessionManager = createNatsSessionManager({
     connectOptions: connectOpts,
     logger: app.log,
-    pdfAttempts,
+    get pdfAttempts() { return pdfAttempts(); },
     jobsStreamMaxBytes,
     eventsStreamMaxBytes,
     jobStatesMaxBytes,

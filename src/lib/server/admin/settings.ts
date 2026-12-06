@@ -1,4 +1,4 @@
-import { WORKER_GENERATION_SETTING_KEYS, type WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
+import { MAX_WORKER_TIMEOUT_MS, WORKER_GENERATION_SETTING_KEYS, WORKER_JOB_SETTING_KEYS } from '@openreader/runtime-config/compute-limit-broker';
 import { asc, desc, eq } from 'drizzle-orm';
 import { db } from '@openreader/database';
 import { adminProviders, adminSettings } from '@openreader/database/schema';
@@ -59,11 +59,11 @@ function stringValue(defaultValue: string): RuntimeConfigKeyDef<string> {
   };
 }
 
-function positiveIntValue(defaultValue: number): RuntimeConfigKeyDef<number> {
+function positiveIntValue(defaultValue: number, max = Number.MAX_SAFE_INTEGER): RuntimeConfigKeyDef<number> {
   return {
     default: defaultValue,
     validate(value) {
-      if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) return undefined;
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 1 || value > max) return undefined;
       return Math.floor(value);
     },
   };
@@ -113,7 +113,11 @@ export const RUNTIME_CONFIG_SCHEMA = {
   ttsCacheMaxSizeBytes: positiveIntValue(256 * 1024 * 1024),
   ttsCacheTtlMs: positiveIntValue(1000 * 60 * 30),
   ttsUpstreamMaxRetries: positiveIntValue(2),
-  ttsUpstreamTimeoutMs: positiveIntValue(285_000),
+  ttsUpstreamTimeoutMs: positiveIntValue(285_000, MAX_WORKER_TIMEOUT_MS),
+  computeWhisperTimeoutMs: positiveIntValue(30_000, MAX_WORKER_TIMEOUT_MS),
+  computePdfTimeoutMs: positiveIntValue(300_000, MAX_WORKER_TIMEOUT_MS),
+  computePdfJobAttempts: positiveIntValue(3),
+  computeOpStaleMs: positiveIntValue(30 * 60_000),
   computeLimitPolicies: computeLimitPoliciesValue(),
   // Maximum size (MB) accepted for a single document upload.
   maxUploadMb: positiveIntValue(200),
@@ -330,18 +334,26 @@ export async function getRuntimeConfig(): Promise<RuntimeConfig> {
   return out;
 }
 
-/** Only explicitly stored overrides; the worker owns its deployment fallback. */
-export async function getWorkerGenerationOverrides(): Promise<WorkerGenerationSettings> {
-  const rows = await readAllRows();
-  const overrides: WorkerGenerationSettings = {};
-  for (const key of WORKER_GENERATION_SETTING_KEYS) {
+function readWorkerOverrides<K extends typeof WORKER_GENERATION_SETTING_KEYS[number] | typeof WORKER_JOB_SETTING_KEYS[number]>(
+  rows: RuntimeConfigRows, keys: readonly K[],
+): Partial<Record<K, number>> {
+  const overrides: Partial<Record<K, number>> = {};
+  for (const key of keys) {
     const row = rows.get(key);
     if (!row) continue;
     const value = RUNTIME_CONFIG_SCHEMA[key].validate(row.value);
-    if (value !== undefined && Number.isSafeInteger(value)
-      && (key !== 'ttsUpstreamTimeoutMs' || value <= 2_147_483_647)) overrides[key] = value;
+    if (value !== undefined) overrides[key] = value;
   }
   return overrides;
+}
+
+/** Only explicitly stored overrides; the worker owns its deployment fallback. */
+export async function getWorkerRuntimeOverrides() {
+  const rows = await readAllRows();
+  return {
+    generation: readWorkerOverrides(rows, WORKER_GENERATION_SETTING_KEYS),
+    jobs: readWorkerOverrides(rows, WORKER_JOB_SETTING_KEYS),
+  };
 }
 
 /** Like getRuntimeConfig() but also reports the source of each value. */

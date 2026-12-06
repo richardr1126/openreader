@@ -130,7 +130,7 @@ describe('TTS credential broker client', () => {
   test('accepts the older policy broker response without worker settings', async () => {
     const policy = cloneComputeLimitPolicyDocument();
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ policy })));
-    await expect(fetchComputeLimitPolicy()).resolves.toEqual({ policy, generation: {} });
+    await expect(fetchComputeLimitPolicy()).resolves.toEqual({ policy, generation: {}, jobs: {} });
   });
 
   test('passes an already-aborted signal to the policy request', async () => {

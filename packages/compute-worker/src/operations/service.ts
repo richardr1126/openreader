@@ -50,7 +50,8 @@ export class OperationOrchestrator implements OperationExecution {
   private readonly queue: OperationQueue;
   private readonly stateStore: OperationStateStore;
   private readonly eventStream: OperationEventStream;
-  private readonly opStaleMs: number;
+  private readonly config: OperationOrchestratorDeps['config'];
+  private get opStaleMs(): number { return this.config.opStaleMs; }
   private readonly maxCasRetries: number;
   private readonly clock: OperationClock;
   private readonly ids: OperationIdFactory;
@@ -63,7 +64,7 @@ export class OperationOrchestrator implements OperationExecution {
     this.eventStream = deps.eventStream;
     this.terminalSettlement = deps.terminalSettlement;
     this.publication = deps.publication;
-    this.opStaleMs = deps.config.opStaleMs;
+    this.config = deps.config;
     this.maxCasRetries = Math.max(1, Math.floor(deps.config.maxCasRetries ?? 10));
     this.clock = deps.clock ?? { now: () => Date.now() };
     this.ids = deps.idFactory ?? {

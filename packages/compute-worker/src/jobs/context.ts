@@ -6,6 +6,7 @@ export interface JobHandlerContext {
   storage: ArtifactStorage;
   playbackStorage?: TtsPlaybackStorage;
   pdfTimeoutMs: number;
+  whisperTimeoutMs?: number;
   pdfHardCapMs: number;
   ttsPlaybackSegmentTimeoutMs: number;
   getGenerationSettings?: () => WorkerGenerationSettings;

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { db } from '@openreader/database';
 import { adminProviders, adminSettings, scheduledTasks } from '@openreader/database/schema';
-import { RUNTIME_KEYS, seedRuntimeConfigFromValues } from '../../src/lib/server/admin/settings';
+import { RUNTIME_KEYS, getWorkerRuntimeOverrides, seedRuntimeConfigFromValues } from '../../src/lib/server/admin/settings';
 import { __seedInternals } from '../../src/lib/server/admin/seed';
 import { getAccountEmailSettings } from '../../src/lib/server/admin/email-settings';
 import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
@@ -406,6 +406,10 @@ describe('runtime config JSON seeding', () => {
       ttsCacheTtlMs: 600_000,
       ttsUpstreamMaxRetries: 3,
       ttsUpstreamTimeoutMs: 120_000,
+      computeWhisperTimeoutMs: 42_000,
+      computePdfTimeoutMs: 185_000,
+      computePdfJobAttempts: 4,
+      computeOpStaleMs: 1_800_000,
       computeLimitPolicies: cloneComputeLimitPolicyDocument(),
       maxUploadMb: 150,
       limitAccountStorage: false, accountStorageMb: 10240, limitGuestStorage: false, guestStorageMb: 1024, limitGuestStoragePool: false, guestStoragePoolMb: 10240,
@@ -417,6 +421,13 @@ describe('runtime config JSON seeding', () => {
       expect(result.unknown).toEqual([]);
       expect(result.invalid).toEqual([]);
       expect(result.seeded).toHaveLength(RUNTIME_KEYS.length);
+      expect(await getWorkerRuntimeOverrides()).toMatchObject({
+        generation: { ttsUpstreamTimeoutMs: 120_000, ttsUpstreamMaxRetries: 3 },
+        jobs: {
+          computeWhisperTimeoutMs: 42_000, computePdfTimeoutMs: 185_000,
+          computePdfJobAttempts: 4, computeOpStaleMs: 1_800_000,
+        },
+      });
 
       const rows = await snapshotSettings(keys);
       const byKey = new Map(rows.map((row) => [row.key, row]));

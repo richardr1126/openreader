@@ -91,6 +91,7 @@ export function createNatsSessionManager(input: {
   let generation = -1;
   let reconciling = false;
   let hasPendingRecovery = false;
+  let configuredPdfAttempts = 0;
 
   const connectForQueuedWork = (): void => {
     if (!input.resumeQueuedWork || input.isStopping()) return;
@@ -180,9 +181,10 @@ export function createNatsSessionManager(input: {
       try {
         const js = jetstream(nc, { timeout: NATS_API_TIMEOUT_MS });
         const jsm = await jetstreamManager(nc, { timeout: NATS_API_TIMEOUT_MS });
+        const pdfAttempts = input.pdfAttempts;
         await ensureJetStreamResources({
           jsm,
-          pdfAttempts: input.pdfAttempts,
+          pdfAttempts,
           jobsMaxBytes: input.jobsStreamMaxBytes,
           eventsMaxBytes: input.eventsStreamMaxBytes,
           natsReplicas: input.natsReplicas,
@@ -213,6 +215,7 @@ export function createNatsSessionManager(input: {
         };
         if (input.isStopping()) throw new Error('Compute worker is stopping');
         session = next;
+        configuredPdfAttempts = pdfAttempts;
         generation += 1;
         input.markActivity('nats_connected');
         await input.startWorkers(next);
@@ -251,6 +254,12 @@ export function createNatsSessionManager(input: {
     isConnected: () => session !== null,
     isOwnerActive: (owner: object) => session === owner,
     getGeneration: () => generation,
+    async applyPdfAttempts(attempts: number): Promise<void> {
+      const current = session;
+      if (!current || attempts === configuredPdfAttempts) return;
+      await current.jsm.consumers.update(JOBS_STREAM_NAME, LAYOUT_CONSUMER_NAME, { max_deliver: attempts });
+      if (session === current) configuredPdfAttempts = attempts;
+    },
     async close(): Promise<void> {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer = null;

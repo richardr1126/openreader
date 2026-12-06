@@ -2,12 +2,13 @@ import {
   parseComputeLimitPolicyDocument,
   type ComputeLimitPolicyDocument,
 } from '@openreader/runtime-config/compute-limits';
-import { parseWorkerGenerationSettings, type WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
+import { parseWorkerGenerationSettings, parseWorkerJobSettings, type WorkerGenerationSettings, type WorkerJobSettings } from '@openreader/runtime-config/compute-limit-broker';
 import { getTtsCredentialBrokerConfig } from '../infrastructure/credential-broker-config';
 
 export async function fetchComputeLimitPolicy(signal?: AbortSignal): Promise<{
   policy: ComputeLimitPolicyDocument;
   generation: WorkerGenerationSettings;
+  jobs: WorkerJobSettings;
 }> {
   const config = getTtsCredentialBrokerConfig();
   const url = new URL(config.url);
@@ -23,11 +24,12 @@ export async function fetchComputeLimitPolicy(signal?: AbortSignal): Promise<{
       cache: 'no-store',
       signal: controller.signal,
     });
-    const body = await response.json().catch(() => null) as { policy?: unknown; generation?: unknown } | null;
+    const body = await response.json().catch(() => null) as { policy?: unknown; generation?: unknown; jobs?: unknown } | null;
     const policy = parseComputeLimitPolicyDocument(body?.policy);
     const generation = body?.generation === undefined ? {} : parseWorkerGenerationSettings(body.generation);
-    if (!response.ok || !policy || !generation) throw new Error(`Compute policy broker request failed (${response.status})`);
-    return { policy, generation };
+    const jobs = body?.jobs === undefined ? {} : parseWorkerJobSettings(body.jobs);
+    if (!response.ok || !policy || !generation || !jobs) throw new Error(`Compute policy broker request failed (${response.status})`);
+    return { policy, generation, jobs };
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', onAbort);

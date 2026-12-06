@@ -16,6 +16,7 @@ export async function runWhisperAlignmentFromAudioBuffer(input: {
   text: string;
   cacheKey?: string;
   lang?: string;
+  timeoutMs?: number;
   onModelDownloadProgress?: ModelDownloadProgressHandler;
   shouldStart?: () => boolean | Promise<boolean>;
 }) {
@@ -25,6 +26,7 @@ export async function runWhisperAlignmentFromAudioBuffer(input: {
     input.cacheKey,
     {
       lang: input.lang,
+      timeoutMs: input.timeoutMs,
       onModelDownloadProgress: input.onModelDownloadProgress,
       shouldStart: input.shouldStart,
     },

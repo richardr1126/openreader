@@ -379,6 +379,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
             ? Math.max(input.ttsPlaybackSegmentTimeoutMs, DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS)
             : Math.max(input.ttsPlaybackSegmentTimeoutMs, 1_000)),
           generationSettings: generation,
+          whisperTimeoutMs: input.whisperTimeoutMs,
           signal: generationSignal,
           attempt,
           retryErroredSegments,

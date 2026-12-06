@@ -58,14 +58,24 @@ http://127.0.0.1:7788/v1
 A remote worker needs an address it can reach; see [Self-hosted provider addresses](/configure/tts-providers#self-hosted-provider-addresses).
 
 <Accordions>
-<Accordion title="Add it from the environment instead">
+<Accordion title="Seed it at deploy time">
 
-```dotenv
-API_BASE=http://host.docker.internal:7788/v1
-API_MODEL_NAME=supertonic-3
+Add this provider entry to your [runtime JSON seed](/reference/environment-variables#runtime-json-seed). It creates the provider only if that slug does not already exist.
+
+```json
+{
+  "version": 1,
+  "providers": [
+    {
+      "slug": "supertonic",
+      "displayName": "Supertonic",
+      "providerType": "custom-openai",
+      "baseUrl": "http://host.docker.internal:7788/v1",
+      "defaultModel": "supertonic-3"
+    }
+  ]
+}
 ```
-
-This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
 </Accordion>
 </Accordions>

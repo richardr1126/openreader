@@ -15,15 +15,24 @@ Any server that answers `POST /v1/audio/speech` works. [Custom server requiremen
 The app and the compute worker must both [reach the address](/configure/tts-providers#self-hosted-provider-addresses).
 
 <Accordions>
-<Accordion title="Add it from the environment instead">
+<Accordion title="Seed it at deploy time">
 
-```dotenv
-API_BASE=http://your-tts-server/v1
-API_MODEL_NAME=your-model-name
-# API_KEY=only-if-required
+Add this provider entry to your [runtime JSON seed](/reference/environment-variables#runtime-json-seed). It creates the provider only if that slug does not already exist.
+
+```json
+{
+  "version": 1,
+  "providers": [
+    {
+      "slug": "my-speech-server",
+      "displayName": "My speech server",
+      "providerType": "custom-openai",
+      "baseUrl": "http://your-tts-server/v1",
+      "defaultModel": "your-model-name"
+    }
+  ]
+}
 ```
-
-This works while there are no providers; see [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
 </Accordion>
 </Accordions>

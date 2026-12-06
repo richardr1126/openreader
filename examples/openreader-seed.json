@@ -20,6 +20,10 @@
     "ttsCacheTtlMs": 1800000,
     "ttsUpstreamMaxRetries": 2,
     "ttsUpstreamTimeoutMs": 285000,
+    "computeWhisperTimeoutMs": 30000,
+    "computePdfTimeoutMs": 300000,
+    "computePdfJobAttempts": 3,
+    "computeOpStaleMs": 1800000,
     "computeLimitPolicies": {
       "schemaVersion": 2,
       "actions": {

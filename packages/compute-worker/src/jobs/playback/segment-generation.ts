@@ -180,6 +180,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   getCurrentCacheEpoch?: () => Promise<number>;
   synthesisTimeoutMs: number;
   generationSettings?: WorkerGenerationSettings;
+  whisperTimeoutMs?: number;
   signal?: AbortSignal;
   attempt?: JobAttempt;
   /** Regenerate terminal error sidecars instead of keeping their silence. */
@@ -319,6 +320,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     text: segment.text,
     lang: effectiveSettings.language,
     cacheKey: audioKey,
+    timeoutMs: input.whisperTimeoutMs,
     onModelDownloadProgress: input.onModelDownloadProgress,
     shouldStart: () => shouldContinueWrites(segment.original.ordinal),
   }).then((result) => {
