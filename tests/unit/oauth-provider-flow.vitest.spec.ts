@@ -165,10 +165,10 @@ test('wrong resource, redirect URI, missing PKCE and forged consent requests fai
   expect(tampered.status).toBe(400);
 });
 
-test('a browser extension can register for device-only authorization without a callback URL', async () => {
+test('a headless client can register for device-only authorization without a callback URL', async () => {
   const deviceGrant = 'urn:ietf:params:oauth:grant-type:device_code';
   const client = await call('/oauth2/register', {
-    client_name: 'Browser extension fixture', application_type: 'native', token_endpoint_auth_method: 'none',
+    client_name: 'Headless client fixture', application_type: 'native', token_endpoint_auth_method: 'none',
     grant_types: [deviceGrant, 'refresh_token'], response_types: [],
     scope: 'documents:read documents:write offline_access', resources: [resource],
   });
@@ -406,7 +406,7 @@ test('a client ID metadata document connects without registering and shows its d
 
 test('the proposed extension metadata resolves as verified and authorizes the public API', async () => {
   const client = 'https://openreader.richardr.dev/oauth/browser-extension.json';
-  const callback = 'https://openreader.richardr.dev/oauth/browser-extension-return.html';
+  const callback = 'https://openreader.richardr.dev/oauth/browser-extension-return';
   const intent = await authorize('documents:read documents:write', resource, client, callback);
   const { oauthRequestInfo, disconnectApp } = await import('@/lib/server/auth/connected-apps');
   const info = await oauthRequestInfo(new NextRequest(`${origin}/api/oauth/request?${new URLSearchParams({ query: intent.query })}`));

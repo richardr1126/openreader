@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DEFAULT_ORIGIN, readerControls } from './api.js';
 import { createImport } from './capture-model.js';
-import { activeCapture, connect, isPreview, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, uploadPdf } from './browser.js';
+import { activeCapture, connect, isPreview, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, uploadPdf, watchConnection } from './browser.js';
 import { ChevronUpDownIcon, PlayIcon, PauseIcon } from '../../../src/components/icons/Icons';
 import './popup.css';
 
@@ -93,26 +93,7 @@ function Popup() {
     });
     return () => { alive = false; };
   }, [session?.connected, session?.origin, session?.accountId, session?.connectionId]);
-  useEffect(() => {
-    if (!session?.pending) return;
-    let alive = true;
-    let running = false;
-    async function poll() {
-      if (running) return;
-      running = true;
-      try { const next = await rpc('poll'); if (alive) setSession(next); }
-      catch (error) {
-        if (alive) {
-          setProblem(errorText(error));
-          const next = await rpc('status').catch(() => null);
-          if (alive && next) setSession(next);
-        }
-      } finally { running = false; }
-    }
-    poll();
-    const timer = setInterval(poll, 5000);
-    return () => { alive = false; clearInterval(timer); };
-  }, [Boolean(session?.pending), session?.origin]);
+  useEffect(() => watchConnection(setSession), []);
 
   const instance = session?.origin || DEFAULT_ORIGIN;
   const accountId = session?.accountId ?? null;
@@ -233,11 +214,9 @@ function Popup() {
 
     {session && connecting && <section className="card stack">
       <h1>Approve this connection</h1>
-      <p className="muted">{connecting.kind === 'browser' ? 'Sign in and choose what to share with the extension. Then reopen this popup.'
-        : 'Open your instance, sign in and check that it shows this code.'}</p>
-      {connecting.code && <output className="code">{connecting.code}</output>}
+      <p className="muted">Finish signing in on the approval tab, then reopen this popup.</p>
       <button className="primary" onClick={() => run('connect', () => rpc('openApproval'))}>Open approval page <Icon name="launch" /></button>
-      <div className="row"><button onClick={() => run('connect', async () => setSession(await rpc('poll')))}>Check connection</button>
+      <div className="row"><button onClick={() => run('connect', async () => setSession(await rpc('checkApproval')))}>Check connection</button>
         <button className="quiet" onClick={() => run('connect', async () => setSession(await rpc('cancel')))}>Cancel</button></div>
     </section>}
 

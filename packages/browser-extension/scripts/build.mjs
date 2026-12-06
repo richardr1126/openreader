@@ -16,10 +16,7 @@ for (const browser of browsers) {
   const outDir = resolve(root, 'dist', browser);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
-  const common = { root, configFile: false, base: './', logLevel: 'warn', define: {
-    'import.meta.env.OPENREADER_BROWSER_OAUTH': JSON.stringify(process.env.OPENREADER_BROWSER_OAUTH ?? ''),
-    'import.meta.env.OPENREADER_BROWSER_OAUTH_TEST': JSON.stringify(process.env.OPENREADER_BROWSER_OAUTH_TEST ?? ''),
-  } };
+  const common = { root, configFile: false, base: './', logLevel: 'warn' };
   await build({ ...common, build: { outDir, emptyOutDir: false, target: 'safari18' } });
   for (const entry of ['capture', 'background']) {
     await build({ ...common, build: {

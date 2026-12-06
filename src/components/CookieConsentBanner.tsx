@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { getConsentState, setConsentState } from '@/lib/client/analytics';
+import { EXTENSION_RETURN_PATH } from '@/lib/shared/extension-consent';
 import { Transition } from '@headlessui/react';
 import { Button } from '@/components/ui';
 
@@ -10,6 +11,7 @@ export function CookieConsentBanner() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
+    if (window.location.pathname === EXTENSION_RETURN_PATH) return;
     // Check consent on mount
     const consent = getConsentState();
     if (consent === 'undecided') {

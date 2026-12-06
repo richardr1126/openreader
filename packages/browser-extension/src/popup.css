@@ -69,7 +69,6 @@ label { display: block; font-size: 12px; font-weight: 600; } label input, label 
 .cta svg { width: 17px; height: 17px; flex: none; }
 .feedback { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 8px 10px; font-size: 12px; overflow-wrap: anywhere; }
 .error { border-color: var(--danger); color: var(--foreground); background: var(--danger-wash); }
-.code { font: 700 21px/1.4 ui-monospace, monospace; letter-spacing: .12em; }
 .player { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .player .transport { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; background: var(--accent-wash); border-color: transparent; color: var(--accent); }
 .transport:hover:not(:disabled) { border-color: var(--accent); }

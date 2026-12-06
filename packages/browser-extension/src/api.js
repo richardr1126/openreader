@@ -1,6 +1,6 @@
 import { EXTENSION_INITIAL_STATE_PREFIX, EXTENSION_READER_SCOPES, EXTENSION_RETURN_PATH } from '../../../src/lib/shared/extension-consent.ts';
 
-export const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+export const CONNECTION_STORAGE_KEY = 'openreaderConnection';
 export const SAVE_SCOPES = ['documents:read', 'documents:write'];
 export const READER_SCOPES = EXTENSION_READER_SCOPES;
 export const DEFAULT_ORIGIN = 'https://openreader.richardr.dev';
@@ -102,15 +102,14 @@ export async function discover(origin) {
     throw new Error('The instance’s public address does not match its OAuth configuration.');
   }
   const meta = await request(origin, '/.well-known/oauth-authorization-server/api/auth');
-  if (meta.issuer !== origin + '/api/auth' || !meta.token_endpoint || !meta.device_authorization_endpoint) {
-    throw new Error('This OpenReader instance doesn’t advertise device sign-in.');
+  if (meta.issuer !== origin + '/api/auth' || !meta.token_endpoint || !meta.authorization_endpoint) {
+    throw new Error('This OpenReader instance doesn’t advertise browser sign-in.');
   }
   return {
     resource, token: instanceUrl(meta.token_endpoint, origin),
     scopeSelection: protectedResource.openreader_scope_selection_supported === true,
-    authorize: meta.authorization_endpoint && instanceUrl(meta.authorization_endpoint, origin),
+    authorize: instanceUrl(meta.authorization_endpoint, origin),
     cimd: meta.client_id_metadata_document_supported === true,
-    device: instanceUrl(meta.device_authorization_endpoint, origin),
     registration: meta.registration_endpoint && instanceUrl(meta.registration_endpoint, origin),
   };
 }
@@ -130,7 +129,7 @@ export const publicState = state => ({
   saveEnabled: Boolean(state.token && SAVE_SCOPES.every(scope => state.token.scopes.includes(scope))),
   connectionProblem: state.connectionProblem ?? null,
   readerEnabled: Boolean(state.token && READER_SCOPES.every(scope => state.token.scopes.includes(scope))),
-  pending: state.pending && { kind: state.pending.kind ?? 'device', code: state.pending.userCode, verifyUrl: state.pending.verifyUrl, expires: state.pending.expires },
+  pending: state.pending?.kind === 'browser' && { expires: state.pending.expires },
 });
 
 export function readerControls(reader, enabled) {
