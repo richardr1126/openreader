@@ -8,7 +8,7 @@ test.skipIf(process.platform === 'win32')('shutdown disconnects open bearer SSE 
   const worker = new URL('../../src/api/app.ts', import.meta.url).href;
   const fixture = new URL('../fixtures/fake-control-plane.ts', import.meta.url).href;
   const script = `
-    import { setTimeout } from 'node:timers/promises';
+    import { once } from 'node:events';
     const module = await import(${JSON.stringify(worker)});
     const create = module.createComputeWorkerApp ?? module.default.createComputeWorkerApp;
     const fakeModule = await import(${JSON.stringify(fixture)});
@@ -27,8 +27,14 @@ test.skipIf(process.platform === 'win32')('shutdown disconnects open bearer SSE 
       port: 0, host: '127.0.0.1', workerToken: 'test', disableWorkers: true, routeDeps: fake.deps,
     });
     runtime.app.addHook('onClose', async () => {
+      const release = once(process, 'message');
+      for (const signal of ['SIGTERM', 'SIGINT']) {
+        // The worker must still own both signals before we observe delivery.
+        if (process.listenerCount(signal) === 0) throw new Error('Missing worker signal handler: ' + signal);
+        process.once(signal, () => process.send('repeat:' + signal));
+      }
       process.send('closing');
-      await setTimeout(500);
+      await release;
       await new Promise((resolve, reject) => process.send('closed', (error) => error ? reject(error) : resolve()));
     });
     await runtime.start({ registerSignalHandlers: true });
@@ -57,11 +63,14 @@ test.skipIf(process.platform === 'win32')('shutdown disconnects open bearer SSE 
     const closed = response.text().then(() => true, () => true);
     child.kill('SIGTERM');
     await expect.poll(() => messages).toContain('closing');
-    child.kill('SIGTERM');
-    child.kill('SIGINT');
+    expect(child.kill('SIGTERM')).toBe(true);
+    await expect.poll(() => messages).toContain('repeat:SIGTERM');
+    expect(child.kill('SIGINT')).toBe(true);
+    await expect.poll(() => messages).toContain('repeat:SIGINT');
+    child.send('release');
     expect(await exited, stderr).toEqual([0, null]);
     expect(await closed).toBe(true);
-    expect(messages).toEqual([port, 'subscribed', 'unsubscribed', 'closing', 'closed']);
+    expect(messages).toEqual([port, 'subscribed', 'unsubscribed', 'closing', 'repeat:SIGTERM', 'repeat:SIGINT', 'closed']);
   } finally {
     controller.abort();
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
