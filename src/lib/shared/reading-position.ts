@@ -72,7 +72,8 @@ export function parseReadingPositionInput(
   const key = typeof record.segmentKey === 'string' ? record.segmentKey.trim() : '';
   if (!key || key.length > READING_POSITION_SEGMENT_KEY_MAX_LENGTH) return null;
   const ordinal = record.segmentOrdinal;
-  if (typeof ordinal !== 'number' || !Number.isSafeInteger(ordinal) || ordinal < 0) return null;
+  // Reading positions are stored in a signed 32-bit column on PostgreSQL.
+  if (typeof ordinal !== 'number' || !Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal > 2_147_483_647) return null;
   return { segmentKey: key, segmentOrdinal: ordinal };
 }
 

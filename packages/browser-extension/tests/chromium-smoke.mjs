@@ -40,10 +40,10 @@ wave.writeUInt32LE(16, 16); wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22)
 wave.writeUInt32LE(16_000, 24); wave.writeUInt32LE(32_000, 28); wave.writeUInt16LE(2, 32);
 wave.writeUInt16LE(16, 34); wave.write('data', 36); wave.writeUInt32LE(wave.length - 44, 40);
 const articleDefaults = { provider: 'primary', model: 'tts-1', voice: 'alloy' };
-let articleVoice = null, voiceWrites = 0;
+let articleVoice = null, articleModelSpeed = 1, voiceWrites = 0;
 const articleProviders = [
-  { id: 'primary', name: 'Main speech', defaultModel: 'tts-1', models: [{ id: 'tts-1', name: 'Standard' }] },
-  { id: 'second', name: 'Another speech provider', defaultModel: 'model-a', models: [{ id: 'model-a', name: 'Model A' }, { id: 'model-b', name: 'Model B' }] },
+  { id: 'primary', type: 'openai', name: 'Main speech', defaultModel: 'tts-1', models: [{ id: 'tts-1', name: 'Standard' }] },
+  { id: 'second', type: 'custom-openai', name: 'Another speech provider', defaultModel: 'model-a', models: [{ id: 'model-a', name: 'Model A' }, { id: 'model-b', name: 'Model B' }] },
 ];
 let pendingSubmissions = 0, importStatusReads = 0, importStreamCount = 0, importFinished = false;
 const importReceipt = () => ({
@@ -196,10 +196,17 @@ const server = createServer(async (req, res) => {
     if (capturedArticle[2] === 'voice') {
       if (req.method === 'PUT') {
         voiceWrites++;
-        articleVoice = JSON.parse(Buffer.concat(parts).toString()).selection;
+        const { selection, modelSpeed, expectedOverride } = JSON.parse(Buffer.concat(parts).toString());
+        assert.equal(expectedOverride === null, articleVoice === null);
+        articleVoice = selection;
+        if (modelSpeed !== undefined) articleModelSpeed = modelSpeed ?? 1;
       }
       const value = articleVoice ?? articleDefaults;
-      return response(res, { ...value, voiceName: value.voice, title: 'Coast chapter.md', editable: true, overridden: Boolean(articleVoice) });
+      return response(res, {
+        ...value, voiceName: value.voice, title: 'Coast chapter.md', editable: true, overridden: Boolean(articleVoice),
+        modelSpeed: articleModelSpeed, maxModelSpeed: 3, defaultModelSpeed: 1,
+        override: articleVoice ? { providerRef: value.provider, ttsModel: value.model, voice: value.voice, voiceSpeed: articleModelSpeed } : null,
+      });
     }
     if (capturedArticle[2] === 'prepare') {
       preparationReads++;
@@ -580,14 +587,25 @@ try {
   await voiceMenu.press('Enter');
   await expect(modelPicker).toHaveText('Model B');
   await expect(voicePicker).toHaveText('voice-b');
+  const modelSpeed = popup.getByRole('slider', { name: 'Model speed' });
+  await modelSpeed.press('ArrowRight');
+  await expect(modelSpeed).toHaveValue('1.1');
   assert.equal(voiceWrites, 0, 'draft edits do not write');
   await applyVoice.click();
   await expect(popup.getByText('Voice saved for this article.')).toBeVisible();
   assert.deepEqual(articleVoice, { provider: 'second', model: 'model-b', voice: 'voice-b' });
+  assert.equal(articleModelSpeed, 1.1);
+  await modelPicker.click();
+  await voiceMenu.getByRole('option', { name: 'Model A', exact: true }).click();
+  await expect(modelSpeed).toHaveValue('1');
+  await modelPicker.click();
+  await voiceMenu.getByRole('option', { name: 'Model B', exact: true }).click();
+  await expect(modelSpeed).toHaveValue('1.1');
   await expect.poll(() => Boolean(releaseVoicePause)).toBe(true);
   await popup.getByRole('button', { name: 'Reset to default' }).click();
   await expect(voicePicker).toHaveText('alloy');
   assert.equal(articleVoice, null);
+  assert.equal(articleModelSpeed, 1);
   assert.equal(voiceWrites, 2);
   releaseVoicePause();
   await expect(articleControls.locator('#status-label')).toHaveText('alloy');

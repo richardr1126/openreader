@@ -102,3 +102,22 @@ Audiobook titles use the same contents but keep their own chapter boundaries, so
 | Delete one, or all | `DELETE /api/v1/folders/{id}`, or `DELETE /api/v1/folders` |
 
 Deleting a folder **keeps its documents**, unfiled. Names are trimmed and limited to 200 characters. IDs are 1–100 letters, digits or hyphens. Folder write bodies are limited to 64 KB.
+
+## Bookmarks and saved progress
+
+Use `GET /api/v1/documents/{id}/bookmarks` to list sentence bookmarks, newest
+first. `POST` saves a `segmentKey`, zero-based `segmentOrdinal`, `snippet`,
+and optional `label`. Supply a UUID as `id` to retry creation safely.
+`PATCH .../bookmarks/{bookmarkId}` changes the label; null clears it.
+`DELETE` returns `{ deleted: false }` if the bookmark is already gone.
+Private highlights are not returned by these routes.
+
+`GET /api/v1/documents/{id}/progress` returns the saved position, or
+`{ progress: null }` when there is none. To save a position, `PUT` the
+`segmentKey` and `segmentOrdinal`, plus an optional document fraction
+(`progress`) and `clientUpdatedAtMs`. Use the segment key as the durable
+position and the ordinal as a hint. If a newer position already exists,
+the response returns it with `applied: false`. This updates where the document
+will resume; it does not move a reader that is open now.
+
+Reads need `documents:read`; writes need `documents:write`.

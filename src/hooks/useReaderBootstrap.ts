@@ -8,7 +8,7 @@ import {
   subscribeReaderBootstrap,
 } from '@/lib/client/api/reader-bootstrap';
 import { ensureCachedDocument } from '@/lib/client/cache/documents';
-import { putDocumentSettings } from '@/lib/client/api/documents';
+import { putDocumentSettings, type DocumentAppearancePatch } from '@/lib/client/api/documents';
 import { putDocumentProgress } from '@/lib/client/api/user-state';
 import { queryKeys } from '@/lib/client/query-keys';
 import type { DocumentSettings } from '@/types/document-settings';
@@ -61,7 +61,8 @@ export function useReaderBootstrap(documentId: string | undefined) {
   });
   // Each save names its document: one queued before a document change still saves to its own.
   const settingsMutation = useMutation({
-    mutationFn: ({ target, settings }: { target: string; settings: DocumentSettings }) => putDocumentSettings(target, settings),
+    mutationFn: ({ target, settings, appearanceOnly }: { target: string; settings: DocumentSettings | DocumentAppearancePatch; appearanceOnly?: true }) =>
+      putDocumentSettings(target, settings, appearanceOnly ? { appearanceOnly } : undefined),
   });
   const progressMutation = useMutation({ mutationFn: putDocumentProgress });
   const mutateProgress = progressMutation.mutate;
@@ -147,7 +148,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
     lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
     await query.refetch({ throwOnError: true });
   }, [documentId, query, settingsMutation, surfaceOwner]);
-  /** Records a settings write made outside this hook, such as a book voice change. */
+  /** Records a complete settings write; a voice-only save does not own this snapshot. */
   const acknowledgeSettings = useCallback((settings: DocumentSettings) => {
     lastSettingsCommit.current = { owner: surfaceOwner, settings };
   }, [surfaceOwner]);
@@ -155,21 +156,13 @@ export function useReaderBootstrap(documentId: string | undefined) {
   // Bootstrapping again would needlessly resolve audio work for them. They run
   // one at a time, so a slower save can't undo a newer one such as turning
   // sharing off.
-  const updateReaderSettings = (patch: Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps'>) => {
+  const updateReaderSettings = (patch: DocumentAppearancePatch) => {
     const target = documentId;
     if (!target) return Promise.reject(new Error('Reader settings are not ready.'));
     const write = readerSettingsWrites.current.then(async () => {
-      const current = queryClient.getQueryData<ReaderBootstrapResult>(key);
-      // A replan may still be returning a snapshot from before the last speech
-      // save. Base this write on the acknowledged settings, not that older view;
-      // the reader stays open while it replans, so the write must not wait for it.
-      const baseline = lastSettingsCommit.current?.owner === surfaceOwner
-        ? lastSettingsCommit.current.settings
-        : current?.status === 'ready' ? current.payload.settings : settledForSurface?.result.payload.settings;
-      if (!baseline) throw new Error('Reader settings are not ready.');
-      // Fields this edit doesn't change are omitted, so the server keeps their latest values.
-      const saved = await settingsMutation.mutateAsync({ target, settings: { ...baseline,
-        typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined, ...patch } });
+      const saved = await settingsMutation.mutateAsync({
+        target, appearanceOnly: true, settings: patch,
+      });
       lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
       queryClient.setQueryData<ReaderBootstrapResult>(key, (latest) => latest?.status === 'ready'
         ? { ...latest, payload: { ...latest.payload, settings: saved.settings } }

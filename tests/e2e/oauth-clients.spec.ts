@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { declineOptionalCookies, enterAnonymousLibrary } from './support/onboarding';
 
-test('shows the MCP address in Connected apps', async ({ page, context, browserName }) => {
+test('shows the MCP address in Connected apps', async ({ page, context, browserName, baseURL }) => {
   // Playwright's Chromium denies clipboard writes unless granted; WebKit allows them.
   if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   // Guests see the tab too; signing in is only needed to approve an app.
@@ -11,7 +11,7 @@ test('shows the MCP address in Connected apps', async ({ page, context, browserN
   await page.getByRole('button', { name: 'Connected apps', exact: true }).first().click();
   const address = page.getByRole('region', { name: 'MCP address', exact: true });
   // The address comes from BASE_URL, which the Playwright stack sets.
-  await expect(address.getByText('http://localhost:3003/api/mcp', { exact: true })).toBeVisible();
+  await expect(address.getByText(new URL('/api/mcp', baseURL).href, { exact: true })).toBeVisible();
   await expect(address.getByText(/Only apps on this computer can reach this address/)).toBeVisible();
   await address.getByRole('button', { name: 'Copy MCP address', exact: true }).click();
   await expect(address.getByRole('button', { name: 'Copied', exact: true })).toBeVisible();
@@ -53,7 +53,7 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   await expect(page.getByRole('heading', { name: `${name} wants to connect`, exact: true })).toBeVisible();
   await expect(page.getByText('Unverified app', { exact: true })).toBeVisible();
   await expect(page.getByText('http://127.0.0.1:43210', { exact: true })).toBeVisible();
-  await expect(page.getByText('Read your documents, folders, voices and audiobooks', { exact: true })).toBeVisible();
+  await expect(page.getByText('Read your documents, folders, bookmarks, saved progress, voices and audiobooks', { exact: true })).toBeVisible();
   await expect(page.getByText(/OpenReader can’t confirm who made this app/)).toBeVisible();
   // Approving from the wrong account is a mistake a person can only catch here.
   await page.getByRole('button', { name: 'Switch account', exact: true }).click();
@@ -78,6 +78,29 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   expect((await page.request.get('/api/v1/me', { headers: bearer })).status()).toBe(200);
   // Even an attached administrator cookie cannot widen the token's read scope.
   expect((await page.request.post('/api/v1/documents', { headers: bearer, data: {} })).status()).toBe(403);
+  // A cookie caller and a real read-only token see the same saved reader
+  // data, but supplying the cookie alongside the token cannot authorize a write.
+  const origin = new URL(resource).origin;
+  const created = await page.request.post('/api/v1/documents', { headers: { Origin: origin }, data: {
+    name: 'OAuth reader position.md', source: { type: 'text', text: 'A sentence for ' + name + ' ' + randomBytes(8).toString('hex') + '.' },
+  } });
+  expect(created.status()).toBe(201);
+  const doc = '/api/v1/documents/' + (await created.json()).id;
+  const position = { segmentKey: 'bookmark-sentence', segmentOrdinal: 0 };
+  try {
+    expect((await page.request.put(doc + '/progress', { headers: { Origin: origin }, data: position })).status()).toBe(200);
+    expect((await page.request.post(doc + '/bookmarks', { headers: { Origin: origin }, data: { ...position, snippet: 'First sentence.' } })).status()).toBe(201);
+    const saved = await page.request.get(doc + '/progress', { headers: bearer });
+    const bookmarks = await page.request.get(doc + '/bookmarks', { headers: bearer });
+    expect(saved.status()).toBe(200);
+    expect(bookmarks.status()).toBe(200);
+    expect(await saved.json()).toMatchObject({ progress: position });
+    expect(await bookmarks.json()).toMatchObject({ data: [{ ...position, snippet: 'First sentence.' }] });
+    expect((await page.request.put(doc + '/progress', { headers: bearer, data: position })).status()).toBe(403);
+    expect((await page.request.post(doc + '/bookmarks', { headers: bearer, data: { ...position, snippet: 'Forbidden.' } })).status()).toBe(403);
+  } finally {
+    expect((await page.request.delete(doc, { headers: { Origin: origin } })).status()).toBe(204);
+  }
   const external = await playwright.request.newContext({ extraHTTPHeaders: bearer });
   try {
     expect((await external.get(`${new URL(resource).origin}/api/admin/settings`)).status()).toBe(401);
@@ -87,11 +110,11 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   async function disconnect() {
     await page.goto('/app/settings?section=connected-apps');
     const setup = page.getByRole('region', { name: 'Quick setup', exact: true });
-    await expect(setup.getByText('claude mcp add --transport http openreader http://localhost:3003/api/mcp', { exact: true })).toBeVisible();
+    await expect(setup.getByText('claude mcp add --transport http openreader ' + new URL('/api/mcp', origin).href, { exact: true })).toBeVisible();
     const apps = page.getByRole('region', { name: 'Approved apps', exact: true });
     const app = apps.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
     await expect(app.getByText('http://127.0.0.1:43210', { exact: true })).toBeVisible();
-    await expect(app.getByText('Read your documents, folders, voices and audiobooks', { exact: true })).toBeVisible();
+    await expect(app.getByText('Read your documents, folders, bookmarks, saved progress, voices and audiobooks', { exact: true })).toBeVisible();
     await app.getByRole('button', { name: 'Disconnect', exact: true }).click();
     await expect(apps.getByRole('heading', { name, exact: true })).toHaveCount(0);
   }

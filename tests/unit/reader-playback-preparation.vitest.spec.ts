@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { createAdmittedPlaybackPlanOperation, resolveDefaultPlaybackRequest, resolveReaderPlayback } from '@/lib/server/reader/playback';
+import { createAdmittedPlaybackPlanOperation, resolveDefaultPlaybackRequest, resolveReaderPlaybackPlan } from '@/lib/server/reader/playback';
 import { buildTtsPlaybackPlanningInput } from '@/lib/server/tts/playback-request';
 import type { ResolvedSegmentDocumentScope } from '@/lib/server/tts/segments-auth';
 import { DEFAULT_DOCUMENT_SETTINGS, PDF_TABLE_TEXT_ADDED_AT_MS } from '@/types/document-settings';
@@ -74,6 +74,12 @@ beforeEach(() => {
   mocks.readPlan.mockResolvedValue(plan());
   mocks.completed.mockResolvedValue({ segments: [{ ordinal: 0, durationMs: 6_000 }] });
 });
+
+async function resolveReaderPlayback(...args: Parameters<typeof resolveReaderPlaybackPlan>) {
+  const plan = await resolveReaderPlaybackPlan(...args);
+  if ('result' in plan) return plan;
+  return { plan: plan.plan, playback: { request: plan.request, seekLayout: await plan.loadInitialTimeline() } };
+}
 
 describe('bootstrap playback preparation', () => {
   test('reads a failed plan without re-enqueueing it during audiobook advancement', async () => {
@@ -249,6 +255,12 @@ describe('bootstrap playback preparation', () => {
     expect(result).toMatchObject({ playback: { request: { settings: { voice: 'alloy' } } } });
     expect(mocks.credentials).not.toHaveBeenCalled();
     expect(mocks.voices).not.toHaveBeenCalled();
+  });
+
+  test('session start can resolve the plan without scanning its cached audio', async () => {
+    const prepared = await resolveReaderPlaybackPlan(request, documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);
+    expect(prepared).toMatchObject({ plan: { planId: 'plan' }, request: { settings: { voice: 'Bella' } } });
+    expect(mocks.completed).not.toHaveBeenCalled();
   });
 
   test('waits for the matching voice cache before returning a ready timeline', async () => {

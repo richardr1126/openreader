@@ -108,6 +108,11 @@ Next route ownership:
   resolves deterministic jobs, returns short snapshots, and signs operation
   tickets for a bounded, reconnectable direct worker stream. The parsed PDF reaches the reader
   inside the bootstrap payload.
+- The web reader and connected extensions start playback and use cursor,
+  timeline, and event tickets through document-scoped v1 routes. Session start
+  submits a canonical plan ID, signature and ordinal; the server resolves the
+  saved speech configuration and verifies the plan. The timeline is also the
+  seek grid. Page bootstrap remains a private UI composition.
 - Live playback audio uses the signed worker URL directly (boundary 3).
   Audiobook downloads use worker-owned export artifacts with same-origin
   authorization and object-storage presigning.
@@ -318,7 +323,7 @@ storage is the correctness boundary.
 
 ### Stream Audio and Layout
 
-Timeline and seek-layout responses remain whole-document grids. The audio byte
+The unwindowed timeline remains a whole-document grid. The audio byte
 stream is a session-relative suffix whose byte/time zero is the session's
 `generationStartOrdinal` (or an explicitly validated `fromOrdinal` when a
 backward seek rebases the stream). This keeps startup identical for EPUB, PDF,
@@ -340,7 +345,7 @@ estimate; the remainder after the document's real audio is silence padding.
 Readiness is derived from sidecars:
 
 - Single-ordinal reads are used by the stream wait loop.
-- Timeline and seek-layout readers list existing sidecars for the exact
+- Timeline readers list existing sidecars for the exact
   user/document/version/settings prefix and share concurrent catalogue reads.
   They do not probe ungenerated ordinals before a deep cursor.
 - Reads are batched in groups of 32.
@@ -718,7 +723,7 @@ headers.
 - Segment audio is content-addressed; sidecars point at audio and carry metadata.
 - There is no mutable aggregate segment index.
 - There is no KV segment claim store.
-- Stream/timeline/seek-layout readers derive readiness from per-ordinal sidecars.
+- Stream and timeline readers derive readiness from per-ordinal sidecars.
 - Seek intent uses whole-document time and plan ordinals; stream byte ranges are
   relative to the active ordinal suffix and do not split segments.
 - Audio streams start at a validated plan ordinal; media time is translated to

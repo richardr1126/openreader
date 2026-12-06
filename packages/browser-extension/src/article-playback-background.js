@@ -82,7 +82,7 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
     putArticleVoice: (message, sender) => ordered(async () => {
       const owner = await popupOwner(message, sender);
       const settings = await apiCall('/documents/' + owner.documentId + '/playback/voice',
-        { selection: message.selection }, owner.connection, 'PUT');
+        { selection: message.selection, modelSpeed: message.modelSpeed, expectedOverride: message.expectedOverride }, owner.connection, 'PUT');
       const latest = await active();
       if (latest?.id === owner.id) await storage.set({ openreaderDocumentVoiceChange: { id: owner.id, revision: crypto.randomUUID() } });
       return settings;

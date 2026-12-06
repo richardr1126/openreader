@@ -1,7 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
-import { db } from '@openreader/database';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { userDocumentBookmarks } from '@openreader/database/schema';
 import { isHighlight, type HighlightEdit } from '@/types/bookmarks';
 import { resolveOwnedDocumentAccess } from '@/lib/server/documents/access';
@@ -10,6 +8,7 @@ import {
   MAX_BOOKMARKS_PER_DOCUMENT,
   BOOKMARK_LABEL_MAX_LENGTH,
   editBookmarksAtomically,
+  listDocumentMarks,
   bookmarkSelection,
   parseBookmarkCreateBody,
   toDocumentBookmark,
@@ -93,119 +92,20 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 }
 
+
+/** Reader-only composition of its saved bookmarks and private highlights. */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const documentId = documentIdFrom((await ctx.params).id);
     if (!documentId) return NextResponse.json({ error: 'Invalid document id' }, { status: 400 });
-
     const scope = await resolveOwnedDocumentAccess(req, documentId);
     if (scope instanceof Response) return scope;
-
-    const rows = (await db
-      .select(bookmarkSelection)
-      .from(userDocumentBookmarks)
-      .where(and(
-        eq(userDocumentBookmarks.userId, scope.ownerUserId),
-        eq(userDocumentBookmarks.documentId, documentId),
-      ))
-      .orderBy(desc(userDocumentBookmarks.createdAt))) as BookmarkRow[];
-
-    return NextResponse.json({ bookmarks: rows.map(toDocumentBookmark) });
+    const rows = await listDocumentMarks(documentId, scope.ownerUserId);
+    return NextResponse.json({ bookmarks: rows.map(toDocumentBookmark) }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
-    serverLogger.error({
-      event: 'documents.bookmarks.list.failed',
-      error: errorToLog(error),
-    }, 'Failed to load document bookmarks');
     return errorResponse(error, {
       apiErrorMessage: 'Failed to load bookmarks',
       normalize: { code: 'DOCUMENTS_BOOKMARKS_LIST_FAILED', errorClass: 'db' },
-    });
-  }
-}
-
-export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  try {
-    const documentId = documentIdFrom((await ctx.params).id);
-    if (!documentId) return NextResponse.json({ error: 'Invalid document id' }, { status: 400 });
-
-    const scope = await resolveOwnedDocumentAccess(req, documentId);
-    if (scope instanceof Response) return scope;
-
-    const parsed = parseBookmarkCreateBody(await req.json().catch(() => null));
-    if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
-    const input = parsed.value;
-
-    return await editBookmarksAtomically(documentId, scope.ownerUserId, async (conn) => {
-    const ownedBookmark = (id: string) => and(
-      eq(userDocumentBookmarks.id, id),
-      eq(userDocumentBookmarks.userId, scope.ownerUserId),
-    );
-
-    if (input.id) {
-      const [existing] = (await conn
-        .select(bookmarkSelection)
-        .from(userDocumentBookmarks)
-        .where(ownedBookmark(input.id))
-        .limit(1)) as BookmarkRow[];
-      if (existing) {
-        if (existing.documentId !== documentId) {
-          return NextResponse.json({ error: 'Bookmark id already exists' }, { status: 409 });
-        }
-        return NextResponse.json({ bookmark: toDocumentBookmark(existing) });
-      }
-    }
-
-    const [{ value: existingCount }] = await conn
-      .select({ value: count() })
-      .from(userDocumentBookmarks)
-      .where(and(
-        eq(userDocumentBookmarks.userId, scope.ownerUserId),
-        eq(userDocumentBookmarks.documentId, documentId),
-      ));
-    if (Number(existingCount) >= MAX_BOOKMARKS_PER_DOCUMENT) {
-      return NextResponse.json({ error: 'This document has too many bookmarks' }, { status: 409 });
-    }
-
-    const id = input.id ?? randomUUID();
-    const now = nowTimestampMs();
-    await conn
-      .insert(userDocumentBookmarks)
-      .values({
-        id,
-        userId: scope.ownerUserId,
-        documentId,
-        segmentKey: input.segmentKey,
-        segmentOrdinal: input.segmentOrdinal,
-        endSegmentKey: input.endSegmentKey,
-        endSegmentOrdinal: input.endSegmentOrdinal,
-        startOffset: input.startOffset,
-        endOffset: input.endOffset,
-        sourceTexts: input.sourceTexts,
-        label: input.label,
-        snippet: input.snippet,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoNothing();
-
-    const [stored] = (await conn
-      .select(bookmarkSelection)
-      .from(userDocumentBookmarks)
-      .where(ownedBookmark(id))
-      .limit(1)) as BookmarkRow[];
-    if (!stored || stored.documentId !== documentId) {
-      return NextResponse.json({ error: 'Bookmark id already exists' }, { status: 409 });
-    }
-    return NextResponse.json({ bookmark: toDocumentBookmark(stored) }, { status: 201 });
-    });
-  } catch (error) {
-    serverLogger.error({
-      event: 'documents.bookmarks.create.failed',
-      error: errorToLog(error),
-    }, 'Failed to create document bookmark');
-    return errorResponse(error, {
-      apiErrorMessage: 'Failed to create bookmark',
-      normalize: { code: 'DOCUMENTS_BOOKMARKS_CREATE_FAILED', errorClass: 'db' },
     });
   }
 }

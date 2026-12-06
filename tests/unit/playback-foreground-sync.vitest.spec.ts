@@ -24,9 +24,8 @@ afterEach(async () => { await act(async () => root.unmount()); vi.unstubAllGloba
 async function fixture() {
   const input: Parameters<typeof usePlaybackForegroundSync>[0] = {
     playbackCursorOrdinalRef: { current: 10 },
-    playbackRequestHeadersRef: { current: { 'Content-Type': 'application/json', 'x-tts-provider': 'kitten' } },
     playbackRunIdRef: { current: 1 },
-    playbackSessionRef: { current: { sessionId: 'session', sessionInstanceId: 'instance', planId: 'plan', audioUrl: '/audio', timelineUrl: '/timeline' } },
+    playbackSessionRef: { current: { sessionId: 'session', sessionInstanceId: 'instance', planId: 'plan', audioUrl: '/audio', timelineUrl: '/timeline', eventTicketUrl: '/event-ticket', cursorUrl: '/cursor' } },
     refreshPlaybackTimeline: vi.fn(), setPlaybackSeekLayout: vi.fn(),
   };
   let controller!: ReturnType<typeof usePlaybackForegroundSync>;
@@ -47,7 +46,7 @@ describe('foreground playback command ordering', () => {
     await act(async () => { release({ workerOpId: null }); await paused; });
     expect(mocks.postCursor).toHaveBeenCalledTimes(2);
     expect(mocks.postCursor.mock.calls.map((call) => call[1])).toEqual([10, 42]);
-    expect(mocks.postCursor.mock.calls[1][3]).not.toHaveProperty('playbackActive');
+    expect(mocks.postCursor.mock.calls[1][2]).not.toHaveProperty('playbackActive');
   });
 
   test('a queued activity update uses the newest target at dispatch', async () => {
@@ -60,7 +59,7 @@ describe('foreground playback command ordering', () => {
     f.input.playbackCursorOrdinalRef.current = 84;
     await act(async () => { release({ workerOpId: null }); await paused; await resumed; });
     expect(mocks.postCursor.mock.calls.map((call) => call[1])).toEqual([10, 84]);
-    expect(mocks.postCursor.mock.calls[1][3]).toMatchObject({ playbackActive: true });
+    expect(mocks.postCursor.mock.calls[1][2]).toMatchObject({ playbackActive: true });
   });
 });
 

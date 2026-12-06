@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   sqlite: null as unknown as import('better-sqlite3').Database,
   db: null as unknown,
   userId: 'reader' as string | null,
+  oauthScopes: ['documents:read', 'documents:write'] as string[],
 }));
 
 vi.mock('@openreader/database', () => ({
@@ -19,10 +20,19 @@ vi.mock('@openreader/database', () => ({
   },
 }));
 vi.mock('@/lib/server/auth/auth', () => ({
-  requireAuthContext: vi.fn(async () => ({ userId: state.userId })),
+  getAuthContext: vi.fn(async () => ({ userId: state.userId })),
+  getTrustedOrigins: vi.fn(() => []),
+}));
+vi.mock('@/lib/server/auth/config', () => ({ getRequiredAuthEnv: () => ({ baseUrl: 'http://localhost' }) }));
+vi.mock('@/lib/server/auth/oauth', () => ({
+  oauthUrls: () => ({ metadata: 'http://localhost/.well-known/oauth-protected-resource/api/v1', resource: 'http://localhost/api/v1' }),
+}));
+vi.mock('@/lib/server/auth/oauth-access', () => ({
+  resolveOAuthAccess: vi.fn(async (token: string) => token === 'test-reader'
+    ? { userId: state.userId, isAnonymous: false, scopes: state.oauthScopes } : null),
 }));
 
-import { PUT as putProgress } from '@/app/api/user/state/progress/route';
+import { GET, PUT } from '@/app/api/v1/documents/[id]/progress/route';
 
 const migration = readFileSync(
   join(process.cwd(), 'packages/database/migrations/sqlite/0021_ios_parity.sql'),
@@ -143,11 +153,14 @@ describe('ios_parity progress conversion', () => {
   });
 });
 
-function request(method: string, body?: unknown, query = ''): NextRequest {
-  return new NextRequest(`http://localhost/api/user/state/progress${query}`, {
-    method,
-    ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+function request(method: 'GET' | 'PUT', id: string, body?: unknown, extraHeaders?: Record<string, string>) {
+  const headers = new Headers(extraHeaders);
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  const req = new NextRequest(`http://localhost/api/v1/documents/${id}/progress`, {
+    method, headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
+  return (method === 'GET' ? GET : PUT)(req, { params: Promise.resolve({ id }) });
 }
 
 describe('progress route', () => {
@@ -159,6 +172,7 @@ describe('progress route', () => {
     `);
     state.db = drizzle(state.sqlite);
     state.userId = 'reader';
+    state.oauthScopes = ['documents:read', 'documents:write'];
   });
 
   afterEach(() => {
@@ -166,15 +180,22 @@ describe('progress route', () => {
   });
 
   test('round-trips the playback cursor', async () => {
-    const put = await putProgress(request('PUT', {
-      documentId: DOC('b'),
+    const initial = await request('GET', DOC('b'));
+    expect(initial.headers.get('cache-control')).toBe('private, no-store');
+    expect(await initial.json()).toEqual({ progress: null });
+    const put = await request('PUT', DOC('b'), {
       segmentKey: 'v7:abc',
       segmentOrdinal: 12,
       progress: 0.25,
       clientUpdatedAtMs: 1_000,
-    }));
+    });
     expect(put.status).toBe(200);
-    expect(await put.json()).toMatchObject({ applied: true });
+    const record = {
+      documentId: DOC('b'), segmentKey: 'v7:abc', segmentOrdinal: 12,
+      progress: 0.25, clientUpdatedAtMs: 1_000, updatedAtMs: expect.any(Number),
+    };
+    expect(await put.json()).toEqual({ applied: true, progress: record });
+    expect(await (await request('GET', DOC('b'))).json()).toEqual({ progress: record });
 
     expect(storedRows(state.sqlite)[DOC('b')]).toEqual({ segmentKey: 'v7:abc', segmentOrdinal: 12, progress: 0.25 });
   });
@@ -182,24 +203,58 @@ describe('progress route', () => {
   test('returns a converted row as a keyless ordinal and ignores stale writes', async () => {
     expect(storedRows(state.sqlite)[DOC('a')]).toMatchObject({ segmentKey: null, segmentOrdinal: 3 });
 
-    const stale = await (await putProgress(request('PUT', {
-      documentId: DOC('a'), segmentKey: 'v7:x', segmentOrdinal: 0, clientUpdatedAtMs: 50,
-    }))).json();
-    expect(stale).toMatchObject({ applied: false, progress: { segmentKey: null, segmentOrdinal: 3 } });
+    const before = await (await request('GET', DOC('a'))).json();
+    const stale = await (await request('PUT', DOC('a'), {
+      segmentKey: 'v7:x', segmentOrdinal: 0, clientUpdatedAtMs: 50,
+    })).json();
+    expect(stale).toEqual({ applied: false, progress: before.progress });
+    expect(stale.progress).toMatchObject({ segmentKey: null, segmentOrdinal: 3, clientUpdatedAtMs: 100 });
+    expect(await (await request('GET', DOC('a'))).json()).toEqual(before);
   });
 
   test('does not store progress for a document the user does not own', async () => {
-    const response = await putProgress(request('PUT', {
-      documentId: DOC('c'), segmentKey: 'v7:x', segmentOrdinal: 1, clientUpdatedAtMs: 1_000,
-    }));
+    state.userId = 'other';
+    const response = await request('PUT', DOC('a'), {
+      segmentKey: 'v7:x', segmentOrdinal: 1, clientUpdatedAtMs: 1_000,
+    });
     expect(response.status).toBe(404);
-    expect(storedRows(state.sqlite)).not.toHaveProperty(DOC('c'));
+    expect((await request('GET', DOC('a'))).status).toBe(404);
+    expect(storedRows(state.sqlite)[DOC('a')]).toMatchObject({ segmentKey: null, segmentOrdinal: 3 });
   });
 
   test('rejects a position without a segment key', async () => {
-    const response = await putProgress(request('PUT', { documentId: DOC('a'), segmentOrdinal: 1 }));
-    expect(response.status).toBe(400);
-    const legacy = await putProgress(request('PUT', { documentId: DOC('a'), readerType: 'pdf', location: '2:1' }));
-    expect(legacy.status).toBe(400);
+    expect((await request('PUT', DOC('a'), { segmentOrdinal: 1 })).status).toBe(400);
+    expect((await request('PUT', DOC('a'), { readerType: 'pdf', location: '2:1' })).status).toBe(400);
+  });
+
+  test('authenticates cookie and OAuth calls under the appropriate document scopes', async () => {
+    const body = { segmentKey: 'v7:x', segmentOrdinal: 5 };
+    const bearer = { Authorization: 'Bearer test-reader' };
+    state.oauthScopes = ['documents:read'];
+    expect((await request('GET', DOC('a'), undefined, bearer)).status).toBe(200);
+    expect((await request('PUT', DOC('a'), body, bearer)).status).toBe(403);
+    state.oauthScopes = ['documents:write'];
+    expect((await request('GET', DOC('a'), undefined, bearer)).status).toBe(403);
+    expect((await request('PUT', DOC('a'), body, bearer)).status).toBe(200);
+    expect((await request('PUT', DOC('a'), body, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
+    expect((await request('PUT', DOC('a'), body, { 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200);
+    expect((await request('GET', DOC('a'), undefined, { Authorization: 'Bearer denied' })).status).toBe(401);
+    state.userId = null;
+    expect((await request('GET', DOC('a'))).status).toBe(401);
+  });
+
+  test('bounds its input and keeps equal timestamps writable', async () => {
+    const body = { segmentKey: 'v7:x', segmentOrdinal: 5, clientUpdatedAtMs: 100 };
+    const tied = await request('PUT', DOC('a'), { ...body, progress: 1.2 });
+    expect(await tied.json()).toMatchObject({ applied: true, progress: { segmentKey: 'v7:x', progress: 1, clientUpdatedAtMs: 100 } });
+    for (const patch of [
+      { segmentOrdinal: 2_147_483_648 },
+      { segmentKey: 'x'.repeat(513) },
+      { progress: '0.5' },
+      { clientUpdatedAtMs: 0 },
+      { clientUpdatedAtMs: null },
+    ]) expect((await request('PUT', DOC('a'), { ...body, ...patch })).status).toBe(400);
+    expect((await request('PUT', DOC('a'), { ...body, segmentKey: 'x'.repeat(5_000) })).status).toBe(413);
+    expect((await request('GET', 'bad-id')).status).toBe(400);
   });
 });

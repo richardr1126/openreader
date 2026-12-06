@@ -66,6 +66,7 @@ describe('reading progress round trip', () => {
     expect(parseReadingPositionInput({ segmentKey: ' ', segmentOrdinal: 1 })).toBeNull();
     expect(parseReadingPositionInput({ segmentKey: 'k', segmentOrdinal: -1 })).toBeNull();
     expect(parseReadingPositionInput({ segmentKey: 'k', segmentOrdinal: 1.5 })).toBeNull();
+    expect(parseReadingPositionInput({ segmentKey: 'k', segmentOrdinal: 2_147_483_648 })).toBeNull();
     expect(parseReadingPositionInput({ segmentKey: 'x'.repeat(513), segmentOrdinal: 1 })).toBeNull();
     expect(parseReadingPositionInput({ segmentKey: ' k ', segmentOrdinal: 1 }))
       .toEqual({ segmentKey: 'k', segmentOrdinal: 1 });

@@ -30,7 +30,7 @@ for (const showsLayout of [true, false]) {
     // The initial fallback must not override a cursor saved later in the book.
     const position = page.getByRole('slider', { name: 'Playback position', exact: true });
     const savedPosition = page.waitForResponse((response) => (
-      response.url().endsWith('/api/user/state/progress')
+      /^\/api\/v1\/documents\/[^/]+\/progress$/.test(new URL(response.url()).pathname)
       && response.request().method() === 'PUT'
       && response.request().postDataJSON()?.segmentOrdinal > 0
       && response.ok()

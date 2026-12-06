@@ -37,7 +37,7 @@ async function startAndCancelPlayback(page: Page) {
 
 type PlaybackSessionResponse = {
   sessionId: string;
-  seekLayoutUrl: string;
+  timelineUrl: string;
 };
 
 type PlaybackSeekLayout = {
@@ -52,15 +52,15 @@ async function readPlaybackPosition(page: Page) {
   }).inputValue());
 }
 
-async function readGeneratedSegmentCount(page: Page, seekLayoutUrl: string) {
+async function readGeneratedSegmentCount(page: Page, timelineUrl: string) {
   return await page.evaluate(async (url) => {
     const response = await fetch(url, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Seek layout request failed: ${response.status}`);
+    if (!response.ok) throw new Error(`Timeline request failed: ${response.status}`);
     const layout = await response.json() as PlaybackSeekLayout;
     return layout.segments.filter((segment) => (
       segment.generated === true || segment.audioState === 'ready'
     )).length;
-  }, seekLayoutUrl);
+  }, timelineUrl);
 }
 
 async function readEpubWordHighlight(page: Page) {
@@ -118,7 +118,7 @@ async function redoPdfLayoutAndPlay(page: Page) {
 
 function playbackSessionCreated(page: Page) {
   return page.waitForResponse((response) => response.request().method() === 'POST'
-    && new URL(response.url()).pathname === '/api/tts/stream/sessions' && response.status() === 202, { timeout: 60_000 });
+    && /^\/api\/v1\/documents\/[^/]+\/playback\/sessions$/.test(new URL(response.url()).pathname) && response.status() === 202, { timeout: 60_000 });
 }
 
 async function expectPlaybackAdvancing(page: Page) {
@@ -164,7 +164,7 @@ async function verifyStaleReaderRecovery(page: Page) {
   // session from the tab that redid the layout; Play then re-plans.
   let staleStarts = 0;
   stale.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tts/stream/sessions') staleStarts += 1;
+    if (request.method() === 'POST' && /^\/api\/v1\/documents\/[^/]+\/playback\/sessions$/.test(new URL(request.url()).pathname)) staleStarts += 1;
   });
   await page.bringToFront();
   await redoPdfLayoutAndPlay(page);
@@ -199,7 +199,7 @@ async function verifyWordOnlyPlayback(page: Page, surface: 'html' | 'pdf') {
     const beforeBrowsing = await readPlaybackPosition(page);
     let newSessions = 0;
     const watchSessions = (request: import('@playwright/test').Request) => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tts/stream/sessions') newSessions += 1;
+      if (request.method() === 'POST' && /^\/api\/v1\/documents\/[^/]+\/playback\/sessions$/.test(new URL(request.url()).pathname)) newSessions += 1;
     };
     page.on('request', watchSessions);
     await page.getByRole('button', { name: 'Next page', exact: true }).click();
@@ -238,7 +238,7 @@ async function verifyEpubPlayback(page: Page) {
   const overviewGate = new Promise<void>((resolve) => { releaseOverview = resolve; });
   let overviewRequested = false;
   let overviewReleased = false;
-  await page.route('**/api/tts/stream/*/timeline*', async (route) => {
+  await page.route('**/api/v1/documents/*/playback/sessions/*/timeline*', async (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.has('minOrdinal')) {
       expect(Number(url.searchParams.get('limit'))).toBeLessThanOrEqual(64);
@@ -260,7 +260,7 @@ async function verifyEpubPlayback(page: Page) {
 
   const sessionResponsePromise = page.waitForResponse((response) => (
     response.request().method() === 'POST'
-    && new URL(response.url()).pathname === '/api/tts/stream/sessions'
+    && /^\/api\/v1\/documents\/[^/]+\/playback\/sessions$/.test(new URL(response.url()).pathname)
   ));
 
   await playButton.click();
@@ -275,7 +275,7 @@ async function verifyEpubPlayback(page: Page) {
   const sessionResponse = await sessionResponsePromise;
   expect(sessionResponse.ok()).toBe(true);
   const session = await sessionResponse.json() as PlaybackSessionResponse;
-  expect(session.seekLayoutUrl).toBeTruthy();
+  expect(session.timelineUrl).toBeTruthy();
 
   const pauseButton = page.getByRole('button', { name: 'Pause', exact: true });
   await expect(pauseButton).toBeVisible({ timeout: 60_000 });
@@ -325,9 +325,9 @@ async function verifyEpubPlayback(page: Page) {
   // A segment that was already synthesizing may finish after pause. Once that
   // boundary settles, no further background generation should continue.
   await page.waitForTimeout(4_000);
-  const settledGeneratedCount = await readGeneratedSegmentCount(page, session.seekLayoutUrl);
+  const settledGeneratedCount = await readGeneratedSegmentCount(page, session.timelineUrl);
   await page.waitForTimeout(4_000);
-  expect(await readGeneratedSegmentCount(page, session.seekLayoutUrl))
+  expect(await readGeneratedSegmentCount(page, session.timelineUrl))
     .toBe(settledGeneratedCount);
 
   // Reopened before Play, the scrubber already shows the cached audio and
@@ -348,10 +348,10 @@ async function verifyEpubPlayback(page: Page) {
   let resumedSessionId = '';
   let activationOrdinal = -1;
   let mediaOrdinal = -1;
-  await page.route('**/api/tts/stream/sessions', async (route) => {
+  await page.route('**/api/v1/documents/*/playback/sessions', async (route) => {
     preparations += 1;
     if (preparationHeld) return route.continue();
-    preparedOrdinal = route.request().postDataJSON().startIntent.selectedOrdinal;
+    preparedOrdinal = route.request().postDataJSON().ordinal;
     const response = await route.fetch();
     resumedSessionId = (await response.json() as PlaybackSessionResponse).sessionId;
     preparationHeld = true;
@@ -363,7 +363,7 @@ async function verifyEpubPlayback(page: Page) {
     if (preparationHeld && mediaOrdinal < 0 && /\/tts-playback\/sessions\/[^/]+\/audio$/.test(url.pathname)) {
       mediaOrdinal = Number(url.searchParams.get('fromOrdinal'));
     }
-    if (request.method() === 'POST' && /\/api\/tts\/stream\/[^/]+\/cursor$/.test(url.pathname)) {
+    if (request.method() === 'POST' && /\/api\/v1\/documents\/[^/]+\/playback\/sessions\/[^/]+\/cursor$/.test(url.pathname)) {
       const body = request.postDataJSON();
       if (body.playbackActive === true && activationOrdinal < 0) activationOrdinal = body.ordinal;
     }
@@ -401,7 +401,7 @@ async function verifyEpubPlayback(page: Page) {
   expect(await readPlaybackPosition(page)).toBeCloseTo(beforeBrowsing, 0);
   await expect.poll(async () => Number(await position.getAttribute('max')))
     .toBeGreaterThan(documentDuration * 0.9);
-  expect(await readGeneratedSegmentCount(page, session.seekLayoutUrl))
+  expect(await readGeneratedSegmentCount(page, session.timelineUrl))
     .toBeGreaterThanOrEqual(settledGeneratedCount);
 
   // Resume preserves browsing while the same narration timeline advances.

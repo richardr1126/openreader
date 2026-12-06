@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
+import { RangeField } from '../../../src/components/ui/field';
 import { Select } from '../../../src/components/ui/select';
 import { rpc } from './browser.js';
 
@@ -27,7 +29,7 @@ function choices(items, id, label = id) {
   return options;
 }
 
-const same = (a, b) => a?.provider === b?.provider && a?.model === b?.model && a?.voice === b?.voice;
+const same = (a, b) => a?.provider === b?.provider && a?.model === b?.model && a?.voice === b?.voice && a?.modelSpeed === b?.modelSpeed && !a?.resetModelSpeed;
 
 export function ArticleVoiceSettings({ playerId, instance, accountId, connectionId, title }) {
   const [saved, setSaved] = useState(null);
@@ -66,19 +68,29 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
     return () => { current = false; };
   }, [providerId, modelId, saved?.editable, playerId, instance, accountId, connectionId]);
 
-  async function apply(selection) {
+  async function apply(selection, modelSpeed) {
     setBusy(true); setProblem(''); setNotice('');
     try {
-      const updated = await rpc('putArticleVoice', { ...owner, selection });
+      const updated = await rpc('putArticleVoice', { ...owner, selection, modelSpeed, expectedOverride: saved.override });
       setSaved(updated); setDraft(updated);
       setNotice(selection ? 'Voice saved for this article.' : 'This article now follows your default voice.');
     } catch (error) {
+      if (error.status === 409) {
+        const current = await rpc('articleVoiceSettings', owner).catch(() => null);
+        if (current) { setSaved(current.settings); setDraft(current.settings); setProviders(current.providers); }
+      }
       setProblem(error.message);
     } finally { setBusy(false); }
   }
 
   const provider = providers.find(value => value.id === providerId);
   const models = provider?.models ?? [];
+  const isSavedModel = providerId === saved?.provider && modelId === saved?.model;
+  const draftPolicy = provider && modelId
+    ? resolveTtsProviderModelPolicy({ providerRef: providerId, providerType: provider.type, model: modelId }) : null;
+  const maxModelSpeed = isSavedModel ? saved?.maxModelSpeed
+    : saved?.modelSpeed !== undefined && draftPolicy?.supportsNativeModelSpeed ? draftPolicy.maxNativeModelSpeed : null;
+  const modelSpeed = Math.min(draft?.modelSpeed ?? (isSavedModel ? saved?.modelSpeed ?? saved?.defaultModelSpeed : 1) ?? 1, maxModelSpeed ?? 1);
   const voices = options && options.provider === providerId && options.model === modelId ? options : null;
   return <div className="stack article-voice">
     <h2>Voice &amp; playback</h2>
@@ -95,18 +107,34 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
           }} />
         <VoiceField label="Model" options={choices(models, modelId)} value={modelId} disabled={busy || !provider || models.length === 0}
           onChange={id => {
-            if (id !== modelId) { setNotice(''); setDraft({ ...draft, model: id, voice: '' }); }
+            if (id !== modelId) { setNotice(''); setDraft({ ...draft, model: id, voice: '', modelSpeed: undefined, resetModelSpeed: false }); }
           }} />
         <VoiceField label="Voice" options={choices(voices?.data ?? [], draft.voice, draft.voice === saved.voice ? saved.voiceName : draft.voice)}
           value={draft.voice} placeholder={!voices ? 'Loading voices…' : voices.unavailable ? 'Voices unavailable' : 'No voices available'}
           disabled={busy || !voices || voices.unavailable || voices.data.length === 0}
           onChange={id => { setNotice(''); setDraft({ ...draft, voice: id }); }} />
       </div>
+      {maxModelSpeed != null && <RangeField
+        label="Model speed"
+        value={modelSpeed}
+        min={0.5}
+        max={maxModelSpeed}
+        step={0.1}
+        disabled={busy}
+        formatter={value => `${value}×`}
+        description="Changes how fast the voice speaks, not the player’s playback speed."
+        action={isSavedModel && saved.override?.voiceSpeed !== undefined && !draft.resetModelSpeed
+          ? <button type="button" className="quiet" disabled={busy} onClick={() => {
+            setNotice(''); setDraft({ ...draft, modelSpeed: saved.defaultModelSpeed, resetModelSpeed: true });
+          }}>Use default speed</button> : undefined}
+        onChange={value => { setNotice(''); setDraft({ ...draft, modelSpeed: Number(value.toFixed(2)), resetModelSpeed: false }); }}
+      />}
       {voices?.unavailable && <p role="status" className="muted">Couldn’t load voices from this provider.</p>}
       <div className="row">
         <button type="button" disabled={busy || !draft.voice || !voices || voices.unavailable || same(draft, saved)}
-          onClick={() => apply({ provider: draft.provider, model: draft.model, voice: draft.voice })}>Apply to this article</button>
-        {saved.overridden && <button type="button" className="quiet" disabled={busy} onClick={() => apply(null)}>Reset to default</button>}
+          onClick={() => apply({ provider: draft.provider, model: draft.model, voice: draft.voice },
+            draft.resetModelSpeed ? null : maxModelSpeed != null && draft.modelSpeed !== undefined && (!isSavedModel || draft.modelSpeed !== saved.modelSpeed) ? modelSpeed : undefined)}>Apply to this article</button>
+        {saved.overridden && <button type="button" className="quiet" disabled={busy} onClick={() => apply(null, null)}>Reset to default</button>}
       </div>
     </>)}
   </div>;

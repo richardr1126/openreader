@@ -1201,6 +1201,616 @@
         }
       }
     },
+    "/documents/{id}/bookmarks": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listDocumentBookmarks",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "List sentence bookmarks",
+        "description": "Returns the caller’s bookmarks for this document, newest first. Does not include highlight ranges.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bookmarks, newest first. Reader highlights are not included.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocumentBookmark"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createDocumentBookmark",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Bookmark a sentence",
+        "description": "Saves a sentence position and optional label. Supply an ID to retry safely.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The supplied bookmark ID already exists on this document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bookmark": {
+                      "$ref": "#/components/schemas/DocumentBookmark"
+                    }
+                  },
+                  "required": [
+                    "bookmark"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Bookmark created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bookmark": {
+                      "$ref": "#/components/schemas/DocumentBookmark"
+                    }
+                  },
+                  "required": [
+                    "bookmark"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "segmentKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  "segmentOrdinal": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "snippet": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "segmentKey",
+                  "segmentOrdinal",
+                  "snippet"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/bookmarks/{bookmarkId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        {
+          "name": "bookmarkId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "renameDocumentBookmark",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Rename a bookmark",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Renamed bookmark.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "bookmark": {
+                      "$ref": "#/components/schemas/DocumentBookmark"
+                    }
+                  },
+                  "required": [
+                    "bookmark"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Send null or a blank label to clear it."
+      },
+      "delete": {
+        "operationId": "deleteDocumentBookmark",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Delete a bookmark",
+        "description": "Removes an owned sentence bookmark without touching reader highlights.",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted is false if the bookmark is already gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/progress": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getDocumentProgress",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Read a saved position",
+        "description": "Reads the caller’s last saved resume position without opening the reader.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document’s saved position, or null when unread.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "progress": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/DocumentProgress"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "progress"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putDocumentProgress",
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Save a reading position",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:write"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current position. Applied is false when a newer save already won.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "progress": {
+                      "$ref": "#/components/schemas/DocumentProgress"
+                    },
+                    "applied": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "progress",
+                    "applied"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "segmentKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  "segmentOrdinal": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "progress": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "Optional document fraction; finite values are clamped to 0–1."
+                  },
+                  "clientUpdatedAtMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "Optional client Unix time in milliseconds. Older positions cannot replace newer ones."
+                  }
+                },
+                "required": [
+                  "segmentKey",
+                  "segmentOrdinal"
+                ]
+              }
+            }
+          }
+        },
+        "description": "Updates the saved resume point. It does not seek or control a live reader."
+      }
+    },
     "/documents/{id}/file": {
       "parameters": [
         {
@@ -2999,7 +3609,17 @@
             }
           },
           "403": {
-            "description": "Required scope or admin permission to change the voice is missing.",
+            "description": "Required scope or admin permission to change the voice or provider is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VOICE_OVERRIDE_CHANGED: reload the document voice before making another edit.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3057,7 +3677,10 @@
                             "type": "string"
                           },
                           "voice": {
-                            "type": "string"
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -3069,7 +3692,32 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "A null selection clears the pinned provider and voice. On a selected model, null voice follows its default."
+                  },
+                  "modelSpeed": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0.5,
+                    "maximum": 3,
+                    "description": "Native synthesis speed. Omission preserves a compatible override. Null clears it. Supported limits depend on the model."
+                  },
+                  "expectedOverride": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/DocumentVoiceOverride"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Optional previously read override for rejecting a stale edit."
+                  },
+                  "pinProvider": {
+                    "type": "boolean",
+                    "description": "False keeps following the account provider and model, which must match selection."
                   }
                 },
                 "required": [
@@ -3079,7 +3727,7 @@
             }
           }
         },
-        "description": "A null selection resets the document to the account defaults. Updates this document only; never changes account defaults or starts narration."
+        "description": "Updates this document only; never changes account defaults or starts narration. To clear both voice and speed, send selection and modelSpeed as null."
       }
     },
     "/documents/{id}/playback/prepare": {
@@ -4306,8 +4954,8 @@
             "tokenUrl": "/api/auth/oauth2/token",
             "refreshUrl": "/api/auth/oauth2/token",
             "scopes": {
-              "documents:read": "Read your documents, folders, voices and audiobooks",
-              "documents:write": "Add, rename, move and delete your documents and folders",
+              "documents:read": "Read your documents, folders, bookmarks, saved progress, voices and audiobooks",
+              "documents:write": "Add, change or delete documents, folders and bookmarks; update saved progress and document voice",
               "audio:generate": "Generate speech and audiobooks using your speech providers and compute limits",
               "reader:read": "See which document you have open, where you are, and text you select",
               "reader:control": "Move your open reader and play or pause it",
@@ -5185,6 +5833,115 @@
           "status"
         ]
       },
+      "DocumentBookmark": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "segmentKey": {
+            "type": "string"
+          },
+          "segmentOrdinal": {
+            "type": "integer"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "createdAtMs": {
+            "type": "integer"
+          },
+          "updatedAtMs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "documentId",
+          "segmentKey",
+          "segmentOrdinal",
+          "label",
+          "snippet",
+          "createdAtMs",
+          "updatedAtMs"
+        ]
+      },
+      "DocumentProgress": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "segmentKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segmentOrdinal": {
+            "type": "integer"
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "clientUpdatedAtMs": {
+            "type": "integer"
+          },
+          "updatedAtMs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "documentId",
+          "segmentKey",
+          "segmentOrdinal",
+          "progress",
+          "clientUpdatedAtMs",
+          "updatedAtMs"
+        ]
+      },
+      "DocumentVoiceOverride": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "document"
+            ]
+          },
+          "providerRef": {
+            "type": "string"
+          },
+          "ttsModel": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "voiceSpeed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "providerRef",
+          "ttsModel"
+        ]
+      },
       "DocumentPlaybackVoice": {
         "type": "object",
         "properties": {
@@ -5208,6 +5965,28 @@
           },
           "overridden": {
             "type": "boolean"
+          },
+          "modelSpeed": {
+            "type": "number"
+          },
+          "defaultModelSpeed": {
+            "type": "number"
+          },
+          "maxModelSpeed": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentVoiceOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -5217,7 +5996,11 @@
           "voice",
           "voiceName",
           "editable",
-          "overridden"
+          "overridden",
+          "modelSpeed",
+          "defaultModelSpeed",
+          "maxModelSpeed",
+          "override"
         ]
       },
       "CachedVoiceList": {

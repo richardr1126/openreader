@@ -8,7 +8,7 @@ import {
   userPreferences,
 } from '@openreader/database/schema';
 import type { NextRequest } from 'next/server';
-import { DEFAULT_DOCUMENT_SETTINGS } from '@/types/document-settings';
+import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings } from '@/types/document-settings';
 import type { BaseDocument } from '@/types/documents';
 import type { ParsedPdfDocument } from '@/types/parsed-pdf';
 import type {
@@ -38,7 +38,7 @@ import { nowTimestampMs } from '@/lib/shared/timestamps';
 import { toBaseDocument, type StoredDocumentRow } from '@/lib/server/documents/document-row';
 import { detectTextLanguage } from '@/lib/server/documents/text-language';
 import { resolvePdfOperationReadiness } from './bootstrap-progress';
-import { resolveReaderPlayback } from './playback';
+import { resolveReaderPlaybackPlan, type PreparedReaderPlan } from './playback';
 
 type DocumentRow = StoredDocumentRow & { userId: string };
 
@@ -48,6 +48,7 @@ export type ReaderBootstrapResolution = {
 };
 
 export type ReaderBootstrapResolveOptions = {
+  markOpened?: boolean;
   retryPdf?: boolean;
   /** Report the parse without starting one. */
   observeOnly?: boolean;
@@ -202,16 +203,77 @@ export async function resolveReaderBootstrapState(
 ): Promise<ReaderBootstrapResolution | Response> {
   const scope = await resolveSegmentDocumentScope(request, documentId);
   if (scope instanceof Response) return scope;
-  return resolveOwnedReaderBootstrapState(request, documentId, scope, options);
+  const preparation = await resolveOwnedReaderPreparation(request, documentId, scope, { ...options, markOpened: true });
+  if (preparation instanceof Response || 'result' in preparation) return preparation;
+  const { document, settings, initialPosition, readyPlan, parsedPdfDocument, layoutUpdateAvailable } = preparation;
+  const playback = { request: readyPlan.request, seekLayout: await readyPlan.loadInitialTimeline() };
+  let payload: ReaderPayload;
+  if (document.type === 'pdf') {
+    if (!parsedPdfDocument) {
+      return {
+        result: {
+          status: 'error',
+          message: 'PDF preparation completed without a readable artifact.',
+          retryable: true,
+        },
+      };
+    }
+    payload = {
+      documentId,
+      readerType: 'pdf',
+      document: { ...document, type: 'pdf' },
+      settings,
+      plan: readyPlan.plan,
+      playback,
+      initialPosition,
+      parsedDocument: parsedPdfDocument,
+      layoutUpdateAvailable,
+    };
+  } else if (document.type === 'epub') {
+    payload = {
+      documentId,
+      readerType: 'epub',
+      document: { ...document, type: 'epub' },
+      settings,
+      plan: readyPlan.plan,
+      playback,
+      initialPosition,
+    };
+  } else {
+    payload = {
+      documentId,
+      readerType: 'html',
+      document: { ...document, type: 'html' },
+      settings,
+      plan: readyPlan.plan,
+      playback,
+      initialPosition,
+    };
+  }
+  return {
+    result: {
+      status: 'ready',
+      payload,
+    },
+  };
 }
 
-/** Reuse the canonical reader after the caller has resolved an owned document. */
-export async function resolveOwnedReaderBootstrapState(
+type OwnedReaderPreparation = {
+  document: BaseDocument;
+  settings: DocumentSettings;
+  initialPosition: ReadingPosition | null;
+  readyPlan: PreparedReaderPlan;
+  parsedPdfDocument: ParsedPdfDocument | null;
+  layoutUpdateAvailable: boolean;
+};
+
+/** Resolve the canonical plan without opening the reader or reading cached audio. */
+export async function resolveOwnedReaderPreparation(
   request: NextRequest,
   documentId: string,
   scope: ResolvedSegmentDocumentScope,
   options: ReaderBootstrapResolveOptions = {},
-): Promise<ReaderBootstrapResolution | Response> {
+): Promise<ReaderBootstrapResolution | OwnedReaderPreparation | Response> {
   let parsedPdfDocument: ParsedPdfDocument | null = null;
   let layoutUpdateAvailable = false;
   if (scope.readerType === 'pdf') {
@@ -235,7 +297,7 @@ export async function resolveOwnedReaderBootstrapState(
       segmentOrdinal: userDocumentProgress.segmentOrdinal,
     }).from(userDocumentProgress).where(and(
       eq(userDocumentProgress.documentId, documentId),
-      eq(userDocumentProgress.userId, scope.storageUserId),
+      eq(userDocumentProgress.userId, scope.userId),
     )).limit(1),
     db.select({ dataJson: userPreferences.dataJson }).from(userPreferences)
       .where(eq(userPreferences.userId, scope.userId)).limit(1),
@@ -259,66 +321,20 @@ export async function resolveOwnedReaderBootstrapState(
   // Reuse the worker's parsed text; never parse a PDF again in the app.
   const detectedLanguage = !row.language && parsedPdfDocument ? detectParsedPdfLanguage(parsedPdfDocument) : null;
   const documentLanguage = row.language || detectedLanguage;
-  const planResult = await resolveReaderPlayback(
+  const planResult = await resolveReaderPlaybackPlan(
     request, documentId, scope, settings, storedRecord(preferenceRows[0]?.dataJson), documentLanguage,
   );
   if ('result' in planResult) return planResult;
 
   const document: BaseDocument = toBaseDocument({ ...row, language: documentLanguage });
-  await db.update(documents).set({
-    recentlyOpenedAt: nowTimestampMs(),
-    ...(detectedLanguage ? { language: detectedLanguage } : {}),
-  }).where(and(
-    eq(documents.id, documentId),
-    eq(documents.userId, scope.storageUserId),
-  ));
-  let payload: ReaderPayload;
-  if (row.type === 'pdf') {
-    if (!parsedPdfDocument) {
-      return {
-        result: {
-          status: 'error',
-          message: 'PDF preparation completed without a readable artifact.',
-          retryable: true,
-        },
-      };
-    }
-    payload = {
-      documentId,
-      readerType: 'pdf',
-      document: { ...document, type: 'pdf' },
-      settings,
-      plan: planResult.plan,
-      playback: planResult.playback,
-      initialPosition,
-      parsedDocument: parsedPdfDocument,
-      layoutUpdateAvailable,
-    };
-  } else if (row.type === 'epub') {
-    payload = {
-      documentId,
-      readerType: 'epub',
-      document: { ...document, type: 'epub' },
-      settings,
-      plan: planResult.plan,
-      playback: planResult.playback,
-      initialPosition,
-    };
-  } else {
-    payload = {
-      documentId,
-      readerType: 'html',
-      document: { ...document, type: 'html' },
-      settings,
-      plan: planResult.plan,
-      playback: planResult.playback,
-      initialPosition,
-    };
+  if (options.markOpened || detectedLanguage) {
+    await db.update(documents).set({
+      ...(options.markOpened ? { recentlyOpenedAt: nowTimestampMs() } : {}),
+      ...(detectedLanguage ? { language: detectedLanguage } : {}),
+    }).where(and(
+      eq(documents.id, documentId),
+      eq(documents.userId, scope.storageUserId),
+    ));
   }
-  return {
-    result: {
-      status: 'ready',
-      payload,
-    },
-  };
+  return { document, settings, initialPosition, readyPlan: planResult, parsedPdfDocument, layoutUpdateAvailable };
 }

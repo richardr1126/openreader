@@ -1,3 +1,4 @@
+import { parseApiError } from './http';
 import {
   SYNCED_PREFERENCE_KEYS,
   type DocumentProgressPayload,
@@ -87,11 +88,10 @@ export async function postChangelogVersionCheck(
 export async function putDocumentProgress(
   payload: DocumentProgressPayload & { signal?: AbortSignal },
 ): Promise<DocumentProgressRecord | null> {
-  const res = await fetch('/api/user/state/progress', {
+  const res = await fetch(`/api/v1/documents/${encodeURIComponent(payload.documentId)}/progress`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      documentId: payload.documentId,
       segmentKey: payload.segmentKey,
       segmentOrdinal: payload.segmentOrdinal,
       progress: payload.progress ?? null,
@@ -100,8 +100,7 @@ export async function putDocumentProgress(
     signal: payload.signal,
   });
   if (!res.ok) {
-    const data = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(data?.error || 'Failed to update document progress');
+    throw await parseApiError(res, 'Failed to update document progress');
   }
   const data = (await res.json()) as ProgressResponse;
   return data.progress ?? null;
