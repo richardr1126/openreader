@@ -153,6 +153,8 @@ test('the real detached tsx watcher and its worker stop after bootstrap is kille
       if (pid) try { process.kill(pid, 'SIGKILL'); } catch {}
     }
     await bootstrapExited;
-    await rm(root, { recursive: true, force: true });
+    // Windows can briefly retain a handle to the working directory even
+    // after both fixture PIDs are gone. Keep the exit assertions independent.
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }, 20_000);
