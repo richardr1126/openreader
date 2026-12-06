@@ -1,5 +1,6 @@
 // Installed Chromium extension against an isolated protocol fixture. Does not use an account or production.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,8 @@ const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 // A browser-native host permission prompt is outside DOM automation. Grant only the loopback test host.
 manifest.host_permissions = ['http://127.0.0.1/*'];
 await writeFile(manifestPath, JSON.stringify(manifest));
-let grant = '', approved = false, captured, playback = 'paused', uploaded = 0;
+let grant = '', authorization, registrations = 0, captured, playback = 'paused', uploaded = 0;
+const registeredClients = new Set();
 const receiptId = 'ed86be9b-eb27-4d4d-af51-8706e68ca6da';
 const operationId = '3031e6ad-2b4b-4d08-b0bd-bfc3cb460a12';
 const importStatusUrl = '/api/v1/uploads/' + receiptId;
@@ -67,25 +69,50 @@ const server = createServer(async (req, res) => {
   const parts = [];
   for await (const part of req) parts.push(part);
   const form = new URLSearchParams(Buffer.concat(parts).toString());
-  const pathname = new URL(req.url, origin()).pathname;
+  const { pathname, searchParams } = new URL(req.url, origin());
   const resource = origin() + '/api/v1';
   const auth = origin() + '/api/auth';
   if (pathname === '/.well-known/oauth-protected-resource/api/v1') return response(res, { resource, authorization_servers: [auth] });
   if (pathname === '/.well-known/oauth-authorization-server/api/auth') return response(res, {
     issuer: auth, token_endpoint: auth + '/oauth2/token', registration_endpoint: auth + '/oauth2/register',
-    device_authorization_endpoint: auth + '/device/code',
+    authorization_endpoint: auth + '/oauth2/authorize',
   });
-  if (pathname === '/api/auth/oauth2/register') return response(res, { client_id: 'browser-fixture' }, 201);
-  if (pathname === '/api/auth/device/code') {
-    grant = form.get('scope'); approved = false;
-    return response(res, { device_code: 'device-fixture', user_code: 'CODE-ABCD', verification_uri: origin() + '/approve', expires_in: 180, interval: 5 });
+  const callback = origin() + '/oauth/browser-extension-return';
+  if (pathname === '/api/auth/oauth2/register') {
+    const body = JSON.parse(Buffer.concat(parts).toString());
+    assert.deepEqual(body.redirect_uris, [callback]);
+    assert.deepEqual(body.grant_types, ['authorization_code', 'refresh_token']);
+    assert.deepEqual(body.resources, [resource]);
+    const clientId = 'browser-fixture-' + ++registrations;
+    registeredClients.add(clientId);
+    return response(res, { client_id: clientId }, 201);
+  }
+  if (pathname === '/api/auth/oauth2/authorize') {
+    if (!registeredClients.has(searchParams.get('client_id'))) return response(res, { error: 'invalid_client' }, 400);
+    assert.equal(searchParams.get('redirect_uri'), callback);
+    assert.equal(searchParams.get('resource'), resource);
+    assert.equal(searchParams.get('code_challenge_method'), 'S256');
+    authorization = searchParams;
+    return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<form method="post" action="/approve"><button>Approve fixture</button><button name="deny" value="1">Deny fixture</button></form>');
   }
   if (pathname === '/approve') {
-    if (req.method === 'POST') approved = true;
-    return res.writeHead(200, { 'Content-Type': 'text/html' }).end(approved ? '<h1>Approved</h1>' : '<form method="post"><button>Approve fixture</button></form>');
+    const target = new URL(callback);
+    target.searchParams.set('state', authorization.get('state'));
+    if (form.has('deny')) target.searchParams.set('error', 'access_denied');
+    else target.searchParams.set('code', 'code-fixture');
+    return res.writeHead(303, { Location: target.href }).end();
   }
+  if (pathname === '/oauth/browser-extension-return') return res.writeHead(200).end('You can return to OpenReader.');
   if (pathname === '/api/auth/oauth2/token') {
-    if (!approved) return response(res, { error: 'authorization_pending' }, 400);
+    assert.equal(form.get('grant_type'), 'authorization_code');
+    if (!registeredClients.has(form.get('client_id'))) return response(res, { error: 'invalid_client' }, 400);
+    assert.equal(form.get('code'), 'code-fixture');
+    assert.equal(form.get('redirect_uri'), callback);
+    assert.equal(form.get('resource'), resource);
+    const proof = createHash('sha256').update(form.get('code_verifier')).digest('base64url');
+    assert.equal(proof, authorization.get('code_challenge'));
+    grant = authorization.get('scope');
+    authorization = null;
     return response(res, { access_token: 'token-fixture', refresh_token: 'refresh-fixture', expires_in: 900, scope: grant });
   }
   if (pathname === '/article') {
@@ -251,6 +278,12 @@ try {
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
   });
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 15000 });
+  await worker.evaluate(legacyOrigin => chrome.storage.local.set({
+    openreaderConnection: {
+      origin: legacyOrigin, connectionKind: 'browser', clientId: 'old-preview-client',
+      redirectUri: legacyOrigin + '/oauth/browser-extension-return' + '.html',
+    },
+  }), origin());
   const popupUrl = new URL('index.html', worker.url()).href;
   const player = await context.newPage();
   await player.setViewportSize({ width: 320, height: 68 });
@@ -278,10 +311,43 @@ try {
   await popup.setViewportSize({ width: 365, height: 535 });
   await expect(popup.getByRole('button', { name: 'Open library' })).toHaveCount(0);
   await popup.getByRole('textbox', { name: 'Instance URL' }).fill(origin());
-  await popup.getByRole('button', { name: 'Connect', exact: true }).click();
-  await popup.getByText('CODE-ABCD').waitFor({ timeout: 10000 });
-  const [approval] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Open approval page' }).click()]);
+  const openSignIn = name => Promise.all([
+    context.waitForEvent('page', { predicate: candidate => candidate !== popup }),
+    popup.getByRole('button', { name, exact: true }).click(),
+  ]).then(([page]) => page);
+  const denied = await openSignIn('Connect');
+  await denied.getByRole('button', { name: 'Deny fixture' }).click();
+  await expect(popup.getByRole('alert')).toContainText('wasn’t approved');
+  const abandoned = await openSignIn('Connect');
+  await expect(abandoned.getByRole('button', { name: 'Approve fixture' })).toBeVisible();
+  await abandoned.goto(origin() + '/app');
+  const approval = await openSignIn('Open approval page');
+  // Hold a real pending status response until the same popup has received the
+  // storage event from a successful OAuth approval.
+  const waitingPopup = await context.newPage();
+  await waitingPopup.addInitScript(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = async message => {
+      const result = await send(message);
+      if (message.action === 'status') {
+        document.documentElement.dataset.pendingSnapshot = String(Boolean(result?.value?.pending));
+        await new Promise(resolve => { window.releaseSnapshot = resolve; });
+      }
+      return result;
+    };
+  });
+  await waitingPopup.goto(popupUrl);
+  await expect(waitingPopup.locator('html')).toHaveAttribute('data-pending-snapshot', 'true');
   await approval.getByRole('button', { name: 'Approve fixture' }).click();
+  const openLibrary = waitingPopup.getByRole('button', { name: 'Open library' });
+  await expect(openLibrary).toBeVisible({ timeout: 18000 });
+  await waitingPopup.evaluate(async () => {
+    window.releaseSnapshot();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await expect(openLibrary).toBeVisible();
+  await expect(waitingPopup.getByRole('heading', { name: 'Approve this connection' })).toHaveCount(0);
+  await waitingPopup.close();
   const tabs = popup.getByRole('navigation', { name: 'Extension sections' });
   await tabs.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 18000 });
   await popup.getByRole('heading', { name: 'Save to OpenReader' }).waitFor({ timeout: 18000 });
@@ -355,9 +421,8 @@ try {
   assert.match(captured.source.text, /Original page/);
   assert.doesNotMatch(captured.source.text, /Do not save navigation/);
   await popup.getByRole('button', { name: 'OpenReader tab', exact: true }).click();
-  await popup.getByRole('button', { name: 'Enable reader controls' }).click();
-  await popup.getByText('CODE-ABCD').waitFor();
-  const [controlApproval] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Open approval page' }).click()]);
+  const controlApproval = await openSignIn('Enable reader controls');
+  assert.equal(registrations, 2, 'scope upgrade reuses the approved client');
   await controlApproval.getByRole('button', { name: 'Approve fixture' }).click();
   const play = popup.getByRole('button', { name: 'Play', exact: true });
   await play.waitFor({ timeout: 18000 });
@@ -571,6 +636,15 @@ try {
   }).toEqual({ segment: '', word: '' });
 
   console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump, PDF upload event-driven import resume, and document voice apply/reset with shared light/dark pickers passed.');
+  // Self-hosted maintenance can prune a previously approved client after it is
+  // disconnected. A new local connection must not stay stuck on that ID.
+  await popup.getByRole('button', { name: 'Settings' }).click();
+  await popup.getByRole('button', { name: 'Sign out here' }).click();
+  registeredClients.delete('browser-fixture-2');
+  const reconnect = await openSignIn('Connect');
+  await reconnect.getByRole('button', { name: 'Approve fixture' }).click();
+  await expect(popup.getByRole('heading', { name: 'Save to OpenReader' })).toBeVisible();
+  assert.equal(registrations, 3, 'a fresh connection does not reuse a deleted registration');
 } catch (error) {
   if (popup) console.error('Popup at failure:', (await popup.locator('body').innerText().catch(() => '')).slice(0, 1500));
   throw error;

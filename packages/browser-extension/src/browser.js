@@ -1,4 +1,4 @@
-import { DEFAULT_ORIGIN, hostPermission, instanceOrigin, instanceUrl, sameConnection } from './api.js';
+import { CONNECTION_STORAGE_KEY, DEFAULT_ORIGIN, hostPermission, instanceOrigin, instanceUrl, publicState, sameConnection } from './api.js';
 import { webUrl } from './capture-model.js';
 
 const browser = globalThis.browser ?? globalThis.chrome;
@@ -30,6 +30,16 @@ export async function rpc(action, payload = {}) {
   if (!result) throw new Error('The extension needs to be reloaded.');
   if (result.error) throw Object.assign(new Error(result.error.message), result.error);
   return result.value;
+}
+
+export function watchConnection(onChange) {
+  if (isPreview) return () => {};
+  const listener = (changes, area) => {
+    if (area !== 'local' || !changes[CONNECTION_STORAGE_KEY]) return;
+    onChange(publicState(changes[CONNECTION_STORAGE_KEY].newValue ?? { origin: DEFAULT_ORIGIN }));
+  };
+  browser.storage.onChanged.addListener(listener);
+  return () => browser.storage.onChanged.removeListener(listener);
 }
 
 export async function connect(raw, reader = false) {

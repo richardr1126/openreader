@@ -2,15 +2,20 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { getConsentState, setConsentState } from '@/lib/client/analytics';
+import { EXTENSION_RETURN_PATH } from '@/lib/shared/extension-consent';
 import { Transition } from '@headlessui/react';
 import { Button } from '@/components/ui';
 
 export function CookieConsentBanner() {
+  return usePathname() === EXTENSION_RETURN_PATH ? null : <ConsentBanner />;
+}
+
+function ConsentBanner() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
-    // Check consent on mount
     const consent = getConsentState();
     if (consent === 'undecided') {
       // Small delay to prevent layout thrashing on load

@@ -16,10 +16,7 @@ for (const browser of browsers) {
   const outDir = resolve(root, 'dist', browser);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
-  const common = { root, configFile: false, base: './', logLevel: 'warn', define: {
-    'import.meta.env.OPENREADER_BROWSER_OAUTH': JSON.stringify(process.env.OPENREADER_BROWSER_OAUTH ?? ''),
-    'import.meta.env.OPENREADER_BROWSER_OAUTH_TEST': JSON.stringify(process.env.OPENREADER_BROWSER_OAUTH_TEST ?? ''),
-  } };
+  const common = { root, configFile: false, base: './', logLevel: 'warn' };
   common.resolve = { alias: { '@': resolve(root, '../../src') } };
   // All extension entry points are already client-rendered. Next and
   // Headless UI's RSC boundary markers don't apply to these browser bundles.

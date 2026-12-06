@@ -5,7 +5,7 @@ import { DEFAULT_ORIGIN, readerControls } from './api.js';
 import { createImport } from './capture-model.js';
 import { finishImport } from './import-progress.js';
 import { subscribeOperationEvents } from '../../../src/lib/client/api/operation-events';
-import { activeCapture, activePlaybackArticle, connect, isPreview, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, startPagePlayback, uploadPdf } from './browser.js';
+import { activeCapture, activePlaybackArticle, connect, isPreview, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, startPagePlayback, uploadPdf, watchConnection } from './browser.js';
 import { watchReaderState } from './reader-state-stream.js';
 import { ChevronUpDownIcon, PlayIcon, PauseIcon } from '../../../src/components/icons/Icons';
 import './popup.css';
@@ -81,10 +81,25 @@ function Popup() {
   };
   useEffect(() => {
     let alive = true;
-    Promise.all([rpc('status'), preferredScreen().catch(() => 'save')]).then(([value, initialScreen]) => {
-      if (alive) { setSession(value); setOrigin(value.origin); go(initialScreen); }
-    }).catch(error => { if (alive) setProblem(errorText(error)); });
-    return () => { alive = false; };
+    let hasStorageUpdate = false;
+    let awaitingStatus = true;
+    const unwatch = watchConnection(value => {
+      if (!alive) return;
+      // Seed the address from storage if it beats the initial RPC. Later updates
+      // must not overwrite an address the user is typing in Settings.
+      if (!hasStorageUpdate && awaitingStatus) setOrigin(value.origin);
+      hasStorageUpdate = true;
+      setSession(value);
+    });
+    rpc('status').then(value => {
+      if (alive && !hasStorageUpdate) { setSession(value); setOrigin(value.origin); }
+    }).catch(error => {
+      if (alive && !hasStorageUpdate) setProblem(errorText(error));
+    }).finally(() => { awaitingStatus = false; });
+    preferredScreen().catch(() => 'save').then(initialScreen => {
+      if (alive) go(current => current ?? initialScreen);
+    });
+    return () => { alive = false; unwatch(); };
   }, []);
   useEffect(() => {
     if (screen !== 'save' || !session?.connected || capture) return;
@@ -115,26 +130,6 @@ function Popup() {
     });
     return () => { alive = false; };
   }, [session?.connected, session?.origin, session?.accountId, session?.connectionId]);
-  useEffect(() => {
-    if (!session?.pending) return;
-    let alive = true;
-    let running = false;
-    async function poll() {
-      if (running) return;
-      running = true;
-      try { const next = await rpc('poll'); if (alive) setSession(next); }
-      catch (error) {
-        if (alive) {
-          setProblem(errorText(error));
-          const next = await rpc('status').catch(() => null);
-          if (alive && next) setSession(next);
-        }
-      } finally { running = false; }
-    }
-    poll();
-    const timer = setInterval(poll, 5000);
-    return () => { alive = false; clearInterval(timer); };
-  }, [Boolean(session?.pending), session?.origin]);
 
   const instance = session?.origin || DEFAULT_ORIGIN;
   const accountId = session?.accountId ?? null;
@@ -361,11 +356,9 @@ function Popup() {
 
     {session && connecting && <section className="card stack">
       <h1>Approve this connection</h1>
-      <p className="muted">{connecting.kind === 'browser' ? 'Sign in and choose what to share with the extension. Then reopen this popup.'
-        : 'Open your instance, sign in and check that it shows this code.'}</p>
-      {connecting.code && <output className="code">{connecting.code}</output>}
+      <p className="muted">Finish signing in on the approval tab, then reopen this popup.</p>
       <button className="primary" onClick={() => run('connect', () => rpc('openApproval'))}>Open approval page <Icon name="launch" /></button>
-      <div className="row"><button onClick={() => run('connect', async () => setSession(await rpc('poll')))}>Check connection</button>
+      <div className="row"><button onClick={() => run('connect', async () => setSession(await rpc('checkApproval')))}>Check connection</button>
         <button className="quiet" onClick={() => run('connect', async () => setSession(await rpc('cancel')))}>Cancel</button></div>
     </section>}
 
