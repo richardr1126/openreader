@@ -1,0 +1,16 @@
+/* The web reader and on-page player paint the same three timeline layers. */
+.rail, .ready, .heard {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--playback-rail-height, 3px);
+  transform: translateY(-50%);
+  border-radius: 999px;
+}
+.rail { background-color: color-mix(in srgb, var(--foreground) 16%, transparent); }
+.heard { right: auto; background-color: var(--accent); }
+@media (min-width: 640px) {
+  .rail, .ready, .heard { height: var(--playback-rail-height, 2px); }
+}
