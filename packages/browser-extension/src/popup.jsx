@@ -1,3 +1,4 @@
+import { ArticleVoiceSettings } from './ArticleVoiceSettings.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DEFAULT_ORIGIN, readerControls } from './api.js';
@@ -405,11 +406,13 @@ function Popup() {
         <button ref={listenOnPageButton} aria-keyshortcuts="Alt+Enter" className="primary" type="button" disabled={Boolean(busy)} onClick={() => run('article', async () => {
           const result = await startPagePlayback(article, session, folder || null);
           if (!result?.supported) throw new Error('Could not open the player here. You can listen in OpenReader.');
-          setActiveArticle({ tabId: article.tabId, title: article.title });
+          setActiveArticle({ tabId: article.tabId, title: article.title, playerId: result.playerId });
           void preferredFolder(session, folder).catch(() => {});
           setNotice('Saved to OpenReader. The player is on the article page.');
         })}><PlayIcon aria-hidden="true" />{busy === 'article' ? 'Saving…' : 'Save & play on this page'}</button>
       </>}
+      {activeArticle?.playerId && activeArticle.tabId === article?.tabId && <ArticleVoiceSettings key={readerKey + activeArticle.playerId}
+        playerId={activeArticle.playerId} instance={instance} accountId={accountId} connectionId={connectionId} title={activeArticle.title} />}
     </section>}
 
     {session?.connected && !connecting && screen === 'save' && <section className="card stack">

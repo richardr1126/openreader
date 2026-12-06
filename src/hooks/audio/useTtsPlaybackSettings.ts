@@ -149,6 +149,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     const boundRef = switching?.providerRef ?? providerRef;
     const boundModel = switching?.ttsModel ?? ttsModel;
     const current = readerSettings.voiceOverride;
+    const documentScoped = current?.scope === 'document';
     const matching = current?.providerRef === boundRef && current.ttsModel === boundModel ? current : undefined;
     const pick = <T,>(next: T | null | undefined, existing: T | undefined, fallback: T): T | undefined => {
       const value = next === undefined ? existing : next ?? undefined;
@@ -157,6 +158,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     const next = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, {
       ...readerSettings,
       voiceOverride: {
+        ...(documentScoped ? { scope: 'document' } : {}),
         providerRef: boundRef,
         ttsModel: boundModel,
         voice: pick(change.voice, matching?.voice, defaultVoice),
@@ -173,7 +175,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
         let switched = false;
         let reconciled = false;
         try {
-          if (switching) {
+          if (switching && !documentScoped) {
             // The new provider's own instructions and options, as the cached-voice
             // check assumed: the ones saved for the provider being left would
             // name different audio.

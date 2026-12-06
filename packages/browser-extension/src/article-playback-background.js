@@ -1,5 +1,5 @@
 import { findOrSaveArticleDocument } from './article-document.js';
-import { instanceUrl } from './api.js';
+import { instanceUrl, sameConnection } from './api.js';
 import { PLAYBACK_CURSOR_READ_LIMIT } from '../../../src/lib/client/tts/playback-control';
 
 const KEY = 'openreaderDocumentPlayback';
@@ -45,12 +45,42 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
     if (change.status === 'loading') cleanupTab(tabId);
   });
 
+  async function popupOwner(message, sender) {
+    if (sender.url !== browser.runtime.getURL('index.html')) throw new Error('Open the extension to change playback settings.');
+    const owner = await active();
+    if (!owner || owner.id !== message.playerId || !sameConnection(owner.connection, message)) {
+      throw new Error('That article is no longer active.');
+    }
+    return owner;
+  }
   const methods = {
+    async articleVoiceSettings(message, sender) {
+      const owner = await popupOwner(message, sender);
+      const base = '/documents/' + owner.documentId + '/playback/voice';
+      const [settings, catalogue] = await Promise.all([
+        apiCall(base, undefined, owner.connection),
+        apiCall('/providers', undefined, owner.connection),
+      ]);
+      return { settings, providers: catalogue.data };
+    },
+    async articleVoiceOptions(message, sender) {
+      const owner = await popupOwner(message, sender);
+      const query = new URLSearchParams({ provider: message.provider, model: message.model });
+      return apiCall('/voices?' + query, undefined, owner.connection);
+    },
+    putArticleVoice: (message, sender) => ordered(async () => {
+      const owner = await popupOwner(message, sender);
+      const settings = await apiCall('/documents/' + owner.documentId + '/playback/voice',
+        { selection: message.selection }, owner.connection, 'PUT');
+      const latest = await active();
+      if (latest?.id === owner.id) await storage.set({ openreaderDocumentVoiceChange: { id: owner.id, revision: crypto.randomUUID() } });
+      return settings;
+    }),
     async articlePlaybackStatus() {
       const owner = await active();
       if (!owner) return {};
       const current = await toArticle(owner.tabId, { type: 'openreader.document.status', id: owner.id }).catch(() => null);
-      return current?.active ? { tabId: owner.tabId, title: current.title } : {};
+      return current?.active ? { tabId: owner.tabId, title: current.title, playerId: owner.id } : {};
     },
     async focusArticlePlayback() {
       const current = await methods.articlePlaybackStatus();
@@ -94,7 +124,7 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
         try {
           const result = await toArticle(tabId, { type: 'openreader.document.mount', id: owner.id, launch: owner.launch });
           if (!result?.supported) await storage.remove(KEY);
-          return result;
+          return result?.supported ? { ...result, playerId: owner.id } : result;
         } catch (error) {
           await storage.remove(KEY);
           throw error;
@@ -115,6 +145,9 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
         throw new Error('Open the extension to start this article.');
       }
       if (message.intent === 'connect') return { id: owner.id };
+      if (message.intent === 'voice') {
+        return apiCall('/documents/' + owner.documentId + '/playback/voice', undefined, owner.connection);
+      }
       const base = '/documents/' + owner.documentId + '/playback';
       if (message.intent === 'prepare') return apiCall(base + '/prepare', {}, owner.connection);
       if (message.intent === 'openReader') {

@@ -52,6 +52,7 @@ type Tag = keyof typeof TAGS;
 
 /** What each operation does. One with a longer contract of its own describes itself in `extra` instead. */
 const DESCRIPTIONS: Record<string, string> = {
+  getDocumentPlaybackVoice: 'Resolves the saved document choice or the current account defaults without writing preferences.',
   getOpenApi: 'Returns this document. It needs no authentication, so a client can read it before connecting.',
   getMe: 'Returns the caller, the scopes this request carries, and the speech usage and storage limits that apply to new generation.',
   listDocuments: 'Returns one page of documents ordered by ID. Request `nextCursor` until it is null. Preparation status is not included; read it from the document itself.',
@@ -212,6 +213,18 @@ export const publicApiSpec = {
       post: operation('cancelAudiobook', 'Audiobooks', 'Cancel an audiobook', 'audio:generate', { '200': response('Cancelled state, which later reads also report. Chapter cancel is rejected.', ref('Audiobook')) },
         { description: 'Formats and speeds of the same settings share one generation run, so stopping it also cancels the other whole-book requests that share it. POST to the collection with the same settings resumes from the cached audio.' }),
     },
+    '/documents/{id}/playback/voice': { parameters: [parameter('id', 'path', docId)],
+      get: operation('getDocumentPlaybackVoice', 'Speech', 'Read the document’s effective voice', 'documents:read', {
+        '200': response('The effective provider, model and voice, whether it is editable, and whether an override is stored.', ref('DocumentPlaybackVoice')),
+      }),
+      put: operation('putDocumentPlaybackVoice', 'Speech', 'Change the voice for one document', ['documents:write', 'documents:read'], {
+        '200': response('The resulting document voice and provider settings.', ref('DocumentPlaybackVoice')),
+        '403': { ...errorResponse, description: 'Required scope or admin permission to change the voice is missing.' },
+      }, {
+        requestBody: body(object({ selection: { anyOf: [object({ provider: string, model: string, voice: string }), { type: 'null' }] } })),
+        description: 'A null selection resets the document to the account defaults. Updates this document only; never changes account defaults or starts narration.',
+      }),
+    },
     '/documents/{id}/playback/prepare': { parameters: [parameter('id', 'path', docId)],
       post: operation('prepareDocumentPlayback', 'Speech', 'Prepare the document reading plan', ['audio:generate', 'documents:read'], {
         '200': response('Canonical reading plan for this document version.', object({
@@ -351,6 +364,7 @@ export const publicApiSpec = {
       ProviderList: object({ data: array(object({ id: string, name: string, type: string, defaultModel: string, selected: boolean, selectedModel: { type: ['string', 'null'] }, models: array(object({ id: string, name: string })), acceptsCustomModel: boolean })), nextCursor: { type: 'null' } }),
       VoiceList: object({ data: array(object({ id: string, name: string })), nextCursor: { type: 'null' }, provider: string, model: string,
         status: { ...enumeration('listed', 'defaults', 'unreachable'), description: 'listed: the provider named these voices. defaults: it has no voice list, so these are its standard voices. unreachable: it did not answer, so they are unconfirmed.' } }),
+      DocumentPlaybackVoice: object({ title: string, provider: string, model: string, voice: string, voiceName: string, editable: boolean, overridden: boolean }),
       CachedVoiceList: object({ data: array(object({ provider: string, model: string, voice: string, name: string,
         modelSpeed: { type: 'number', description: 'Speaking rate the cached audio was generated at.' },
         segments: integer, durationMs: { ...integer, description: 'Cached narration at 1x.' }, updatedAt: number })), nextCursor: { type: 'null' } }),

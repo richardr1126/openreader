@@ -74,3 +74,7 @@ label { display: block; font-size: 12px; font-weight: 600; } label input, label 
 .player .transport { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; background: var(--accent-wash); border-color: transparent; color: var(--accent); }
 .transport:hover:not(:disabled) { border-color: var(--accent); }
 .reading-line { margin: 0; padding: 9px 10px; border-inline-start: 3px solid var(--accent); border-radius: 0 7px 7px 0; background: var(--accent-wash); overflow-wrap: anywhere; font-size: 13px; }
+
+.article-voice { border-top: 1px solid var(--line-soft); padding-top: 10px; min-width: 0; }
+.article-voice > .muted { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.article-voice .row { flex-wrap: wrap; }

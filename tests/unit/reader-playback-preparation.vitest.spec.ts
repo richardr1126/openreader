@@ -7,7 +7,7 @@ import { DEFAULT_DOCUMENT_SETTINGS, PDF_TABLE_TEXT_ADDED_AT_MS } from '@/types/d
 
 const mocks = vi.hoisted(() => ({
   providers: vi.fn(), voices: vi.fn(), credentials: vi.fn(), completed: vi.fn(), enqueue: vi.fn(), readPlan: vi.fn(), resolvePlan: vi.fn(),
-  createdAt: vi.fn(), layoutRevision: null as string | null,
+  createdAt: vi.fn(), voiceEditable: true, layoutRevision: null as string | null,
 }));
 vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({
   resolvePinnedPdfLayout: async () => ({
@@ -27,7 +27,7 @@ vi.mock('@/lib/server/admin/providers', () => ({
   listAdminProviders: mocks.providers,
 }));
 vi.mock('@/lib/server/runtime-config', () => ({
-  getResolvedRuntimeConfig: async () => ({ defaultTtsProvider: 'kitten', showAllProviderModels: true, computeLimitPolicies: {} }),
+  getResolvedRuntimeConfig: async () => ({ defaultTtsProvider: 'kitten', enableTtsProvidersTab: mocks.voiceEditable, showAllProviderModels: true, computeLimitPolicies: {} }),
 }));
 vi.mock('@/lib/server/compute-limits/run-admitted', () => ({
   ComputeAdmissionLimitedError: class extends Error {},
@@ -62,6 +62,7 @@ function plan(segments = [0, 1], readerType = 'html') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.voiceEditable = true;
   mocks.resolvePlan.mockResolvedValue(null);
   mocks.createdAt.mockResolvedValue(null);
   mocks.providers.mockResolvedValue([{ slug: 'kitten', providerType: 'custom-openai', defaultModel: 'KittenTTS', enabled: true }]);
@@ -113,6 +114,23 @@ describe('bootstrap playback preparation', () => {
     expect(await select({ provider: 'off' })).toMatchObject({ invalid: true });
     expect(await select({ provider: 'missing' })).toMatchObject({ invalid: true });
     expect(await select({ provider: 'fish', voice: 'Sarah' })).toMatchObject({ invalid: true });
+  });
+
+  test('uses a document-scoped provider/model without switching account defaults or old book voice rules', async () => {
+    const kitten = { slug: 'kitten', providerType: 'custom-openai', defaultModel: 'KittenTTS', enabled: true };
+    const fish = { slug: 'fish', providerType: 'fish-audio', defaultModel: 's2.1-pro-free', enabled: true };
+    const voiceOverride = { providerRef: 'fish', ttsModel: 's2.1-pro-free', voice: 'bf322df2096a46f18c579d0baa36f41d' };
+    const pinned = { ...DEFAULT_DOCUMENT_SETTINGS, voiceOverride: { ...voiceOverride, scope: 'document' as const } };
+    const resolve = (settings = DEFAULT_DOCUMENT_SETTINGS) => resolveDefaultPlaybackRequest(documentId, scope, settings, preferences);
+    mocks.providers.mockResolvedValue([kitten, fish]);
+    expect(await resolve(pinned)).toMatchObject({ settings: { providerRef: 'fish', ttsModel: fish.defaultModel, voice: voiceOverride.voice } });
+    expect(await resolve({ ...DEFAULT_DOCUMENT_SETTINGS, voiceOverride })).toMatchObject({ settings: { providerRef: 'kitten' } });
+    expect(await resolve()).toMatchObject({ settings: { providerRef: 'kitten' } });
+    mocks.voiceEditable = false;
+    expect(await resolve(pinned)).toMatchObject({ settings: { providerRef: 'kitten' } });
+    mocks.voiceEditable = true;
+    mocks.providers.mockResolvedValue([kitten, { ...fish, enabled: false }]);
+    expect(await resolve(pinned)).toMatchObject({ settings: { providerRef: 'kitten' } });
   });
 
   test('a request that names its audio checks the voice with the provider and takes a model speed', async () => {

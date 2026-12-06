@@ -28,8 +28,7 @@ import { useParams, usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useConfig } from '@/contexts/ConfigContext';
-import { useVoiceManagement } from '@/hooks/audio/useVoiceManagement';
-import { useDefaultVoice } from '@/hooks/audio/useDefaultVoice';
+import { useReaderVoice } from '@/hooks/audio/useReaderVoice';
 import { useAudioContext } from '@/hooks/audio/useAudioContext';
 import { useTtsPlayback, type TtsPlaybackPlanRequest } from '@/hooks/audio/useTtsPlayback';
 import {
@@ -64,7 +63,7 @@ import type { TTSSegmentLocator } from '@/types/client';
 import type { DocumentSettings, BookSpeechSettings } from '@/types/document-settings';
 import type { ReaderPlaybackPreparation } from '@/types/reader-bootstrap';
 import type { ParsedPdfBlockKind } from '@/types/parsed-pdf';
-import { resolveBookVoice } from '@/lib/shared/document-settings';
+import type { TtsProviderType } from '@openreader/tts/provider-catalog';
 
 import type { ReaderType } from '@/types/user-state';
 import { playbackPlanIdentity, type TtsPlaybackPlan } from '@/lib/shared/playback-plan';
@@ -90,6 +89,10 @@ interface TTSContextType extends Omit<TTSPlaybackState, 'currentSentence' | 'cur
   ownVoice: boolean;
   ownVoiceSpeed: boolean;
   availableVoices: string[];
+  providerRef: string;
+  providerType: TtsProviderType;
+  ttsModel: string;
+  bookProviderScoped: boolean;
 
   // Current playback plan text and cursor
   sentences: string[];
@@ -206,11 +209,6 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
 
   // Audio and voice management hooks
   const audioContext = useAudioContext();
-  const { availableVoices } = useVoiceManagement(
-    configProviderRef,
-    configProviderType,
-    configTTSModel,
-  );
   useAuthRateLimit();
 
   // Get document ID and reader type from URL
@@ -277,36 +275,23 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     setSelectedOrdinal,
     setPlaybackSeekLayout,
   } = useTtsPlaybackModel();
-  const { voice, speed } = useDefaultVoice({
-    configIsLoading,
-    configVoice,
-    voiceSpeed,
-    availableVoices,
-    providerRef: configProviderRef,
-    providerType: configProviderType,
-    ttsModel: configTTSModel,
-  });
-  const [audioSpeed, setAudioSpeed] = useState(audioPlayerSpeed);
-  const ttsModel = configTTSModel;
+  const [readerSettings, setReaderSettings] = useState<DocumentSettings | null>(null);
   const [playbackPlanRequest, setPlaybackPlanRequest] = useState<TtsPlaybackPlanRequest | null>(null);
+  const { providerRef, providerType, ttsModel, availableVoices, voice, speed, bookVoice, bookProviderScoped } = useReaderVoice(
+    readerSettings?.voiceOverride, playbackPlanRequest?.payload.settings,
+    { providerRef: configProviderRef, providerType: configProviderType, ttsModel: configTTSModel, configVoice, voiceSpeed, configIsLoading },
+  );
+  const [audioSpeed, setAudioSpeed] = useState(audioPlayerSpeed);
   const [defaultPdfSkipBlockKinds, setDefaultPdfSkipBlockKinds] = useState<ParsedPdfBlockKind[] | null>(null);
   // Only a plan built without a book override shows the default; keep the last one seen.
   const recordDefaultPdfSkipBlockKinds = useCallback(({ pdf }: DocumentSettings, { request }: ReaderPlaybackPreparation) => {
     if (pdf?.skipBlockKinds === undefined && request.planning?.skipBlockKinds) setDefaultPdfSkipBlockKinds(request.planning.skipBlockKinds);
   }, []);
-  const [readerSettings, setReaderSettings] = useState<DocumentSettings | null>(null);
   // The reader surface owns the acknowledged document settings; speech saves report back to it.
   const settingsSavedRef = useRef<(settings: DocumentSettings) => void>(() => {});
   const onSettingsSaved = useCallback((settings: DocumentSettings) => settingsSavedRef.current(settings), []);
   const [detectedDocumentLanguage, setDetectedDocumentLanguage] = useState<string | null>(null);
   const documentLanguage = readerSettings?.language ?? 'auto';
-  const bookVoice = resolveBookVoice({
-    override: readerSettings?.voiceOverride,
-    providerRef: configProviderRef,
-    ttsModel,
-    defaultVoice: voice,
-    defaultVoiceSpeed: speed,
-  });
   const resolvedLanguage = playbackPlanRequest?.payload.settings.language ?? DEFAULT_TTS_LANGUAGE;
 
   const playbackRunIdRef = useRef(0);
@@ -609,8 +594,8 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     readerSettings,
     setReaderSettings,
     onSettingsSaved,
-    providerRef: configProviderRef,
-    providerType: configProviderType,
+    providerRef,
+    providerType,
     ttsModel,
     ttsInstructions: configTtsInstructions,
     ttsModelOptions: configTtsModelOptions,
@@ -652,6 +637,10 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     ownVoice: bookVoice.ownVoice,
     ownVoiceSpeed: bookVoice.ownVoiceSpeed,
     availableVoices,
+    providerRef,
+    providerType,
+    ttsModel,
+    bookProviderScoped,
     togglePlay,
     skipForward,
     skipBackward,
@@ -705,6 +694,10 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     bookVoice.ownVoice,
     bookVoice.ownVoiceSpeed,
     availableVoices,
+    providerRef,
+    providerType,
+    ttsModel,
+    bookProviderScoped,
     togglePlay,
     skipForward,
     skipBackward,

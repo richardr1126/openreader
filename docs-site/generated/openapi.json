@@ -2890,6 +2890,191 @@
         "description": "Formats and speeds of the same settings share one generation run, so stopping it also cancels the other whole-book requests that share it. POST to the collection with the same settings resumes from the cached audio."
       }
     },
+    "/documents/{id}/playback/voice": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getDocumentPlaybackVoice",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Read the document’s effective voice",
+        "description": "Resolves the saved document choice or the current account defaults without writing preferences.",
+        "x-required-scope": "documents:read",
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
+            "oauth": [
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The effective provider, model and voice, whether it is editable, and whether an override is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPlaybackVoice"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putDocumentPlaybackVoice",
+        "tags": [
+          "Speech"
+        ],
+        "summary": "Change the voice for one document",
+        "x-required-scope": "documents:write",
+        "security": [
+          {
+            "oauth": [
+              "documents:write",
+              "documents:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The resulting document voice and provider settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPlaybackVoice"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Required scope or admin permission to change the voice is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Compute admission or usage is limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until retry.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed. Inspect error.code and error.message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "selection": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "voice": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "model",
+                          "voice"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "selection"
+                ]
+              }
+            }
+          }
+        },
+        "description": "A null selection resets the document to the account defaults. Updates this document only; never changes account defaults or starts narration."
+      }
+    },
     "/documents/{id}/playback/prepare": {
       "parameters": [
         {
@@ -4942,6 +5127,41 @@
           "provider",
           "model",
           "status"
+        ]
+      },
+      "DocumentPlaybackVoice": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "voiceName": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "overridden": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title",
+          "provider",
+          "model",
+          "voice",
+          "voiceName",
+          "editable",
+          "overridden"
         ]
       },
       "CachedVoiceList": {

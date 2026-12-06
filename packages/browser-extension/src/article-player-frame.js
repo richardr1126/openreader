@@ -15,7 +15,9 @@ const jump = document.querySelector('#jump');
 const reader = document.querySelector('#reader');
 mountArticlePlayerIcons();
 const launch = window.location.hash.slice(1);
-let grant, session, mapping, grid, anchorSec, ordinal;
+let grant, session, mapping, grid, anchorSec, ordinal, segments;
+let voiceName = '', preparing = Promise.resolve();
+let preparationEpoch = 0;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
 let writes = Promise.resolve(), heartbeat, stopPreparing;
 function announce(label, detail = '') {
@@ -77,38 +79,75 @@ function draw() {
       displayed = key;
       void request('word', { word: found }).then(result => { jump.disabled = !result.matched; }).catch(() => {});
     }
-    if (!buffering) announce(hit.segment.alignment ? 'Playing' : 'Loading highlights…');
+    if (!buffering) announce(hit.segment.alignment ? voiceName || 'Playing' : 'Loading highlights…');
   }
   raf = requestAnimationFrame(draw);
 }
 
-async function prepare() {
+async function prepare(position, epoch = preparationEpoch) {
+  const current = () => !stopped && epoch === preparationEpoch;
+  if (!current()) return;
   const plan = await request('prepare');
-  if (stopped) return;
+  if (!current()) return;
   if (plan.status === 'pending') {
     stopPreparing = subscribeOperationEvents(async () => plan.eventTicket, {
       operationId: plan.operationId,
       onSnapshot: (_, snapshot) => {
-        if (snapshot.status === 'succeeded') void prepare().catch(failed);
+        if (!current()) return;
+        if (snapshot.status === 'succeeded') {
+          stopPreparing?.();
+          preparing = prepare(position, epoch).catch(error => { if (current()) failed(error); });
+        }
         if (snapshot.status === 'failed') failed(new Error('OpenReader couldn’t prepare this document.'));
       },
-      onError: failed,
+      onError: error => { if (current()) failed(error); },
     });
     return;
   }
-  mapping = await request('map', { segments: plan.segments });
+  const voice = await request('voice').catch(() => null);
+  if (!current()) return;
+  voiceName = voice?.voiceName || '';
+  segments = plan.segments;
+  mapping = await request('map', { segments });
   if (!mapping.covered || mapping.firstOrdinal == null) {
     reader.hidden = false;
     throw new Error('This page doesn’t match the saved reading plan. Open it in OpenReader to listen.');
   }
-  ordinal = mapping.firstOrdinal;
+  if (!current()) return;
+  const matching = position?.key ? segments.find(row => row.segmentKey === position.key)?.ordinal : undefined;
+  ordinal = Math.max(mapping.firstOrdinal, Math.min(mapping.lastOrdinal, matching ?? position?.ordinal ?? mapping.firstOrdinal));
   session = await request('session', { start: { planId: plan.planId, planSignature: plan.planSignature, ordinal } });
   grid = normalizePlaybackGrid(await request('timeline'));
   const row = grid.segments.find(segment => segment.ordinal === ordinal);
   if (!row) throw new Error('The reading position is missing from the playback timeline.');
+  if (!current()) return;
   setMediaSource(row);
   listen.disabled = false;
-  play();
+  if (!position || position.playing) play();
+  else announce(voiceName || 'Paused', 'Paused.');
+}
+
+function changeVoice(changes) {
+  if (!grant || changes.openreaderDocumentVoiceChange?.newValue?.id !== grant || stopped) return;
+  const epoch = ++preparationEpoch;
+  stopPreparing?.();
+  preparing = preparing.catch(() => {}).then(async () => {
+    if (stopped) return;
+    const position = { ordinal, key: segments?.find(row => row.ordinal === ordinal)?.segmentKey, playing: wantsPlay };
+    listen.disabled = true;
+    await pause('Changing voice…');
+    if (stopped) return;
+    stopPreparing?.();
+    events.update(null);
+    session = undefined;
+    grid = undefined;
+    displayed = '';
+    jump.disabled = true;
+    void request('word', { word: null }).catch(() => {});
+    audio.removeAttribute('src');
+    audio.load();
+    await prepare(position, epoch);
+  }).catch(error => { if (epoch === preparationEpoch) failed(error); });
 }
 
 function setMediaSource(row) {
@@ -215,10 +254,12 @@ document.querySelector('#close').addEventListener('click', () => {
 });
 window.addEventListener('pagehide', () => { void stop(); }, { once: true });
 if (window.parent !== window && /^[a-f0-9-]{36}$/.test(launch)) {
+  browser.storage.onChanged.addListener(changeVoice);
+  window.addEventListener('pagehide', () => browser.storage.onChanged.removeListener(changeVoice), { once: true });
   void (async () => {
     const connected = await request('connect');
     if (stopped) return;
     grant = connected.id;
-    await prepare();
+    await (preparing = prepare());
   })().catch(failed);
 }

@@ -32,7 +32,11 @@ playback session and timeline. The article player is another playback surface.
   timing and credentials so the article can receive positions but not tickets.
   The article can keep playing when the popup is closed. If the browser blocks
   autoplay, the player remains on the page and prompts the user to press Play
-  without saving again.
+  without saving again. The Listen popup offers the active article’s effective
+  provider, model, and voice, preselected without writing an override. Apply
+  changes only the saved document; Reset to default removes the choice. Both
+  reader surfaces resolve the same document settings. The article bar stays
+  compact and shows the voice and speed, not a separate picker.
 - Save & Listen opens the web reader. Remote playback operates on an eligible
   reader tab via the scoped [reader API](READER_AGENT_CONTEXT.md). While the
   Now reading panel is open, a separate read-only worker stream signals changes;

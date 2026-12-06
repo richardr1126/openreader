@@ -366,6 +366,7 @@ describe('server-state architecture', () => {
       '/api/v1/documents/[id]/playback/sessions/[sessionId]/cursor',
       '/api/v1/documents/[id]/playback/sessions/[sessionId]/event-ticket',
       '/api/v1/documents/[id]/playback/sessions/[sessionId]/timeline',
+      '/api/v1/documents/[id]/playback/voice',
       '/api/v1/documents/[id]/search',
       '/api/v1/folders',
       '/api/v1/folders/[id]',

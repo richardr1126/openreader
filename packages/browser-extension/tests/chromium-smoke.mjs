@@ -24,6 +24,12 @@ const importEventsPath = '/v1/operations/' + operationId + '/events';
 const importStreams = new Set();
 const readerStreams = new Set();
 let readerSnapshotReads = 0;
+const articleDefaults = { provider: 'primary', model: 'tts-1', voice: 'alloy' };
+let articleVoice = null, voiceWrites = 0;
+const articleProviders = [
+  { id: 'primary', name: 'Main speech', defaultModel: 'tts-1', models: [{ id: 'tts-1', name: 'Standard' }] },
+  { id: 'second', name: 'Another speech provider', defaultModel: 'model-a', models: [{ id: 'model-a', name: 'Model A' }, { id: 'model-b', name: 'Model B' }] },
+];
 let pendingSubmissions = 0, importStatusReads = 0, importStreamCount = 0, importFinished = false;
 const importReceipt = () => ({
   id: receiptId, statusUrl: importStatusUrl, operationId, status: importFinished ? 'ready' : 'processing',
@@ -112,6 +118,25 @@ const server = createServer(async (req, res) => {
   const item = { id: 'fixture', type: 'html', name: captured?.name ?? 'Coast chapter.md', webUrl: origin() + '/html/fixture' };
   if (pathname === '/api/v1/documents') return response(res, { data: [{ ...item, name: 'Legacy unsorted row' }], nextCursor: null });
   if (pathname === '/api/v1/documents/fixture') return response(res, item);
+  const capturedArticle = /^\/api\/v1\/documents\/([a-f0-9]{64})(?:\/playback\/(voice|prepare))?$/.exec(pathname);
+  if (capturedArticle) {
+    if (capturedArticle[2] === 'voice') {
+      if (req.method === 'PUT') {
+        voiceWrites++;
+        articleVoice = JSON.parse(Buffer.concat(parts).toString()).selection;
+      }
+      const value = articleVoice ?? articleDefaults;
+      return response(res, { ...value, voiceName: value.voice, title: 'Coast chapter.md', editable: true, overridden: Boolean(articleVoice) });
+    }
+    if (!capturedArticle[2]) return response(res, { ...item, id: capturedArticle[1], name: 'Coast chapter.md' });
+  }
+  if (pathname === '/api/v1/providers') return response(res, { data: articleProviders });
+  if (pathname === '/api/v1/voices') {
+    const { searchParams } = new URL(req.url, origin());
+    const provider = searchParams.get('provider'), model = searchParams.get('model');
+    const voices = provider === 'primary' ? ['alloy', 'nova'] : model === 'model-a' ? ['voice-a'] : ['voice-b'];
+    return response(res, { provider, model, status: 'listed', data: voices.map(id => ({ id, name: id })) });
+  }
   if (pathname === '/api/v1/reader/event-ticket') return response(res, {
     url: origin() + '/v1/reader-state/stream?token=reader-fixture',
   });
@@ -297,7 +322,30 @@ try {
   await expect(popup.getByRole('button', { name: 'Open saved document' })).toBeVisible();
   assert.equal(importStatusReads, 2); // One terminal lookup resolves the real document.
   assert.equal(pendingSubmissions, 1);
-  console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump, PDF upload and event-driven import resume passed.');
+  await worker.evaluate(id => chrome.tabs.update(id, { active: true }), sourceTab);
+  await popup.reload();
+  await popup.getByRole('button', { name: 'Listen', exact: true }).click();
+  await popup.getByRole('button', { name: 'Save & play on this page' }).click();
+  await expect(popup.getByRole('heading', { name: 'Voice & playback' })).toBeVisible();
+  await expect(popup.getByRole('combobox', { name: 'Provider' })).toHaveValue('primary');
+  await expect(popup.getByRole('combobox', { name: 'Model' })).toHaveValue('tts-1');
+  await expect(popup.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('alloy');
+  assert.equal(voiceWrites, 0, 'showing defaults does not write');
+  const applyVoice = popup.getByRole('button', { name: 'Apply to this article' });
+  await expect(applyVoice).toBeDisabled();
+  await popup.getByRole('combobox', { name: 'Provider' }).selectOption('second');
+  await popup.getByRole('combobox', { name: 'Model' }).selectOption('model-b');
+  await expect(popup.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('voice-b');
+  assert.equal(voiceWrites, 0, 'draft edits do not write');
+  await applyVoice.click();
+  await expect(popup.getByText('Voice saved for this article.')).toBeVisible();
+  assert.deepEqual(articleVoice, { provider: 'second', model: 'model-b', voice: 'voice-b' });
+  await popup.getByRole('button', { name: 'Reset to default' }).click();
+  await expect(popup.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('alloy');
+  assert.equal(articleVoice, null);
+  assert.equal(voiceWrites, 2);
+
+  console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump, PDF upload event-driven import resume, and document voice apply/reset passed.');
 } catch (error) {
   if (popup) console.error('Popup at failure:', (await popup.locator('body').innerText().catch(() => '')).slice(0, 1500));
   throw error;

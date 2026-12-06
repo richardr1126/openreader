@@ -74,6 +74,7 @@ All under `/api/v1`:
 | `GET /providers` | Enabled providers and their allowed models |
 | `GET /voices` | Voices for a provider and model, with stable IDs |
 | `POST /speech` | Speak up to 2,000 characters as `audio/mpeg` (`audio:generate`) |
+| `GET /documents/{id}/playback/voice`, `PUT .../voice` | Read the actual provider/model/voice; set a document-only choice or reset with `selection: null`. The instance’s voice-selection setting applies; no global settings change. |
 | `POST /documents/{id}/playback/prepare` | Prepare the same saved-document plan as the web reader; pending results provide a direct worker ticket |
 | `POST /documents/{id}/playback/sessions` | Prepare/attach the canonical playback session and get direct worker audio plus URLs for cursor, timeline and event tickets |
 | `POST .../playback/sessions/{sessionId}/cursor` | Activate, pause or update the canonical playback cursor |

@@ -204,9 +204,9 @@ function access(expected, rejectedToken) {
   });
 }
 
-async function apiCall(path, json, expected) {
+async function apiCall(path, json, expected, method) {
   const original = await access(expected);
-  const call = connection => request(connection.origin, '/api/v1' + path, { accessToken: connection.token.value, json });
+  const call = connection => request(connection.origin, '/api/v1' + path, { accessToken: connection.token.value, json, method });
   try { return await call(original); } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
     // Check identity inside the same queue that rotates credentials.
