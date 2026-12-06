@@ -21,9 +21,15 @@ for (const browser of browsers) {
     'import.meta.env.OPENREADER_BROWSER_OAUTH_TEST': JSON.stringify(process.env.OPENREADER_BROWSER_OAUTH_TEST ?? ''),
   } };
   common.resolve = { alias: { '@': resolve(root, '../../src') } };
-  await build({ ...common, build: { outDir, emptyOutDir: false, target: 'safari18', rollupOptions: { input: {
-    popup: resolve(root, 'index.html'), articlePlayer: resolve(root, 'article-player.html'),
-  } } } });
+  await build({ ...common, build: { outDir, emptyOutDir: false, target: 'safari18', rollupOptions: {
+    input: { popup: resolve(root, 'index.html'), articlePlayer: resolve(root, 'article-player.html') },
+    // The popup is always client-rendered. Shared app components and
+    // Headless UI's RSC boundary markers don't apply to this bundle.
+    onwarn(warning, warn) {
+      if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && warning.message.includes('"use client"')) return;
+      warn(warning);
+    },
+  } } });
   for (const entry of ['capture', 'background', 'article-playback-content']) {
     await build({ ...common, build: {
       outDir, emptyOutDir: false, target: 'safari18',

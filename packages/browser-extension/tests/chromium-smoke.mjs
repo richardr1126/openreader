@@ -190,7 +190,7 @@ const server = createServer(async (req, res) => {
   if (pathname === '/api/v1/voices') {
     const { searchParams } = new URL(req.url, origin());
     const provider = searchParams.get('provider'), model = searchParams.get('model');
-    const voices = provider === 'primary' ? ['alloy', 'nova'] : model === 'model-a' ? ['voice-a'] : ['voice-b'];
+    const voices = provider === 'primary' ? ['alloy', 'nova', ...Array.from({ length: 16 }, (_, index) => 'Example voice ' + (index + 1))] : model === 'model-a' ? ['voice-a'] : ['voice-b'];
     return response(res, { provider, model, status: 'listed', data: voices.map(id => ({ id, name: id })) });
   }
   if (pathname === '/api/v1/reader/event-ticket') return response(res, {
@@ -412,23 +412,52 @@ try {
   assert.equal(articleSessions, 1, 'expired media never creates a second playback session');
   holdVoicePause = true;
 
+  await popup.setViewportSize({ width: 365, height: 465 });
   await expect(popup.getByRole('heading', { name: 'Voice & playback' })).toBeVisible();
-  await expect(popup.getByRole('combobox', { name: 'Provider' })).toHaveValue('primary');
-  await expect(popup.getByRole('combobox', { name: 'Model' })).toHaveValue('tts-1');
-  await expect(popup.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('alloy');
+  const providerPicker = popup.getByRole('button', { name: 'Provider', exact: true });
+  const modelPicker = popup.getByRole('button', { name: 'Model', exact: true });
+  const voicePicker = popup.getByRole('button', { name: 'Voice', exact: true });
+  await expect(providerPicker).toHaveText('Main speech');
+  await expect(modelPicker).toHaveText('Standard');
+  await expect(voicePicker).toHaveText('alloy');
   assert.equal(voiceWrites, 0, 'showing defaults does not write');
   const applyVoice = popup.getByRole('button', { name: 'Apply to this article' });
   await expect(applyVoice).toBeDisabled();
-  await popup.getByRole('combobox', { name: 'Provider' }).selectOption('second');
-  await popup.getByRole('combobox', { name: 'Model' }).selectOption('model-b');
-  await expect(popup.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('voice-b');
+  const voiceMenu = popup.getByRole('listbox');
+  for (const [scheme, accent] of [['light', 'rgb(239, 68, 68)'], ['dark', 'rgb(248, 113, 113)']]) {
+    await popup.emulateMedia({ colorScheme: scheme });
+    await voicePicker.focus();
+    await voicePicker.press('ArrowDown');
+    const selected = voiceMenu.getByRole('option', { name: 'alloy', exact: true });
+    await expect(selected).toHaveAttribute('aria-selected', 'true');
+    await expect(selected).toHaveCSS('background-color', accent);
+    await expect.poll(async () => {
+      const box = await voiceMenu.boundingBox();
+      return Boolean(box && box.x >= 0 && box.x + box.width <= 365 && box.y >= 0 && box.y + box.height <= 465);
+    }).toBe(true);
+    assert.equal(await voiceMenu.evaluate(menu => menu.scrollHeight > menu.clientHeight), true);
+    if (process.env.OPENREADER_PICKER_SCREENSHOTS) {
+      await popup.screenshot({ path: resolve(process.env.OPENREADER_PICKER_SCREENSHOTS, 'listen-' + scheme + '.png') });
+    }
+    await voiceMenu.press('Escape');
+    await expect(voiceMenu).toBeHidden();
+    await expect(voicePicker).toBeFocused();
+  }
+  await providerPicker.click();
+  await popup.getByRole('option', { name: 'Another speech provider', exact: true }).click();
+  await modelPicker.focus();
+  await modelPicker.press('ArrowDown');
+  await voiceMenu.press('End');
+  await voiceMenu.press('Enter');
+  await expect(modelPicker).toHaveText('Model B');
+  await expect(voicePicker).toHaveText('voice-b');
   assert.equal(voiceWrites, 0, 'draft edits do not write');
   await applyVoice.click();
   await expect(popup.getByText('Voice saved for this article.')).toBeVisible();
   assert.deepEqual(articleVoice, { provider: 'second', model: 'model-b', voice: 'voice-b' });
   await expect.poll(() => Boolean(releaseVoicePause)).toBe(true);
   await popup.getByRole('button', { name: 'Reset to default' }).click();
-  await expect(popup.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('alloy');
+  await expect(voicePicker).toHaveText('alloy');
   assert.equal(articleVoice, null);
   assert.equal(voiceWrites, 2);
   releaseVoicePause();
@@ -436,7 +465,7 @@ try {
   assert.equal(articleSessions, 2, 'the latest voice change resumes once with the original play intent');
   await articleControls.getByRole('button', { name: 'Pause', exact: true }).click();
 
-  console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump, PDF upload event-driven import resume, and document voice apply/reset passed.');
+  console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump, PDF upload event-driven import resume, and document voice apply/reset with shared light/dark pickers passed.');
 } catch (error) {
   if (popup) console.error('Popup at failure:', (await popup.locator('body').innerText().catch(() => '')).slice(0, 1500));
   throw error;

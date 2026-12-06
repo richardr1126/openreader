@@ -1,5 +1,31 @@
 import React, { useEffect, useState } from 'react';
+import { Select } from '../../../src/components/ui/select';
 import { rpc } from './browser.js';
+
+function VoiceField({ label, options, value, onChange, disabled, placeholder }) {
+  return <div className="article-voice-field">
+    <span className="article-voice-label">{label}</span>
+    <Select
+      aria-label={label}
+      value={options.find(option => option.value === value)}
+      options={options}
+      onChange={option => onChange(option.value)}
+      disabled={disabled}
+      placeholder={placeholder}
+      buttonClassName="article-voice-trigger"
+      optionsClassName="article-voice-options"
+      optionItemClassName="article-voice-option"
+    />
+  </div>;
+}
+
+function choices(items, id, label = id) {
+  const options = items.map(item => ({ value: item.id, label: item.name || item.id }));
+  if (id && !options.some(option => option.value === id)) {
+    options.unshift({ value: id, label });
+  }
+  return options;
+}
 
 const same = (a, b) => a?.provider === b?.provider && a?.model === b?.model && a?.voice === b?.voice;
 
@@ -61,26 +87,21 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
     {problem && <p role="alert" className="feedback error">{problem}</p>}
     {notice && <p role="status" className="feedback">{notice}</p>}
     {saved && draft && (!saved.editable ? <p className="muted">{saved.voiceName} · {provider?.name || saved.provider}</p> : <>
-      <label>Provider<select value={providerId} disabled={busy} onChange={event => {
-        const next = providers.find(item => item.id === event.target.value);
-        if (next) { setNotice(''); setDraft({ provider: next.id, model: next.defaultModel, voice: '' }); }
-      }}>
-        {!provider && <option value={providerId}>{providerId}</option>}
-        {providers.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-      </select></label>
-      <label>Model<select value={modelId} disabled={busy || !provider} onChange={event => {
-        setNotice(''); setDraft({ ...draft, model: event.target.value, voice: '' });
-      }}>
-        {!models.some(item => item.id === modelId) && <option value={modelId}>{modelId}</option>}
-        {models.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-      </select></label>
-      <label>Voice<select value={draft.voice} disabled={busy || !voices || voices.unavailable} onChange={event => {
-        setNotice(''); setDraft({ ...draft, voice: event.target.value });
-      }}>
-        {!draft.voice && <option value="">{voices ? 'No voices available' : 'Loading voices…'}</option>}
-        {draft.voice && !voices?.data.some(item => item.id === draft.voice) && <option value={draft.voice}>{draft.voice === saved.voice ? saved.voiceName : draft.voice}</option>}
-        {voices?.data.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-      </select></label>
+      <div className="article-voice-pickers">
+        <VoiceField label="Provider" options={choices(providers, providerId)} value={providerId} disabled={busy || providers.length === 0}
+          onChange={id => {
+            const next = providers.find(item => item.id === id);
+            if (next && id !== providerId) { setNotice(''); setDraft({ provider: next.id, model: next.defaultModel, voice: '' }); }
+          }} />
+        <VoiceField label="Model" options={choices(models, modelId)} value={modelId} disabled={busy || !provider || models.length === 0}
+          onChange={id => {
+            if (id !== modelId) { setNotice(''); setDraft({ ...draft, model: id, voice: '' }); }
+          }} />
+        <VoiceField label="Voice" options={choices(voices?.data ?? [], draft.voice, draft.voice === saved.voice ? saved.voiceName : draft.voice)}
+          value={draft.voice} placeholder={!voices ? 'Loading voices…' : voices.unavailable ? 'Voices unavailable' : 'No voices available'}
+          disabled={busy || !voices || voices.unavailable || voices.data.length === 0}
+          onChange={id => { setNotice(''); setDraft({ ...draft, voice: id }); }} />
+      </div>
       {voices?.unavailable && <p role="status" className="muted">Couldn’t load voices from this provider.</p>}
       <div className="row">
         <button type="button" disabled={busy || !draft.voice || !voices || voices.unavailable || same(draft, saved)}
