@@ -83,8 +83,7 @@ function operation(operationId: string, tag: Tag, summary: string, scope: string
   const description = DESCRIPTIONS[operationId];
   const scopes = Array.isArray(scope) ? scope : scope ? [scope] : [];
   return { operationId, tags: [tag], summary, ...(description ? { description } : {}), ...(scope ? { 'x-required-scope': scopes[0] } : {}),
-    security: Array.isArray(scope) ? [{ oauth: scopes }]
-      : scope ? [{ sessionCookie: [] }, { secureSessionCookie: [] }, { oauth: scopes }] : [],
+    security: scope ? [{ sessionCookie: [] }, { secureSessionCookie: [] }, { oauth: scopes }] : [],
     responses: { ...responses, ...(scope ? { default: errorResponse, '429': limitedResponse } : {}) }, ...extra };
 }
 const fileResponse = { description: 'File bytes in proxy mode, always sent as an attachment.', content: { '*/*': { schema: { type: 'string', format: 'binary' } } } };
@@ -116,8 +115,8 @@ export const publicApiSpec = {
       '403': { ...errorResponse, description: 'READER_NOT_SHARED: the user keeps their books from connected apps.' },
       '404': { ...errorResponse, description: 'READER_EMPTY: the user has not opened a document yet.' }, '409': { ...errorResponse, description: 'READER_NEEDS_APPROVAL: the user has not chosen whether to share their reader with connected apps. The call asked them in any open OpenReader page and waited up to a minute; ask them to answer there, then try again.' } },
       {
-        parameters: [parameter('mode', 'query', enumeration('shared-live'), false, 'Only already shared live playback, without prompting or looking up saved progress.')],
-        description: 'A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user\'s default; until the user has chosen that default, the first call can ask them. The shared-live mode never asks. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database.',
+        parameters: [parameter('mode', 'query', enumeration('shared-live', 'shared'), false, 'Neither mode prompts. shared-live returns already shared live playback only. shared also falls back to the most recently opened shared document.')],
+        description: 'A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user\'s default; until the user has chosen that default, the first call can ask them. The shared and shared-live modes never ask. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database.',
       }) },
     '/reader/event-ticket': { get: operation('getReaderEventTicket', 'Reader', 'Authorize live reader updates', 'reader:read', {
       '200': response('Connect to the returned worker URL. The changed event contains no document data; re-read the authorized shared reader snapshot.', object({ url: string }, ['url'])),
@@ -236,7 +235,10 @@ export const publicApiSpec = {
         '202': response('Plan is preparing. Wait for the direct worker event, then repeat preparation.', object({
           status: enumeration('pending'), operationId: string, eventTicket: ref('OperationEventTicket'),
         })),
-      }, { description: 'Also requires documents:read. Uses the ordinary reader plan and saved voice and document settings. Does not start narration.' }),
+      }, {
+        parameters: [parameter('retry', 'query', { ...boolean, description: 'Retry an earlier failed PDF parse. Omit for normal preparation.' })],
+        description: 'Also requires documents:read. Uses the ordinary reader plan and saved voice and document settings. Does not start narration.',
+      }),
     },
     '/documents/{id}/playback/sessions': { parameters: [parameter('id', 'path', docId)],
       post: operation('prepareDocumentPlaybackSession', 'Speech', 'Prepare a document playback session', ['audio:generate', 'documents:read'], {
@@ -254,10 +256,10 @@ export const publicApiSpec = {
       parameters: [parameter('id', 'path', docId), parameter('sessionId', 'path', string)],
       post: operation('updateDocumentPlaybackCursor', 'Speech', 'Update the document playback cursor', ['audio:generate', 'documents:read'], {
         '200': response('Current generation operation. A new ID means the event subscription has moved.', object({
-          sessionId: string, workerOpId: nullableString, cursorOrdinal: integer, playbackActive: boolean, expiresAt: integer,
-        })),
+          sessionId: string, workerOpId: nullableString, cursorOrdinal: integer, playbackActive: boolean, expiresAt: integer, audioUrl: string,
+        }, ['sessionId', 'workerOpId', 'cursorOrdinal', 'playbackActive', 'expiresAt'])),
       }, {
-        requestBody: body(object({ ordinal: integer, sessionInstanceId: string, playbackActive: boolean }, ['ordinal', 'sessionInstanceId'])),
+        requestBody: body(object({ ordinal: { ...integer, minimum: 0 }, sessionInstanceId: string, playbackActive: boolean, renewAudio: { ...boolean, description: 'Return a fresh direct audio URL for the same session.' } }, ['ordinal', 'sessionInstanceId'])),
         description: 'Also requires documents:read. Set playbackActive to start or pause the canonical session; subsequent writes keep the worker cursor current. An old session instance cannot control a newer one.',
       }),
     },

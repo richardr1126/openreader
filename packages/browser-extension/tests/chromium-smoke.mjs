@@ -23,7 +23,18 @@ const importStatusUrl = '/api/v1/uploads/' + receiptId;
 const importEventsPath = '/v1/operations/' + operationId + '/events';
 const importStreams = new Set();
 const readerStreams = new Set();
-let readerSnapshotReads = 0;
+let readerSnapshotReads = 0, readerOpen = true;
+const preparationOp = '8bd96ba7-08bf-4f6b-8545-40631f510b8c';
+const preparationPath = '/v1/operations/' + preparationOp + '/events';
+let preparationReads = 0, preparationConnections = 0;
+let articleSessions = 0, audioRenewals = 0, expiredAudioRequests = 0, renewedAudioRequests = 0;
+const audioPath = '/v1/tts-playback/sessions/article-session/audio';
+// Local 12-second PCM fixture, used only to check playback recovery in an installed browser.
+const wave = Buffer.alloc(44 + 16_000 * 2 * 12);
+wave.write('RIFF'); wave.writeUInt32LE(wave.length - 8, 4); wave.write('WAVEfmt ', 8);
+wave.writeUInt32LE(16, 16); wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22);
+wave.writeUInt32LE(16_000, 24); wave.writeUInt32LE(32_000, 28); wave.writeUInt16LE(2, 32);
+wave.writeUInt16LE(16, 34); wave.write('data', 36); wave.writeUInt32LE(wave.length - 44, 40);
 const articleDefaults = { provider: 'primary', model: 'tts-1', voice: 'alloy' };
 let articleVoice = null, voiceWrites = 0;
 const articleProviders = [
@@ -80,6 +91,22 @@ const server = createServer(async (req, res) => {
     res.write(importEvent('running'));
     return;
   }
+  if (pathname === audioPath) {
+    assert.equal(req.headers.authorization, undefined);
+    if (new URL(req.url, origin()).searchParams.get('token') !== 'renewed') {
+      expiredAudioRequests++;
+      return res.writeHead(403).end();
+    }
+    renewedAudioRequests++;
+    return res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wave.length }).end(wave);
+  }
+  if (pathname === preparationPath) {
+    assert.equal(req.headers.authorization, undefined);
+    preparationConnections++;
+    assert.equal(new URL(req.url, origin()).searchParams.get('token'), 'initial-preparation');
+    // The worker stream expires or disconnects while the plan is finishing.
+    return res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Access-Control-Allow-Origin': '*' }).end(': closed\n\n');
+  }
   if (pathname === '/v1/reader-state/stream') {
     assert.equal(req.headers.authorization, undefined);
     assert.equal(new URL(req.url, origin()).searchParams.get('token'), 'reader-fixture');
@@ -128,7 +155,31 @@ const server = createServer(async (req, res) => {
       const value = articleVoice ?? articleDefaults;
       return response(res, { ...value, voiceName: value.voice, title: 'Coast chapter.md', editable: true, overridden: Boolean(articleVoice) });
     }
+    if (capturedArticle[2] === 'prepare') {
+      preparationReads++;
+      if (preparationReads === 1) return response(res, { status: 'pending', operationId: preparationOp,
+        eventTicket: { operationId: preparationOp, url: origin() + preparationPath + '?token=initial-preparation' } }, 202);
+      return response(res, { status: 'ready', planId: 'article-plan', planSignature: 'article-signature',
+        segments: [{ ordinal: 0, text: prose.trim() }] });
+    }
     if (!capturedArticle[2]) return response(res, { ...item, id: capturedArticle[1], name: 'Coast chapter.md' });
+  }
+  const articleSession = /^\/api\/v1\/documents\/[a-f0-9]{64}\/playback\/sessions(?:\/article-session\/(cursor|timeline))?$/.exec(pathname);
+  if (articleSession) {
+    if (!articleSession[1]) {
+      articleSessions++;
+      return response(res, { sessionId: 'article-session', sessionInstanceId: 'article-instance',
+        audioUrl: origin() + audioPath + '?token=expired' }, 202);
+    }
+    if (articleSession[1] === 'timeline') return response(res, { sessionId: 'article-session',
+      status: 'running', durationMs: 12_000, segments: [{ ordinal: 0, startMs: 0, endMs: 12_000,
+        durationMs: 12_000, durationSource: 'exact', audioState: 'ready' }] });
+    const cursor = JSON.parse(Buffer.concat(parts).toString());
+    if (cursor.renewAudio) {
+      audioRenewals++;
+      assert.equal(cursor.sessionInstanceId, 'article-instance');
+    }
+    return response(res, { workerOpId: null, ...(cursor.renewAudio ? { audioUrl: origin() + audioPath + '?token=renewed' } : {}) });
   }
   if (pathname === '/api/v1/providers') return response(res, { data: articleProviders });
   if (pathname === '/api/v1/voices') {
@@ -142,6 +193,12 @@ const server = createServer(async (req, res) => {
   });
   if (pathname === '/api/v1/reader') {
     readerSnapshotReads++;
+    if (!readerOpen) {
+      if (new URL(req.url, origin()).searchParams.get('mode') === 'shared-live') {
+        return response(res, { error: { code: 'READER_EMPTY' } }, 404);
+      }
+      return response(res, { open: null, source: 'saved', document: item, playback: null, webUrl: item.webUrl });
+    }
     return response(res, { open: 'reader', source: 'live', document: item, playback, webUrl: item.webUrl });
   }
   if (pathname === '/api/v1/reader/commands') {
@@ -286,6 +343,9 @@ try {
   await pause.click();
   await play.waitFor();
   assert.equal(playback, 'paused');
+  readerOpen = false;
+  for (const stream of readerStreams) stream.write('event: changed\ndata: {}\n\n');
+  await expect(play).toHaveCount(0);
   await popup.getByRole('button', { name: 'Jump to Reader' }).click();
   assert.equal(await worker.evaluate(async () => (await chrome.tabs.query({ currentWindow: true, active: true }))[0].url), origin() + '/html/fixture');
   await popup.getByRole('button', { name: 'Save', exact: true }).click();
@@ -339,6 +399,13 @@ try {
   await follow.press('Enter');
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await expect(returnToNarration).toBeHidden();
+  await expect(articleControls.locator('#status-label')).toHaveText('Loading highlights…');
+  assert.equal(preparationReads, 2, 'on disconnect, a fresh ready response continues into mapping');
+  assert.equal(preparationConnections, 1, 'the expired SSE URL is not reused');
+  assert.ok(expiredAudioRequests >= 1 && renewedAudioRequests >= 1, 'audio reopens with the renewed URL');
+  assert.equal(audioRenewals, 1);
+  assert.equal(articleSessions, 1, 'expired media never creates a second playback session');
+  await articleControls.getByRole('button', { name: 'Pause', exact: true }).click();
 
   await expect(popup.getByRole('heading', { name: 'Voice & playback' })).toBeVisible();
   await expect(popup.getByRole('combobox', { name: 'Provider' })).toHaveValue('primary');

@@ -31,7 +31,14 @@ export function publicPlaybackSession(
       return apiErrorResponse(404, 'PLAYBACK_SESSION_UNAVAILABLE', 'That playback session is unavailable.');
     }
     try {
-      return await run(session);
+      const response = await run(session);
+      if (response.status === 400) {
+        const body: unknown = await response.clone().json();
+        if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+          return apiErrorResponse(400, 'REQUEST_INVALID', body.error);
+        }
+      }
+      return response;
     } catch (error) {
       const refusal = computeWorkerRefusal(error);
       if (refusal?.status === 404 || refusal?.status === 409) {

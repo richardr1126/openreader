@@ -189,6 +189,7 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
   const libraryShared = linked && !inReader && preferencesReady && readerSharing === 'share';
 
   const librarySharedRef = useLatestRef(libraryShared);
+  const lastVisibleSharing = useRef<{ account: string; shared: boolean } | null>(null);
 
   /** What this tab shows now, asked for by an app. */
   const answer = useLatestRef(async (queryId: string) => {
@@ -307,15 +308,15 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!linked) return;
-    let wasShared = false;
     const signalVisibleChange = () => {
+      const previous = lastVisibleSharing.current;
       const shared = Boolean(viewRef.current?.state()) || libraryShared;
-      if (shared || wasShared) notifyReaderChanged();
-      wasShared = shared;
+      if (shared || (previous?.account === sessionId && previous.shared)) notifyReaderChanged();
+      lastVisibleSharing.current = { account: sessionId, shared };
     };
     signalVisibleChange();
     const signalPageExit = () => {
-      if (wasShared || viewRef.current?.state()) notifyReaderChanged(true);
+      if (lastVisibleSharing.current?.shared || viewRef.current?.state()) notifyReaderChanged(true);
     };
     document.addEventListener('visibilitychange', signalVisibleChange);
     window.addEventListener('focus', signalVisibleChange);
@@ -325,7 +326,7 @@ export function ReaderAppsProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', signalVisibleChange);
       window.removeEventListener('pagehide', signalPageExit);
     };
-  }, [libraryShared, linked, notifyReaderChanged, pathname]);
+  }, [libraryShared, linked, notifyReaderChanged, pathname, sessionId]);
 
   const setView = useCallback((view: ReaderView | null) => { viewRef.current = view; }, []);
 

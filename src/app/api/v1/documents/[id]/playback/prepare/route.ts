@@ -18,7 +18,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!isValidDocumentId(documentId)) return apiErrorResponse(400, 'REQUEST_INVALID', 'Invalid document ID.');
     const scope = await resolveUserDocumentScope(principal, documentId);
     if (!scope) return apiErrorResponse(404, 'DOCUMENT_NOT_FOUND', 'Document not found.');
-    const outcome = await resolveOwnedReaderBootstrapState(request, documentId, scope);
+    const outcome = await resolveOwnedReaderBootstrapState(request, documentId, scope, {
+      retryPdf: request.nextUrl.searchParams.get('retry') === 'true',
+      throwAdmissionLimit: true,
+    });
     if (outcome instanceof Response) return outcome;
     const { result, operationId } = outcome;
     if (result.status === 'error') {

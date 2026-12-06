@@ -240,13 +240,14 @@
             "schema": {
               "type": "string",
               "enum": [
-                "shared-live"
+                "shared-live",
+                "shared"
               ]
             },
-            "description": "Only already shared live playback, without prompting or looking up saved progress."
+            "description": "Neither mode prompts. shared-live returns already shared live playback only. shared also falls back to the most recently opened shared document."
           }
         ],
-        "description": "A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user's default; until the user has chosen that default, the first call can ask them. The shared-live mode never asks. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database."
+        "description": "A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user's default; until the user has chosen that default, the first call can ask them. The shared and shared-live modes never ask. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database."
       }
     },
     "/reader/event-ticket": {
@@ -2974,6 +2975,12 @@
         "x-required-scope": "documents:write",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
             "oauth": [
               "documents:write",
               "documents:read"
@@ -3095,6 +3102,12 @@
         "summary": "Prepare the document reading plan",
         "x-required-scope": "audio:generate",
         "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
           {
             "oauth": [
               "audio:generate",
@@ -3249,6 +3262,17 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "retry",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Retry an earlier failed PDF parse. Omit for normal preparation."
+            }
+          }
+        ],
         "description": "Also requires documents:read. Uses the ordinary reader plan and saved voice and document settings. Does not start narration."
       }
     },
@@ -3272,6 +3296,12 @@
         "summary": "Prepare a document playback session",
         "x-required-scope": "audio:generate",
         "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
           {
             "oauth": [
               "audio:generate",
@@ -3421,6 +3451,12 @@
         "x-required-scope": "audio:generate",
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
+          {
             "oauth": [
               "audio:generate",
               "documents:read"
@@ -3452,6 +3488,9 @@
                     },
                     "expiresAt": {
                       "type": "integer"
+                    },
+                    "audioUrl": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -3503,13 +3542,18 @@
                 "type": "object",
                 "properties": {
                   "ordinal": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                   },
                   "sessionInstanceId": {
                     "type": "string"
                   },
                   "playbackActive": {
                     "type": "boolean"
+                  },
+                  "renewAudio": {
+                    "type": "boolean",
+                    "description": "Return a fresh direct audio URL for the same session."
                   }
                 },
                 "required": [
@@ -3551,6 +3595,12 @@
         "summary": "Read the document playback timeline",
         "x-required-scope": "audio:generate",
         "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
           {
             "oauth": [
               "audio:generate",
@@ -3704,6 +3754,12 @@
         "summary": "Authorize direct playback events",
         "x-required-scope": "audio:generate",
         "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "secureSessionCookie": []
+          },
           {
             "oauth": [
               "audio:generate",

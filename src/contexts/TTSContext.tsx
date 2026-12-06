@@ -111,6 +111,7 @@ interface TTSContextType extends Omit<TTSPlaybackState, 'currentSentence' | 'cur
   /** Move the view to a locator while it follows narration; a no-op once the reader browses away. */
   syncPlaybackLocator: (locator: TTSSegmentLocator | null) => void;
   readerNavigationRevision: number;
+  explicitPlaybackNavigationRevision: number;
   browseToLocation: (location: TTSLocation) => void;
   togglePlay: () => void;
   skipForward: () => void;
@@ -420,11 +421,14 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     controller: playbackController,
   });
 
+  const [explicitPlaybackNavigationRevision, setExplicitPlaybackNavigationRevision] = useState(0);
+  const onExplicitNavigation = useCallback(() => setExplicitPlaybackNavigationRevision(value => value + 1), []);
   const seekPlaybackTo = useCallback((seconds: number) => {
     followingNarrationRef.current = true;
     setFollowing(true);
     controllerSeekPlaybackTo(seconds);
-  }, [controllerSeekPlaybackTo]);
+    onExplicitNavigation();
+  }, [controllerSeekPlaybackTo, onExplicitNavigation]);
   const seekPlaybackToOrdinal = useCallback((ordinal: number) => {
     followingNarrationRef.current = true;
     setFollowing(true);
@@ -454,6 +458,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     cancelPendingSeek,
     pauseActivePlayback,
     seekPlaybackToOrdinal,
+    onExplicitNavigation,
     syncActivePlaybackToOrdinal,
     selectPlaybackSegment,
     setCurrDocPage,
@@ -618,7 +623,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
    */
   const value = useMemo(() => ({
     documentId,
-    followingNarration, followingNarrationRef, setFollowingNarration, returnToNarration, readerNavigationRevision, browseToLocation,
+    followingNarration, followingNarrationRef, setFollowingNarration, returnToNarration, readerNavigationRevision, explicitPlaybackNavigationRevision, browseToLocation,
     syncPlaybackLocator,
     isPlaying,
     isProcessing,
@@ -674,7 +679,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     setIsEPUB,
     activeReaderType,
   }), [
-    followingNarration, setFollowingNarration, returnToNarration, readerNavigationRevision, browseToLocation,
+    followingNarration, setFollowingNarration, returnToNarration, readerNavigationRevision, explicitPlaybackNavigationRevision, browseToLocation,
     syncPlaybackLocator,
     isPlaying,
     documentId,

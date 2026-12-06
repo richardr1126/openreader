@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readApiJson } from '@/lib/server/api/body';
 import { apiRequest } from '@/lib/server/api/request';
 import { apiErrorResponse } from '@/lib/server/api/responses';
+import { computeWorkerRefusal } from '@/lib/server/compute-worker/client';
 import { isValidDocumentId } from '@/lib/server/documents/blobstore';
 import { resolveOwnedReaderBootstrapState } from '@/lib/server/reader/bootstrap';
 import { prepareCanonicalPlaybackSession } from '@/lib/server/tts/canonical-playback-session';
@@ -25,8 +26,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         || !Number.isSafeInteger(ordinal) || ordinal < 0) {
       return apiErrorResponse(400, 'REQUEST_INVALID', 'A plan ID, signature, and start ordinal are required.');
     }
-    const preparation = await resolveOwnedReaderBootstrapState(request, documentId, scope);
+    const preparation = await resolveOwnedReaderBootstrapState(request, documentId, scope, { throwAdmissionLimit: true });
     if (preparation instanceof Response) return preparation;
+    if (preparation.result.status === 'error') {
+      return apiErrorResponse(preparation.result.retryable ? 503 : 409, 'READER_BOOTSTRAP_FAILED', preparation.result.message);
+    }
     if (preparation.result.status !== 'ready') {
       return apiErrorResponse(409, 'PLAYBACK_PLAN_CHANGED', 'Prepare the current reading plan before starting playback.');
     }
@@ -44,7 +48,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!parsed) throw new Error('Canonical playback preparation has invalid settings');
     const validation = validateTtsPlaybackSessionStartOrdinal(parsed);
     if (validation) return apiErrorResponse(400, 'REQUEST_INVALID', validation);
-    const started = await prepareCanonicalPlaybackSession({ ...parsed, planObjectKey: plan.planObjectKey }, scope, ordinal, request.signal);
+    let started;
+    try {
+      started = await prepareCanonicalPlaybackSession({ ...parsed, planObjectKey: plan.planObjectKey }, scope, ordinal, request.signal);
+    } catch (error) {
+      if (computeWorkerRefusal(error)?.code === 'PLAN_LAYOUT_CHANGED') {
+        return apiErrorResponse(409, 'PLAYBACK_PLAN_CHANGED', 'Prepare the current reading plan before starting playback.');
+      }
+      throw error;
+    }
     if (!started.session) return apiErrorResponse(429, 'COMPUTE_ADMISSION_RATE_LIMITED', 'Playback is temporarily limited.',
       { retryAfterMs: started.retryAfterMs });
     const { sessionId, sessionInstanceId, expiresAt, audioUrl } = started.session;

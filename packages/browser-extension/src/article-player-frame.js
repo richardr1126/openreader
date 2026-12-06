@@ -1,5 +1,6 @@
 import { subscribeOperationEvents } from '../../../src/lib/client/api/operation-events';
 import { WORD_HIGHLIGHT_LEAD_SEC, mergePlaybackGrid, normalizePlaybackGrid, projectPlaybackGridAtTime } from '../../../src/lib/client/tts/playback-grid';
+import { PLAYBACK_CURSOR_READ_LIMIT, positionPlaybackMedia } from '../../../src/lib/client/tts/playback-control';
 import { createCoalescedPlaybackRefresh, createPlaybackOperationSubscription } from '../../../src/lib/client/tts/playback-refresh';
 import { TTS_PLAYBACK_CURSOR_HEARTBEAT_MS } from '../../../src/types/tts';
 import { mountArticlePlayerIcons } from './article-player-icons.jsx';
@@ -16,12 +17,13 @@ const returnButton = document.querySelector('#return');
 const reader = document.querySelector('#reader');
 mountArticlePlayerIcons();
 const launch = window.location.hash.slice(1);
-let grant, session, mapping, grid, anchorSec, ordinal, segments;
+let grant, session, mapping, grid, anchorSec, audioStartOrdinal, ordinal, segments;
 let voiceName = '', preparing = Promise.resolve();
 let followRevision = 0, following = true;
 let preparationEpoch = 0;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
 let writes = Promise.resolve(), heartbeat, stopPreparing;
+let recovery, recoveryUsed = false, lastMediaTime = 0;
 function announce(label, detail = '') {
   if (statusLabel.textContent !== label) statusLabel.textContent = label;
   if (statusDetail.textContent !== detail) statusDetail.textContent = detail;
@@ -36,11 +38,22 @@ async function request(intent, payload = {}) {
 
 const refresh = createCoalescedPlaybackRefresh(async () => {
   if (!grid || !Number.isSafeInteger(ordinal)) return;
-  const value = await request('timeline', { minOrdinal: ordinal });
-  if (stopped || value.sessionId !== session?.sessionId) return;
+  const readingSession = session;
+  // Earlier estimates in this media stream can still change the positions of
+  // every later word. Never let the cursor move the window past one of them.
+  const unresolved = grid.segments.find(row => row.ordinal >= audioStartOrdinal
+    && row.ordinal < ordinal && row.durationSource === 'estimated' && row.audioState !== 'error');
+  const minOrdinal = unresolved?.ordinal ?? ordinal;
+  const value = await request('timeline', ordinal - minOrdinal < PLAYBACK_CURSOR_READ_LIMIT ? { minOrdinal } : {});
+  if (stopped || session !== readingSession || value.sessionId !== session?.sessionId) return;
   grid = mergePlaybackGrid(grid, normalizePlaybackGrid(value));
+  const anchor = grid.segments.find(row => row.ordinal === audioStartOrdinal);
+  if (anchor) anchorSec = anchor.startMs / 1000;
   const segment = grid.segments.find(row => row.ordinal === ordinal);
-  if (audio.error && segment?.audioState === 'ready' && wantsPlay) reopenAt(segment);
+  if (audio.error && segment?.audioState === 'ready' && wantsPlay && !recovery) {
+    if (recoveryUsed) failed(new Error('The audio connection dropped again. Press Play to retry.'));
+    else void reopenAt(segment);
+  }
 }, { minIntervalMs: 250 });
 
 const events = createPlaybackOperationSubscription({
@@ -51,15 +64,19 @@ const events = createPlaybackOperationSubscription({
   onError: () => refresh.request(),
 });
 
-function cursor(playbackActive) {
+function cursor(playbackActive, renewAudio = false) {
   if (!session) return Promise.resolve();
+  const activeSession = session;
+  const cursorOrdinal = ordinal;
   const write = writes.then(async () => {
-    if (stopped && playbackActive !== false) return;
+    if ((stopped && playbackActive !== false) || session !== activeSession) return;
     const result = await request('cursor', { cursor: {
-      sessionInstanceId: session.sessionInstanceId, ordinal,
+      sessionInstanceId: activeSession.sessionInstanceId, ordinal: cursorOrdinal,
+      ...(renewAudio ? { renewAudio: true } : {}),
       ...(playbackActive === undefined ? {} : { playbackActive }),
     } });
-    if (!stopped && wantsPlay) events.update(result.workerOpId);
+    if (!stopped && wantsPlay && session === activeSession) events.update(result.workerOpId);
+    return result;
   });
   writes = write.catch(() => {});
   return write;
@@ -67,7 +84,8 @@ function cursor(playbackActive) {
 
 function draw() {
   if (!wantsPlay || audio.paused || stopped || !grid) return;
-  const hit = projectPlaybackGridAtTime(grid, anchorSec + audio.currentTime, { wordLeadSec: WORD_HIGHLIGHT_LEAD_SEC });
+  lastMediaTime = audio.currentTime;
+  const hit = projectPlaybackGridAtTime(grid, anchorSec + lastMediaTime, { wordLeadSec: WORD_HIGHLIGHT_LEAD_SEC });
   if (hit.segment) {
     const changed = ordinal !== hit.segment.ordinal;
     ordinal = hit.segment.ordinal;
@@ -89,13 +107,26 @@ function draw() {
   raf = requestAnimationFrame(draw);
 }
 
-async function prepare(position, epoch = preparationEpoch) {
+async function prepare(position, epoch = preparationEpoch, readyPlan) {
   const current = () => !stopped && epoch === preparationEpoch;
   if (!current()) return;
-  const plan = await request('prepare');
+  const plan = readyPlan ?? await request('prepare');
   if (!current()) return;
   if (plan.status === 'pending') {
-    stopPreparing = subscribeOperationEvents(async () => plan.eventTicket, {
+    let first = true;
+    stopPreparing = subscribeOperationEvents(async signal => {
+      if (first) {
+        first = false;
+        return plan.eventTicket;
+      }
+      const fresh = await request('prepare');
+      if (!current() || signal.aborted) return null;
+      if (fresh.status === 'ready') {
+        preparing = prepare(position, epoch, fresh).catch(error => { if (current()) failed(error); });
+        return null;
+      }
+      return fresh.eventTicket;
+    }, {
       operationId: plan.operationId,
       onSnapshot: (_, snapshot) => {
         if (!current()) return;
@@ -163,18 +194,41 @@ function setMediaSource(row) {
     throw new Error('OpenReader returned an invalid audio destination.');
   }
   anchorSec = row.startMs / 1000;
+  audioStartOrdinal = row.ordinal;
   url.searchParams.set('fromOrdinal', String(row.ordinal));
+  lastMediaTime = 0;
   audio.src = url.href;
 }
 
-function reopenAt(row) {
-  setMediaSource(row);
-  void audio.play().catch(failed);
+async function reopenAt(row) {
+  const controller = new AbortController();
+  recovery = controller;
+  recoveryUsed = true;
+  const activeSession = session;
+  const current = () => !controller.signal.aborted && !stopped && wantsPlay && session === activeSession;
+  const offsetSec = Math.max(0, Math.min((row.durationMs - 1) / 1000, anchorSec + lastMediaTime - row.startMs / 1000));
+  try {
+    const result = await cursor(true, true);
+    if (!current()) return;
+    if (!result?.audioUrl) throw new Error('Could not renew the audio connection.');
+    activeSession.audioUrl = result.audioUrl;
+    setMediaSource(row);
+    if (offsetSec > 0 && !await positionPlaybackMedia(audio, offsetSec, controller.signal)) return;
+    if (current()) await audio.play();
+  } catch (error) {
+    if (!current()) return;
+    if (error?.name === 'NotAllowedError') void pause('Press Play');
+    else failed(error);
+  } finally {
+    if (recovery === controller) recovery = undefined;
+  }
 }
 
 async function pause(message = 'Paused', detail = '') {
   wantsPlay = false;
   ++playbackAttempt;
+  recovery?.abort();
+  recovery = undefined;
   buffering = false;
   audio.pause();
   clearInterval(heartbeat);
@@ -194,6 +248,7 @@ function failed(error) {
 
 function play() {
   const attempt = ++playbackAttempt;
+  recoveryUsed = false;
   wantsPlay = true;
   buffering = true;
   listen.dataset.playing = 'true';
@@ -203,22 +258,27 @@ function play() {
   announce('Preparing audio…');
   // Preserve user activation for Safari. Cursor activation gets queued in the
   // same turn; the worker's existing progressive source waits for its bytes.
-  void cursor(true).catch(failed);
+  const failCurrentAttempt = error => {
+    if (attempt === playbackAttempt && wantsPlay && !stopped) failed(error);
+  };
+  void cursor(true).catch(failCurrentAttempt);
   const playback = audio.play();
   void playback.catch(error => {
     if (attempt !== playbackAttempt || !wantsPlay || stopped) return;
     if (error.name === 'NotAllowedError') void pause('Press Play');
-    else if (!audio.error) failed(error);
+    else if (audio.error) refresh.request();
+    else failed(error);
   });
   clearInterval(heartbeat);
   heartbeat = setInterval(() => {
-    if (wantsPlay) void cursor().catch(failed);
+    if (wantsPlay) void cursor().catch(failCurrentAttempt);
   }, TTS_PLAYBACK_CURSOR_HEARTBEAT_MS);
 }
 
 async function stop() {
   if (stopped) return;
   stopped = true;
+  recovery?.abort();
   stopPreparing?.();
   refresh.stop();
   events.stop();

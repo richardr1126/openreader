@@ -39,3 +39,16 @@ test('matches a Markdown-escaped chapter divider and preserves the worker offset
   assert.deepEqual(projection.rangeForWord(1, 3, 8), [1, 2, 7, 'break']);
   assert.deepEqual(projection.rangeForWord(2, 0, 4), [2, 0, 4, 'Next']);
 });
+
+test('matches canonical spoken URLs without shifting later word highlights', () => {
+  const block = 'Read https://example.org/guide for details.';
+  const text = 'Read - (link to example.org) - for details.';
+  const projection = mapDocumentPlanToArticle(article([block, 'Next sentence.']), [
+    { ordinal: 0, text },
+    { ordinal: 1, text: 'Next sentence.' },
+  ]);
+  assert.equal(projection.covered, true);
+  assert.deepEqual(projection.rangeForWord(0, text.indexOf('details'), text.indexOf('details') + 7),
+    [0, block.indexOf('details'), block.indexOf('details') + 7, 'details']);
+  assert.deepEqual(projection.rangeForWord(1, 0, 4), [1, 0, 4, 'Next']);
+});

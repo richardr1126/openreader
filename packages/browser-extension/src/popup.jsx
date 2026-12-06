@@ -159,7 +159,10 @@ function Popup() {
       if (id !== readerRequest.current) return;
       // Invalidation cannot turn into an automatic sharing prompt or leave
       // a just-unshared book displayed. The manual/initial path can still ask.
-      if (sharedOnly && [403, 404].includes(error.status)) { setReader(null); return; }
+      if ([403, 404].includes(error.status)) {
+        setReader(null);
+        if (sharedOnly) return;
+      }
       throw error;
     }
   }
@@ -203,7 +206,7 @@ function Popup() {
     setProblem(''); setNotice(''); setSaved(null);
   }
   const link = target => run('open', () => openInstance(instance, target));
-  const importInProgress = () => Boolean(savingImport.current || importWatch.current);
+  const importInProgress = () => Boolean(savingImport.current || importWatch.current || pendingImport);
   const start = (address, readerMode) => {
     if (importInProgress()) return;
     return run('connect', async () => {

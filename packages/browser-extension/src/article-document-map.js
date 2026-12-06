@@ -1,15 +1,29 @@
+import { normalizeMappedChars } from '../../../src/lib/client/highlight-char-map.ts';
+
 /**
  * Match normal reader plan segments to the same visible article, in order.
  * The worker remains authoritative for text and timing. This projection is
  * only for painting the page and does not supply any text to synthesis.
  */
 export function mapDocumentPlanToArticle(source, segments) {
-  const starts = [];
+  const literal = matchPlan(source, segments, false);
+  if (literal.covered) return literal;
+  const canonical = matchPlan(source, segments, true);
+  return canonical.covered ? canonical : literal;
+}
+
+function matchPlan(source, segments, useAudioNormalization) {
+  const starts = [], blocks = [];
   let article = '';
   for (const block of source.blocks) {
     if (article) article += ' ';
     starts.push(article.length);
-    article += block;
+    // Match the worker's per-paragraph normalization, never across blocks.
+    const mapped = useAudioNormalization
+      ? normalizeMappedChars(Array.from({ length: block.length }, (_, pos) => ({ char: block[pos], pos, endPos: pos + 1 })))
+      : null;
+    blocks.push({ length: mapped?.length ?? block.length, mapped });
+    article += mapped ? mapped.map(token => token.char).join('') : block;
   }
   const matches = new Map();
   let cursor = 0;
@@ -54,8 +68,11 @@ export function mapDocumentPlanToArticle(source, segments) {
       const from = match.at + first;
       const to = match.at + last + 1;
       const block = starts.findLastIndex(start => start <= from);
-      if (block < 0 || to > starts[block] + source.blocks[block].length) return null;
-      return source.rangeForWord(block, from - starts[block], to - starts[block]);
+      if (block < 0 || to > starts[block] + blocks[block].length) return null;
+      const localFrom = from - starts[block], localTo = to - starts[block];
+      const mapped = blocks[block].mapped;
+      return source.rangeForWord(block, mapped ? mapped[localFrom].pos : localFrom,
+        mapped ? mapped[localTo - 1].endPos : localTo);
     },
   };
 }

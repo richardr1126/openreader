@@ -161,6 +161,12 @@ export async function readReaderContext(principal: ApiPrincipal): Promise<Reader
   return found.context;
 }
 
+/** Passive variant that includes the last authorized saved position but never prompts. */
+export async function readSharedReaderContext(principal: ApiPrincipal): Promise<ReaderContext | null> {
+  const live = await readLiveReader(principal.userId);
+  return sharedContext(principal.userId, live, await readerSharingDefault(principal.userId));
+}
+
 /** A passive check for an already shared, open reader: never asks for consent. */
 export async function readSharedLiveReaderContext(principal: ApiPrincipal): Promise<ReaderContext | null> {
   const live = await readLiveReader(principal.userId);

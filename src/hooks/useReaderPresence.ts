@@ -47,7 +47,7 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
   /** The document's sharing setting. */
   shared: boolean;
 }) {
-  const { currentSentenceOrdinal, playbackSegments, playbackPhase, isPlaying, currDocPageNumber, skipToOrdinal, togglePlay, pause } = useTTS();
+  const { currentSentenceOrdinal, playbackSegments, playbackPhase, explicitPlaybackNavigationRevision, isPlaying, currDocPageNumber, skipToOrdinal, togglePlay, pause } = useTTS();
   const router = useRouter();
   const { apps, setView, notifyReaderChanged } = useReaderApps();
   // The server refused this document because it was made private on another device.
@@ -121,7 +121,7 @@ export function useReaderPresence({ documentId, readerType, active, shared }: {
   useEffect(() => {
     if (sharing || wasSharing.current) notifyReaderChanged();
     wasSharing.current = sharing;
-  }, [sharing, documentId, isPlaying, playbackPhase, notifyReaderChanged]);
+  }, [sharing, documentId, isPlaying, playbackPhase, explicitPlaybackNavigationRevision, notifyReaderChanged]);
 
   /** Turning sharing back on here clears a refusal from another device's setting. */
   const clearWithheld = useCallback(() => {

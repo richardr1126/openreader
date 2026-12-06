@@ -348,7 +348,7 @@ const handlers = {
   importTicket: ({ id, operationId, origin, accountId, connectionId }) =>
     apiCall(importEventTicketPath(id, operationId), undefined, { origin, accountId, connectionId }),
   reader: ({ origin, accountId, connectionId, sharedOnly }) => apiCall(
-    sharedOnly ? '/reader?mode=shared-live' : '/reader', undefined, { origin, accountId, connectionId },
+    sharedOnly ? '/reader?mode=shared' : '/reader', undefined, { origin, accountId, connectionId },
   ),
   readerEventTicket: ({ origin, accountId, connectionId }) => apiCall(
     '/reader/event-ticket', undefined, { origin, accountId, connectionId },
