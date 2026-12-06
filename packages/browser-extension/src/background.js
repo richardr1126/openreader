@@ -56,7 +56,9 @@ async function startConnection(value, enableReader, desktop) {
 // The one-time OAuth device grant finishes in the extension that began it,
 // even when the OS default browser is a different browser.
 async function startDesktopApproval(origin, endpoints, old, scopes, optIn) {
-  if (!endpoints.device) throw new Error('This OpenReader instance does not support Desktop approval.');
+  if (!endpoints.device || !endpoints.desktopApproval) {
+    throw new Error('Update OpenReader Desktop before connecting the browser extension.');
+  }
   const current = old.origin === origin ? old : { origin };
   let clientId = current.token && current.connectionKind === 'desktop' ? current.clientId : null;
   if (!clientId) {

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import builder from 'electron-builder';
 import { sourceTreeId } from './source-tree.mjs';
 import { DESKTOP_PROTOCOL } from '../src/protocol.mjs';
+import { MAC_DESKTOP_BUNDLE_ID, signDesktopMac } from './mac-sign.mjs';
 
 const { Arch, Platform, build } = builder;
 
@@ -59,6 +60,8 @@ const config = {
   // Bakes app-update.yml into the app and writes the feed beside the installers.
   publish: { provider: 'github', owner: 'richardr1126', repo: 'openreader', releaseType: 'release' },
   mac: {
+    appId: MAC_DESKTOP_BUNDLE_ID,
+    sign: signDesktopMac,
     target: ['dmg', 'zip'],
     category: 'public.app-category.productivity',
     minimumSystemVersion: '12.0',

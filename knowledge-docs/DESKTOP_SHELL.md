@@ -15,9 +15,11 @@ Docker and no separate install step. The shell adds no server code: it starts
 the runtime, signs the owner in, and shows one window.
 
 Its installed name is **OpenReader Desktop**, distinct from the OpenReader iOS
-app available on macOS. The bundle identifier stays `dev.richardr.openreader`,
-and the shell pins its userData directory to `<appData>/OpenReader` so the
-rename preserves existing libraries, secrets and browser sessions.
+app available on macOS. The macOS bundle ID is
+`dev.richardr.openreader.desktop`, so Launch Services can distinguish the apps.
+Developer ID builds retain `dev.richardr.openreader` as the outer app’s
+code-signing identifier for update compatibility. The Windows installer ID and
+the shell’s `<appData>/OpenReader` userData path are unchanged.
 
 `desktop/` is its own pnpm project (like `docs-site/`), outside the root
 workspace, so Electron and electron-builder never enter the app's dependency

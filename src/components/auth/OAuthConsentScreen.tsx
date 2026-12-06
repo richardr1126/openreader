@@ -14,7 +14,7 @@ import { getAuthClient } from '@/lib/client/auth-client';
 import { requestJson } from '@/lib/client/api/http';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
 import { EXTENSION_READER_OPT_IN } from '@/lib/shared/extension-consent';
-import { DESKTOP_PROTOCOL } from '../../../desktop/src/protocol.mjs';
+import { DESKTOP_PROTOCOL } from '@/lib/shared/desktop-protocol';
 
 type RequestInfo = { name: string; scopes: string[]; apis: string[]; uncheckedScopes: string[]; destination: string | null; clientId: string; logoUrl: string | null; verifiedDomain: string | null };
 export function OAuthConsentScreen({ device = false }: { device?: boolean }) {

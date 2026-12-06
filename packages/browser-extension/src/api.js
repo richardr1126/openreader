@@ -151,6 +151,7 @@ export async function discover(origin) {
   return {
     resource, token: instanceUrl(meta.token_endpoint, origin),
     scopeSelection: protectedResource.openreader_scope_selection_supported === true,
+    desktopApproval: protectedResource.openreader_desktop_protocol === DESKTOP_PROTOCOL,
     authorize: instanceUrl(meta.authorization_endpoint, origin),
     device: meta.device_authorization_endpoint && instanceUrl(meta.device_authorization_endpoint, origin),
     cimd: meta.client_id_metadata_document_supported === true,

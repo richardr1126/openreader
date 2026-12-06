@@ -133,6 +133,10 @@ jobs:
           # Gatekeeper's verdict on the result without another ticket lookup.
           apps=(desktop/dist/mac*/"OpenReader Desktop.app")
           app="${apps[0]}"
+          # The URL handler uses the new app ID; older ShipIt versions
+          # must still see the original signing identifier.
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.richardr.openreader.desktop
+          codesign --verify --strict --test-requirement '=identifier "dev.richardr.openreader"' "$app"
           spctl --assess --type execute -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt"
       - uses: actions/upload-artifact@v7

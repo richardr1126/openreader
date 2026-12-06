@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 import { DEVICE_GRANT } from '../src/api.js';
 
-let answer = 'authorization_pending', grant, previousReads = 0, deviceRequests = 0;
+let answer = 'authorization_pending', grant, previousReads = 0, deviceRequests = 0, desktopSupportsPairing = false;
 const respond = (res, data, status = 200) =>
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
 const web = createServer((req, res) => {
@@ -24,7 +24,8 @@ const local = createServer(async (req, res) => {
   const origin = address(local);
   const auth = origin + '/api/auth';
   if (req.url === '/.well-known/oauth-protected-resource/api/v1') {
-    return respond(res, { resource: origin + '/api/v1', authorization_servers: [auth], openreader_scope_selection_supported: true });
+    return respond(res, { resource: origin + '/api/v1', authorization_servers: [auth], openreader_scope_selection_supported: true,
+      ...(desktopSupportsPairing ? { openreader_desktop_protocol: 'openreader-desktop' } : {}) });
   }
   if (req.url === '/.well-known/oauth-authorization-server/api/auth') {
     return respond(res, { issuer: auth, token_endpoint: auth + '/oauth2/token', authorization_endpoint: auth + '/oauth2/authorize',
@@ -101,6 +102,12 @@ try {
   };
 
   await settings().click();
+  if (!await desktopAddress.isVisible()) await useDesktop.click();
+  await desktopAddress.fill(address(local) + '/api/mcp');
+  await popup.getByRole('button', { name: 'Connect to Desktop' }).click();
+  await expect(popup.getByRole('alert')).toContainText('Update OpenReader Desktop');
+  await verifyOld();
+  desktopSupportsPairing = true;
   const cancelled = await start();
   await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
   await cancelled.close();

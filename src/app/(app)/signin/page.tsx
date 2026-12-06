@@ -12,7 +12,7 @@ import { LoadingSpinner } from '@/components/Spinner';
 import { Button, ButtonLink, Checkbox, Field, InlineButton, Input } from '@/components/ui';
 import { AuthCard, AuthFallback, AuthFooter } from '@/components/auth/AuthCard';
 import { signInReturnPath } from '@/lib/shared/sign-in-return';
-import { DESKTOP_PROTOCOL } from '../../../../desktop/src/protocol.mjs';
+import { DESKTOP_PROTOCOL } from '@/lib/shared/desktop-protocol';
 
 function describeOAuthError(code: string): string {
   switch (code) {
