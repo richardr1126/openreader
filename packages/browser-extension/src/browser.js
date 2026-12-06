@@ -4,7 +4,7 @@ import { webUrl } from './capture-model.js';
 const browser = globalThis.browser ?? globalThis.chrome;
 const demoPage = { url: 'https://example.org/field-notes', title: 'Notes from the coast', article: 'The tide was low enough to cross the rocks.\n\nWe followed the headland until the lighthouse came into view.', selection: 'We followed the headland until the lighthouse came into view.' };
 const demoDocument = { id: 'demo', name: 'Notes from the coast.md', webUrl: DEFAULT_ORIGIN + '/app' };
-let preview = { origin: DEFAULT_ORIGIN, connected: true, readerEnabled: true, pending: null, accountId: 'preview' };
+let preview = { origin: DEFAULT_ORIGIN, connected: true, articleEnabled: true, readerEnabled: true, pending: null, accountId: 'preview' };
 let playing = false;
 const demo = {
   status: () => preview,
@@ -18,11 +18,10 @@ const demo = {
 export const isPreview = !browser?.runtime?.id;
 
 export async function preferredScreen(next) {
-  if (isPreview) return next || 'save';
-  if (next === 'save' || next === 'reader') await browser.storage.local.set({ openreaderScreen: next });
-  const data = await browser.storage.local.get(['openreaderScreen', 'openreaderDraft']);
+  if (isPreview) return next || 'listen';
+  const data = await browser.storage.local.get('openreaderDraft');
   if (data.openreaderDraft?.expires > Date.now()) return 'save';
-  return data.openreaderScreen === 'reader' ? 'reader' : 'save';
+  return 'listen';
 }
 
 export async function rpc(action, payload = {}) {
@@ -62,6 +61,29 @@ export async function activeCapture() {
   } catch {
     return { ...summary, notice: 'This tab doesn’t allow text capture. Try a link or open an ordinary web page.' };
   }
+}
+
+export async function activePlaybackArticle(instance) {
+  if (isPreview) return { ...demoPage, tabId: -1 };
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const url = webUrl(tab?.url);
+  if (tab?.id === undefined || !url) return {};
+  if (url.origin === instance && /^\/(app|html|pdf|epub)(\/|$)/.test(url.pathname)) return { readerTab: true };
+  try {
+    await browser.scripting.executeScript({ target: { tabId: tab.id }, files: ['article-playback-content.js'] });
+    const probe = await browser.tabs.sendMessage(tab.id, { type: 'openreader.document.probe', includeArticle: true }, { frameId: 0 });
+    if (!probe?.supported || !probe.capture?.article) return {};
+    return { ...probe.capture, tabId: tab.id };
+  } catch {
+    return {};
+  }
+}
+
+export async function startPagePlayback(article, session, folderId) {
+  if (isPreview) return { supported: true };
+  await browser.scripting.insertCSS({ target: { tabId: article.tabId }, files: ['article-highlight.css'] });
+  return rpc('startArticlePlayback', { tabId: article.tabId, article: { ...article, folderId },
+    origin: session.origin, accountId: session.accountId, connectionId: session.connectionId });
 }
 
 export async function openInstance(origin, target, reuse = false) {

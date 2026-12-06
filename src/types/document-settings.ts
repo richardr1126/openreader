@@ -26,9 +26,9 @@ export interface DocumentSettings {
     skipBlockKinds?: ParsedPdfBlockKind[];
   };
   /**
-   * This book's own voice and/or model speed, picked for one provider and
-   * model. It applies only while that provider and model are in use; otherwise,
-   * and for any field left out, the book follows the user's default.
+   * This book's own voice and/or model speed. By default the override only
+   * applies while its provider and model are in use. A document-scoped
+   * selection also sets the provider and model for this book alone.
    */
   voiceOverride?: DocumentVoiceOverride;
   typography?: Partial<ReaderTypography>;
@@ -59,6 +59,7 @@ export interface PdfLayoutPin {
 }
 
 export interface DocumentVoiceOverride {
+  scope?: 'document';
   providerRef: string;
   ttsModel: string;
   voice?: string;

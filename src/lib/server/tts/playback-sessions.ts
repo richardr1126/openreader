@@ -40,13 +40,22 @@ export async function resolveTtsPlaybackSession(
   const ctxOrRes = await requireAuthContext(request);
   if (ctxOrRes instanceof Response) return ctxOrRes;
   if (!ctxOrRes.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  return resolveOwnedTtsPlaybackSession(ctxOrRes.userId, normalizedSessionId);
+}
 
-  const session = await getComputeWorkerClient().getTtsPlaybackSession(normalizedSessionId);
+/** Shared authorization check after a cookie or a public principal is verified. */
+export async function resolveOwnedTtsPlaybackSession(
+  userId: string, sessionId: string,
+): Promise<TtsPlaybackSessionRow | Response> {
+  if (!isComputeWorkerAvailable()) {
+    return NextResponse.json({ error: 'Compute worker is required for progressive TTS playback.' }, { status: 503 });
+  }
+  const session = await getComputeWorkerClient().getTtsPlaybackSession(sessionId);
   if (!session) {
     // A cache clear or expiry removed it; the tab must start a new session.
     return NextResponse.json({ error: 'Playback session is no longer active', code: 'TTS_PLAYBACK_SESSION_GONE' }, { status: 404 });
   }
-  if (session.userId !== ctxOrRes.userId) {
+  if (session.userId !== userId) {
     return NextResponse.json({ error: 'Playback session not found' }, { status: 404 });
   }
   if (Number(session.expiresAt) <= Date.now()) {

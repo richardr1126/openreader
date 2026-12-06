@@ -5,7 +5,7 @@ import { ReaderFollowControls } from '@/components/reader/ReaderNavigator';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import { useTTS, useTTSPlaybackProgress } from '@/contexts/TTSContext';
-import { measurePlaybackBuffer } from '@openreader/tts/playback-buffer';
+import scrubberStyles from './playback-scrubber.module.css';
 import {
   PlayIcon,
   PauseIcon,
@@ -20,6 +20,7 @@ import { formatPlaybackTime } from '@/lib/client/format-playback-time';
 import { resolvePlaybackControlPresentation } from '@/lib/client/tts/playback-control';
 import {
   isTimelineEstimated,
+  measureTimelineAhead,
   readyTimelineBands,
   scrubUndoTargetSec,
   timelineBandsGradient,
@@ -117,19 +118,10 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
   const shownSec = previewSec ?? playbackTimeSec;
   const canSeek = playbackDurationSec > 0 && Boolean(playbackSeekLayout);
   const playbackControl = resolvePlaybackControlPresentation(isPlaying, playbackPhase);
-  const aheadBuffer = useMemo(() => {
-    if (!playbackSeekLayout || playbackSeekLayout.segments.length === 0) return null;
-    const segment = playbackSeekLayout.segments.find(
-      (entry) => playbackTimeSec * 1000 >= entry.startMs && playbackTimeSec * 1000 < entry.endMs,
-    );
-    if (!segment) return null;
-    return measurePlaybackBuffer({
-      segments: playbackSeekLayout.segments,
-      startOrdinal: segment.ordinal,
-      offsetWithinStartSegmentMs: Math.max(0, playbackTimeSec * 1000 - segment.startMs),
-      playbackRate: audioSpeed,
-    });
-  }, [audioSpeed, playbackSeekLayout, playbackTimeSec]);
+  const aheadBuffer = useMemo(
+    () => measureTimelineAhead(playbackSeekLayout, playbackTimeSec, audioSpeed),
+    [audioSpeed, playbackSeekLayout, playbackTimeSec],
+  );
   // Ready bands come only from the SSE-refreshed seek layout, so they grow as
   // generation lands and reappear from the cache after a seek or reload.
   const readyBandBackground = useMemo(
@@ -195,16 +187,16 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
     />
     <section aria-label="Playback controls" className="sticky bottom-0 z-30 w-full border-t border-line-soft bg-surface-solid shadow-[0_-10px_30px_color-mix(in_srgb,var(--background)_45%,transparent)] backdrop-blur-xs sm:shadow-none" data-app-ttsbar>
       {/* Top Edge Scrubber bar */}
-      <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 h-5 sm:top-[-5px] sm:h-2.5">
+      <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 h-5 hover:[--playback-rail-height:4px] active:[--playback-rail-height:4px] sm:top-[-5px] sm:h-2.5">
         {/* Rail: the whole document. Foreground-mixed so it stays visible in dark themes. */}
-        <div className="pointer-events-none absolute left-0 right-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[color-mix(in_srgb,var(--foreground)_16%,transparent)] transition-[height] duration-fast group-hover/scrubber:h-[4px] group-active/scrubber:h-[4px] sm:h-[2px]" />
+        <div className={cn(scrubberStyles.rail, "transition-[height] duration-fast")} />
 
         {/* Ready bands: ranges with generated or cached audio. */}
         {readyBandBackground && (
           <div
             aria-hidden
             data-testid="scrubber-ready-bands"
-            className="pointer-events-none absolute left-0 right-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full transition-[height] duration-fast group-hover/scrubber:h-[4px] group-active/scrubber:h-[4px] sm:h-[2px]"
+            className={cn(scrubberStyles.ready, "transition-[height] duration-fast")}
             style={{ background: readyBandBackground }}
           />
         )}
@@ -212,7 +204,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
         {/* Fill: what has been heard (or the scrub preview under the thumb). */}
         <div
           aria-hidden
-          className="pointer-events-none absolute left-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-accent transition-[height] duration-fast group-hover/scrubber:h-[4px] group-active/scrubber:h-[4px] sm:h-[2px]"
+          className={cn(scrubberStyles.heard, "transition-[height] duration-fast")}
           style={{ width: `${heardPercent}%` }}
         />
         {/* Hidden active range slider overlay */}

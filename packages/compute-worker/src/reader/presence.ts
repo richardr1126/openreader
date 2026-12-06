@@ -130,6 +130,10 @@ function answeredSubject(userKey: string): string {
   return `openreader.reader.${userKey}.answered`;
 }
 
+function changedSubject(userKey: string): string {
+  return `openreader.reader.${userKey}.changed`;
+}
+
 function isUndelivered(error: unknown): boolean {
   return error instanceof NoRespondersError || error instanceof TimeoutError || error instanceof RequestError;
 }
@@ -240,6 +244,29 @@ export function createReaderPresenceStore(input: {
       const best = mostRecent(answers.values());
       if (!best) return null;
       return readerPresenceSchema.strip().parse({ ...best.state, readerId: best.readerId, updatedAt: now() });
+    },
+
+    /** Payload-free invalidation. No document or playback state is persisted. */
+    async changed(userKey: string): Promise<void> {
+      const nc = await connection();
+      nc.publish(changedSubject(userKey), '');
+      await nc.flush();
+    },
+
+    async watchChanges(userKey: string, onChanged: () => void) {
+      const nc = await connection();
+      const feed = nc.subscribe(changedSubject(userKey));
+      try {
+        await nc.flush();
+        if (feed.isClosed()) throw new Error('NATS refused reader changes');
+      } catch (error) {
+        feed.unsubscribe();
+        throw error;
+      }
+      void (async () => {
+        for await (const _ of feed) onChanged();
+      })().catch(() => feed.unsubscribe());
+      return { unsubscribe: () => feed.unsubscribe(), closed: feed.closed };
     },
 
     /** One tab's answer to a question, wherever the worker that asked runs. */

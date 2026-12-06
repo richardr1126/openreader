@@ -52,6 +52,7 @@ type UseTtsDocumentNavigationInput = {
   cancelPendingSeek: () => void;
   pauseActivePlayback: () => void;
   seekPlaybackToOrdinal: (ordinal: number) => boolean;
+  onExplicitNavigation: () => void;
   syncActivePlaybackToOrdinal: (ordinal: number) => boolean;
   selectPlaybackSegment: (segment: CanonicalTtsSegment | null | undefined) => boolean;
   setCurrDocPage: (location: TTSLocation) => void;
@@ -78,6 +79,7 @@ export function useTtsDocumentNavigation(input: UseTtsDocumentNavigationInput) {
     cancelPendingSeek,
     pauseActivePlayback,
     seekPlaybackToOrdinal,
+    onExplicitNavigation,
     syncActivePlaybackToOrdinal,
     selectPlaybackSegment,
     setCurrDocPage,
@@ -288,23 +290,6 @@ export function useTtsDocumentNavigation(input: UseTtsDocumentNavigationInput) {
     playbackSegmentsRef,
   ]);
 
-  const skipForward = useCallback(async () => {
-    const currentIndex = playbackSegmentsRef.current.findIndex((segment) => segment.ordinal === selectedOrdinalRef.current);
-    const nextSegment = playbackSegmentsRef.current[currentIndex + 1];
-    if (!nextSegment || seekPlaybackToOrdinal(nextSegment.ordinal)) return;
-    selectPlaybackSegment(nextSegment);
-    syncPlaybackLocator(nextSegment.ownerLocator);
-  }, [playbackSegmentsRef, selectedOrdinalRef, seekPlaybackToOrdinal, selectPlaybackSegment, syncPlaybackLocator]);
-
-  const skipBackward = useCallback(async () => {
-    const currentIndex = playbackSegmentsRef.current.findIndex((segment) => segment.ordinal === selectedOrdinalRef.current);
-    const nextIndex = currentIndex - 1;
-    const nextSegment = playbackSegmentsRef.current[nextIndex];
-    if (!nextSegment || seekPlaybackToOrdinal(nextSegment.ordinal)) return;
-    selectPlaybackSegment(nextSegment);
-    syncPlaybackLocator(nextSegment.ownerLocator);
-  }, [playbackSegmentsRef, selectedOrdinalRef, seekPlaybackToOrdinal, selectPlaybackSegment, syncPlaybackLocator]);
-
   /**
    * Move playback to one worker-plan ordinal: a tapped sentence, a search hit,
    * or a chapter. It is the same command the previous/next sentence buttons
@@ -315,16 +300,30 @@ export function useTtsDocumentNavigation(input: UseTtsDocumentNavigationInput) {
   const skipToOrdinal = useCallback((ordinal: number): boolean => {
     const segment = playbackSegmentsRef.current.find((entry) => entry.ordinal === ordinal);
     if (!segment) return false;
+    onExplicitNavigation();
     if (seekPlaybackToOrdinal(segment.ordinal)) return true;
     selectPlaybackSegment(segment);
     syncPlaybackLocator(segment.ownerLocator);
     return true;
   }, [
     playbackSegmentsRef,
+    onExplicitNavigation,
     seekPlaybackToOrdinal,
     selectPlaybackSegment,
     syncPlaybackLocator,
   ]);
+
+  const skipForward = useCallback(() => {
+    const current = playbackSegmentsRef.current.findIndex(segment => segment.ordinal === selectedOrdinalRef.current);
+    const next = playbackSegmentsRef.current[current + 1];
+    if (next) skipToOrdinal(next.ordinal);
+  }, [playbackSegmentsRef, selectedOrdinalRef, skipToOrdinal]);
+
+  const skipBackward = useCallback(() => {
+    const current = playbackSegmentsRef.current.findIndex(segment => segment.ordinal === selectedOrdinalRef.current);
+    const previous = playbackSegmentsRef.current[current - 1];
+    if (previous) skipToOrdinal(previous.ordinal);
+  }, [playbackSegmentsRef, selectedOrdinalRef, skipToOrdinal]);
 
   return {
     pause,

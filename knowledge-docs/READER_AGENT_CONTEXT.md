@@ -178,6 +178,15 @@ Shape:
   command is a NATS request to the one view the question found; the worker then
   waits up to five seconds for the view to report its outcome
   (`POST /api/reader/presence`), and answers `sent` if it does not.
+- The extension's Now reading panel opens a separate read-only worker SSE
+  while that panel is visible. Its short `GET /api/v1/reader/event-ticket`
+  request checks the `reader:read` OAuth scope. Already-linked web reader
+  tabs get a distinct, short-lived publisher ticket with their command
+  handshake and send coarse changes directly to the worker. These
+  invalidations contain no reading state. The panel gets the current
+  shared state through the existing authorization path only on demand;
+  automatic updates never initiate a sharing prompt. No sentence or word
+  timer drives this channel, and no Vercel request carries the stream.
 - Commands do not need playback: goto moves a paused reader's cursor through
   the same seek owner as a tapped sentence. Only play needs a user gesture.
 - A goto to another document navigates to its reader URL with `at=` or

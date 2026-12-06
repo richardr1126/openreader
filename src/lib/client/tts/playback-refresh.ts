@@ -55,6 +55,7 @@ export function createCoalescedPlaybackRefresh(
   };
   return {
     request,
+    isPending: () => running && !controller.signal.aborted,
     stop: () => {
       pending = false;
       controller.abort();

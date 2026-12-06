@@ -160,6 +160,7 @@ export function AudiobookExportModal({
     detectedDocumentLanguage,
     setAudioPlayerSpeedAndRestart,
     setBookVoiceAndRestart,
+    isProcessing,
     resolveDocumentAudioExport,
     playbackPlanKey,
     clearSegmentCaches,
@@ -352,7 +353,7 @@ export function AudiobookExportModal({
                 variant="secondary"
                 size="sm"
                 onClick={onChangeVoice}
-                disabled={isGenerating || pendingAction !== null}
+                disabled={isProcessing || isGenerating || pendingAction !== null}
                 aria-label="Change voice"
               >
                 Change
@@ -362,7 +363,7 @@ export function AudiobookExportModal({
               voices={cachedVoices}
               current={{ providerRef, ttsModel, voice, nativeSpeed: nativeSpeedSupported ? voiceSpeed : 1 }}
               onPick={(entry) => setBookVoiceAndRestart(cachedVoiceChange(entry, providers))}
-              disabled={isGenerating || pendingAction !== null}
+              disabled={isProcessing || isGenerating || pendingAction !== null}
             />
             {languageWarnings.length > 0 && (
               <div className="space-y-1">

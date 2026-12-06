@@ -37,10 +37,9 @@ import type { CachedVoiceResource } from '@/types/voice-api';
  * the regenerate confirmation.
  */
 export function VoiceSidebar({ isOpen, onClose, pdf = false }: { isOpen: boolean; onClose: () => void; pdf?: boolean }) {
-  const { providerRef, providerType, ttsModel, ttsInstructions, ttsModelOptions, voiceCustomization } = useConfig();
-  const favorites = useVoiceFavorites(providerRef, ttsModel);
+  const { ttsInstructions: globalInstructions, ttsModelOptions: globalModelOptions, voiceCustomization } = useConfig();
   const {
-    documentId,
+    documentId, providerRef, providerType, ttsModel, bookProviderScoped, playbackPlanPayload,
     voice: appliedVoice,
     voiceSpeed,
     ownVoice,
@@ -54,6 +53,9 @@ export function VoiceSidebar({ isOpen, onClose, pdf = false }: { isOpen: boolean
     setBookVoiceAndRestart,
     bookSpeechSettings,
   } = useTTS();
+  const ttsInstructions = bookProviderScoped ? playbackPlanPayload?.settings.ttsInstructions : globalInstructions;
+  const ttsModelOptions = bookProviderScoped ? playbackPlanPayload?.settings.ttsModelOptions : globalModelOptions;
+  const favorites = useVoiceFavorites(providerRef, ttsModel);
   const { currentSentence } = useTTSHighlight();
   const { providers } = useSharedProviders();
   const cachedVoices = useCachedVoices(documentId, isOpen);
@@ -168,7 +170,7 @@ export function VoiceSidebar({ isOpen, onClose, pdf = false }: { isOpen: boolean
       </ul>
       <p className="mb-2.5 text-[11px] text-faint">
         {elsewherePick
-          ? 'Uses the cached audio. Your provider and model change for all books.'
+          ? bookProviderScoped ? 'Uses cached audio. Only this book changes.' : 'Uses the cached audio. Your provider and model change for all books.'
           : 'Applying regenerates audio from the current position.'}
       </p>
       <div className="flex gap-2">
@@ -197,11 +199,11 @@ export function VoiceSidebar({ isOpen, onClose, pdf = false }: { isOpen: boolean
         <div className="flex items-center gap-3 rounded-xl border border-line-soft bg-surface-solid px-3 py-2.5">
           <BookIcon className="h-4 w-4 shrink-0 text-accent" aria-hidden />
           <p className="min-w-0 flex-1 text-xs text-soft">
-            {ownVoice || ownVoiceSpeed
+            {bookProviderScoped || ownVoice || ownVoiceSpeed
               ? 'This book has its own voice settings.'
               : 'Changes here apply to this book only.'}
           </p>
-          {(ownVoice || ownVoiceSpeed) && (
+          {(bookProviderScoped || ownVoice || ownVoiceSpeed) && (
             <Button
               variant="secondary"
               size="sm"

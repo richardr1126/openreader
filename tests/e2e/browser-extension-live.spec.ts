@@ -15,6 +15,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
   test.skip(browserName !== 'chromium', 'Chromium loads the unpacked extension; Safari requires its signed companion.');
   test.setTimeout(120_000);
   const instance = baseURL!;
+  const onPageSmoke = playbackOnFirstApproval && process.env.OPENREADER_CANONICAL_ARTICLE_SMOKE === '1';
   const browserFlow = process.env.OPENREADER_EXTENSION_BROWSER_SIGN_IN === '1';
   const root = resolve('packages/browser-extension');
   execFileSync(process.execPath, [resolve(root, 'scripts/build.mjs'), 'chrome'], { stdio: 'inherit', env: {
@@ -59,7 +60,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
       for (const scope of EXTENSION_READER_SCOPES) {
         const checkbox = approval.getByRole('checkbox', { name: API_SCOPE_LABELS[scope] });
         await expect(checkbox).not.toBeChecked();
-        if (playbackOnFirstApproval) await checkbox.check();
+        if (playbackOnFirstApproval && (!onPageSmoke || scope === 'audio:generate')) await checkbox.check();
       }
       await approval.getByRole('button', { name: 'Allow access', exact: true }).click();
       if (browserFlow) {
@@ -67,7 +68,8 @@ test(`the installed extension saves into the real reader with playback ${playbac
       } else {
         await expect(approval.getByRole('status')).toContainText('Device approved');
       }
-      await expect(popup.getByRole('heading', { name: 'Save to OpenReader' })).toBeVisible({ timeout: 20000 });
+      const sections = popup.getByRole('navigation', { name: 'Extension sections' });
+      await expect(sections.getByRole('button', { name: 'Listen' })).toHaveAttribute('aria-current', 'page', { timeout: 20000 });
       const grantedScopes = () => worker.evaluate(async () => {
         const chromeApi = (globalThis as unknown as { chrome: { storage: { local: {
           get: (key: string) => Promise<{ openreaderConnection: { token: { scopes: string[] } } }>;
@@ -75,7 +77,8 @@ test(`the installed extension saves into the real reader with playback ${playbac
         return (await chromeApi.storage.local.get('openreaderConnection')).openreaderConnection.token.scopes.toSorted();
       });
       const allScopes = [...saving, ...EXTENSION_READER_SCOPES].toSorted();
-      expect(await grantedScopes()).toEqual(playbackOnFirstApproval ? allScopes : saving.toSorted());
+      expect(await grantedScopes()).toEqual(onPageSmoke
+        ? [...saving, 'audio:generate'].toSorted() : playbackOnFirstApproval ? allScopes : saving.toSorted());
 
       const library = await context.newPage();
       await library.goto(new URL('/app', instance).href);
@@ -117,6 +120,68 @@ test(`the installed extension saves into the real reader with playback ${playbac
         await chromeApi.tabs.update(id!, { active: true });
       }, tabId);
       await popup.reload();
+      if (onPageSmoke) {
+        const prepared = context.waitForEvent('response', {
+          predicate: response => /\/api\/v1\/documents\/[a-f0-9]{64}\/playback\/prepare$/.test(response.url()) && response.status() === 200,
+        });
+        await popup.getByRole('button', { name: 'Save & play on this page' }).click({ timeout: 20000 });
+        const controls = approval.frameLocator('iframe[title="OpenReader on-page player"]');
+        await expect(controls.getByRole('button', { name: 'Follow narration' })).toHaveAttribute('aria-pressed', 'true', { timeout: 60000 });
+        const startHere = controls.getByRole('button', { name: 'Play', exact: true });
+        const followHere = controls.getByRole('button', { name: 'Follow narration' });
+        const returnHere = controls.getByRole('button', { name: 'Return to narration' });
+        const highlighted = () => approval.evaluate(() =>
+          (CSS.highlights.get('openreader-canonical-word')?.size ?? 0) > 0
+          && (CSS.highlights.get('openreader-canonical-segment')?.size ?? 0) > 0);
+        // Chromium may already have autoplayed, in which case the Play
+        // button is named Pause. Don't wait for Play to exist in that case.
+        await expect.poll(async () => await highlighted()
+          || /Press Play/.test(await controls.getByRole('status').innerText()), { timeout: 60000 }).toBe(true);
+        if (await startHere.isVisible() && /Press Play/.test(await controls.getByRole('status').innerText())) await startHere.click();
+        await popup.goto('about:blank');
+        await expect.poll(highlighted, { timeout: 60000 }).toBe(true);
+        await expect(returnHere).toBeHidden();
+        await approval.locator('body').dispatchEvent('wheel', { deltaY: 450 });
+        await expect(followHere).toHaveAttribute('aria-pressed', 'false');
+        await expect(returnHere).toBeEnabled();
+        await returnHere.focus();
+        await returnHere.press('Enter');
+        await expect(followHere).toHaveAttribute('aria-pressed', 'true');
+        await expect(returnHere).toBeHidden();
+        await library.reload();
+        await expect(library.getByRole('link', { name: 'Harbor field notes.md', exact: true })).toBeVisible();
+        const articlePlan = await (await prepared).json();
+        const webBootstrap = await library.request.post('/api/documents/' + articlePlan.documentId + '/reader-bootstrap', {
+          headers: { Origin: instance },
+        });
+        expect(webBootstrap.ok()).toBe(true);
+        const webPlan = (await webBootstrap.json()).payload.plan;
+        expect(webPlan.planId).toBe(articlePlan.planId);
+        expect(webPlan.planSignature).toBe(articlePlan.planSignature);
+        await approval.bringToFront();
+        const close = controls.getByRole('button', { name: 'Close player' });
+        const frameElement = approval.locator('iframe[title="OpenReader on-page player"]');
+        await close.evaluate(button => {
+          button.addEventListener('click', () => { button.dataset.receivedClick = 'yes'; });
+        });
+        await close.click();
+        try {
+          await expect(frameElement).toHaveCount(0, { timeout: 2500 });
+        } catch (error) {
+          // Chromium's out-of-process extension frame can miss forwarded
+          // pointer input in headless runs. Fail on any actual handler bug;
+          // otherwise verify that trusted keyboard input dismisses the player.
+          if (await close.getAttribute('data-received-click') === 'yes') throw error;
+          await close.focus();
+          await close.press('Enter');
+          await expect(frameElement).toHaveCount(0);
+        }
+        await approval.bringToFront();
+        await popup.goto(new URL('index.html', worker.url()).href);
+        await approval.bringToFront();
+        await popup.reload();
+      }
+      await sections.getByRole('button', { name: 'Save', exact: true }).click();
       await popup.getByRole('button', { name: /Preview and edit/ }).click();
       await expect(popup.getByRole('textbox', { name: 'Text to save' })).toHaveValue(/lighthouse blinked twice/);
       await expect(popup.getByRole('textbox', { name: 'Text to save' })).toHaveValue(/!\[Harbor lookout\]\(https:\/\/fixture-images/);
@@ -141,7 +206,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
       await expect.poll(() => photo.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(32);
 
       if (!playbackOnFirstApproval) {
-        await popup.getByRole('button', { name: 'Now Reading', exact: true }).click();
+        await sections.getByRole('button', { name: 'OpenReader tab', exact: true }).click();
         await popup.getByRole('button', { name: 'Enable reader controls' }).click();
         const [readerConsent] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Open approval page' }).click()]);
         await expect(readerConsent.getByRole('checkbox')).toHaveCount(6);
@@ -163,12 +228,17 @@ test(`the installed extension saves into the real reader with playback ${playbac
           await reader.getByRole('switch', { name: 'Share this document', exact: true }).click();
         }
         await expect(reader.getByRole('button', { name: 'Shared with connected apps', exact: true })).toBeVisible();
+        // Ensure the installed popup already sees the shared paused reader,
+        // then start it in the app. No refresh click should be needed.
+        await expect(popup.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15000 });
         // A direct gesture in the actual reader starts browser audio.
         await reader.getByRole('button', { name: 'Play', exact: true }).click();
         await expect(reader.getByRole('button', { name: 'Pause', exact: true })).toBeVisible({ timeout: 30000 });
-        await popup.getByRole('button', { name: 'Refresh', exact: true }).click();
-        await popup.getByRole('button', { name: 'Pause', exact: true }).click();
+        const pauseInPopup = popup.getByRole('button', { name: 'Pause', exact: true });
+        await expect(pauseInPopup).toBeVisible({ timeout: 15000 });
+        await pauseInPopup.click();
         await expect(reader.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+        await expect(popup.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15000 });
       }
 
       // An API metadata edit and changes via the signed-in library UI
@@ -176,8 +246,8 @@ test(`the installed extension saves into the real reader with playback ${playbac
       const documentApi = '/api/v1/documents/' + new URL(reader.url()).pathname.split('/').at(-1);
       const headers = { Origin: instance };
       expect((await reader.request.patch(documentApi, { headers, data: { name: 'Renamed harbor notes.md' } })).ok()).toBe(true);
-      await popup.getByRole('navigation', { name: 'Extension sections' }).getByRole('button', { name: 'Save', exact: true }).click();
       await popup.reload();
+      await sections.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(recents.getByRole('button', { name: 'Renamed harbor notes.md', exact: true })).toBeVisible();
       await library.reload();
       await library.getByRole('button', { name: 'Add Documents', exact: true }).click();
@@ -192,6 +262,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
         .getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(library.getByRole('link', { name: 'Renamed harbor notes.md', exact: true })).toHaveCount(0);
       await popup.reload();
+      await sections.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(recents.getByRole('button', { name: 'Saved from the web.md', exact: true })).toBeVisible();
       await expect(recents.getByRole('button', { name: 'Renamed harbor notes.md', exact: true })).toHaveCount(0);
     } finally {

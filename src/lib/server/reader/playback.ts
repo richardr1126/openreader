@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { parseLocalKokoroVoiceBlend } from '@openreader/tts/kokoro';
 import { resolveTtsLanguage } from '@openreader/tts/language';
 import { resolveEffectiveOpenRouterOptions } from '@openreader/tts/openrouter';
 import { normalizeSpeechText } from '@openreader/tts/speech-text';
@@ -90,12 +91,17 @@ export async function resolveSpeechSettings(
   if (selection.provider && !sharedProviders.some(({ slug }) => slug === selection.provider)) {
     return { error: 'That speech provider is not available. Use one from the list of providers.', invalid: true };
   }
-  const provider = selection.provider && selection.provider !== savedProvider.providerRef
-    ? resolveProviderDefaults({ providerRef: selection.provider, sharedProviders, fallbackProviderRef: runtimeConfig.defaultTtsProvider })
+  const documentSelection = runtimeConfig.enableTtsProvidersTab && settings.voiceOverride?.scope === 'document'
+    && sharedProviders.some(({ slug }) => slug === settings.voiceOverride?.providerRef)
+    ? settings.voiceOverride : undefined;
+  const selectedProvider = selection.provider ?? documentSelection?.providerRef;
+  const selectedModel = selection.model ?? (!selection.provider ? documentSelection?.ttsModel : undefined);
+  const provider = selectedProvider && selectedProvider !== savedProvider.providerRef
+    ? resolveProviderDefaults({ providerRef: selectedProvider, sharedProviders, fallbackProviderRef: runtimeConfig.defaultTtsProvider })
     : savedProvider;
   const savedModel = preferences.ttsModel || savedProvider.defaultModel;
-  const model = selection.model
-    ? resolveTtsModelForProvider({ providerRef: provider.providerRef, providerType: provider.providerType, model: selection.model,
+  const model = selectedModel
+    ? resolveTtsModelForProvider({ providerRef: provider.providerRef, providerType: provider.providerType, model: selectedModel,
       sharedProviders, fallbackProviderRef: runtimeConfig.defaultTtsProvider, showAllProviderModels: runtimeConfig.showAllProviderModels })
     : provider === savedProvider ? savedModel : provider.defaultModel;
   const usesSavedSpeech = provider === savedProvider && model === savedModel;
@@ -118,6 +124,12 @@ export async function resolveSpeechSettings(
     const clones = await listClonedVoices(userId);
     if (!clones.some(({ id, providerRef, model: cloneModel }) => id === selection.voice && providerRef === provider.providerRef && cloneModel === model)) {
       return { error: 'That voice is not available for this provider and model. Use one from the list of voices.', invalid: true };
+    }
+  } else if (selection.voice && policy.voiceSource === 'static' && provider.providerType === 'kokoro-local') {
+    try {
+      parseLocalKokoroVoiceBlend(selection.voice, voice => policy.defaultVoices.includes(voice));
+    } catch {
+      return { error: 'Choose listed Kokoro voices with correctly formatted blend weights that add up to more than zero.', invalid: true };
     }
   } else if (selection.voice && policy.voiceSource === 'static' && !selection.voice.includes('+') && !policy.defaultVoices.includes(selection.voice)) {
     return { error: 'That voice is not available for this provider and model. Use an ID from the list of voices.', invalid: true };
