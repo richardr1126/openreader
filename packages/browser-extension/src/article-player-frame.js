@@ -3,7 +3,9 @@ import { WORD_HIGHLIGHT_LEAD_SEC, mergePlaybackGrid, normalizePlaybackGrid, proj
 import { PLAYBACK_CURSOR_READ_LIMIT, positionPlaybackMedia } from '../../../src/lib/client/tts/playback-control';
 import { createCoalescedPlaybackRefresh, createPlaybackOperationSubscription } from '../../../src/lib/client/tts/playback-refresh';
 import { TTS_PLAYBACK_CURSOR_HEARTBEAT_MS } from '../../../src/types/tts';
-import { mountArticlePlayerIcons } from './article-player-icons.jsx';
+import { formatPlaybackSpeed, MAX_SPEED, MIN_SPEED } from '../../../src/components/player/PlaybackSpeedPanel';
+import { bindArticleTimeline } from './article-timeline.js';
+import { mountArticlePlayerIcons, mountArticleSpeedPanel } from './article-player-icons.jsx';
 import './article-player-frame.css';
 
 const browser = globalThis.browser ?? globalThis.chrome;
@@ -17,6 +19,14 @@ const statusDetail = document.querySelector('#status-detail');
 const follow = document.querySelector('#follow');
 const returnButton = document.querySelector('#return');
 const reader = document.querySelector('#reader');
+const detailsToggle = document.querySelector('#article-details-toggle');
+const detailsPanel = document.querySelector('#article-details');
+const speedToggle = document.querySelector('#speed');
+const speedPanel = document.querySelector('#article-speed-panel');
+const timelineUI = bindArticleTimeline(document, ({ ordinal, offset }) => {
+  const row = grid?.segments.find(segment => segment.ordinal === ordinal);
+  if (row) seekToRow(row, offset);
+});
 mountArticlePlayerIcons();
 const launch = window.location.hash.slice(1);
 let grant, session, mapping, grid, anchorSec, audioStartOrdinal, ordinal, segments;
@@ -25,7 +35,9 @@ let followRevision = 0, following = true;
 let preparationEpoch = 0;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
 let writes = Promise.resolve(), heartbeat, stopPreparing;
-let recovery, recoveryUsed = false, lastMediaTime = 0, pendingStartOrdinal;
+let recovery, recoveryUsed = false, lastMediaTime = 0, pendingStartOrdinal, pendingStartOffset = 0;
+let scrubPositioning;
+let panel = null, panelEpoch = 0, speedUI, fullTimelineRequested = false, lastOverviewEvent = '';
 let lastFrameAt, lastFrameMediaTime, wakeSync, advancedAcrossFrameGap = false;
 const DISPLAY_GAP_MS = 1000;
 const ACTIVE_FRAME_MS = 250;
@@ -42,6 +54,47 @@ async function request(intent, payload = {}) {
   return result.value;
 }
 
+function renderTimeline(force = false) {
+  if (!timelineUI) return;
+  const staged = pendingStartOrdinal === undefined ? null : grid?.segments.find(row => row.ordinal === pendingStartOrdinal);
+  const documentSec = staged ? staged.startMs / 1000 + pendingStartOffset : anchorSec + audio.currentTime;
+  timelineUI.update(grid, mapping, documentSec, audio.playbackRate, canPaint() && !buffering, force);
+}
+
+async function showPanel(next) {
+  const epoch = ++panelEpoch;
+  if (!grant || stopped) return;
+  try {
+    await request('panel', { expanded: Boolean(next), revision: epoch });
+  } catch {
+    return;
+  }
+  if (epoch !== panelEpoch || stopped) return;
+  panel = next;
+  detailsPanel.hidden = next !== 'details';
+  speedPanel.hidden = next !== 'speed';
+  detailsToggle.setAttribute('aria-expanded', String(!detailsPanel.hidden));
+  speedToggle.setAttribute('aria-expanded', String(!speedPanel.hidden));
+  if (next === 'details' && session) {
+    fullTimelineRequested = true;
+    refresh.request();
+  }
+  if (next === 'speed') {
+    speedUI ??= mountArticleSpeedPanel(speedPanel, setPlaybackSpeed);
+    speedUI.render(audio.playbackRate);
+  }
+}
+
+function setPlaybackSpeed(speed) {
+  if (!Number.isFinite(speed) || speed < MIN_SPEED || speed > MAX_SPEED) return;
+  audio.defaultPlaybackRate = speed;
+  audio.playbackRate = speed;
+  document.querySelector('#speed-value').textContent = formatPlaybackSpeed(speed);
+  speedToggle.setAttribute('aria-label', 'Playback speed ' + formatPlaybackSpeed(speed));
+  speedUI?.render(speed);
+  renderTimeline(true);
+}
+
 const refresh = createCoalescedPlaybackRefresh(async () => {
   if (!grid || !Number.isSafeInteger(ordinal)) return;
   const readingSession = session;
@@ -53,14 +106,17 @@ const refresh = createCoalescedPlaybackRefresh(async () => {
   const unresolved = grid.segments.find(row => row.ordinal >= audioStartOrdinal
     && row.ordinal < audibleOrdinal && row.durationSource === 'estimated' && row.audioState !== 'error');
   const minOrdinal = unresolved?.ordinal ?? audibleOrdinal;
+  const overview = fullTimelineRequested;
+  fullTimelineRequested = false;
   try {
-    const value = await request('timeline', audibleOrdinal - minOrdinal < PLAYBACK_CURSOR_READ_LIMIT ? { minOrdinal } : {});
+    const value = await request('timeline', !overview && audibleOrdinal - minOrdinal < PLAYBACK_CURSOR_READ_LIMIT ? { minOrdinal } : {});
     if (stopped || session !== readingSession || value.sessionId !== session?.sessionId) return;
     grid = mergePlaybackGrid(grid, normalizePlaybackGrid(value));
     const anchor = grid.segments.find(row => row.ordinal === audioStartOrdinal);
     if (anchor) anchorSec = anchor.startMs / 1000;
+    renderTimeline(true);
     const segment = grid.segments.find(row => row.ordinal === ordinal);
-    if (audio.error && segment?.audioState === 'ready' && wantsPlay && !recovery) {
+    if (audio.error && segment?.audioState === 'ready' && wantsPlay && !recovery && !scrubPositioning) {
       if (recoveryUsed) failed(new Error('The audio connection dropped again. Press Play to retry.'));
       else void reopenAt(segment);
     }
@@ -82,7 +138,18 @@ const events = createPlaybackOperationSubscription({
   subscribe: (operationId, onSnapshot, onError) => subscribeOperationEvents(
     () => request('eventTicket', { operationId }), { operationId, onSnapshot: (_, snapshot) => onSnapshot(snapshot), onError },
   ),
-  onSnapshot: () => refresh.request(),
+  onSnapshot: (snapshot, operationId) => {
+    const completed = snapshot.completedThroughOrdinal;
+    const stamp = [operationId, snapshot.status, completed, snapshot.completedCount].join(':');
+    // Match the reader: the normal window updates from SSE, and the overview
+    // only needs another read when generation lands outside it or ends.
+    if (stamp !== lastOverviewEvent && (snapshot.status === 'succeeded'
+        || (Number.isSafeInteger(completed) && (completed < ordinal || completed >= ordinal + PLAYBACK_CURSOR_READ_LIMIT)))) {
+      fullTimelineRequested = true;
+    }
+    lastOverviewEvent = stamp;
+    refresh.request();
+  },
   onError: () => refresh.request(),
 });
 
@@ -122,6 +189,7 @@ function resyncVisibleAudio() {
 function projectCurrentAudio() {
   lastMediaTime = audio.currentTime;
   const hit = projectionAt(lastMediaTime);
+  renderTimeline();
   if (hit.segment) {
     const changed = ordinal !== hit.segment.ordinal;
     ordinal = hit.segment.ordinal;
@@ -203,6 +271,7 @@ async function prepare(position, epoch = preparationEpoch, readyPlan) {
   const voice = await request('voice').catch(() => null);
   if (!current()) return;
   voiceName = voice?.voiceName || '';
+  if (timelineUI) document.querySelector('#article-voice').textContent = voiceName || 'Voice unavailable';
   segments = plan.segments;
   mapping = await request('map', { segments });
   if (!mapping.covered || mapping.firstOrdinal == null) {
@@ -218,7 +287,9 @@ async function prepare(position, epoch = preparationEpoch, readyPlan) {
   if (!row) throw new Error('The reading position is missing from the playback timeline.');
   if (!current()) return;
   pendingStartOrdinal = undefined;
+  pendingStartOffset = 0;
   setMediaSource(row);
+  renderTimeline(true);
   listen.disabled = false;
   updateSkipButtons();
   voiceChangePosition = undefined;
@@ -243,6 +314,7 @@ function changeVoice(changes) {
     events.update(null);
     session = undefined;
     grid = undefined;
+    renderTimeline(true);
     displayed = '';
     returnButton.disabled = true;
     void request('word', { ordinal: null, word: null }).catch(() => {});
@@ -268,14 +340,21 @@ function updateSkipButtons() {
 
 function skip(direction) {
   const target = skipTarget(direction);
-  if (!target) return;
+  if (target) seekToRow(target);
+}
+
+function seekToRow(target, offset = 0) {
+  if (!grid || !session || listen.disabled || stopped) return;
   const active = wantsPlay;
+  scrubPositioning?.abort();
   recovery?.abort();
   recovery = undefined;
   wakeSync = undefined;
   cancelAnimationFrame(raf);
   ordinal = target.ordinal;
   pendingStartOrdinal = target.ordinal;
+  pendingStartOffset = offset;
+  renderTimeline(true);
   // Preview the destination sentence while paused, without marking a word
   // spoken. Active playback will replace this with the audio clock's word.
   displayed = '';
@@ -347,6 +426,8 @@ async function reopenAt(row) {
 async function pause(message = 'Paused', detail = '') {
   wantsPlay = false;
   ++playbackAttempt;
+  scrubPositioning?.abort();
+  scrubPositioning = undefined;
   wakeSync = undefined;
   lastFrameAt = undefined;
   advancedAcrossFrameGap = false;
@@ -361,6 +442,7 @@ async function pause(message = 'Paused', detail = '') {
   listen.title = 'Play';
   updateSkipButtons();
   announce(message, detail);
+  renderTimeline(true);
   await cursor(false).catch(() => {});
 }
 
@@ -372,12 +454,14 @@ function failed(error) {
 }
 
 function play() {
+  const offset = pendingStartOrdinal === undefined ? 0 : pendingStartOffset;
   if (pendingStartOrdinal !== undefined) {
     const row = grid?.segments.find(segment => segment.ordinal === pendingStartOrdinal);
     if (!row) return;
     try {
       setMediaSource(row);
-      pendingStartOrdinal = undefined;
+      if (offset <= 0) pendingStartOrdinal = undefined;
+      renderTimeline(true);
     } catch (error) {
       failed(error);
       return;
@@ -398,7 +482,43 @@ function play() {
     if (attempt === playbackAttempt && wantsPlay && !stopped) failed(error);
   };
   void cursor(true).catch(failCurrentAttempt);
-  const playback = audio.play();
+  const playback = offset > 0 ? (async () => {
+    // A media URL swap can ignore currentTime before metadata, especially
+    // with a progressive stream. Wait for the same verified seek used by
+    // the reader, and don't let an earlier seek restart a paused player.
+    const controller = new AbortController();
+    const seekingSession = session;
+    scrubPositioning = controller;
+    const current = () => !controller.signal.aborted && attempt === playbackAttempt && wantsPlay && !stopped && session === seekingSession;
+    try {
+      let positioned;
+      try {
+        positioned = await positionPlaybackMedia(audio, offset, controller.signal);
+      } catch (error) {
+        if (!current() || !audio.error) throw error;
+        // An old signed URL may expire before a scrub. Renew it once for
+        // this exact session instead of abandoning the selected position.
+        const renewed = await cursor(true, true);
+        if (!current()) return;
+        const row = grid?.segments.find(segment => segment.ordinal === pendingStartOrdinal);
+        if (!row || !renewed?.audioUrl) throw error;
+        seekingSession.audioUrl = renewed.audioUrl;
+        recoveryUsed = true;
+        setMediaSource(row);
+        positioned = await positionPlaybackMedia(audio, offset, controller.signal);
+      }
+      if (!positioned || !current()) return;
+      pendingStartOrdinal = undefined;
+      pendingStartOffset = 0;
+      return await audio.play();
+    } catch (error) {
+      if (controller.signal.aborted || attempt !== playbackAttempt || stopped) return;
+      if (pendingStartOrdinal !== undefined) { failed(error); return; }
+      throw error;
+    } finally {
+      if (scrubPositioning === controller) scrubPositioning = undefined;
+    }
+  })() : audio.play();
   void playback.catch(error => {
     if (attempt !== playbackAttempt || !wantsPlay || stopped) return;
     if (error.name === 'NotAllowedError') void pause('Press Play');
@@ -414,9 +534,12 @@ function play() {
 async function stop() {
   if (stopped) return;
   stopped = true;
+  scrubPositioning?.abort();
   recovery?.abort();
   stopPreparing?.();
   refresh.stop();
+  timelineUI?.dispose();
+  speedUI?.dispose();
   events.stop();
   wantsPlay = false;
   clearInterval(heartbeat);
@@ -453,15 +576,17 @@ function setFollowing(enabled) {
 follow.addEventListener('click', () => setFollowing(!following));
 returnButton.addEventListener('click', () => setFollowing(true));
 reader.addEventListener('click', () => { void request('openReader').catch(failed); });
-document.querySelector('#speed').addEventListener('change', event => {
-  const speed = Number(event.target.value);
-  document.querySelector('#speed-value').textContent = event.target.selectedOptions[0].textContent;
-  audio.defaultPlaybackRate = speed;
-  audio.playbackRate = speed;
+speedToggle.addEventListener('click', () => { void showPanel(panel === 'speed' ? null : 'speed'); });
+detailsToggle.addEventListener('click', () => { void showPanel(panel === 'details' ? null : 'details'); });
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !panel) return;
+  (panel === 'speed' ? speedToggle : detailsToggle).focus();
+  void showPanel(null);
 });
 document.querySelector('#close').addEventListener('click', () => {
   const last = session && { sessionInstanceId: session.sessionInstanceId, ordinal };
   stopped = true;
+  scrubPositioning?.abort();
   wantsPlay = false;
   try {
     clearInterval(heartbeat);
@@ -469,6 +594,9 @@ document.querySelector('#close').addEventListener('click', () => {
     audio.pause();
     stopPreparing?.();
     refresh.stop();
+    timelineUI?.dispose();
+    speedUI?.dispose();
+    speedUI = undefined;
     events.stop();
     audio.removeAttribute('src');
     audio.load();

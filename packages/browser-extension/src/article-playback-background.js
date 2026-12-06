@@ -156,6 +156,9 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
         throw new Error('Open the extension to start this article.');
       }
       if (message.intent === 'connect') return { id: owner.id };
+      if (message.intent === 'panel') {
+        return toArticle(owner.tabId, { type: 'openreader.document.panel', id: owner.id, revision: message.revision, expanded: message.expanded === true });
+      }
       if (message.intent === 'voice') {
         return apiCall('/documents/' + owner.documentId + '/playback/voice', undefined, owner.connection);
       }

@@ -27,6 +27,7 @@ let readerSnapshotReads = 0, readerOpen = true;
 const preparationOp = '8bd96ba7-08bf-4f6b-8545-40631f510b8c';
 const preparationPath = '/v1/operations/' + preparationOp + '/events';
 let preparationReads = 0, preparationConnections = 0;
+let overviewReads = 0, allArticleAudioGenerated = false;
 let articleSessions = 0, audioRenewals = 0, expiredAudioRequests = 0, renewedAudioRequests = 0;
 let holdVoicePause = false, releaseVoicePause;
 const audioPath = '/v1/tts-playback/sessions/article-session/audio';
@@ -56,7 +57,9 @@ const articleParagraphs = [
 const articleTimeline = articleParagraphs.map((text, ordinal) => ({
   ordinal, startMs: ordinal * 12_000, endMs: (ordinal + 1) * 12_000, durationMs: 12_000,
   durationSource: 'exact', audioState: 'ready',
-  alignment: { words: [{ charStart: 0, charEnd: text.indexOf(' '), startSec: 0, endSec: 12 }] },
+  alignment: { words: ordinal === 0
+    ? [{ charStart: 0, charEnd: text.indexOf(' '), startSec: 0, endSec: 12 }]
+    : [{ charStart: 0, charEnd: 5, startSec: 0, endSec: 6 }, { charStart: 6, charEnd: 10, startSec: 6, endSec: 12 }] },
 }));
 const origin = () => 'http://127.0.0.1:' + server.address().port;
 const response = (res, body, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
@@ -107,7 +110,14 @@ const server = createServer(async (req, res) => {
       return res.writeHead(403).end();
     }
     renewedAudioRequests++;
-    return res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wave.length }).end(wave);
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+    if (range) {
+      const start = Number(range[1]), end = Math.min(range[2] ? Number(range[2]) : wave.length - 1, wave.length - 1);
+      if (start > end) return res.writeHead(416, { 'Content-Range': 'bytes */' + wave.length }).end();
+      return res.writeHead(206, { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'bytes',
+        'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${wave.length}` }).end(wave.subarray(start, end + 1));
+    }
+    return res.writeHead(200, { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'bytes', 'Content-Length': wave.length }).end(wave);
   }
   if (pathname === preparationPath) {
     assert.equal(req.headers.authorization, undefined);
@@ -180,8 +190,13 @@ const server = createServer(async (req, res) => {
       return response(res, { sessionId: 'article-session', sessionInstanceId: 'article-instance',
         audioUrl: origin() + audioPath + (articleSessions === 1 ? '?token=expired' : '?token=renewed') }, 202);
     }
-    if (articleSession[1] === 'timeline') return response(res, { sessionId: 'article-session',
-      status: 'running', durationMs: 24_000, segments: articleTimeline });
+    if (articleSession[1] === 'timeline') {
+      if (!new URL(req.url, origin()).searchParams.has('minOrdinal')) overviewReads++;
+      const segments = allArticleAudioGenerated ? articleTimeline : [
+        articleTimeline[0], { ...articleTimeline[1], durationSource: 'estimated', audioState: 'pending', alignment: null },
+      ];
+      return response(res, { sessionId: 'article-session', status: 'running', durationMs: 24_000, segments });
+    }
     const cursor = JSON.parse(Buffer.concat(parts).toString());
     if (holdVoicePause && cursor.playbackActive === false) {
       holdVoicePause = false;
@@ -241,14 +256,9 @@ try {
   await player.setViewportSize({ width: 320, height: 68 });
   await player.goto(new URL('article-player.html', worker.url()).href);
   const playerBar = player.getByRole('main');
-  const speedSelector = player.getByRole('combobox', { name: 'Playback speed' });
-  await speedSelector.focus();
-  const speedFrame = player.locator('.speed');
-  await expect(speedFrame).toHaveCSS('outline-width', '2px');
-  const speedHitTarget = await speedSelector.boundingBox();
-  assert.deepEqual(speedHitTarget, await speedFrame.boundingBox(), 'the value and both icons share a single focus and click target');
-  await speedSelector.selectOption('1.5');
-  await expect(player.locator('#speed-value')).toHaveText('1.5×');
+  const speedToggle = player.getByRole('button', { name: 'Playback speed 1x' });
+  await speedToggle.focus();
+  await expect(speedToggle).toHaveCSS('outline-width', '2px');
   const initialBar = await playerBar.boundingBox();
   assert.equal(initialBar.height, 48);
   await player.evaluate(() => {
@@ -436,6 +446,32 @@ try {
   assert.ok(expiredAudioRequests >= 1 && renewedAudioRequests >= 1, 'audio reopens with the renewed URL');
   assert.equal(audioRenewals, 1);
   assert.equal(articleSessions, 1, 'expired media never creates a second playback session');
+  const scrubber = articleControls.getByRole('slider', { name: 'Playback position' });
+  await expect(scrubber).toHaveAttribute('aria-valuetext', /of about 0:24/);
+  await expect(articleControls.locator('#article-ready')).toHaveCSS('background-image', /50(?:\.0+)?%/);
+  await expect(articleControls.locator('#article-ahead')).toBeVisible();
+  const details = articleControls.getByRole('button', { name: 'Playback details' });
+  const detailPanel = articleControls.getByRole('region', { name: 'Playback details' });
+  const reads = overviewReads;
+  allArticleAudioGenerated = true;
+  await details.press('Enter');
+  await expect(detailPanel).toBeVisible();
+  await expect(detailPanel).toContainText('alloy');
+  await expect.poll(() => overviewReads).toBe(reads + 1);
+  await expect(scrubber).toHaveAttribute('aria-valuetext', /of 0:24/);
+  await details.press('Escape');
+  await expect(detailPanel).toBeHidden();
+  const speedButton = articleControls.getByRole('button', { name: 'Playback speed 1x' });
+  await speedButton.press('Enter');
+  const speedRange = articleControls.getByRole('slider', { name: 'Audio player speed' });
+  await expect(speedRange).toBeVisible();
+  await expect(speedRange).toHaveAttribute('max', '3');
+  await speedRange.press('ArrowRight');
+  await expect(articleControls.getByRole('button', { name: 'Playback speed 1.1x' })).toBeVisible();
+  await speedRange.press('ArrowLeft');
+  await speedRange.press('Escape');
+  await expect(speedRange).toBeHidden();
+  await expect(speedButton).toBeFocused();
   holdVoicePause = true;
 
   await popup.setViewportSize({ width: 365, height: 465 });
@@ -514,7 +550,17 @@ try {
   await back.focus();
   await back.press('Enter');
   await expect.poll(async () => (await highlightLayers()).segment).toBe(articleParagraphs[0]);
-  assert.equal(articleSessions, 2, 'paused and playing skips stay in the same worker session');
+  await articleControls.getByRole('button', { name: 'Pause', exact: true }).press('Enter');
+  await scrubber.evaluate(input => {
+    input.value = '18.25';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await scrubber.press('Enter');
+  await expect(scrubber).toHaveAttribute('aria-valuetext', '0:18 of 0:24');
+  await expect(articleControls.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await articleControls.getByRole('button', { name: 'Play', exact: true }).press('Enter');
+  await expect.poll(async () => (await highlightLayers()).word).toBe('that');
+  assert.equal(articleSessions, 2, 'scrubbing and skipping use the same worker session');
   await articleControls.getByRole('button', { name: 'Close player' }).press('Enter');
   await expect(approval.locator('iframe[title="OpenReader on-page player"]')).toHaveCount(0);
   await expect.poll(async () => {

@@ -106,6 +106,13 @@ if (!globalThis.__openReaderCanonicalPage) {
         if (player.following && (bounds.top < 55 || bounds.bottom > innerHeight * .75)) jump(player);
       }
       reply({ matched: Boolean(player.range), following: player.following, revision: player.followRevision });
+    } else if (message.type === 'openreader.document.panel') {
+      // Only two fixed sizes; the article never receives worker or timing data.
+      if (Number.isSafeInteger(message.revision) && message.revision > (player.panelRevision ?? 0)) {
+        player.panelRevision = message.revision;
+        player.frame.style.height = message.expanded === true ? '216px' : '68px';
+      }
+      reply({ resized: true });
     } else if (message.type === 'openreader.document.follow') {
       reply(setFollowing(player, message.enabled === true));
     } else if (message.type === 'openreader.document.close' || message.type === 'openreader.document.stop') {
