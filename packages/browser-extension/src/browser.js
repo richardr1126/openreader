@@ -1,4 +1,4 @@
-import { CONNECTION_STORAGE_KEY, DEFAULT_ORIGIN, hostPermission, instanceOrigin, instanceUrl, publicState, sameConnection } from './api.js';
+import { CONNECTION_STORAGE_KEY, DEFAULT_ORIGIN, desktopInstanceOrigin, hostPermission, instanceOrigin, instanceUrl, publicState, sameConnection } from './api.js';
 import { webUrl } from './capture-model.js';
 
 const browser = globalThis.browser ?? globalThis.chrome;
@@ -42,12 +42,12 @@ export function watchConnection(onChange) {
   return () => browser.storage.onChanged.removeListener(listener);
 }
 
-export async function connect(raw, reader = false) {
-  const origin = instanceOrigin(raw);
+export async function connect(raw, reader = false, desktop = false) {
+  const origin = desktop ? desktopInstanceOrigin(raw) : instanceOrigin(raw);
   if (!isPreview && !await browser.permissions.request({ origins: [hostPermission(origin)] })) {
     throw new Error('Allow access to your OpenReader instance to connect.');
   }
-  return rpc('connect', { origin, reader });
+  return rpc('connect', { origin, reader, desktop });
 }
 
 export async function activeCapture() {

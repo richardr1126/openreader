@@ -1,9 +1,10 @@
-import { EXTENSION_INITIAL_STATE_PREFIX, EXTENSION_READER_SCOPES, EXTENSION_RETURN_PATH } from '../../../src/lib/shared/extension-consent.ts';
+import { EXTENSION_INITIAL_STATE_PREFIX, EXTENSION_READER_OPT_IN, EXTENSION_READER_SCOPES, EXTENSION_RETURN_PATH } from '../../../src/lib/shared/extension-consent.ts';
 
 export const CONNECTION_STORAGE_KEY = 'openreaderConnection';
 export const SAVE_SCOPES = ['documents:read', 'documents:write'];
 export const READER_SCOPES = EXTENSION_READER_SCOPES;
 export const DEFAULT_ORIGIN = 'https://openreader.richardr.dev';
+export const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 export const CALLBACK_PATH = EXTENSION_RETURN_PATH;
 export const EXTENSION_CLIENT_ID = DEFAULT_ORIGIN + '/oauth/browser-extension.json';
 
@@ -47,10 +48,49 @@ export function instanceOrigin(value) {
   return url.origin;
 }
 
+export function desktopInstanceOrigin(value) {
+  const input = new URL(value.trim());
+  if (input.pathname === '/api/mcp') input.pathname = '/';
+  const origin = instanceOrigin(input.href);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(input.hostname)) {
+    throw new Error('OpenReader Desktop must be running on this computer. Paste its local address from Connected apps.');
+  }
+  return origin;
+}
+
+export function desktopApprovalDetails(code, origin, optIn, now = Date.now()) {
+  if (typeof code.device_code !== 'string' || !code.device_code || code.device_code.length > 2048
+      || typeof code.user_code !== 'string' || !code.user_code || code.user_code.length > 32
+      || !Number.isFinite(code.expires_in) || code.expires_in <= 0) {
+    throw new Error('OpenReader did not return a usable Desktop approval.');
+  }
+  const url = new URL(instanceUrl(code.verification_uri_complete || code.verification_uri, origin));
+  if (url.pathname !== '/oauth/device' || url.hash) throw new Error('Unexpected Desktop approval page.');
+  url.search = new URLSearchParams({ user_code: code.user_code, ...(optIn ? { [EXTENSION_READER_OPT_IN]: '1' } : {}) });
+  const interval = Math.max(5, Number.isFinite(code.interval) ? code.interval : 5) * 1000;
+  return { deviceCode: code.device_code, verifyUrl: url.href, interval, next: now + interval,
+    expires: now + Math.min(code.expires_in, 600) * 1000 };
+}
+
 export function instanceUrl(value, origin) {
   const url = new URL(value, origin);
   if (url.origin !== origin || url.username || url.password) throw new Error('OpenReader returned a link on a different site.');
   return url.href;
+}
+
+/** Clickable app links only; no arbitrary web address or command enters Desktop. */
+export function desktopOpenUrl(target, origin) {
+  let url;
+  try {
+    if (desktopInstanceOrigin(origin) !== origin) return null;
+    url = new URL(instanceUrl(target, origin));
+  } catch {
+    return null;
+  }
+  if (url.hash) return null;
+  if (url.pathname === '/app' && !url.search) return 'openreader://open/library';
+  if (url.pathname === '/app/settings' && url.search === '?section=connected-apps') return 'openreader://open/connections';
+  return /^\/(html|epub|pdf)\/[a-f0-9]{64}$/.test(url.pathname) ? 'openreader://open' + url.pathname : null;
 }
 
 export function sameConnection(state, expected) {
@@ -109,6 +149,7 @@ export async function discover(origin) {
     resource, token: instanceUrl(meta.token_endpoint, origin),
     scopeSelection: protectedResource.openreader_scope_selection_supported === true,
     authorize: instanceUrl(meta.authorization_endpoint, origin),
+    device: meta.device_authorization_endpoint && instanceUrl(meta.device_authorization_endpoint, origin),
     cimd: meta.client_id_metadata_document_supported === true,
     registration: meta.registration_endpoint && instanceUrl(meta.registration_endpoint, origin),
   };
@@ -130,7 +171,8 @@ export const publicState = state => ({
   connectionProblem: state.connectionProblem ?? null,
   readerEnabled: Boolean(state.token && READER_SCOPES.every(scope => state.token.scopes.includes(scope))),
   articleEnabled: Boolean(state.token?.scopes.includes('audio:generate')),
-  pending: state.pending?.kind === 'browser' && { expires: state.pending.expires },
+  desktop: state.connectionKind === 'desktop',
+  pending: state.pending ? { kind: state.pending.kind, expires: state.pending.expires, retryAt: state.pending.next } : null,
 });
 
 export function readerControls(reader, enabled) {

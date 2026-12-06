@@ -55,6 +55,15 @@ Desktop adds:
    obtain a boundary-1 session cookie. After that the desktop app runs on the
    same four boundaries as every other deployment.
 
+### External browser pairing
+
+The browser extension never receives the Desktop launch token or an owner
+session cookie. Desktop's loopback Public API issues a connected-app grant
+through device approval in the signed-in Desktop window. If the browser is
+already connected to another instance, the extension switches only after the
+new grant succeeds. MCP is a separate OAuth resource. Native links to the
+library, Connected apps, or a specific document only navigate the Desktop UI.
+
 ## Per-launch owner session
 
 ### The token

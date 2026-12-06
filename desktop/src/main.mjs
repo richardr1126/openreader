@@ -18,7 +18,10 @@ const srcDir = path.dirname(fileURLToPath(import.meta.url));
 
 // Keep existing libraries, secrets and browser sessions when the product name
 // changes. Electron otherwise derives userData from the new product name.
-const dataDir = path.join(app.getPath('appData'), 'OpenReader');
+// Honor Chromium's explicit isolated profile for a test launch; normal
+// launches and protocol links keep the existing owner data directory.
+const explicitProfile = app.commandLine.getSwitchValue('user-data-dir');
+const dataDir = path.isAbsolute(explicitProfile) ? explicitProfile : path.join(app.getPath('appData'), 'OpenReader');
 mkdirSync(dataDir, { recursive: true });
 app.setPath('userData', dataDir);
 
@@ -113,7 +116,7 @@ let signedIn = false;
 function openHandoff(link) {
   const pathname = handoffPath(link);
   if (!pathname) return;
-  activeApproval = pathname;
+  activeApproval = pathname.startsWith('/oauth/') || pathname.startsWith('/api/auth/oauth2/') ? pathname : null;
   if (runtime && mainWindow && signedIn && !reauthenticating) showAppPage(pathname);
   else pendingHandoff = pathname;
 }

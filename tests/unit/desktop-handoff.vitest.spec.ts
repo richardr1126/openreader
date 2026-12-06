@@ -38,6 +38,20 @@ describe('desktop approval links', () => {
     ]) expect(handoffPath(link)).toBeNull();
   });
 
+  test('opens only named local library pages or a canonical saved document', () => {
+    const id = 'ab'.repeat(32);
+    expect(handoffPath('openreader://open/library')).toBe('/app');
+    expect(handoffPath('openreader://open/connections')).toBe('/app/settings?section=connected-apps');
+    for (const type of ['html', 'epub', 'pdf']) {
+      expect(handoffPath(`openreader://open/${type}/${id}`)).toBe(`/${type}/${id}`);
+    }
+    for (const link of [
+      'openreader://open/admin', 'openreader://open/library?next=https://example.org',
+      'openreader://open/pdf/short', 'openreader://open/pdf/%2Fadmin',
+      `openreader://open/pdf/${id}#foo`, 'openreader://login@open/library'
+    ]) expect(handoffPath(link)).toBeNull();
+  });
+
   test('come from the command line on Windows and Linux', () => {
     expect(handoffLinksInArgv(['--flag', '/tmp/book.epub', 'openreader://oauth/device?user_code=X'])).toEqual(['openreader://oauth/device?user_code=X']);
   });

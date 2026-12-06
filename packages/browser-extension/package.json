@@ -8,6 +8,7 @@
     "dev": "vite --host 127.0.0.1",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/chromium-smoke.mjs",
+    "test:desktop": "node tests/desktop-smoke.mjs",
     "safari:build": "node scripts/safari.mjs"
   },
   "dependencies": {

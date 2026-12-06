@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { createImport, extractPage } from '../src/capture-model.js';
-import { browserAuthorization, browserAuthorizationResult, CALLBACK_PATH, connectionScopes, hostPermission, instanceOrigin, instanceUrl, publicState, readerControls, tokenRecord } from '../src/api.js';
+import { browserAuthorization, browserAuthorizationResult, CALLBACK_PATH, connectionScopes, desktopApprovalDetails, desktopInstanceOrigin, desktopOpenUrl, hostPermission, instanceOrigin, instanceUrl, publicState, readerControls, tokenRecord } from '../src/api.js';
 
 test('legacy OpenReader instances never get playback scopes on initial connect', () => {
   const saving = ['documents:read', 'documents:write', 'offline_access'];
@@ -64,6 +64,34 @@ test('instance authorization and navigation stay bound to the chosen origin', ()
   assert.throws(() => instanceUrl('//elsewhere.example/file', 'https://reader.example'));
   assert.throws(() => instanceUrl('javascript:alert(1)', 'https://reader.example'));
   assert.equal(hostPermission('http://localhost:3003'), 'http://localhost/*');
+});
+
+test('Desktop connection only accepts a local instance and its exact approval page', () => {
+  const origin = 'http://127.0.0.1:51234';
+  assert.equal(desktopInstanceOrigin(origin + '/api/mcp'), origin);
+  assert.throws(() => desktopInstanceOrigin('https://reader.example/api/mcp'), /running on this computer/);
+  assert.throws(() => desktopInstanceOrigin(origin + '/app'));
+  const grant = { device_code: 'secret', user_code: 'ABCD', verification_uri_complete: origin + '/oauth/device?user_code=ABCD', expires_in: 800, interval: 8 };
+  const pending = desktopApprovalDetails(grant, origin, true, 0);
+  assert.equal(pending.verifyUrl, origin + '/oauth/device?user_code=ABCD&openreader_reader_controls=1');
+  assert.equal(pending.expires, 600000);
+  assert.equal(pending.next, 8000);
+  assert.throws(() => desktopApprovalDetails({ ...grant, verification_uri_complete: 'https://elsewhere.example/oauth/device' }, origin));
+  assert.throws(() => desktopApprovalDetails({ ...grant, verification_uri_complete: origin + '/signin' }, origin));
+  const state = publicState({ origin, pending: { ...pending, kind: 'desktop' } });
+  assert.deepEqual(state.pending, { kind: 'desktop', expires: 600000, retryAt: 8000 });
+  assert.doesNotMatch(JSON.stringify(state), /secret|ABCD/);
+});
+
+test('Desktop links use only a known library page or a canonical document', () => {
+  const origin = 'http://127.0.0.1:51234';
+  const id = 'a'.repeat(64);
+  assert.equal(desktopOpenUrl('/app', origin), 'openreader://open/library');
+  assert.equal(desktopOpenUrl('/app/settings?section=connected-apps', origin), 'openreader://open/connections');
+  assert.equal(desktopOpenUrl('/pdf/' + id, origin), 'openreader://open/pdf/' + id);
+  assert.equal(desktopOpenUrl('/api/admin/users', origin), null);
+  assert.equal(desktopOpenUrl('https://example.org/pdf/' + id, origin), null);
+  assert.equal(desktopOpenUrl('/app', 'https://example.org'), null);
 });
 
 test('the popup never receives token material and disables remote controls for non-live state', () => {
