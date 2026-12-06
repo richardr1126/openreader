@@ -124,6 +124,7 @@ export interface TtsPlaybackSegmentArtifactStore {
   /** Read one segment's sidecar by ordinal. Returns null when not yet generated. */
   readSegmentMetadata(
     input: TtsPlaybackSegmentScope & { ordinal: number },
+    options?: { strict?: boolean },
   ): Promise<TtsPlaybackSegmentMetadata | null>;
   getScopeEpoch(scope: TtsPlaybackResetScope): Promise<number>;
   incrementScopeEpoch(scope: TtsPlaybackResetScope, updatedAt?: number): Promise<number>;
@@ -627,10 +628,11 @@ export function createTtsPlaybackSegmentArtifactStore(input: {
       }
     },
 
-    async readSegmentMetadata(scope) {
+    async readSegmentMetadata(scope, options) {
       try {
         return metadataFromBytes(await input.storage.readObject(sidecarKey(scope)), scope.ordinal);
-      } catch {
+      } catch (error) {
+        if (options?.strict && !isNotFound(error)) throw error;
         return null;
       }
     },

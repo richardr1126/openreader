@@ -66,6 +66,7 @@ async function generate(input: {
   count?: number;
   texts?: string[];
   onSidecar?: (metadata: TtsPlaybackSegmentMetadata) => void;
+  onOwnershipRead?: (metadata: TtsPlaybackSegmentMetadata | null) => TtsPlaybackSegmentMetadata | null;
 }) {
   let sidecar = input.sidecar;
   // Later segments of a multi-segment run keep their own records.
@@ -73,7 +74,10 @@ async function generate(input: {
   const first = input.ordinal ?? 0;
   const playbackStorage = {
     artifacts: {
-      readSegmentMetadata: vi.fn(async ({ ordinal }: { ordinal: number }) => (ordinal === first ? sidecar : others.get(ordinal) ?? null)),
+      readSegmentMetadata: vi.fn(async ({ ordinal }: { ordinal: number }, options?: { strict?: boolean }) => {
+        const current = ordinal === first ? sidecar : others.get(ordinal) ?? null;
+        return options?.strict && input.onOwnershipRead ? input.onOwnershipRead(current) : current;
+      }),
       putSegmentMetadata: vi.fn(async (metadata: TtsPlaybackSegmentMetadata) => {
         input.onSidecar?.(metadata);
         if (metadata.ordinal === first) sidecar = metadata;
@@ -165,6 +169,32 @@ describe('playback segment retries', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('retries publication when ownership could not be read after synthesis', async () => {
+    const writes: TtsPlaybackSegmentMetadata[] = [];
+    const failure = new Error('storage unavailable');
+    await expect(generate({
+      sidecar: null, onSidecar: (metadata) => writes.push(metadata),
+      onOwnershipRead: () => { throw failure; },
+    })).rejects.toMatchObject({ cause: failure });
+    expect(writes.map((metadata) => metadata.status)).toEqual(['generating', 'generating']);
+  });
+
+  test('does not report success while the replacing lease holder is still synthesizing', async () => {
+    await expect(generate({
+      sidecar: null,
+      onOwnershipRead: (current) => current && { ...current, leaseOwnerId: 'successor' },
+    })).rejects.toThrow('Unable to publish playback segment metadata');
+  });
+
+  test('adopts the replacement owner’s completed audio instead of overwriting it', async () => {
+    const result = await generate({
+      sidecar: null,
+      onOwnershipRead: (current) => current && { ...current, status: 'completed', leaseOwnerId: null },
+    });
+    expect(result.onSegmentCompleted).toHaveBeenCalledOnce();
+    expect(result.onSegmentErrored).not.toHaveBeenCalled();
   });
 
   test('applies the broker generation settings when synthesizing a segment', async () => {
