@@ -19,6 +19,7 @@ type LayoutScope = { documentId: string; storageUserId: string };
 export type PinnedPdfLayoutResolution = PdfLayoutResolution & {
   /** A newer layout exists that this reader has neither taken nor dismissed. */
   updateAvailable: boolean;
+  replacement?: { operationId: string; parserVersion: string; requestId?: string };
 };
 
 async function readPin({ documentId, storageUserId }: LayoutScope): Promise<PdfLayoutPin | undefined> {
@@ -66,10 +67,13 @@ export async function resolvePinnedPdfLayout(scope: LayoutScope): Promise<Pinned
   const resolved = await resolveLayout(scope.documentId, pin?.parserVersion);
   if (pin?.replacementOperationId) {
     const replacement = await getComputeWorkerClient().getOperation<PdfLayoutResult>(pin.replacementOperationId);
-    if (replacement?.subject.kind === 'pdf_layout' && replacement.subject.documentId === scope.documentId
+    if (pin.parserVersion && replacement?.subject.kind === 'pdf_layout' && replacement.subject.documentId === scope.documentId
       && replacement.subject.namespace === null) {
       if (replacement.status !== 'succeeded') {
-        return { ...resolved, operation: replacement, updateAvailable: false };
+        return {
+          ...resolved, operation: replacement, updateAvailable: false,
+          replacement: { operationId: replacement.opId, parserVersion: pin.parserVersion, requestId: pin.replacementRequestId },
+        };
       }
       // Read again after observing publication; the first lookup could predate it.
       await clearPinnedPdfLayoutReplacement(scope, pin.replacementOperationId);
@@ -81,8 +85,8 @@ export async function resolvePinnedPdfLayout(scope: LayoutScope): Promise<Pinned
   const version = resolved.artifact?.parserVersion;
   // Pins the layout served: the first one opened, or the newest stored one
   // when the pinned version's layout is gone. A pin moved meanwhile wins.
-  if (version && version !== pin?.parserVersion) {
-    const winner = await writePin(scope, (stored) => (stored?.parserVersion === pin?.parserVersion ? { dismissedParserVersion: stored?.dismissedParserVersion, parserVersion: version } : null));
+  if (version && version !== pin?.parserVersion && !pin?.replacementRequestId) {
+    const winner = await writePin(scope, (stored) => (stored?.parserVersion === pin?.parserVersion && !stored?.replacementRequestId ? { dismissedParserVersion: stored?.dismissedParserVersion, parserVersion: version } : null));
     // Another request pinned first: serve its layout, so every request agrees.
     if (winner?.parserVersion !== version) return resolvePinnedPdfLayout(scope);
   }
@@ -100,19 +104,43 @@ export async function pinCurrentPdfLayout(scope: LayoutScope): Promise<PinnedPdf
   return resolvePinnedPdfLayout(scope);
 }
 
-/** Record only an operation created by the server for this reader's selected version. */
-export async function recordPinnedPdfLayoutReplacement(scope: LayoutScope, parserVersion: string, opId: string): Promise<void> {
-  await writePin(scope, stored => stored?.parserVersion === parserVersion
-    ? { ...stored, replacementOperationId: opId }
+/** Reserve the explicit redo before admission so a late response cannot supersede a newer redo. */
+export async function beginPinnedPdfLayoutReplacement(scope: LayoutScope, requestId: string): Promise<string> {
+  const { currentParserVersion } = await resolveLayout(scope.documentId, undefined);
+  await writePin(scope, stored => ({
+    parserVersion: currentParserVersion,
+    replacementRequestId: requestId,
+    replacementOperationId: stored?.parserVersion === currentParserVersion ? stored.replacementOperationId : undefined,
+  }));
+  return currentParserVersion;
+}
+
+/** Record only the result of the currently owned request, or a retry of the same failed operation. */
+export async function recordPinnedPdfLayoutReplacement(
+  scope: LayoutScope,
+  parserVersion: string,
+  opId: string,
+  owner: { requestId: string } | { failedOperationId: string; expectedRequestId?: string },
+): Promise<boolean> {
+  const pin = await writePin(scope, stored => {
+    if (!stored || stored.parserVersion !== parserVersion) return null;
+    if ('requestId' in owner ? stored.replacementRequestId !== owner.requestId
+      : stored.replacementRequestId !== owner.expectedRequestId || stored.replacementOperationId !== owner.failedOperationId) return null;
+    return { ...stored, replacementRequestId: undefined, replacementOperationId: opId };
+  });
+  return pin?.parserVersion === parserVersion && pin.replacementOperationId === opId;
+}
+
+export async function abandonPinnedPdfLayoutReplacement(scope: LayoutScope, requestId: string): Promise<void> {
+  await writePin(scope, stored => stored?.replacementRequestId === requestId
+    ? { ...stored, replacementRequestId: undefined }
     : null);
 }
 
-export async function clearPinnedPdfLayoutReplacement(scope: LayoutScope, opId: string): Promise<void> {
-  await writePin(scope, stored => {
-    if (!stored || stored.replacementOperationId !== opId) return null;
-    const { replacementOperationId: _replacement, ...pin } = stored;
-    return pin;
-  });
+async function clearPinnedPdfLayoutReplacement(scope: LayoutScope, opId: string): Promise<void> {
+  await writePin(scope, stored => stored?.replacementOperationId === opId
+    ? { ...stored, replacementOperationId: undefined }
+    : null);
 }
 
 /** "Not now": the reader is not offered this version again. */

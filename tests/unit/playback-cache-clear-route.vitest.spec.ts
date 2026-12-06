@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
-  clear: vi.fn(), reclaim: vi.fn(), warn: vi.fn(), deleteAudiobooks: vi.fn(), createParse: vi.fn(), admit: vi.fn(), pinCurrent: vi.fn(), recordReplacement: vi.fn(),
+  clear: vi.fn(), reclaim: vi.fn(), warn: vi.fn(), deleteAudiobooks: vi.fn(), createParse: vi.fn(), admit: vi.fn(), pinCurrent: vi.fn(), recordReplacement: vi.fn(), beginReplacement: vi.fn(), abandonReplacement: vi.fn(),
   readerType: 'epub' as 'epub' | 'pdf',
 }));
 vi.mock('@/lib/server/tts/segments-auth', () => ({
@@ -12,7 +12,12 @@ vi.mock('@/lib/server/tts/segments-auth', () => ({
 }));
 vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ deleteDocumentAudiobookRequests: mocks.deleteAudiobooks }));
 vi.mock('@/lib/server/pdf-parse/operation', () => ({ createOrReuseCurrentPdfParseOperation: mocks.createParse }));
-vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({ pinCurrentPdfLayout: mocks.pinCurrent, recordPinnedPdfLayoutReplacement: mocks.recordReplacement }));
+vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({
+  pinCurrentPdfLayout: mocks.pinCurrent,
+  beginPinnedPdfLayoutReplacement: mocks.beginReplacement,
+  abandonPinnedPdfLayoutReplacement: mocks.abandonReplacement,
+  recordPinnedPdfLayoutReplacement: mocks.recordReplacement,
+}));
 vi.mock('@/lib/server/runtime-config', () => ({ getResolvedRuntimeConfig: async () => ({ computeLimitPolicies: {} }) }));
 vi.mock('@/lib/server/compute-limits/run-admitted', () => ({
   ComputeAdmissionLimitedError: class ComputeAdmissionLimitedError extends Error {
@@ -45,7 +50,9 @@ describe('cache clear confirmation', () => {
     vi.clearAllMocks();
     mocks.readerType = 'epub';
     mocks.deleteAudiobooks.mockResolvedValue(2);
-    mocks.pinCurrent.mockResolvedValue({ artifact: null, operation: null, currentParserVersion: "parser@2" });
+    mocks.pinCurrent.mockResolvedValue({ artifact: null, operation: null, currentParserVersion: 'parser@2' });
+    mocks.beginReplacement.mockResolvedValue('parser@2');
+    mocks.recordReplacement.mockResolvedValue(true);
     mocks.admit.mockImplementation(async (input: { create: () => Promise<unknown> }) => input.create());
     mocks.createParse.mockResolvedValue({
       opId: 'parse-op', status: 'queued', subject: { kind: 'pdf_layout', documentId: 'doc-1', namespace: null },
@@ -97,8 +104,8 @@ describe('cache clear confirmation', () => {
     expect(first.layout).toMatchObject({ parseStatus: 'pending', opId: 'parse-op' });
     await POST(request({ layout: 'redo' }));
     // A redo writes the current parser version, so the reader moves to it.
-    expect(mocks.pinCurrent).toHaveBeenCalledWith({ documentId: 'doc-1', storageUserId: 'user-1' });
-    expect(mocks.recordReplacement).toHaveBeenCalledWith({ documentId: 'doc-1', storageUserId: 'user-1' }, 'parser@2', 'parse-op');
+    expect(mocks.beginReplacement).toHaveBeenCalledWith({ documentId: 'doc-1', storageUserId: 'user-1' }, expect.any(String));
+    expect(mocks.recordReplacement).toHaveBeenCalledWith({ documentId: 'doc-1', storageUserId: 'user-1' }, 'parser@2', 'parse-op', { requestId: mocks.beginReplacement.mock.calls[0][1] });
     const tokens = mocks.createParse.mock.calls.map(([input]) => input.forceToken);
     expect(tokens[0]).toEqual(expect.any(String));
     expect(tokens[1]).not.toBe(tokens[0]);

@@ -25,7 +25,7 @@ vi.mock('@/lib/server/compute-worker/client', () => ({
 }));
 
 import { updateDocumentSettingsRow } from '@/lib/server/documents/settings-row';
-import { dismissPdfLayoutUpdate, pinCurrentPdfLayout, recordPinnedPdfLayoutReplacement, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
+import { beginPinnedPdfLayoutReplacement, dismissPdfLayoutUpdate, pinCurrentPdfLayout, recordPinnedPdfLayoutReplacement, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 
 const scope = { documentId: 'a'.repeat(64), storageUserId: 'reader' };
 const key = { documentId: scope.documentId, userId: scope.storageUserId };
@@ -103,7 +103,8 @@ test('a forced redo tracks the authorized replacement even when the base parse h
   seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@2' } }, 42);
   const base = layout('parser@2');
   mocks.resolve.mockResolvedValue(base);
-  await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'redo-op');
+  await beginPinnedPdfLayoutReplacement(scope, 'redo');
+  await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'redo-op', { requestId: 'redo' });
   const replacement = { opId: 'redo-op', status: 'running',
     subject: { kind: 'pdf_layout', documentId: scope.documentId, namespace: null } };
   mocks.getOperation.mockResolvedValue(replacement);
@@ -127,4 +128,21 @@ test('the stored replacement must belong to this PDF before it can be followed',
     subject: { kind: 'pdf_layout', documentId: 'other-document', namespace: null } });
   expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ operation: null });
   expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2' });
+});
+
+test('only the newest explicit redo can publish its operation to the pin', async () => {
+  mocks.resolve.mockResolvedValue(layout('parser@2'));
+  await beginPinnedPdfLayoutReplacement(scope, 'old');
+  await beginPinnedPdfLayoutReplacement(scope, 'new');
+  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'old-op', { requestId: 'old' })).toBe(false);
+  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'new-op', { requestId: 'new' })).toBe(true);
+  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'late-op', { requestId: 'old' })).toBe(false);
+  expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2', replacementOperationId: 'new-op' });
+});
+
+test('a retry replaces only the failed operation it observed', async () => {
+  seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@2', replacementOperationId: 'failed' } }, 42);
+  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed' })).toBe(true);
+  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'late', { failedOperationId: 'failed' })).toBe(false);
+  expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2', replacementOperationId: 'retry' });
 });

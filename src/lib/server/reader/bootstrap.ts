@@ -20,7 +20,7 @@ import type { ReadingPosition } from '@/lib/shared/reading-position';
 import {
   createOrReuseCurrentPdfParseOperation,
 } from '@/lib/server/pdf-parse/operation';
-import { clearPinnedPdfLayoutReplacement, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
+import { recordPinnedPdfLayoutReplacement, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import {
   isCurrentPdfParseOperationAuthoritative,
 } from '@/lib/server/pdf-parse/snapshot';
@@ -100,9 +100,8 @@ export async function ensurePdfReady(
     : undefined;
   const retryFailed = options.retryPdf && !options.observeOnly
     && failedResult?.status === 'error' && failedResult.retryable;
-  if (retryFailed && resolved.operation) {
-    await clearPinnedPdfLayoutReplacement(layoutScope, resolved.operation.opId);
-  }
+  const replacement = retryFailed ? resolved.replacement : undefined;
+  const forceToken = replacement ? `retry:${replacement.operationId}` : undefined;
   if (retryFailed || (!resolved.artifact && !resolved.operation)) {
     if (options.observeOnly) {
       return { result: { status: 'error', message: 'PDF preparation has not started.', retryable: true } };
@@ -112,14 +111,17 @@ export async function ensurePdfReady(
       const operation = await createAdmittedComputeOperation({
         policy: runtimeConfig.computeLimitPolicies,
         action: 'pdf_layout',
-        requestKey: `${documentId}:${scope.documentVersion}:current`,
+        requestKey: `${documentId}:${scope.documentVersion}:${forceToken ?? 'current'}`,
         subject: {
           userId: scope.userId,
           isAnonymous: scope.isAnonymousUser,
         },
-        create: () => createOrReuseCurrentPdfParseOperation(input),
+        create: () => createOrReuseCurrentPdfParseOperation({ ...input, ...(forceToken ? { forceToken } : {}) }),
       });
-      resolved = operation.status === 'succeeded'
+      const recorded = !replacement || await recordPinnedPdfLayoutReplacement(
+        layoutScope, replacement.parserVersion, operation.opId, { failedOperationId: replacement.operationId, expectedRequestId: replacement.requestId },
+      );
+      resolved = !recorded || operation.status === 'succeeded'
         ? await resolvePinnedPdfLayout(layoutScope)
         : { ...resolved, artifact: null, operation };
     } catch (error) {

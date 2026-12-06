@@ -22,7 +22,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ### Follow it
 
-Follow [live job progress](#progress). When the current operation settles, read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` for the next operation or `downloadUrl`. If the response is `waiting` and there is no active operation to follow, wait at least `retryAfterMs` when provided and read the status again. Resume the live stream when an operation becomes available. If generation stops, POST again to resume.
+Follow [live job progress](#progress). When the current operation settles, read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` for the next operation or `downloadUrl`. If the response is `waiting` and there is no active operation to follow, wait at least `retryAfterMs` when provided and read the status again. Resume the live stream when an operation becomes available. If generation stops, POST again to resume. A chapter request does not start audio generation: if the chapter has no cached audio and no operation to follow, start or follow whole-book generation before checking the chapter again.
 
 </Step>
 <Step>

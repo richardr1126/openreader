@@ -57,11 +57,13 @@ function normalizePdfLayoutPin(value: unknown): PdfLayoutPin | undefined {
   const parserVersion = text(rec.parserVersion);
   const dismissedParserVersion = text(rec.dismissedParserVersion);
   const replacementOperationId = parserVersion ? text(rec.replacementOperationId) : undefined;
+  const replacementRequestId = parserVersion ? text(rec.replacementRequestId) : undefined;
   if (!parserVersion && !dismissedParserVersion) return undefined;
   return {
     ...(parserVersion ? { parserVersion } : {}),
     ...(dismissedParserVersion ? { dismissedParserVersion } : {}),
     ...(replacementOperationId ? { replacementOperationId } : {}),
+    ...(replacementRequestId ? { replacementRequestId } : {}),
   };
 }
 

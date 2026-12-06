@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
-import { parseApiError } from '@/lib/client/api/http';
+import { ApiError, parseApiError } from '@/lib/client/api/http';
 
 type AccountExportSnapshot = {
   artifactId: string;
@@ -81,7 +81,8 @@ export function useAccountExport() {
         return;
       }
       if (!snapshot.operationId) {
-        throw new Error('Account export did not return a worker operation id');
+        setPausedExport(null);
+        throw new Error(pausedExport ? 'This export is no longer available. Start a new export.' : 'Account export did not return a worker operation id.');
       }
 
       setPausedExport(null);
@@ -139,6 +140,7 @@ export function useAccountExport() {
       });
       sourceRef.current = stop;
     } catch (error) {
+      if (pausedExport && error instanceof ApiError && [400, 404, 410].includes(error.status)) setPausedExport(null);
       console.error('Failed to export account data:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to export account data', { id: toastId });
       setIsExporting(false);

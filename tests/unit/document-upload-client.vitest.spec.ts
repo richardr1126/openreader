@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { uploadDocumentSources } from '@/lib/client/api/documents';
+import { DocumentConversionPendingError, uploadDocumentSources } from '@/lib/client/api/documents';
 
 describe('document upload client', () => {
   afterEach(() => {
@@ -108,23 +108,60 @@ describe('document upload client', () => {
     });
   });
 
-  test('reads the conversion status at once when a stream ticket cannot be renewed', async () => {
+  test.each([
+    { mode: 'initial ticket is denied', renew: false, unavailable: false },
+    { mode: 'renewal is denied after a disconnect', renew: true, unavailable: false },
+    { mode: 'renewal and the final status read both fail', renew: true, unavailable: true },
+  ])('reads conversion status once when $mode', async ({ renew, unavailable }) => {
+    vi.useFakeTimers();
+    const streams: EventTarget[] = [];
+    class MockEventSource extends EventTarget {
+      constructor() { super(); streams.push(this); }
+      close() {}
+    }
+    vi.stubGlobal('EventSource', MockEventSource);
     const id = '123e4567-e89b-12d3-a456-426614174000';
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const statusUrl = `/api/v1/uploads/${id}`;
+    const receipt = { id, status: 'processing', statusUrl, eventTicketUrl: `${statusUrl}/event-ticket?opId=op-1`,
+      operationId: 'op-1', document: null };
+    let tickets = 0;
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/v1/uploads') return Response.json({ id, url: 'https://uploads.example/sample.docx', headers: {} });
       if (init?.method === 'PUT') return new Response(null, { status: 200 });
-      if (url === '/api/v1/documents') return Response.json({ id, status: 'processing', statusUrl: `/api/v1/uploads/${id}`,
-        eventTicketUrl: `/api/v1/uploads/${id}/event-ticket?opId=op-1`, operationId: 'op-1', document: null }, { status: 202 });
-      if (url.includes('/event-ticket?')) return Response.json({ error: 'Operation no longer available' }, { status: 404 });
-      return Response.json({ id, status: 'failed', error: 'Conversion failed.', document: null });
-    }));
-
-    await expect(uploadDocumentSources([{
+      if (url === '/api/v1/documents') return Response.json(receipt, { status: 202 });
+      if (url === receipt.eventTicketUrl) {
+        tickets += 1;
+        if (renew && tickets === 1) return Response.json({
+          operationId: 'op-1', url: 'https://worker.example/v1/operations/op-1/events?token=ticket', expiresAt: Date.now() + 60_000,
+        });
+        return Response.json({ error: 'Operation no longer available' }, { status: 404 });
+      }
+      if (url === statusUrl && unavailable) return Response.json({ error: 'Unavailable' }, { status: 503 });
+      if (url === statusUrl) return Response.json({ id, status: 'failed', error: 'Conversion failed.', document: null });
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const result = uploadDocumentSources([{
       name: 'sample.docx', type: 'docx', size: 3, lastModified: 1,
       contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       body: new Uint8Array([1, 2, 3]),
-    }])).rejects.toThrow('Conversion failed.');
+    }]);
+    const error = result.catch(reason => reason as unknown);
+    await vi.advanceTimersByTimeAsync(0);
+    if (renew) {
+      expect(streams).toHaveLength(1);
+      streams[0].dispatchEvent(new Event('error'));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    if (unavailable) {
+      expect(await error).toBeInstanceOf(DocumentConversionPendingError);
+      expect(await error).toMatchObject({ uploads: [receipt] });
+    } else {
+      expect(await error).toMatchObject({ message: 'Conversion failed.' });
+    }
+    expect(fetcher.mock.calls.filter(([url]) => url === statusUrl)).toHaveLength(1);
+    expect(tickets).toBe(renew ? 2 : 1);
   });
 
   test('reconnects the same conversion beyond the generic retry budget without another upload', async () => {

@@ -64,6 +64,7 @@ export function subscribeOperationEvents(
       if (operationId !== next.operationId) {
         operationId = next.operationId;
         lastEventId = 0;
+        failures = 0;
       }
       const url = new URL(next.url);
       if (lastEventId > 0) url.searchParams.set('sinceEventId', String(lastEventId));

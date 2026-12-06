@@ -43,6 +43,7 @@ export type UploadOptions = {
 };
 
 const DOCUMENT_CONVERSION_TIMEOUT_MS = 5 * 60 * 1000;
+const CONVERSION_STATUS_TIMEOUT_MS = 10_000;
 
 export class DocumentConversionPendingError extends Error {
   constructor(readonly uploads: DocumentUploadResource[]) {
@@ -91,9 +92,19 @@ async function finalizeUploadedSources(uploads: Array<{ id: string; name: string
       if (pending.status === 'failed') throw new Error(pending.error || 'Document conversion failed.');
       options?.onProgress?.({ phase: 'processing', sourceIndex, operationStatus: 'queued' });
       await waitForDocumentConversion(pending, sourceIndex, options?.onProgress, options?.signal);
-      const status = await fetch(pending.statusUrl, { signal: options?.signal, cache: 'no-store' });
-      if (!status.ok) throw await parseApiError(status, 'Failed to finish document conversion');
-      pending = await status.json() as DocumentUploadResource;
+      const timeout = AbortSignal.timeout(CONVERSION_STATUS_TIMEOUT_MS);
+      const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+      try {
+        const status = await fetch(pending.statusUrl, { signal, cache: 'no-store' });
+        if (!status.ok) throw await parseApiError(status, 'Failed to finish document conversion');
+        const refreshed = await status.json() as DocumentUploadResource;
+        signal.throwIfAborted();
+        pending = refreshed;
+      } catch {
+        options?.signal?.throwIfAborted();
+        // Failure to read the receipt is not evidence that conversion failed.
+        throw new DocumentConversionPendingError([pending]);
+      }
       if (!pending.document) {
         if (pending.status === 'failed') throw new Error(pending.error || 'Document conversion failed.');
         throw new DocumentConversionPendingError([pending]);

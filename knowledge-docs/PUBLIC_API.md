@@ -118,8 +118,9 @@ Conventions:
   uploads are rejected, and the size is rechecked at every finalize.
 - **DOCX conversion has an upload resource**, because document IDs are SHA-256
   addresses and a DOCX's ID is unknown until the worker produces its PDF.
-  Creation returns `202` with the upload status and events URLs; a later status
-  read verifies and registers the PDF and returns the canonical document.
+  Creation returns `202` with the upload status URL and `eventTicketUrl`. Read
+  the ticket to connect to the returned worker `url`; after streaming, read
+  the upload status to register the PDF and get the canonical document.
   Existing conversions are reused without new admission, and conversion events
   require ownership of the upload, not of matching content. A missing worker
   returns 503.

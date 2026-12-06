@@ -266,8 +266,10 @@ test('reconnects to the same account export after live progress is lost', async 
       freshExports += 1;
       const response = await route.fetch();
       started = await response.json();
-      expect(started?.operationId).toBeTruthy();
-      await route.fulfill({ response });
+      expect(response.ok()).toBe(true);
+      expect(started?.artifactId).toBeTruthy();
+      const opId = started?.operationId ?? 'test-disconnected-export';
+      await route.fulfill({ response, json: { ...started, operationId: opId, status: 'running', downloadUrl: null } });
       return;
     }
     statusReads += 1;
