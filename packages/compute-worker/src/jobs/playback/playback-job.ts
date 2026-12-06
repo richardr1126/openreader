@@ -1,3 +1,4 @@
+import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS } from '../../infrastructure/config';
 import type { TtsPlaybackJobRequest, TtsPlaybackJobResult, TtsPlaybackProgress } from '../../operations/contracts';
 import type { JobExecution } from '../../operations/types';
 import {
@@ -8,7 +9,7 @@ import type { JobHandlerContext } from '../context';
 import { createModelDownloadProgressReporter } from '../model-download-progress';
 import { toErrorMessage } from '../../infrastructure/errors';
 import { resolveAndPersistTtsPlaybackPlan } from './plan';
-import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS, generateExplicitTtsPlaybackSegments } from './segment-generation';
+import { generateExplicitTtsPlaybackSegments } from './segment-generation';
 import { ttsPlaybackRequestSchema } from './schemas';
 import { consumeTtsSynthesisUsage } from '../compute-limit-broker';
 import { createDocumentAudioReporter } from '../../storage/audio-usage';

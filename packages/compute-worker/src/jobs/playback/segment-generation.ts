@@ -16,7 +16,7 @@ import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from '@openreader/tts
 import { prepareKokoro, synthesizeKokoro } from '../../inference/kokoro/engine';
 import { runWhisperAlignmentFromAudioBuffer } from '../../inference/runtime';
 import { mapWordsToSentenceOffsets } from '../../inference/whisper/timestamps';
-import { getComputeTimeoutConfig, withTimeout } from '../../infrastructure/config';
+import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS, getComputeTimeoutConfig, withTimeout } from '../../infrastructure/config';
 import { isPreconditionFailed } from '../../infrastructure/storage';
 import type { TtsPlaybackStorage } from '../../playback/storage';
 import type { JobAttempt } from '../../operations/types';
@@ -43,7 +43,6 @@ const PROVIDER_FAILURE_SEGMENT_LIMIT = 3;
 const TTS_SYNTHESIS_PIPELINE_DEPTH = 3;
 const GENERATION_LEASE_MIN_MS = 60_000;
 const GENERATION_LEASE_GRACE_MS = 30_000;
-export const DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS = 120_000;
 
 function generationLeaseDurationMs(synthesisTimeoutMs: number): number {
   return Math.max(GENERATION_LEASE_MIN_MS, synthesisTimeoutMs + GENERATION_LEASE_GRACE_MS);

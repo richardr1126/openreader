@@ -824,9 +824,10 @@ describe('server-state architecture', () => {
 
     expect(playbackStorage).toContain('leaseOwnerId?: string | null;');
     expect(playbackStorage).toContain('leaseUpdatedAt?: number | null;');
+    expect(playbackStorage).toContain('leaseExpiresAt?: number | null;');
     expect(workerHandlers).toContain("persistSegmentMetadata(segment, 'generating'");
     expect(workerHandlers).toContain('isFreshForeignLease');
-    expect(workerHandlers).toContain('leaseStaleMs');
+    expect(workerHandlers).toContain('now < sidecar.leaseExpiresAt');
     expect(workerHandlers).toMatch(/forceDocumentExtent\s*\? plannedSegments/);
     expect(workerHandlers.indexOf('if (forceDocumentExtent)')).toBeLessThan(
       workerHandlers.indexOf('if (planOrdinal < generationFloorForCursor(cursor.cursorOrdinal))'),
