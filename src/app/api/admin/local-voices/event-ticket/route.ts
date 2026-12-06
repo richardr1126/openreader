@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminContext } from '@/lib/server/auth/admin';
 import { getComputeWorkerClient } from '@/lib/server/compute-worker/client';
-import { proxyOperationEvents } from '@/lib/server/compute-worker/operation-events-proxy';
+import { operationEventTicketResponse } from '@/lib/server/compute-worker/operation-event-ticket';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,5 +15,5 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!operation || operation.subject.kind !== 'model_download') {
     return NextResponse.json({ error: 'Model download not found' }, { status: 404 });
   }
-  return proxyOperationEvents({ request, opId, streamErrorMessage: 'Unable to stream the model download' });
+  return operationEventTicketResponse(opId);
 }

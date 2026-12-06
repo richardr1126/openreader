@@ -19,10 +19,8 @@ import { mergeDocumentSettings } from '@/lib/shared/document-settings';
 import type { ReadingPosition } from '@/lib/shared/reading-position';
 import {
   createOrReuseCurrentPdfParseOperation,
-  fetchPdfParseOperation,
-  isPdfParseOperationForDocument,
 } from '@/lib/server/pdf-parse/operation';
-import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
+import { recordPinnedPdfLayoutReplacement, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import {
   isCurrentPdfParseOperationAuthoritative,
 } from '@/lib/server/pdf-parse/snapshot';
@@ -50,7 +48,6 @@ export type ReaderBootstrapResolution = {
 };
 
 export type ReaderBootstrapResolveOptions = {
-  preparationOperationId?: string | null;
   retryPdf?: boolean;
   /** Report the parse without starting one. */
   observeOnly?: boolean;
@@ -94,31 +91,21 @@ export async function ensurePdfReady(
     documentId,
     namespace: null,
   };
-  const requestedOperationId = options.preparationOperationId?.trim();
-  if (requestedOperationId) {
-    const requestedOperation = await fetchPdfParseOperation(requestedOperationId);
-    if (
-      !requestedOperation
-      || !isPdfParseOperationForDocument(requestedOperation, input)
-    ) {
-      return {
-        result: {
-          status: 'error',
-          message: 'The requested PDF reparse operation is unavailable.',
-          retryable: false,
-        },
-      };
-    }
-    const requestedReadiness = resolvePdfOperationReadiness(requestedOperation);
-    if (requestedReadiness) return requestedReadiness;
-  }
+  // A redo pins the reader before queuing a replacement. Only follow the
+  // worker's canonical operation for that pinned layout, not caller input.
   const layoutScope = { documentId, storageUserId: scope.storageUserId };
   let resolved = await resolvePinnedPdfLayout(layoutScope);
   const failedResult = resolved.operation?.status === 'failed'
     ? resolvePdfOperationReadiness(resolved.operation)?.result
     : undefined;
-  const retryFailed = options.retryPdf && !options.observeOnly
+  const retryRequested = options.retryPdf && !options.observeOnly
     && failedResult?.status === 'error' && failedResult.retryable;
+  if (resolved.replacementPending && (retryRequested || (!resolved.artifact && !resolved.operation))) {
+    return { result: { status: 'error', message: 'A new PDF layout redo is already starting. Try again shortly.', retryable: true } };
+  }
+  const retryFailed = retryRequested && !resolved.replacementPending;
+  const replacement = retryFailed ? resolved.replacement : undefined;
+  const forceToken = replacement ? `retry:${replacement.operationId}` : undefined;
   if (retryFailed || (!resolved.artifact && !resolved.operation)) {
     if (options.observeOnly) {
       return { result: { status: 'error', message: 'PDF preparation has not started.', retryable: true } };
@@ -128,14 +115,19 @@ export async function ensurePdfReady(
       const operation = await createAdmittedComputeOperation({
         policy: runtimeConfig.computeLimitPolicies,
         action: 'pdf_layout',
-        requestKey: `${documentId}:${scope.documentVersion}:current`,
+        requestKey: `${documentId}:${scope.documentVersion}:${forceToken ?? 'current'}`,
         subject: {
           userId: scope.userId,
           isAnonymous: scope.isAnonymousUser,
         },
-        create: () => createOrReuseCurrentPdfParseOperation(input),
+        create: () => createOrReuseCurrentPdfParseOperation({ ...input, ...(forceToken ? { forceToken } : {}) }),
       });
-      resolved = operation.status === 'succeeded'
+      const recorded = !replacement || await recordPinnedPdfLayoutReplacement(
+        layoutScope, resolved.currentParserVersion, operation.opId, {
+          failedOperationId: replacement.operationId, previousParserVersion: replacement.parserVersion,
+        },
+      );
+      resolved = !recorded || operation.status === 'succeeded'
         ? await resolvePinnedPdfLayout(layoutScope)
         : { ...resolved, artifact: null, operation };
     } catch (error) {
@@ -210,15 +202,6 @@ export async function resolveReaderBootstrapState(
 ): Promise<ReaderBootstrapResolution | Response> {
   const scope = await resolveSegmentDocumentScope(request, documentId);
   if (scope instanceof Response) return scope;
-  if (options.preparationOperationId && scope.readerType !== 'pdf') {
-    return {
-      result: {
-        status: 'error',
-        message: 'The requested preparation operation does not apply to this reader.',
-        retryable: false,
-      },
-    };
-  }
   let parsedPdfDocument: ParsedPdfDocument | null = null;
   let layoutUpdateAvailable = false;
   if (scope.readerType === 'pdf') {
@@ -328,13 +311,4 @@ export async function resolveReaderBootstrapState(
       payload,
     },
   };
-}
-
-export async function resolveReaderBootstrap(
-  request: NextRequest,
-  documentId: string,
-  options: ReaderBootstrapResolveOptions = {},
-): Promise<ReaderBootstrapResult | Response> {
-  const resolution = await resolveReaderBootstrapState(request, documentId, options);
-  return resolution instanceof Response ? resolution : resolution.result;
 }

@@ -111,7 +111,7 @@ describe('settings ownership', () => {
     expect(libraryImport).toContain('useEffect(() => cancel, [cancel])');
     expect(uploadDialog).toContain("id: 'library'");
     expect(uploadDialog).toContain('Browse server library');
-    expect(accountExport).toContain('sourceRef.current?.close()');
+    expect(accountExport).toContain('sourceRef.current?.()');
     expect(accountExport).toContain('useEffect(() => closeSource, [closeSource])');
   });
 

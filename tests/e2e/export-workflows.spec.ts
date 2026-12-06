@@ -82,7 +82,7 @@ test('downloads account data and an already-completed audiobook export', async (
   let bookDeleted = false;
   await page.route('**/api/v1/documents/*/audiobooks{,/**}', async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname.endsWith('/events') || url.pathname.includes('/files/')) {
+    if (url.pathname.endsWith('/event-ticket') || url.pathname.includes('/files/')) {
       await route.fallback();
       return;
     }
@@ -145,10 +145,18 @@ test('downloads account data and an already-completed audiobook export', async (
       },
     });
   });
-  await page.route('**/api/v1/documents/*/audiobooks/events?**', async (route) => {
-    const operationId = new URL(route.request().url()).searchParams.get('opId') ?? '';
+  await page.route('**/api/v1/documents/*/audiobooks/event-ticket?**', async (route) => {
+    const app = new URL(route.request().url());
+    const operationId = app.searchParams.get('opId') ?? '';
+    await route.fulfill({ json: { operationId, expiresAt: Date.now() + 60_000,
+      url: `https://worker.example/v1/operations/${encodeURIComponent(operationId)}/events?token=fixture`,
+    } });
+  });
+  await page.route('https://worker.example/v1/operations/*/events?**', async (route) => {
+    const operationId = new URL(route.request().url()).pathname.split('/').at(-2) ?? '';
+    const headers = { 'Access-Control-Allow-Origin': '*' };
     if (operationId === 'm4b-generation') {
-      await route.fulfill({ contentType: 'text/event-stream', body: `event: snapshot\ndata: ${JSON.stringify({
+      await route.fulfill({ headers, contentType: 'text/event-stream', body: `event: snapshot\ndata: ${JSON.stringify({
         snapshot: { opId: operationId, status: 'running', progress: { phase: 'checking_cache',
           completedCount: 0, skippedCount: 0, plannedCount: 35, completedThroughOrdinal: -1 } },
       })}\n\n` });
@@ -165,6 +173,7 @@ test('downloads account data and an already-completed audiobook export', async (
             completedSegments: 35, skippedSegments: 1, plannedSegments: 35 },
         },
       })}\n\n`,
+      headers,
       contentType: 'text/event-stream',
     });
   });
@@ -240,4 +249,54 @@ test('downloads account data and an already-completed audiobook export', async (
   await expect(voicePanel.getByRole('searchbox', { name: 'Search voices' })).toBeVisible();
   await voicePanel.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(voicePanel).toBeHidden();
+});
+
+test('reconnects to the same account export after live progress is lost', async ({ page }) => {
+  test.setTimeout(120_000);
+  await enterAnonymousLibrary(page);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Account', exact: true }).first().click();
+
+  let started: { artifactId: string; manifestHash: string; schemaVersion: number; operationId: string } | undefined;
+  let freshExports = 0;
+  let statusReads = 0;
+  await page.route('**/api/user/export', async route => {
+    const raw = route.request().postData();
+    if (!raw) {
+      freshExports += 1;
+      const response = await route.fetch();
+      started = await response.json();
+      expect(response.ok()).toBe(true);
+      expect(started?.artifactId).toBeTruthy();
+      const opId = started?.operationId ?? 'test-disconnected-export';
+      await route.fulfill({ response, json: { ...started, operationId: opId, status: 'running', downloadUrl: null } });
+      return;
+    }
+    statusReads += 1;
+    const reference = JSON.parse(raw);
+    expect(started).toBeDefined();
+    expect(reference).toEqual({
+      artifactId: started!.artifactId,
+      manifestHash: started!.manifestHash,
+      schemaVersion: started!.schemaVersion,
+    });
+    // The worker might finish this small export before the browser registers
+    // the interruption. For the first read only, keep the observed job active.
+    if (statusReads === 1) {
+      await route.fulfill({ json: { ...started, status: 'running', downloadUrl: null } });
+    } else {
+      await route.fallback();
+    }
+  });
+  await page.route('**/api/user/export/event-ticket?**', route => route.fulfill({
+    status: 403, json: { error: 'Test: stream temporarily unavailable' },
+  }), { times: 1 });
+
+  await page.getByText('Export My Data', { exact: true }).click();
+  await expect(page.getByText('Reconnect to export', { exact: true })).toBeVisible();
+  const download = page.waitForEvent('download', { timeout: 60_000 });
+  await page.getByText('Reconnect to export', { exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^openreader-data-[A-Za-z0-9_-]+\.zip$/);
+  expect(freshExports).toBe(1);
+  expect(statusReads).toBeGreaterThanOrEqual(2);
 });

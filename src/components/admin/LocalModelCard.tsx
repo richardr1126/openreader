@@ -36,6 +36,8 @@ export function LocalModelCard({
     installed,
     downloading,
     progress,
+    progressDisconnected,
+    reconnectProgress,
     failure: failed,
     start,
     cancel,
@@ -52,7 +54,7 @@ export function LocalModelCard({
   if (isPending) state = 'Checking…';
   else if (error) state = error.message;
   else if (downloading) {
-    state = progress
+    state = progressDisconnected ? 'Live progress disconnected' : progress
       ? `Downloading · ${formatBytes(progress.downloadedBytes)} of ${formatBytes(progress.totalBytes)}`
       : 'Starting the download…';
   } else if (installed) state = `Downloaded · ${formatBytes(totalBytes)}`;
@@ -83,6 +85,9 @@ export function LocalModelCard({
             <Button size="sm" variant="outline" disabled={busy || isPending || Boolean(error)} onClick={() => void start()}>
               {failed || installedBytes > 0 ? 'Resume download' : 'Download'}
             </Button>
+          )}
+          {progressDisconnected && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void reconnectProgress()}>Reconnect to progress</Button>
           )}
           {offered && !isDefault && (
             <InlineButton onClick={onSetDefault} disabled={providerBusy} className="text-xs text-soft no-underline hover:text-accent">

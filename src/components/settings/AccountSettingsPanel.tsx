@@ -107,7 +107,7 @@ function TtsUsageCard() {
 }
 
 function ExportDataTile() {
-  const { isExporting, startExport } = useAccountExport();
+  const { isExporting, canResumeExport, startExport } = useAccountExport();
   return (
     <ChoiceTile
       onClick={startExport}
@@ -120,7 +120,7 @@ function ExportDataTile() {
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-foreground">Export My Data</p>
         <p className="text-xs text-soft">
-          {isExporting ? 'Preparing ZIP…' : 'Download everything as a ZIP'}
+          {isExporting ? 'Preparing ZIP…' : canResumeExport ? 'Reconnect to export' : 'Download everything as a ZIP'}
         </p>
       </div>
     </ChoiceTile>

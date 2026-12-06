@@ -39,8 +39,8 @@ version or tag a release unless asked.
 - Keep the six authentication boundaries distinct:
   1. browser to Next.js: Better Auth session/cookie;
   2. Next.js to worker: `COMPUTE_WORKER_TOKEN`;
-  3. browser to worker audio and reader command stream: short-lived HMAC
-     playback token, signed differently for each;
+  3. client to worker audio, operation events and reader commands: short-lived
+     HMAC tickets signed for distinct purposes;
   4. worker to app broker: `COMPUTE_CREDENTIAL_BROKER_TOKEN`;
   5. desktop shell to Next.js: per-launch `DESKTOP_LAUNCH_TOKEN`, exchanged once
      at `POST /api/auth/desktop/session` for a boundary-1 session for the single
@@ -62,6 +62,7 @@ Normative architecture and history:
 
 - `knowledge-docs/PLAYBACK_ARCHITECTURE.md`
 - `knowledge-docs/READER_BOOTSTRAP.md`
+- `knowledge-docs/OPERATION_EVENT_STREAMS.md`
 - `knowledge-docs/PDF_LAYOUT.md`
 - `knowledge-docs/AUTHENTICATION.md`
 - `knowledge-docs/COMPUTE_LIMITS.md`

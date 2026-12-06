@@ -23,7 +23,7 @@ vi.mock('@/lib/server/compute-worker/client', () => ({
 
 import { DELETE, GET, POST } from '../../src/app/api/admin/local-voices/route';
 import { POST as CANCEL } from '../../src/app/api/admin/local-voices/cancel/route';
-import { GET as EVENTS } from '../../src/app/api/admin/local-voices/events/route';
+import { GET as EVENTS } from '../../src/app/api/admin/local-voices/event-ticket/route';
 
 const request = (path = '/api/admin/local-voices', method = 'GET') =>
   new NextRequest(`http://localhost:3003${path}`, { method });
@@ -71,7 +71,7 @@ describe('admin local voices routes', () => {
 
   test('streams only model download operations', async () => {
     mocks.client.getOperation.mockResolvedValue({ opId: 'op-2', subject: { kind: 'email_delivery', deliveryId: 'd' } });
-    expect((await EVENTS(request('/api/admin/local-voices/events?opId=op-2'))).status).toBe(404);
-    expect((await EVENTS(request('/api/admin/local-voices/events'))).status).toBe(400);
+    expect((await EVENTS(request('/api/admin/local-voices/event-ticket?opId=op-2'))).status).toBe(404);
+    expect((await EVENTS(request('/api/admin/local-voices/event-ticket'))).status).toBe(400);
   });
 });

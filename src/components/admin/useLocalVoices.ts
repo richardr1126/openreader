@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { queryKeys } from '@/lib/client/query-keys';
 
@@ -52,30 +53,37 @@ export function useLocalVoices({ enabled = true }: { enabled?: boolean } = {}) {
   const { data: status, error, isPending } = useQuery({ queryKey, queryFn: fetchStatus, enabled });
   const [operation, setOperation] = useState<Operation | null>(null);
   const [busy, setBusy] = useState(false);
-  const sourceRef = useRef<EventSource | null>(null);
+  const [progressDisconnected, setProgressDisconnected] = useState(false);
+  const sourceRef = useRef<(() => void) | null>(null);
 
   const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey }), [queryClient, queryKey]);
 
   const follow = useCallback((next: Operation) => {
     setOperation(next);
-    sourceRef.current?.close();
+    setProgressDisconnected(false);
+    sourceRef.current?.();
     sourceRef.current = null;
     if (!isActive(next)) return;
-    const source = new EventSource(`/api/admin/local-voices/events?opId=${encodeURIComponent(next.opId)}`);
-    sourceRef.current = source;
-    source.addEventListener('snapshot', (event) => {
-      const snapshot = (JSON.parse((event as MessageEvent<string>).data) as { snapshot?: Operation }).snapshot;
-      if (!snapshot) return;
-      setOperation(snapshot);
-      if (isActive(snapshot)) return;
-      source.close();
-      if (sourceRef.current === source) sourceRef.current = null;
-      void refresh();
+    const stop = subscribeOperationEvents(`/api/admin/local-voices/event-ticket?opId=${encodeURIComponent(next.opId)}`, {
+      operationId: next.opId,
+      onSnapshot: event => {
+        const snapshot = (JSON.parse(event.data) as { snapshot: Operation }).snapshot;
+        setOperation(snapshot);
+        if (!isActive(snapshot)) {
+          sourceRef.current = null;
+          void refresh();
+        }
+      },
+      onError: () => {
+        sourceRef.current = null;
+        setProgressDisconnected(true);
+        void refresh();
+      },
     });
-    // EventSource reconnects on its own with Last-Event-ID.
+    sourceRef.current = stop;
   }, [refresh]);
 
-  useEffect(() => () => sourceRef.current?.close(), []);
+  useEffect(() => () => sourceRef.current?.(), []);
 
   const start = useCallback(async () => {
     setBusy(true);
@@ -92,13 +100,32 @@ export function useLocalVoices({ enabled = true }: { enabled?: boolean } = {}) {
   // Pick up a download already under way: the last one started from here, or
   // one playback started (joining it gives it a progress stream).
   useEffect(() => {
-    if (!status || sourceRef.current) return;
+    if (!status || sourceRef.current || progressDisconnected) return;
+    if (operation && !isActive(operation) && isActive(status.operation)
+      && operation.opId === status.operation?.opId) return;
     // Joining a running download opens its progress stream.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isActive(status.operation)) follow(status.operation!);
     else if (status.downloading) void start();
     else if (status.operation && !operation) setOperation(status.operation);
-  }, [status, operation, follow, start]);
+  }, [status, operation, follow, start, progressDisconnected]);
+
+  const reconnectProgress = useCallback(async () => {
+    setBusy(true);
+    try {
+      const latest = await fetchStatus();
+      queryClient.setQueryData(queryKey, latest);
+      if (latest.operation) follow(latest.operation);
+      else {
+        setOperation(null);
+        setProgressDisconnected(false);
+      }
+    } catch {
+      toast.error('Could not reconnect to download progress.');
+    } finally {
+      setBusy(false);
+    }
+  }, [follow, queryClient, queryKey]);
 
   const cancel = useCallback(async () => {
     setBusy(true);
@@ -129,7 +156,8 @@ export function useLocalVoices({ enabled = true }: { enabled?: boolean } = {}) {
   const totalBytes = components.reduce((sum, c) => sum + c.totalBytes, 0);
   const installedBytes = components.reduce((sum, c) => sum + Math.min(c.installedBytes, c.totalBytes), 0);
   const installed = components.length > 0 && installedBytes === totalBytes;
-  const downloading = isActive(operation);
+  const currentOperation = progressDisconnected ? status?.operation : operation;
+  const downloading = isActive(currentOperation);
   return {
     status,
     error,
@@ -139,8 +167,10 @@ export function useLocalVoices({ enabled = true }: { enabled?: boolean } = {}) {
     installedBytes,
     installed,
     downloading,
-    progress: downloading ? operation?.progress : undefined,
-    failure: !downloading && !installed && operation?.status === 'failed' ? operation.error?.message : undefined,
+    progress: downloading ? currentOperation?.progress : undefined,
+    progressDisconnected: progressDisconnected && downloading,
+    reconnectProgress,
+    failure: !downloading && !installed && currentOperation?.status === 'failed' ? currentOperation.error?.message : undefined,
     start,
     cancel,
     remove,

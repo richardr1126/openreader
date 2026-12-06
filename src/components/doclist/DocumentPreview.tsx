@@ -236,40 +236,42 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
             return;
           }
 
-          closePreviewEvents = subscribeDocumentPreviewEvents(
-            doc.id,
-            { opId: status.opId },
-            {
-              onSnapshot: (snapshot) => {
+          const finishPreview = async (canReconnect: boolean) => {
+            if (cancelled) return;
+            closePreviewEvents?.();
+            closePreviewEvents = null;
+            let reconnected = false;
+            try {
+              const refreshed = await getDocumentPreviewStatus(doc.id, { signal: controller.signal });
+              if (cancelled) return;
+              if (refreshed.kind === 'ready') await applyReadyPreview(refreshed);
+              else if (canReconnect && refreshed.status !== 'failed' && refreshed.opId) {
+                watchPreview(refreshed.opId, false);
+                reconnected = true;
+              }
+            } catch {
+              // Fall back to the file icon.
+            } finally {
+              if (!cancelled && !reconnected) setIsGenerating(false);
+            }
+          };
+
+          const watchPreview = (opId: string, canReconnect: boolean) => {
+            closePreviewEvents = subscribeDocumentPreviewEvents(doc.id, { opId }, {
+              onSnapshot: snapshot => {
                 if (cancelled) return;
                 if (snapshot.status === 'failed') {
                   closePreviewEvents?.();
                   closePreviewEvents = null;
                   setIsGenerating(false);
-                  return;
+                } else if (snapshot.status === 'ready') {
+                  void finishPreview(false);
                 }
-                if (snapshot.status !== 'ready') return;
-
-                closePreviewEvents?.();
-                closePreviewEvents = null;
-                void (async () => {
-                  try {
-                    const refreshed = await getDocumentPreviewStatus(doc.id, { signal: controller.signal });
-                    if (cancelled) return;
-                    if (refreshed.kind === 'ready') {
-                      await applyReadyPreview(refreshed);
-                    }
-                  } catch {
-                    // fall back to icon
-                  } finally {
-                    if (!cancelled) {
-                      setIsGenerating(false);
-                    }
-                  }
-                })();
               },
-            },
-          );
+              onError: () => void finishPreview(canReconnect),
+            });
+          };
+          watchPreview(status.opId, true);
           keepGeneratingForEvents = true;
           return;
         }

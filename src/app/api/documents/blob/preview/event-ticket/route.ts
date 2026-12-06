@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getComputeWorkerClient } from '@/lib/server/compute-worker/client';
-import { proxyOperationEvents } from '@/lib/server/compute-worker/operation-events-proxy';
+import { operationEventTicketResponse } from '@/lib/server/compute-worker/operation-event-ticket';
 import { validatePreviewRequest } from '../utils';
 import { createRequestLogger } from '@/lib/server/logger';
 import { errorResponse } from '@/lib/server/errors/next-response';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-export const maxDuration = 300;
 
 export async function GET(req: NextRequest) {
   const { logger } = createRequestLogger({
-    route: '/api/documents/blob/preview/events',
+    route: '/api/documents/blob/preview/event-ticket',
     request: req,
   });
 
@@ -37,17 +36,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Operation does not belong to this preview' }, { status: 403 });
     }
 
-    return await proxyOperationEvents({
-      request: req,
-      opId,
-      streamErrorMessage: 'Failed to proxy preview event stream',
-    });
+    return operationEventTicketResponse(opId);
   } catch (error) {
     return errorResponse(error, {
       logger,
       event: 'documents.preview.events_failed',
-      msg: 'Failed to proxy document preview events',
-      apiErrorMessage: 'Failed to proxy document preview events',
+      msg: 'Failed to authorize document preview events',
+      apiErrorMessage: 'Failed to authorize document preview events',
       normalize: { code: 'DOCUMENTS_PREVIEW_EVENTS_FAILED', errorClass: 'upstream' },
     });
   }

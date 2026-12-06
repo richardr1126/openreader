@@ -1,150 +1,123 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { subscribeReaderBootstrap } from '@/lib/client/api/reader-bootstrap';
 
-type EventListener = (event: Event) => void;
-
-class MockMessageEvent extends Event {
-  constructor(type: string, readonly data: string) {
-    super(type);
-  }
-}
-
-class MockEventSource {
-  static readonly CLOSED = 2;
+class MockEventSource extends EventTarget {
   static instances: MockEventSource[] = [];
-
-  readyState = 0;
-
-  readonly listeners = new Map<string, EventListener[]>();
   closed = false;
-
   constructor(readonly url: string) {
+    super();
     MockEventSource.instances.push(this);
   }
-
-  addEventListener(type: string, listener: EventListener): void {
-    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  emit(snapshot: Record<string, unknown>, lastEventId = '') {
+    this.dispatchEvent(new MessageEvent('snapshot', { data: JSON.stringify({ snapshot }), lastEventId }));
   }
-
-  emit(type: string, payload: unknown): void {
-    const event = new MockMessageEvent(type, JSON.stringify(payload));
-    for (const listener of this.listeners.get(type) ?? []) listener(event);
-  }
-
-  fail(): void {
-    this.readyState = MockEventSource.CLOSED;
-    for (const listener of this.listeners.get('error') ?? []) listener(new Event('error'));
-  }
-
-  close(): void {
-    this.closed = true;
-    this.readyState = MockEventSource.CLOSED;
-  }
+  close() { this.closed = true; }
 }
 
-describe('reader bootstrap restart client', () => {
-  const originalFetch = global.fetch;
-  const originalEventSource = global.EventSource;
-  const originalMessageEvent = global.MessageEvent;
+const pending = (operationId: string) => ({
+  status: 'pending',
+  eventTicket: {
+    url: `https://worker.example/v1/operations/${operationId}/events?token=new`,
+    expiresAt: 100_000,
+    operationId,
+  },
+});
 
-  beforeEach(() => {
-    MockEventSource.instances = [];
-    global.EventSource = MockEventSource as unknown as typeof EventSource;
-    global.MessageEvent = MockMessageEvent as unknown as typeof MessageEvent;
-  });
+beforeEach(() => {
+  MockEventSource.instances = [];
+  vi.stubGlobal('EventSource', MockEventSource);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
-  afterEach(() => {
-    global.fetch = originalFetch;
-    global.EventSource = originalEventSource;
-    global.MessageEvent = originalMessageEvent;
-  });
+test('an explicit PDF reparse switches from direct parse progress to plan and completes through a short app read', async () => {
+  const progress = { kind: 'pdf-parse', phase: 'queued', pagesParsed: 0, totalPages: 0 };
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({ ...pending('parse-op'), progress }, { status: 202 }))
+    .mockResolvedValueOnce(Response.json(pending('plan-op'), { status: 202 }))
+    .mockResolvedValueOnce(Response.json({ status: 'ready', payload: {} }));
+  vi.stubGlobal('fetch', fetcher);
 
-  test('turns a layout redo into one aggregate restart stream', async () => {
-    global.fetch = vi.fn(async () => new Response(JSON.stringify({
-      deletedPlaybackObjects: 3,
-      invalidatedPlaybackSessions: 1,
-      deletedAudiobooks: 0,
-      layout: {
-        parseStatus: 'running',
-        parseProgress: {
-          phase: 'infer',
-          pagesParsed: 2,
-          totalPages: 5,
-        },
-        opId: 'parse-op',
-      },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
+  const onSnapshot = vi.fn();
+  const unsubscribe = subscribeReaderBootstrap('doc-1', onSnapshot);
+  await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+  const [parse] = MockEventSource.instances;
+  expect(fetcher).toHaveBeenCalledWith('/api/documents/doc-1/reader-bootstrap?watch=true',
+    expect.objectContaining({ method: 'POST' }));
+  expect(parse.url).toContain('https://worker.example/v1/operations/parse-op/events');
+  parse.emit({ opId: 'parse-op', status: 'running', progress: { phase: 'infer', pagesParsed: 1, totalPages: 2 } }, '12');
+  expect(onSnapshot).toHaveBeenLastCalledWith({ status: 'pending', progress: {
+    kind: 'pdf-parse', phase: 'parsing', pagesParsed: 1, totalPages: 2,
+  } });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  parse.emit({ opId: 'parse-op', status: 'succeeded' }, '13');
+  await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(2));
+  const plan = MockEventSource.instances[1];
+  expect(parse.closed).toBe(true);
+  expect(plan.url).toContain('/plan-op/events');
+  expect(plan.url).not.toContain('sinceEventId');
+  plan.emit({ opId: 'plan-op', status: 'succeeded' }, '2');
+  await vi.waitFor(() => expect(onSnapshot).toHaveBeenLastCalledWith({ status: 'ready', payload: {} }));
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(plan.closed).toBe(true);
+  unsubscribe();
+});
 
-    const { clearDocumentCache } = await import('@/lib/client/api/storage');
-    const { subscribeReaderBootstrap } = await import('@/lib/client/api/reader-bootstrap');
-    const restart = (await clearDocumentCache('doc-1', { layout: 'redo' })).layoutRestart!;
-    expect(JSON.parse(String((global.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body)))
-      .toEqual({ documentId: 'doc-1', layout: 'redo' });
+test('reconnects on the worker with a fresh ticket and the last ID for this operation only', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(async () => Response.json(pending('parse-op'), { status: 202 }));
+  vi.stubGlobal('fetch', fetcher);
+  const onSnapshot = vi.fn();
+  const unsubscribe = subscribeReaderBootstrap('doc', onSnapshot);
+  await vi.advanceTimersByTimeAsync(0);
+  const first = MockEventSource.instances[0];
+  first.emit({ opId: 'other', status: 'running' }, '90');
+  first.emit({ opId: 'parse-op', status: 'running' }, '8');
+  first.dispatchEvent(new Event('error'));
+  await vi.advanceTimersByTimeAsync(1000);
+  const second = MockEventSource.instances[1];
+  expect(first.closed).toBe(true);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(new URL(second.url).searchParams.get('sinceEventId')).toBe('8');
+  unsubscribe();
+  expect(second.closed).toBe(true);
+  await vi.advanceTimersByTimeAsync(100_000);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
 
-    expect(restart).toEqual({
-      operationId: 'parse-op',
-      progress: {
-        kind: 'pdf-parse',
-        phase: 'parsing',
-        pagesParsed: 2,
-        totalPages: 5,
-      },
-    });
+test('a terminal worker event cannot keep requesting an unchanged pending bootstrap', async () => {
+  const fetcher = vi.fn(async () => Response.json(pending('parse-op'), { status: 202 }));
+  vi.stubGlobal('fetch', fetcher);
+  const onSnapshot = vi.fn();
+  subscribeReaderBootstrap('doc', onSnapshot);
+  await vi.waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+  MockEventSource.instances[0].emit({ opId: 'parse-op', status: 'succeeded' });
+  await vi.waitFor(() => expect(onSnapshot).toHaveBeenLastCalledWith({
+    status: 'error', message: 'Reader preparation could not advance.', retryable: true,
+  }));
+  expect(MockEventSource.instances).toHaveLength(1);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
 
-    const snapshots: string[] = [];
-    const unsubscribe = subscribeReaderBootstrap('doc-1', (snapshot) => {
-      snapshots.push(snapshot.status);
-    }, { operationId: restart.operationId });
-    const source = MockEventSource.instances[0];
-    expect(source?.url).toBe(
-      '/api/documents/doc-1/reader-bootstrap/events?operationId=parse-op',
-    );
+test('repeated unchanged snapshots do not keep an interrupted stream reconnecting forever', async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(async () => Response.json(pending('parse-op'), { status: 202 }));
+  vi.stubGlobal('fetch', fetcher);
+  const onSnapshot = vi.fn();
+  const unsubscribe = subscribeReaderBootstrap('doc', onSnapshot);
+  await vi.advanceTimersByTimeAsync(0);
 
-    source?.emit('snapshot', { status: 'pending', progress: restart.progress });
-    source?.emit('snapshot', { status: 'ready', payload: {} });
-    expect(snapshots).toEqual(['pending', 'ready']);
-    expect(source?.closed).toBe(true);
-
-    unsubscribe();
-  });
-
-  test('reopens a stream the browser closed and settles after repeated failures', async () => {
-    vi.useFakeTimers();
-    try {
-      const { subscribeReaderBootstrap } = await import('@/lib/client/api/reader-bootstrap');
-      const snapshots: unknown[] = [];
-      const unsubscribe = subscribeReaderBootstrap('doc-1', (snapshot) => {
-        snapshots.push(snapshot);
-      });
-
-      // A non-200 reconnect (an upstream 502) closes the browser's source.
-      MockEventSource.instances[0]?.fail();
-      await vi.advanceTimersByTimeAsync(2_000);
-      expect(MockEventSource.instances).toHaveLength(2);
-      MockEventSource.instances[1]?.emit('snapshot', { status: 'ready', payload: {} });
-      expect(snapshots).toEqual([{ status: 'ready', payload: {} }]);
-      unsubscribe();
-
-      snapshots.length = 0;
-      MockEventSource.instances = [];
-      const stop = subscribeReaderBootstrap('doc-2', (snapshot) => {
-        snapshots.push(snapshot);
-      });
-      for (let attempt = 0; attempt < 6; attempt += 1) {
-        MockEventSource.instances.at(-1)?.fail();
-        await vi.advanceTimersByTimeAsync(2_000);
-      }
-      expect(MockEventSource.instances).toHaveLength(6);
-      expect(snapshots).toEqual([{
-        status: 'error',
-        message: 'Lost connection while preparing the reader.',
-        retryable: true,
-      }]);
-      stop();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+  for (const [index, wait] of [1_000, 2_000, 4_000, 8_000, 8_000, 0].entries()) {
+    const connection = MockEventSource.instances[index];
+    connection.emit({ opId: 'parse-op', status: 'running' }, '8');
+    connection.dispatchEvent(new Event('error'));
+    expect(connection.closed).toBe(true);
+    await vi.advanceTimersByTimeAsync(wait);
+  }
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(fetcher).toHaveBeenCalledTimes(6);
+  expect(onSnapshot.mock.lastCall?.[0]).toMatchObject({ status: 'error', retryable: true });
+  unsubscribe();
 });

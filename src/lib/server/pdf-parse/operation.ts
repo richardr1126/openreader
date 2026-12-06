@@ -41,19 +41,3 @@ export async function createOrReuseCurrentPdfParseOperation(input: {
     input.forceToken,
   ));
 }
-
-export async function fetchPdfParseOperation(opId: string): Promise<ComputeOperation<PdfLayoutResult> | null> {
-  return getComputeWorkerClient().getOperation<PdfLayoutResult>(opId);
-}
-
-export function isPdfParseOperationForDocument(
-  state: ComputeOperation<PdfLayoutResult>,
-  input: {
-    documentId: string;
-    namespace: string | null;
-  },
-): boolean {
-  return state.subject.kind === 'pdf_layout'
-    && state.subject.documentId === input.documentId
-    && state.subject.namespace === input.namespace;
-}

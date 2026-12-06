@@ -456,25 +456,6 @@ export class ComputeWorkerClient {
     }
   }
 
-  async openOperationEvents(opId: string, input?: {
-    sinceEventId?: string | null;
-    lastEventId?: string | null;
-    signal?: AbortSignal;
-  }): Promise<Response> {
-    const url = new URL(`${this.baseUrl}/v1/operations/${encodeURIComponent(opId)}/events`);
-    if (input?.sinceEventId) url.searchParams.set('sinceEventId', input.sinceEventId);
-    return fetch(url, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        Accept: 'text/event-stream',
-        ...(input?.lastEventId ? { 'Last-Event-ID': input.lastEventId } : {}),
-      },
-      cache: 'no-store',
-      signal: input?.signal,
-    });
-  }
-
   /** One open tab's answer to the question it was asked. */
   async answerReaderQuery(userKey: string, queryId: string, answer: ReaderAnswer): Promise<void> {
     await this.requestJson('PUT', `/v1/reader-presence/${userKey}/answers/${encodeURIComponent(queryId)}`, answer);

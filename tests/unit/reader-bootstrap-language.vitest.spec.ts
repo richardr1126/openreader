@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { resolveReaderBootstrapState } from '@/lib/server/reader/bootstrap';
 import type { ParsedPdfDocument } from '@/types/parsed-pdf';
 
+import { ComputeAdmissionLimitedError } from '@/lib/server/compute-limits/run-admitted';
+
 const mocks = vi.hoisted(() => ({
   limit: vi.fn(), set: vi.fn(), playback: vi.fn(), pdf: vi.fn(), object: vi.fn(), scope: vi.fn(),
-  createPdf: vi.fn(),
+  createPdf: vi.fn(), recordReplacement: vi.fn(),
 }));
 vi.mock('@openreader/database', () => ({ db: {
   select: () => ({ from: () => ({ where: () => ({ limit: mocks.limit }) }) }),
@@ -18,7 +20,7 @@ vi.mock('@/lib/server/tts/segments-auth', () => ({
 vi.mock('@/lib/server/pdf-parse/operation', () => ({
   createOrReuseCurrentPdfParseOperation: mocks.createPdf,
 }));
-vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({ resolvePinnedPdfLayout: mocks.pdf }));
+vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({ resolvePinnedPdfLayout: mocks.pdf, recordPinnedPdfLayoutReplacement: mocks.recordReplacement }));
 vi.mock('@/lib/server/compute-limits/run-admitted', () => ({
   createAdmittedComputeOperation: ({ create }: { create: () => Promise<unknown> }) => create(),
   ComputeAdmissionLimitedError: class extends Error {},
@@ -58,6 +60,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.pdf.mockResolvedValue({ artifact: { objectKey: 'parsed/book.json' }, operation: null });
   mocks.object.mockResolvedValue({ Body: { transformToString: async () => JSON.stringify(parsed([turkish])) } });
+  mocks.recordReplacement.mockResolvedValue(true);
   mocks.playback.mockResolvedValue({ plan: {}, playback: {} });
   mocks.set.mockReturnValue({ where: async () => undefined });
 });
@@ -85,6 +88,40 @@ describe('document language in reader bootstrap', () => {
       result: { status: 'error', retryable: false, message: expect.stringContaining('Upload an unlocked copy') },
     });
     expect(mocks.createPdf).toHaveBeenCalledOnce();
+  });
+
+  test('a failed redo survives admission refusal and retries a forced replacement, not the base layout', async () => {
+    rows();
+    const operation = { opId: 'redo-failed', status: 'failed', error: { code: 'WORKER_ORPHANED_OP' } };
+    mocks.pdf.mockResolvedValue({ artifact: { objectKey: 'old-layout.json' }, operation, currentParserVersion: 'parser@3',
+      replacement: { operationId: operation.opId, parserVersion: 'parser@2' } });
+    mocks.createPdf.mockRejectedValueOnce(new ComputeAdmissionLimitedError(1_000))
+      .mockResolvedValueOnce({ opId: 'redo-retry', status: 'queued' });
+    await expect(resolveReaderBootstrapState(request, 'book', { retryPdf: true })).resolves.toMatchObject({
+      result: { status: 'error', retryable: true, message: expect.stringContaining('rate limited') },
+    });
+    expect(mocks.recordReplacement).not.toHaveBeenCalled();
+    await expect(resolveReaderBootstrapState(request, 'book', { retryPdf: true })).resolves.toMatchObject({
+      result: { status: 'pending' }, operationId: 'redo-retry',
+    });
+    expect(mocks.createPdf).toHaveBeenLastCalledWith({ documentId: 'book', namespace: null, forceToken: 'retry:redo-failed' });
+    expect(mocks.recordReplacement).toHaveBeenCalledExactlyOnceWith(
+      { documentId: 'book', storageUserId: 'owner' }, 'parser@3', 'redo-retry', { failedOperationId: 'redo-failed', previousParserVersion: 'parser@2' },
+    );
+  });
+
+  test('retry does not start another parse while an explicit redo is being admitted', async () => {
+    rows();
+    mocks.pdf.mockResolvedValue({
+      artifact: { objectKey: 'old-layout.json' }, replacementPending: true,
+      operation: { opId: 'redo-failed', status: 'failed', error: { code: 'WORKER_ORPHANED_OP' } },
+      replacement: { operationId: 'redo-failed', parserVersion: 'parser@2' },
+    });
+    await expect(resolveReaderBootstrapState(request, 'book', { retryPdf: true })).resolves.toMatchObject({
+      result: { status: 'error', retryable: true, message: expect.stringContaining('already starting') },
+    });
+    expect(mocks.createPdf).not.toHaveBeenCalled();
+    expect(mocks.recordReplacement).not.toHaveBeenCalled();
   });
 
   test('detects a PDF without metadata before planning, returns it, and persists it', async () => {

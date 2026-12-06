@@ -185,7 +185,7 @@ export async function POST(request: NextRequest) {
       operation,
       ...(prepared ? { sessionInstanceId: prepared.sessionInstanceId } : {}),
       timelineUrl: `/api/tts/stream/${encodeURIComponent(sessionId)}/timeline`,
-      eventsUrl: `/api/tts/stream/${encodeURIComponent(sessionId)}/events`,
+      eventTicketUrl: `/api/tts/stream/${encodeURIComponent(sessionId)}/event-ticket`,
       seekLayoutUrl: parsed.planId
         ? `/api/tts/playback/plans/${encodeURIComponent(parsed.planId)}/seek-layout?sessionId=${encodeURIComponent(sessionId)}`
         : '',

@@ -51,6 +51,11 @@ export interface PdfLayoutPin {
   parserVersion?: string;
   /** The newer version the reader chose "Not now" for. */
   dismissedParserVersion?: string;
+  /** Server-owned operation for a forced replacement of this pin. */
+  replacementOperationId?: string;
+  /** Identifies the most recent explicit redo request while admission is in flight. */
+  replacementRequestId?: string;
+  replacementRequestExpiresAtMs?: number;
 }
 
 export interface DocumentVoiceOverride {

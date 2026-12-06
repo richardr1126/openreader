@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { deleteDocumentAudiobookRequests } from '@/lib/server/audiobooks/audiobooks';
 import { ComputeAdmissionLimitedError, createAdmittedComputeOperation } from '@/lib/server/compute-limits/run-admitted';
 import { createOrReuseCurrentPdfParseOperation } from '@/lib/server/pdf-parse/operation';
-import { pinCurrentPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
+import { abandonPinnedPdfLayoutReplacement, beginPinnedPdfLayoutReplacement, pinCurrentPdfLayout, recordPinnedPdfLayoutReplacement, resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import { pdfParseSnapshotFromWorkerState } from '@/lib/server/pdf-parse/snapshot';
 import { getResolvedRuntimeConfig } from '@/lib/server/runtime-config';
 import { resolveSegmentDocumentScope } from '@/lib/server/tts/segments-auth';
@@ -124,18 +124,33 @@ async function changePdfLayout(
   action: 'update' | 'redo',
   scope: { userId: string; storageUserId: string; isAnonymousUser: boolean },
 ) {
-  await pinCurrentPdfLayout({ documentId, storageUserId: scope.storageUserId });
-  if (action === 'update') return null;
+  const layoutScope = { documentId, storageUserId: scope.storageUserId };
+  if (action === 'update') {
+    await pinCurrentPdfLayout(layoutScope);
+    return null;
+  }
   const runtimeConfig = await getResolvedRuntimeConfig();
   // A fresh token keeps the worker from reusing the parse that wrote the
-  // current layout.
-  const replaceToken = action === 'redo' ? randomUUID() : undefined;
-  const operation = await createAdmittedComputeOperation({
-    policy: runtimeConfig.computeLimitPolicies,
-    action: 'pdf_layout',
-    requestKey: `${documentId}:${replaceToken ? `replace:${replaceToken}` : 'current'}`,
-    subject: { userId: scope.userId, isAnonymous: scope.isAnonymousUser },
-    create: () => createOrReuseCurrentPdfParseOperation({ documentId, namespace: null, forceToken: replaceToken }),
-  });
-  return pdfParseSnapshotFromWorkerState(operation);
+  // current layout. Claim it before admission so concurrent redos cannot
+  // publish from old requests to this reader's pin.
+  const replaceToken = randomUUID();
+  const parserVersion = await beginPinnedPdfLayoutReplacement(layoutScope, replaceToken);
+  try {
+    const operation = await createAdmittedComputeOperation({
+      policy: runtimeConfig.computeLimitPolicies,
+      action: 'pdf_layout',
+      requestKey: `${documentId}:replace:${replaceToken}`,
+      subject: {
+        userId: scope.userId,
+        isAnonymous: scope.isAnonymousUser,
+      },
+      create: () => createOrReuseCurrentPdfParseOperation({ documentId, namespace: null, forceToken: replaceToken }),
+    });
+    const recorded = await recordPinnedPdfLayoutReplacement(layoutScope, parserVersion, operation.opId, { requestId: replaceToken });
+    const current = recorded ? operation : (await resolvePinnedPdfLayout(layoutScope)).operation;
+    return current ? pdfParseSnapshotFromWorkerState(current) : null;
+  } catch (error) {
+    await abandonPinnedPdfLayoutReplacement(layoutScope, replaceToken);
+    throw error;
+  }
 }

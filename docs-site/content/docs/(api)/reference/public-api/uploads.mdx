@@ -41,7 +41,7 @@ The compute worker converts DOCX to PDF. Without a worker, the request returns `
 
 Until conversion finishes, creation returns **`202` with an upload resource** rather than a document.
 
-1. Read progress from `statusUrl`, or follow SSE snapshots at `eventsUrl`.
+1. Get a ticket from `eventTicketUrl` and [follow the worker stream](#live-progress).
 2. Read `statusUrl` once conversion completes. That read verifies and registers the PDF and returns it as `document`.
 
 Conversion continues with the tab closed, but registration still needs the status read. A failed upload includes an error message.
@@ -54,3 +54,15 @@ Conversion continues with the tab closed, but registration still needs the statu
 | `failed` | `error` explains why |
 
 A compute limit or worker outage does not fail registration; the document parses later. A converted DOCX's file URL serves the PDF.
+
+## Live progress
+
+Call `GET /api/v1/uploads/{uploadId}/event-ticket?opId=...` with `documents:read`.
+It returns `{ url, expiresAt, operationId }`. Open `url` directly as SSE without
+forwarding your OAuth token or cookies. The signed URL is private and must be opened
+before `expiresAt` (Unix milliseconds). The worker sends a current `snapshot` and
+then updates. Stop on `succeeded` or `failed`.
+
+If the connection closes before a terminal snapshot, get a new ticket and append
+`sinceEventId` with the last SSE event ID you received for that same operation.
+The old `/events` route and `eventsUrl` field are no longer served.

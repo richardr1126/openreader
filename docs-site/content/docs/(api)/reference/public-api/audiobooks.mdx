@@ -22,7 +22,11 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ### Follow it
 
-Read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` until `downloadUrl` is present. If generation stops (see [Progress](#progress)), POST again to resume.
+Follow [live job progress](#progress) for active generation and file assembly operations. Read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` when an operation settles to get the next operation or `downloadUrl`. A `downloadUrl` means the file is ready.
+
+- **Waiting for capacity.** If the response includes `retryAfterMs`, wait at least that long before the next status read. Do this even if another operation is active, for example when chapter assembly is waiting but book generation is still running. For `preparing` or `waiting` without an operation or a retry delay, read the status after a short wait.
+- **Restarting a whole book.** If a whole-book request stays `idle` without an active operation or retry delay, repeat the original POST with the same settings and `audio:generate`. Use the same POST to resume stopped generation or retry after resolving the reported issue.
+- **Downloading a chapter.** Chapter requests never generate audio. If the chapter has no settled audio, start or follow a whole-book request with matching voice and generation settings. Recheck `GET /api/v1/documents/{id}/audiobooks/{chapterAudiobookId}` using the ID returned by the POST that selected the chapter. Recheck while the book is still generating, after chapter progress or the supplied retry delay, so assembly can start as soon as that chapter's audio settles. Follow the chapter's assembly operation once it appears. You don't have to wait for the full book.
 
 </Step>
 <Step>
@@ -57,13 +61,17 @@ A disabled or unknown provider, or a voice it does not list, returns `400`. A pr
 - Signed-in whole-book requests continue after the tab closes. Guest requests advance only on the guest's own requests.
 - Only a caller with `audio:generate` advances a request by reading it. With `documents:read` alone, reading and lookup only observe.
 - An unparsed PDF returns `409 DOCUMENT_PREPARING` with `retryAfterMs`. A POST starts the parse.
-- Work held back by admission limits reports `waiting` and can recover on a later read.
+- When admission limits hold a job back, you may see `preparing` for plan preparation, `idle` for audio generation, or `waiting` for audiobook assembly. Wait at least the supplied `retryAfterMs` before rechecking the affected job, even if a different operation is active.
 - Usage-limited, failed or interrupted generation needs a new POST to resume.
 - If the provider fails several segments in a row, generation stops with `PROVIDER_UNAVAILABLE` or `PROVIDER_REJECTED` in `generation.issue`. POST again once it is back.
 
 A request stays addressable for **seven days** after its last POST, and until it has finished or been cancelled. After that GET returns `404`, but the audio and file remain: a new POST with the same settings finds them.
 
-The specification also covers operation SSE streams, which last up to 300 seconds. Reconnect as needed, or poll.
+Use each active generation or artifact operation ID to call
+`GET /api/v1/documents/{id}/audiobooks/event-ticket?opId=...` with `documents:read`.
+Open the returned `url` on the worker without forwarding your OAuth token or cookies.
+Use the same [ticket and reconnect rules as uploads](./uploads#live-progress); worker
+connections last at most five minutes. The old audiobook `/events` route is retired.
 
 ## List
 

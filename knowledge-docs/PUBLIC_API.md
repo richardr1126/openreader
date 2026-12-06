@@ -69,7 +69,7 @@ All under `/api/v1`:
 | `POST /uploads` | Prepare an upload and get its transfer URL |
 | `PUT /uploads/{uploadId}/file` | Transfer bytes in proxy storage mode |
 | `GET /uploads/{uploadId}` | Conversion status; registers the canonical document when done |
-| `GET /uploads/{uploadId}/events?opId=` | Observe the upload's conversion |
+| `GET /uploads/{uploadId}/event-ticket?opId=` | Authorize a direct worker stream for conversion |
 | `GET /providers` | Enabled providers and their allowed models |
 | `GET /voices` | Voices for a provider and model, with stable IDs |
 | `POST /speech` | Speak up to 2,000 characters as `audio/mpeg` (`audio:generate`) |
@@ -77,7 +77,7 @@ All under `/api/v1`:
 | `GET`, `DELETE /documents/{id}/audiobooks/{audiobookId}` | Status, progress and links; delete the request and file |
 | `POST /documents/{id}/audiobooks/{audiobookId}/cancel` | Stop generation |
 | `POST /documents/{id}/audiobooks/lookup` | State of given settings, creating nothing (web app) |
-| `GET /documents/{id}/audiobooks/events?opId=` | Live progress for one of its operations |
+| `GET /documents/{id}/audiobooks/event-ticket?opId=` | Authorize a direct worker stream for one operation |
 | `GET /documents/{id}/audiobooks/files/{artifactId}` | Download the finished file |
 | `GET`, `POST`, `DELETE /folders` | List, create, or remove all folders (keeping documents) |
 | `PATCH`, `DELETE /folders/{id}` | Rename or delete a folder |
@@ -118,8 +118,9 @@ Conventions:
   uploads are rejected, and the size is rechecked at every finalize.
 - **DOCX conversion has an upload resource**, because document IDs are SHA-256
   addresses and a DOCX's ID is unknown until the worker produces its PDF.
-  Creation returns `202` with the upload status and events URLs; a later status
-  read verifies and registers the PDF and returns the canonical document.
+  Creation returns `202` with the upload status URL and `eventTicketUrl`. Read
+  the ticket to connect to the returned worker `url`; after streaming, read
+  the upload status to register the PDF and get the canonical document.
   Existing conversions are reused without new admission, and conversion events
   require ownership of the upload, not of matching content. A missing worker
   returns 503.
@@ -379,3 +380,5 @@ Confirm nothing in use still calls it, including shipped desktop builds and any
 native client. Audiobook and document changes share code with the reader, such as plan
 preparation, and must not alter session identity, cached audio reuse or any
 other playback invariant.
+
+Public operation tickets and reconnects follow [Direct worker operation events](OPERATION_EVENT_STREAMS.md).

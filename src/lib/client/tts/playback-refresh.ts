@@ -143,21 +143,32 @@ export function createPlaybackTimelineLoader<T>(input: {
 }
 /** Retarget operation-scoped SSE on the existing cursor heartbeat, without polling. */
 export function createPlaybackOperationSubscription<T>(input: {
-  subscribe: (operationId: string, onSnapshot: (snapshot: T) => void) => () => void;
+  subscribe: (operationId: string, onSnapshot: (snapshot: T) => void, onError: () => void) => () => void;
   onSnapshot: (snapshot: T, operationId: string) => void;
+  onError?: () => void;
 }) {
   let current: string | null = null;
   let unsubscribe: (() => void) | null = null;
   let stopped = false;
+  let retriedOperation: string | null = null;
+  let subscriptionEpoch = 0;
   return {
     update(operationId: string | null) {
       if (stopped || current === operationId) return;
       unsubscribe?.();
       unsubscribe = null;
       current = operationId;
+      const epoch = ++subscriptionEpoch;
       if (operationId) {
         unsubscribe = input.subscribe(operationId, (snapshot) => {
-          if (!stopped && current === operationId) input.onSnapshot(snapshot, operationId);
+          if (!stopped && current === operationId && epoch === subscriptionEpoch) input.onSnapshot(snapshot, operationId);
+        }, () => {
+          if (stopped || current !== operationId || epoch !== subscriptionEpoch) return;
+          input.onError?.();
+          if (retriedOperation === operationId) return;
+          // Give the existing cursor update one chance to reconnect this job.
+          retriedOperation = operationId;
+          current = null;
         });
       }
     },

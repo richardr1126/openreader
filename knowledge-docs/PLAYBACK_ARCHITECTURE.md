@@ -65,15 +65,15 @@ credential broker, keeps it in memory for the generation job, and never reads
 [Browser client] --HTTP--> [Next.js API routes] --HTTP--> [Compute worker]
   <audio> element             auth + control plane      Fastify routes
   projection loop             presigned URLs            JetStream KV/streams
-  scrubber/seek               bounded SSE proxies       S3 artifacts
+  scrubber/seek               operation tickets         S3 artifacts
 ```
 
 The Next.js app is not the durable media worker. It remains the authenticated
 control plane for browser-owned requests: it validates users, resolves document
 and storage scope, applies quota/rate policy, mints signed worker/public object
-URLs, creates or resolves worker jobs, and returns short snapshots. Bounded SSE
-proxies are acceptable because the browser reconnects with event ids and the
-worker owns the long-lived stream source.
+URLs, creates or resolves worker jobs, and returns short snapshots. The client
+opens operation SSE directly on the worker after obtaining a scoped ticket.
+[Direct worker operation events](OPERATION_EVENT_STREAMS.md) defines reconnects.
 
 The compute worker owns durable playback state, artifact layout, generation and
 stream construction, and every long-running derived-media job: audiobook
@@ -101,12 +101,12 @@ Next route ownership:
   `S3_PUBLIC_ENDPOINT`, or the self-hosted proxy). There are no fallback byte
   proxies, which would buffer bodies inside Vercel functions.
 - Browser upload progress comes from the direct object-storage transfer itself;
-  worker-owned DOCX conversion progress comes from the existing authenticated
-  operation SSE proxy. These phases feed one client upload lifecycle rather than
+  worker-owned DOCX conversion progress comes from the direct
+  worker operation stream. These phases feed one client upload lifecycle rather than
   polling or component-local progress reconstructions.
 - PDF parse and TTS playback generation are worker-owned jobs. Next creates or
-  resolves deterministic jobs, returns short snapshots, and proxies operation
-  SSE only as a bounded reconnectable stream. The parsed PDF reaches the reader
+  resolves deterministic jobs, returns short snapshots, and signs operation
+  tickets for a bounded, reconnectable direct worker stream. The parsed PDF reaches the reader
   inside the bootstrap payload.
 - Live playback audio uses the signed worker URL directly (boundary 3).
   Audiobook downloads use worker-owned export artifacts with same-origin

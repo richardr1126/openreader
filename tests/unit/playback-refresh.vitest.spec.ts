@@ -79,6 +79,26 @@ describe('playback read-model delivery under network delay', () => {
     expect(onSnapshot.mock.calls).toEqual([['initial timing', 'first'], ['new exact timing', 'refill']]);
   });
 
+  test('reopens a disconnected operation once on the existing cursor lifecycle', () => {
+    const resets: Array<() => void> = [];
+    const subscribe = vi.fn((_id: string, _onSnapshot: (snapshot: string) => void, onError: () => void) => {
+      resets.push(onError);
+      return vi.fn();
+    });
+    const onError = vi.fn();
+    const events = createPlaybackOperationSubscription({ subscribe, onError, onSnapshot: vi.fn() });
+    events.update('same-operation');
+    resets[0]();
+    events.update('same-operation');
+    resets[0]();
+    expect(onError).toHaveBeenCalledTimes(1);
+    resets[1]();
+    events.update('same-operation');
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    events.stop();
+  });
+
   test('shares slow timeline reads and fetches exact timing on the next refresh', async () => {
     const slow = deferred<string>();
     const session = { timelineUrl: '/timeline' };
