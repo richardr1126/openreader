@@ -38,10 +38,11 @@ let writes = Promise.resolve(), heartbeat, stopPreparing;
 let recovery, recoveryUsed = false, lastMediaTime = 0, pendingStartOrdinal, pendingStartOffset = 0;
 let scrubPositioning;
 let panel = null, panelEpoch = 0, speedUI, fullTimelineRequested = false, lastOverviewEvent = '';
-let lastFrameAt, lastFrameMediaTime, wakeSync, advancedAcrossFrameGap = false;
+let lastFrameAt, lastFrameMediaTime, wakeSync, boundaryWaitUntil, advancedAcrossFrameGap = false;
 const DISPLAY_GAP_MS = 1000;
 const ACTIVE_FRAME_MS = 250;
 const WAKE_PAINT_GRACE_MS = 1500;
+const BOUNDARY_TIMING_GRACE_MS = 1000;
 function announce(label, detail = '') {
   if (statusLabel.textContent !== label) statusLabel.textContent = label;
   if (statusDetail.textContent !== detail) statusDetail.textContent = detail;
@@ -191,9 +192,19 @@ function projectCurrentAudio(paint = true) {
   const hit = projectionAt(lastMediaTime);
   renderTimeline();
   if (hit.segment) {
-    // Provenance is outside the article even when highlight paint is waiting
-    // for fresh timings after display wake.
-    if (hit.segment.ordinal > mapping.lastOrdinal) { void pause('Finished'); return; }
+    if (hit.segment.ordinal > mapping.lastOrdinal) {
+      // An estimated last paragraph can put the audio clock past a boundary
+      // it has not reached. Let an outstanding read correct it, but do not
+      // paint or send a cursor for provenance, or wait indefinitely on a read.
+      const last = grid.segments.find(row => row.ordinal === mapping.lastOrdinal);
+      if (last?.durationSource === 'estimated' && refresh.isPending()) {
+        boundaryWaitUntil ??= performance.now() + BOUNDARY_TIMING_GRACE_MS;
+        if (performance.now() < boundaryWaitUntil) return;
+      }
+      void pause('Finished');
+      return;
+    }
+    boundaryWaitUntil = undefined;
     if (!paint) return;
     const changed = ordinal !== hit.segment.ordinal;
     ordinal = hit.segment.ordinal;
@@ -353,6 +364,7 @@ function seekToRow(target, offset = 0) {
   recovery?.abort();
   recovery = undefined;
   wakeSync = undefined;
+  boundaryWaitUntil = undefined;
   cancelAnimationFrame(raf);
   ordinal = target.ordinal;
   pendingStartOrdinal = target.ordinal;
@@ -432,6 +444,7 @@ async function pause(message = 'Paused', detail = '') {
   scrubPositioning?.abort();
   scrubPositioning = undefined;
   wakeSync = undefined;
+  boundaryWaitUntil = undefined;
   lastFrameAt = undefined;
   advancedAcrossFrameGap = false;
   recovery?.abort();
