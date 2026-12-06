@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { EXTENSION_RETURN_PATH } from '@/lib/shared/extension-consent';
 import { Analytics } from '@vercel/analytics/next';
 import {
@@ -18,10 +19,11 @@ function dropWithoutConsent<T>(event: T): T | null {
 export function ConsentAwareAnalytics() {
   const [enabled, setEnabled] = useState(false);
   const [ready, setReady] = useState(false);
+  const isExtensionReturn = usePathname() === EXTENSION_RETURN_PATH;
 
   useEffect(() => {
     const sync = () => {
-      setEnabled(window.location.pathname !== EXTENSION_RETURN_PATH && isAnalyticsAllowed(getConsentState()));
+      setEnabled(!isExtensionReturn && isAnalyticsAllowed(getConsentState()));
       setReady(true);
     };
 
@@ -33,8 +35,8 @@ export function ConsentAwareAnalytics() {
       window.removeEventListener(CONSENT_CHANGED_EVENT, sync);
       window.removeEventListener('storage', sync);
     };
-  }, []);
+  }, [isExtensionReturn]);
 
-  if (!ready || !enabled) return null;
+  if (isExtensionReturn || !ready || !enabled) return null;
   return <Analytics beforeSend={dropWithoutConsent} />;
 }

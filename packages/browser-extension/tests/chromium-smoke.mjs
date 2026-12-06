@@ -18,6 +18,7 @@ const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 manifest.host_permissions = ['http://127.0.0.1/*'];
 await writeFile(manifestPath, JSON.stringify(manifest));
 let grant = '', authorization, registrations = 0, captured, playback = 'paused', uploaded = 0;
+const registeredClients = new Set();
 const prose = 'The lighthouse stood at the edge of the valley. We walked slowly while the sun went down. '.repeat(10);
 const origin = () => 'http://127.0.0.1:' + server.address().port;
 const response = (res, body, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
@@ -39,11 +40,12 @@ const server = createServer(async (req, res) => {
     assert.deepEqual(body.redirect_uris, [callback]);
     assert.deepEqual(body.grant_types, ['authorization_code', 'refresh_token']);
     assert.deepEqual(body.resources, [resource]);
-    registrations++;
-    return response(res, { client_id: 'browser-fixture' }, 201);
+    const clientId = 'browser-fixture-' + ++registrations;
+    registeredClients.add(clientId);
+    return response(res, { client_id: clientId }, 201);
   }
   if (pathname === '/api/auth/oauth2/authorize') {
-    assert.equal(searchParams.get('client_id'), 'browser-fixture');
+    if (!registeredClients.has(searchParams.get('client_id'))) return response(res, { error: 'invalid_client' }, 400);
     assert.equal(searchParams.get('redirect_uri'), callback);
     assert.equal(searchParams.get('resource'), resource);
     assert.equal(searchParams.get('code_challenge_method'), 'S256');
@@ -60,6 +62,7 @@ const server = createServer(async (req, res) => {
   if (pathname === '/oauth/browser-extension-return') return res.writeHead(200).end('You can return to OpenReader.');
   if (pathname === '/api/auth/oauth2/token') {
     assert.equal(form.get('grant_type'), 'authorization_code');
+    if (!registeredClients.has(form.get('client_id'))) return response(res, { error: 'invalid_client' }, 400);
     assert.equal(form.get('code'), 'code-fixture');
     assert.equal(form.get('redirect_uri'), callback);
     assert.equal(form.get('resource'), resource);
@@ -232,6 +235,15 @@ try {
   await popup.getByText('Saved to your library.', { exact: true }).waitFor();
   assert.ok(uploaded > 0);
   assert.equal(captured.source.type, 'upload');
+  // Self-hosted maintenance can prune a previously approved client after it is
+  // disconnected. A new local connection must not stay stuck on that ID.
+  await popup.getByRole('button', { name: 'Settings' }).click();
+  await popup.getByRole('button', { name: 'Sign out here' }).click();
+  registeredClients.delete('browser-fixture-2');
+  const reconnect = await openSignIn('Connect');
+  await reconnect.getByRole('button', { name: 'Approve fixture' }).click();
+  await expect(popup.getByRole('heading', { name: 'Save to OpenReader' })).toBeVisible();
+  assert.equal(registrations, 3, 'a fresh connection does not reuse a deleted registration');
   console.log('Installed Chromium: sign in, capture, save to folder, open reader, opt in to controls, play/pause, jump and upload a PDF passed.');
 } catch (error) {
   if (popup) console.error('Popup at failure:', (await popup.locator('body').innerText().catch(() => '')).slice(0, 1500));

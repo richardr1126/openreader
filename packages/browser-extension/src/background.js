@@ -23,8 +23,9 @@ async function startConnection(value, enableReader) {
   const hosted = origin === DEFAULT_ORIGIN;
   if (hosted && !endpoints.cimd) throw new Error('The official OpenReader server doesn’t advertise verified extension sign-in.');
   const current = old.origin === origin ? old : { origin };
-  // Dynamic registrations only authorize their original exact return URL.
-  const reuseRegistration = current.connectionKind === 'browser' && current.redirectUri === redirectUri;
+  // Reuse the current grant for scope upgrades, not a disconnected registration
+  // that the instance may have pruned. Registrations bind the exact return URL.
+  const reuseRegistration = current.token && current.connectionKind === 'browser' && current.redirectUri === redirectUri;
   let clientId = hosted ? EXTENSION_CLIENT_ID : reuseRegistration ? current.clientId : null;
   if (!clientId) {
     if (!endpoints.registration) throw new Error('This instance has disabled registration for new connected apps.');
@@ -76,7 +77,12 @@ async function completeBrowserSignIn(tabId, value) {
     } });
     return await acceptToken({ ...state, endpoints, clientId, redirectUri: pending.redirectUri }, token);
   } catch (error) {
-    const next = { ...state, pending: null, connectionProblem: error.message };
+    const rejectedClient = error instanceof ApiError && error.code === 'invalid_client'
+      && clientId !== EXTENSION_CLIENT_ID && clientId === state.clientId;
+    const current = rejectedClient ? { origin } : state;
+    const next = { ...current, pending: null, connectionProblem: rejectedClient
+      ? 'OpenReader no longer recognizes this connection. Connect again.'
+      : error.message };
     await write(next);
     return publicState(next);
   }
@@ -185,7 +191,7 @@ const handlers = {
   }),
   disconnect: () => serial(async () => {
     const old = await read();
-    const state = { origin: old.origin, clientId: old.clientId, connectionKind: old.connectionKind, redirectUri: old.redirectUri };
+    const state = { origin: old.origin };
     await write(state); return publicState(state);
   }),
   folders: async ({ origin, accountId, connectionId }) => {

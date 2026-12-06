@@ -24,3 +24,26 @@ test('the extension return uses the auth card without exposing OAuth data', asyn
     await expect(page.locator('script[src*="/_vercel/insights"]')).toHaveCount(0);
   }
 });
+
+for (const accepted of [false, true]) {
+  test(`the callback restores ${accepted ? 'analytics' : 'the consent banner'} after leaving`, async ({ page }) => {
+    if (accepted) await page.addInitScript(() => localStorage.setItem('cookie-consent', 'accepted'));
+    await page.goto(EXTENSION_RETURN_PATH);
+    const banner = page.getByRole('heading', { name: /cookies and analytics/i });
+    const script = page.locator('script[src*="/_vercel/insights"]');
+    await expect(banner).toHaveCount(0);
+    await expect(script).toHaveCount(0);
+    // Confirm navigation preserves this document rather than passing via reload.
+    await page.evaluate(() => { document.documentElement.dataset.callbackNavigation = 'same-document'; });
+    await page.getByRole('link', { name: 'OpenReader' }).click();
+    await expect(page).not.toHaveURL(url => url.pathname === EXTENSION_RETURN_PATH);
+    await expect(page.locator('html')).toHaveAttribute('data-callback-navigation', 'same-document');
+    if (accepted) {
+      await expect(script).toHaveCount(1);
+      await expect(banner).toHaveCount(0);
+    } else {
+      await expect(banner).toBeVisible();
+      await expect(script).toHaveCount(0);
+    }
+  });
+}
