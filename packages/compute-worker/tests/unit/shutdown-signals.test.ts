@@ -3,21 +3,36 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { test, expect } from 'vitest';
 
-test.skipIf(process.platform === 'win32')('repeat shutdown signals let the worker finish closing', async () => {
+test.skipIf(process.platform === 'win32')('shutdown disconnects open bearer SSE and repeat signals let the worker finish closing', async () => {
   const require = createRequire(import.meta.url);
   const worker = new URL('../../src/api/app.ts', import.meta.url).href;
+  const fixture = new URL('../fixtures/fake-control-plane.ts', import.meta.url).href;
   const script = `
     import { setTimeout } from 'node:timers/promises';
     const module = await import(${JSON.stringify(worker)});
     const create = module.createComputeWorkerApp ?? module.default.createComputeWorkerApp;
-    const runtime = await create({ port: 0, host: '127.0.0.1', workerToken: 'test', disableWorkers: true });
+    const fakeModule = await import(${JSON.stringify(fixture)});
+    const FakeControlPlane = fakeModule.FakeControlPlane ?? fakeModule.default.FakeControlPlane;
+    const fake = new FakeControlPlane();
+    const now = Date.now();
+    fake.seedState({
+      opId: 'shutdown', opKey: 'shutdown', kind: 'pdf_layout', jobId: 'shutdown',
+      status: 'running', queuedAt: now, updatedAt: now,
+    });
+    fake.deps.operationEventStream.subscribe = async () => {
+      process.send('subscribed');
+      return () => process.send('unsubscribed');
+    };
+    const runtime = await create({
+      port: 0, host: '127.0.0.1', workerToken: 'test', disableWorkers: true, routeDeps: fake.deps,
+    });
     runtime.app.addHook('onClose', async () => {
       process.send('closing');
       await setTimeout(500);
       await new Promise((resolve, reject) => process.send('closed', (error) => error ? reject(error) : resolve()));
     });
     await runtime.start({ registerSignalHandlers: true });
-    process.send('ready');
+    process.send(runtime.app.server.address().port);
   `;
   const child = spawn(process.execPath, ['--import', require.resolve('tsx'), '--input-type=module', '-e', script], {
     env: { ...process.env, NATS_URL: 'nats://127.0.0.1:1' },
@@ -25,18 +40,30 @@ test.skipIf(process.platform === 'win32')('repeat shutdown signals let the worke
   });
   const exited = once(child, 'exit');
   const messages: unknown[] = [];
+  const controller = new AbortController();
   let stderr = '';
   child.on('message', (message) => messages.push(message));
   child.stderr!.on('data', (chunk) => { stderr += chunk; });
   try {
-    await expect.poll(() => messages, { timeout: 8000 }).toContain('ready');
+    await expect.poll(() => messages[0], { timeout: 8000 }).toEqual(expect.any(Number));
+    const port = messages[0] as number;
+    const response = await fetch(`http://127.0.0.1:${port}/v1/operations/shutdown/events`, {
+      headers: { authorization: 'Bearer test' }, signal: controller.signal,
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    // No completion event or browser abort will end the open bearer stream.
+    await expect.poll(() => messages).toContain('subscribed');
+    const closed = response.text().then(() => true, () => true);
     child.kill('SIGTERM');
     await expect.poll(() => messages).toContain('closing');
     child.kill('SIGTERM');
     child.kill('SIGINT');
     expect(await exited, stderr).toEqual([0, null]);
-    expect(messages).toEqual(['ready', 'closing', 'closed']);
+    expect(await closed).toBe(true);
+    expect(messages).toEqual([port, 'subscribed', 'unsubscribed', 'closing', 'closed']);
   } finally {
+    controller.abort();
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     await exited;
   }

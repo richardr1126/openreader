@@ -273,7 +273,7 @@ describe('reader presence routes', () => {
       releaseHttp: () => undefined,
       onActiveSseChanged: (change: number) => { activity.push(`sse ${change}`); },
       markActivity: (reason: string) => { activity.push(reason); },
-    } as unknown as ComputeWorkerRouteContext, store);
+    } as unknown as ComputeWorkerRouteContext, store, () => true);
     return { app, activity };
   };
 
