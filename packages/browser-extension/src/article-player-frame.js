@@ -9,6 +9,8 @@ const browser = globalThis.browser ?? globalThis.chrome;
 const audio = new Audio();
 const listen = document.querySelector('#listen');
 const status = document.querySelector('[role="status"]');
+const statusLabel = document.querySelector('#status-label');
+const statusDetail = document.querySelector('#status-detail');
 const jump = document.querySelector('#jump');
 const reader = document.querySelector('#reader');
 mountArticlePlayerIcons();
@@ -16,7 +18,11 @@ const launch = window.location.hash.slice(1);
 let grant, session, mapping, grid, anchorSec, ordinal;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
 let writes = Promise.resolve(), heartbeat, stopPreparing;
-const announce = value => { if (status.textContent !== value) status.textContent = value; };
+function announce(label, detail = '') {
+  if (statusLabel.textContent !== label) statusLabel.textContent = label;
+  if (statusDetail.textContent !== detail) statusDetail.textContent = detail;
+  if (status.title !== (detail || label)) status.title = detail || label;
+}
 
 async function request(intent, payload = {}) {
   const result = await browser.runtime.sendMessage({ action: 'articleFrame', id: grant, launch, intent, ...payload });
@@ -61,7 +67,7 @@ function draw() {
   if (hit.segment) {
     const changed = ordinal !== hit.segment.ordinal;
     ordinal = hit.segment.ordinal;
-    if (ordinal > mapping.lastOrdinal) { void pause('Finished the article'); return; }
+    if (ordinal > mapping.lastOrdinal) { void pause('Finished'); return; }
     if (changed) void cursor().catch(() => {});
     const word = hit.wordIndex == null ? null : hit.segment.alignment?.words?.[hit.wordIndex];
     const found = word && Number.isInteger(word.charStart) && Number.isInteger(word.charEnd)
@@ -71,7 +77,7 @@ function draw() {
       displayed = key;
       void request('word', { word: found }).then(result => { jump.disabled = !result.matched; }).catch(() => {});
     }
-    if (!buffering) announce(hit.segment.alignment ? 'Playing your saved article' : 'Word highlighting is still loading…');
+    if (!buffering) announce(hit.segment.alignment ? 'Playing' : 'Loading highlights…');
   }
   raf = requestAnimationFrame(draw);
 }
@@ -122,7 +128,7 @@ function reopenAt(row) {
   void audio.play().catch(failed);
 }
 
-async function pause(message = 'Paused on this page') {
+async function pause(message = 'Paused', detail = '') {
   wantsPlay = false;
   ++playbackAttempt;
   buffering = false;
@@ -132,12 +138,14 @@ async function pause(message = 'Paused on this page') {
   listen.dataset.playing = 'false';
   listen.setAttribute('aria-label', 'Play');
   listen.title = 'Play';
-  announce(message);
+  announce(message, detail);
   await cursor(false).catch(() => {});
 }
 
 function failed(error) {
-  if (!stopped) void pause(error?.message ?? 'Playback couldn’t continue.');
+  if (stopped) return;
+  if (grant) reader.hidden = false;
+  void pause('Can’t play here', error?.message ?? 'Playback couldn’t continue.');
 }
 
 function play() {
@@ -147,6 +155,7 @@ function play() {
   listen.dataset.playing = 'true';
   listen.setAttribute('aria-label', 'Pause');
   listen.title = 'Pause';
+  reader.hidden = true;
   announce('Preparing audio…');
   // Preserve user activation for Safari. Cursor activation gets queued in the
   // same turn; the worker's existing progressive source waits for its bytes.
@@ -154,7 +163,7 @@ function play() {
   const playback = audio.play();
   void playback.catch(error => {
     if (attempt !== playbackAttempt || !wantsPlay || stopped) return;
-    if (error.name === 'NotAllowedError') void pause('Saved to OpenReader. Press Play here to listen.');
+    if (error.name === 'NotAllowedError') void pause('Press Play');
     else if (!audio.error) failed(error);
   });
   clearInterval(heartbeat);
@@ -178,7 +187,7 @@ async function stop() {
 }
 
 audio.addEventListener('playing', () => { buffering = false; cancelAnimationFrame(raf); draw(); });
-audio.addEventListener('ended', () => { void pause('Finished listening'); });
+audio.addEventListener('ended', () => { void pause('Finished'); });
 audio.addEventListener('waiting', () => { if (wantsPlay) { buffering = true; announce('Buffering audio…'); } });
 audio.addEventListener('error', () => { if (wantsPlay) refresh.request(); });
 listen.addEventListener('click', () => { if (wantsPlay) void pause(); else play(); });

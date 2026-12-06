@@ -126,7 +126,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
         });
         await popup.getByRole('button', { name: 'Save & play on this page' }).click({ timeout: 20000 });
         const controls = approval.frameLocator('iframe[title="OpenReader on-page player"]');
-        await expect(controls.getByRole('status')).toContainText(/Press Play|Preparing audio|Buffering audio|Playing your saved article|highlighting/, { timeout: 60000 });
+        await expect(controls.getByRole('status')).toContainText(/Press Play|Preparing|Buffering|Playing|highlights/, { timeout: 60000 });
         const startHere = controls.getByRole('button', { name: 'Play', exact: true });
         const jumpHere = controls.getByRole('button', { name: 'Jump to spoken text' });
         // Chromium may already have autoplayed, in which case the Play

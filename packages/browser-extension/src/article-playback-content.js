@@ -24,7 +24,7 @@ function mount(id, launch, article) {
   frame.allow = 'autoplay';
   frame.referrerPolicy = 'no-referrer';
   frame.src = browser.runtime.getURL('article-player.html') + '#' + encodeURIComponent(launch);
-  frame.style.cssText = 'border:0;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147483646;width:min(570px,calc(100vw - 24px));height:105px;color-scheme:light dark;';
+  frame.style.cssText = 'border:0;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147483646;width:min(570px,calc(100vw - 24px));height:68px;color-scheme:light dark;';
   const observers = new AbortController();
   const player = { id, frame, article, observers, map: null, range: null, following: true };
   active = player;

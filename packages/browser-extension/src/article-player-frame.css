@@ -2,13 +2,13 @@
 
 html, body { color-scheme: light dark; margin: 0; color: var(--foreground); background: transparent; }
 body { padding: 6px; font: 13px/1.4 system-ui, sans-serif; }
-main { padding: 8px 10px 8px 13px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+main { box-sizing: border-box; height: 48px; padding: 0 8px 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   border: 1px solid var(--line-soft); border-radius: 13px; background: var(--surface-solid);
   box-shadow: 0 3px 12px color-mix(in srgb, var(--foreground) 15%, transparent); }
-.heading { min-width: 0; }
-.heading strong { font-size: 12px; font-weight: 650; }
-p { margin: 2px 0 0; font-size: 11px; color: var(--soft); }
-.controls { display: flex; align-items: center; justify-content: end; gap: 2px; flex-wrap: wrap; }
+.status { flex: 1 1 0; min-width: 0; margin: 0; font-size: 12px; font-weight: 600; white-space: nowrap; }
+#status-label { display: block; overflow: hidden; text-overflow: ellipsis; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.controls { display: flex; align-items: center; justify-content: end; gap: 2px; flex: 0 0 auto; white-space: nowrap; }
 button, .speed { font: inherit; font-size: 11px; min-height: 32px; padding: 0 7px; border: 0;
   border-radius: 6px; color: var(--soft); background: transparent; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 4px; }

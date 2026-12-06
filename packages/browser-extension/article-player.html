@@ -8,10 +8,7 @@
   </head>
   <body>
     <main aria-label="OpenReader on-page player">
-      <div class="heading">
-        <strong>OpenReader · On this page</strong>
-        <p role="status">Preparing your saved article…</p>
-      </div>
+      <p class="status" role="status"><span id="status-label">Preparing…</span><span id="status-detail" class="sr-only"></span></p>
       <div class="controls">
         <button id="listen" class="transport" aria-label="Play" title="Play" disabled><span aria-hidden="true" data-icon="play"></span></button>
         <label class="speed"><span aria-hidden="true" data-icon="speed"></span><select id="speed" aria-label="Playback speed">
@@ -20,7 +17,7 @@
           <option value="1.75">1.75×</option><option value="2">2×</option>
         </select><span aria-hidden="true" data-icon="speedChevron"></span></label>
         <button id="jump" title="Jump to spoken text" aria-label="Jump to spoken text" disabled><span aria-hidden="true" data-icon="jump"></span><span class="jump-label">Jump to spoken text</span></button>
-        <button id="reader" hidden><span aria-hidden="true" data-icon="reader"></span>Open in OpenReader</button>
+        <button id="reader" title="Open in OpenReader" aria-label="Open in OpenReader" hidden><span aria-hidden="true" data-icon="reader"></span></button>
         <button id="close" aria-label="Close player" title="Close player"><span aria-hidden="true" data-icon="close"></span></button>
       </div>
     </main>

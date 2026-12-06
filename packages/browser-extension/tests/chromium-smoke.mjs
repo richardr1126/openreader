@@ -143,6 +143,23 @@ try {
   });
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 15000 });
   const popupUrl = new URL('index.html', worker.url()).href;
+  const player = await context.newPage();
+  await player.setViewportSize({ width: 320, height: 68 });
+  await player.goto(new URL('article-player.html', worker.url()).href);
+  const playerBar = player.getByRole('main');
+  const initialBar = await playerBar.boundingBox();
+  assert.equal(initialBar.height, 48);
+  await player.evaluate(() => {
+    document.querySelector('#status-label').textContent = 'A playback message that would normally wrap over several lines. '.repeat(8);
+    document.querySelector('#reader').hidden = false;
+  });
+  const errorBar = await playerBar.boundingBox();
+  const errorLabel = await player.locator('#status-label').boundingBox();
+  const closePlayer = await player.getByRole('button', { name: 'Close player' }).boundingBox();
+  assert.equal(errorBar.height, initialBar.height);
+  assert.ok(errorLabel.height < 20, 'the visible status stays on a single line');
+  assert.ok(closePlayer.x + closePlayer.width <= errorBar.x + errorBar.width, 'all controls fit at a narrow width');
+  await player.close();
   popup = await context.newPage();
   await popup.goto(popupUrl);
   // Use the Safari popup's actual fixed width rather than the default test viewport.
