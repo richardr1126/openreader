@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { queryKeys } from '@/lib/client/query-keys';
 
@@ -52,30 +53,30 @@ export function useLocalVoices({ enabled = true }: { enabled?: boolean } = {}) {
   const { data: status, error, isPending } = useQuery({ queryKey, queryFn: fetchStatus, enabled });
   const [operation, setOperation] = useState<Operation | null>(null);
   const [busy, setBusy] = useState(false);
-  const sourceRef = useRef<EventSource | null>(null);
+  const sourceRef = useRef<(() => void) | null>(null);
 
   const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey }), [queryClient, queryKey]);
 
   const follow = useCallback((next: Operation) => {
     setOperation(next);
-    sourceRef.current?.close();
+    sourceRef.current?.();
     sourceRef.current = null;
     if (!isActive(next)) return;
-    const source = new EventSource(`/api/admin/local-voices/events?opId=${encodeURIComponent(next.opId)}`);
-    sourceRef.current = source;
-    source.addEventListener('snapshot', (event) => {
-      const snapshot = (JSON.parse((event as MessageEvent<string>).data) as { snapshot?: Operation }).snapshot;
-      if (!snapshot) return;
-      setOperation(snapshot);
-      if (isActive(snapshot)) return;
-      source.close();
-      if (sourceRef.current === source) sourceRef.current = null;
-      void refresh();
+    const stop = subscribeOperationEvents(`/api/admin/local-voices/event-ticket?opId=${encodeURIComponent(next.opId)}`, {
+      operationId: next.opId,
+      onSnapshot: event => {
+        const snapshot = (JSON.parse(event.data) as { snapshot: Operation }).snapshot;
+        setOperation(snapshot);
+        if (!isActive(snapshot)) void refresh();
+      },
+      onError: () => {
+        toast.error('Lost the connection to download progress.');
+      },
     });
-    // EventSource reconnects on its own with Last-Event-ID.
+    sourceRef.current = stop;
   }, [refresh]);
 
-  useEffect(() => () => sourceRef.current?.close(), []);
+  useEffect(() => () => sourceRef.current?.(), []);
 
   const start = useCallback(async () => {
     setBusy(true);

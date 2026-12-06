@@ -169,30 +169,30 @@ describe('server-state architecture', () => {
   test('keeps document preview completion on operation SSE instead of polling', () => {
     const preview = source('src/components/doclist/DocumentPreview.tsx');
     const documentsApi = source('src/lib/client/api/documents.ts');
-    const previewEventsRoute = source('src/app/api/documents/blob/preview/events/route.ts');
+    const previewEventsRoute = source('src/app/api/documents/blob/preview/event-ticket/route.ts');
     expect(preview).toContain('subscribeDocumentPreviewEvents');
     expect(preview).not.toContain('setTimeout');
     expect(preview).not.toContain('retryAfterMs');
     expect(documentsApi).toContain('subscribeDocumentPreviewEvents');
-    expect(documentsApi).toContain('/api/documents/blob/preview/events');
+    expect(documentsApi).toContain('/api/documents/blob/preview/event-ticket');
     expect(documentsApi).not.toContain('retryAfterMs');
     expect(previewEventsRoute).toContain("operation.subject.kind !== 'document_preview'");
-    expect(previewEventsRoute).toContain('proxyOperationEvents');
-    const operationEventsProxy = source('src/lib/server/compute-worker/operation-events-proxy.ts');
-    expect(operationEventsProxy).toContain('openOperationEvents');
+    expect(previewEventsRoute).toContain('operationEventTicketResponse');
+    const operationEventsProxy = source('src/lib/server/compute-worker/operation-event-ticket.ts');
+    expect(operationEventsProxy).toContain('createOperationEventsToken');
   });
 
   test('keeps DOCX conversion completion on authenticated operation SSE instead of polling', () => {
     const documentsApi = source('src/lib/client/api/documents.ts');
-    const uploadEventsRoute = source('src/app/api/v1/uploads/[uploadId]/events/route.ts');
+    const uploadEventsRoute = source('src/app/api/v1/uploads/[uploadId]/event-ticket/route.ts');
     const uploadOwner = source('src/lib/server/documents/uploads.ts');
-    expect(documentsApi).toContain('new EventSource(upload.eventsUrl!)');
+    expect(documentsApi).toContain('subscribeOperationEvents(upload.eventTicketUrl!');
     expect(uploadOwner).toContain('/api/v1/uploads/');
     expect(documentsApi).not.toContain('Retry-After');
     expect(documentsApi).not.toContain('conversionRetryDelayMs');
     expect(uploadOwner).toContain("operation?.subject.kind === 'document_conversion'");
     expect(uploadOwner).toContain('buildDocxConversionRequest');
-    expect(uploadEventsRoute).toContain('proxyOperationEvents');
+    expect(uploadEventsRoute).toContain('operationEventTicketResponse');
   });
 
   test('loads TTS voice metadata and claims through centralized query hooks', () => {
@@ -280,12 +280,12 @@ describe('server-state architecture', () => {
       '/api/account/delete',
       '/api/admin/email',
       '/api/admin/email/test',
-      '/api/admin/email/test/events',
+      '/api/admin/email/test/event-ticket',
       '/api/admin/gutendex',
       '/api/admin/local-voices',
       '/api/admin/local-voices/cancel',
-      '/api/admin/local-voices/events',
-      '/api/admin/maintenance/events',
+      '/api/admin/local-voices/event-ticket',
+      '/api/admin/maintenance/event-ticket',
       '/api/admin/providers',
       '/api/admin/providers/[id]',
       '/api/admin/providers/check',
@@ -303,11 +303,10 @@ describe('server-state architecture', () => {
       '/api/documents/[id]/bookmarks/[bookmarkId]',
       '/api/documents/[id]/pdf-layout/dismiss',
       '/api/documents/[id]/reader-bootstrap',
-      '/api/documents/[id]/reader-bootstrap/events',
       '/api/documents/[id]/settings',
       '/api/documents/blob/preview',
       '/api/documents/blob/preview/ensure',
-      '/api/documents/blob/preview/events',
+      '/api/documents/blob/preview/event-ticket',
       '/api/documents/blob/preview/presign',
       '/api/gutenberg/books',
       '/api/gutenberg/import',
@@ -335,7 +334,7 @@ describe('server-state architecture', () => {
       '/api/tts/storage/document/reclaim',
       '/api/tts/storage/reclaim',
       '/api/tts/stream/[sessionId]/cursor',
-      '/api/tts/stream/[sessionId]/events',
+      '/api/tts/stream/[sessionId]/event-ticket',
       '/api/tts/stream/[sessionId]/timeline',
       '/api/tts/stream/sessions',
       '/api/tts/voice-preview',
@@ -344,7 +343,7 @@ describe('server-state architecture', () => {
       '/api/user/connected-apps/[clientId]',
       '/api/user/export',
       '/api/user/export/download',
-      '/api/user/export/events',
+      '/api/user/export/event-ticket',
       '/api/user/state/changelog/version-check',
       '/api/user/state/onboarding',
       '/api/user/state/preferences',
@@ -354,7 +353,7 @@ describe('server-state architecture', () => {
       '/api/v1/documents/[id]/audiobooks',
       '/api/v1/documents/[id]/audiobooks/[audiobookId]',
       '/api/v1/documents/[id]/audiobooks/[audiobookId]/cancel',
-      '/api/v1/documents/[id]/audiobooks/events',
+      '/api/v1/documents/[id]/audiobooks/event-ticket',
       '/api/v1/documents/[id]/audiobooks/files/[artifactId]',
       '/api/v1/documents/[id]/audiobooks/lookup',
       '/api/v1/documents/[id]/cached-voices',
@@ -371,7 +370,7 @@ describe('server-state architecture', () => {
       '/api/v1/speech',
       '/api/v1/uploads',
       '/api/v1/uploads/[uploadId]',
-      '/api/v1/uploads/[uploadId]/events',
+      '/api/v1/uploads/[uploadId]/event-ticket',
       '/api/v1/uploads/[uploadId]/file',
       '/api/v1/voices',
     ]);
@@ -382,7 +381,7 @@ describe('server-state architecture', () => {
   test('keeps account export archive assembly worker-owned', () => {
     const accountExportRoute = source('src/app/api/user/export/route.ts');
     const accountExportDownloadRoute = source('src/app/api/user/export/download/route.ts');
-    const accountExportEventsRoute = source('src/app/api/user/export/events/route.ts');
+    const accountExportEventsRoute = source('src/app/api/user/export/event-ticket/route.ts');
     const accountExport = source('src/components/settings/useAccountExport.ts');
     const workerRoutes = computeWorkerRouteSource();
     const workerHandlers = computeWorkerJobSource();
@@ -405,12 +404,9 @@ describe('server-state architecture', () => {
     expect(accountExportRoute).not.toContain("archiver('zip'");
     expect(accountExportRoute).not.toContain('Readable.toWeb');
     expect(accountExportEventsRoute).toContain("operation.subject.kind !== 'account_export'");
-    expect(accountExportEventsRoute).toContain('proxyOperationEvents');
-    expect(accountExport).toContain("new EventSource(`/api/user/export/events?opId=");
-    expect(accountExport).toContain("nextSource.addEventListener('snapshot', handleSnapshot)");
-    expect(accountExport).toContain("nextSource.addEventListener('error'");
-    expect(accountExport).toContain('recoveringSource.readyState === EventSource.CLOSED');
-    expect(accountExport).toContain('registerSource(createSource())');
+    expect(accountExportEventsRoute).toContain('operationEventTicketResponse');
+    expect(accountExport).toContain("subscribeOperationEvents(`/api/user/export/event-ticket?opId=");
+    expect(accountExport).toContain("onSnapshot:");
     expect(accountExport).toContain('resolveExistingExport(snapshot)');
     expect(accountExport).not.toContain("window.open('/api/user/export'");
     expect(workerRoutes).toContain("/v1/account-exports/jobs");
@@ -459,7 +455,7 @@ describe('server-state architecture', () => {
     const streamTimelineRoute = source('src/app/api/tts/stream/[sessionId]/timeline/route.ts');
     const audiobooks = source('src/lib/server/audiobooks/audiobooks.ts');
     const audiobookFileRoute = source('src/app/api/v1/documents/[id]/audiobooks/files/[artifactId]/route.ts');
-    const audiobookEventsRoute = source('src/app/api/v1/documents/[id]/audiobooks/events/route.ts');
+    const audiobookEventsRoute = source('src/app/api/v1/documents/[id]/audiobooks/event-ticket/route.ts');
     const seekLayoutRoute = source('src/app/api/tts/playback/plans/[planId]/seek-layout/route.ts');
     const workerRoutes = computeWorkerRouteSource();
     const workerHandlers = computeWorkerJobSource();
@@ -564,7 +560,7 @@ describe('server-state architecture', () => {
     expect(audiobooks).toContain('createTtsPlaybackExportArtifactOperation');
     expect(audiobookFileRoute).toContain('findAudiobookFile');
     expect(audiobookFileRoute).toContain('sendStorageArtifact');
-    expect(audiobookEventsRoute).toContain('proxyOperationEvents');
+    expect(audiobookEventsRoute).toContain('operationEventTicketResponse');
     expect(workerHandlers).toContain('runTtsPlaybackExportArtifact');
     expect(workerHandlers).toContain('buildAtempoFilter');
     expect(workerHandlers).toContain("'aac'");
@@ -764,7 +760,7 @@ describe('server-state architecture', () => {
     expect(source('src/lib/server/tts/playback-request.ts')).not.toContain('startOrdinal?: number');
     expect(source('src/lib/server/tts/playback-request.ts')).not.toContain("readOptionalInt(rec, 'startOrdinal'");
     expect(seekLayoutRoute).not.toContain('export async function POST');
-    expect(source('src/app/api/tts/stream/[sessionId]/events/route.ts')).toContain('proxyOperationEvents');
+    expect(source('src/app/api/tts/stream/[sessionId]/event-ticket/route.ts')).toContain('operationEventTicketResponse');
     expect(source('src/app/api/tts/stream/[sessionId]/cursor/route.ts')).toContain('cursorOrdinal');
     expect(seekLayoutRoute).toContain('buildPlaybackGrid');
     expect(seekLayoutRoute).toContain('readTtsPlaybackPlanArtifact(session.planObjectKey)');

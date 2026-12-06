@@ -22,7 +22,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ### Follow it
 
-Read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` until `downloadUrl` is present. If generation stops (see [Progress](#progress)), POST again to resume.
+Follow [live job progress](#progress). When the current operation settles, read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` for the next operation or `downloadUrl`. If generation stops, POST again to resume.
 
 </Step>
 <Step>
@@ -63,7 +63,11 @@ A disabled or unknown provider, or a voice it does not list, returns `400`. A pr
 
 A request stays addressable for **seven days** after its last POST, and until it has finished or been cancelled. After that GET returns `404`, but the audio and file remain: a new POST with the same settings finds them.
 
-The specification also covers operation SSE streams, which last up to 300 seconds. Reconnect as needed, or poll.
+Use each active generation or artifact operation ID to call
+`GET /api/v1/documents/{id}/audiobooks/event-ticket?opId=...` with `documents:read`.
+Open the returned `url` on the worker without forwarding your OAuth token or cookies.
+Use the same [ticket and reconnect rules as uploads](./uploads#live-progress); worker
+connections last at most five minutes. The old audiobook `/events` route is retired.
 
 ## List
 

@@ -4,10 +4,10 @@ import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({ admin: vi.fn(), operation: vi.fn(), proxy: vi.fn(), step: vi.fn() }));
 vi.mock('@/lib/server/auth/admin', () => ({ requireAdminContext: mocks.admin }));
 vi.mock('@/lib/server/compute-worker/client', () => ({ getComputeWorkerClient: () => ({ getOperation: mocks.operation }) }));
-vi.mock('@/lib/server/compute-worker/operation-events-proxy', () => ({ proxyOperationEvents: mocks.proxy }));
+vi.mock('@/lib/server/compute-worker/operation-event-ticket', () => ({ operationEventTicketResponse: mocks.proxy }));
 vi.mock('@/lib/server/tasks/maintenance-control', () => ({ executeMaintenanceStep: mocks.step, InvalidMaintenanceStep: class extends Error {} }));
 
-import { GET } from '@/app/api/admin/maintenance/events/route';
+import { GET } from '@/app/api/admin/maintenance/event-ticket/route';
 import { POST } from '@/app/api/internal/compute/maintenance/route';
 import { BROKER_JSON_MAX_BYTES } from '@/lib/server/api/body';
 
@@ -22,19 +22,19 @@ describe('maintenance authentication and progress', () => {
   test('requires an administrator before reading any operation', async () => {
     const denied = new Response('Forbidden', { status: 403 });
     mocks.admin.mockResolvedValue(denied);
-    expect(await GET(new NextRequest('http://localhost/api/admin/maintenance/events?opId=op'))).toBe(denied);
+    expect(await GET(new NextRequest('http://localhost/api/admin/maintenance/event-ticket?opId=op'))).toBe(denied);
     expect(mocks.operation).not.toHaveBeenCalled();
   });
   test('does not expose other operation kinds through the admin cleanup stream', async () => {
     mocks.operation.mockResolvedValue({ subject: { kind: 'account_export' } });
-    expect((await GET(new NextRequest('http://localhost/api/admin/maintenance/events?opId=op'))).status).toBe(403);
+    expect((await GET(new NextRequest('http://localhost/api/admin/maintenance/event-ticket?opId=op'))).status).toBe(403);
     expect(mocks.proxy).not.toHaveBeenCalled();
   });
   test('ends tracking for expired operation state instead of reconnecting forever', async () => {
     mocks.operation.mockResolvedValue(null);
-    const response = await GET(new NextRequest('http://localhost/api/admin/maintenance/events?opId=expired'));
-    expect(response.headers.get('content-type')).toBe('text/event-stream');
-    expect(await response.text()).toContain('event: unavailable');
+    const response = await GET(new NextRequest('http://localhost/api/admin/maintenance/event-ticket?opId=expired'));
+    expect(response.status).toBe(404);
+    expect(mocks.proxy).not.toHaveBeenCalled();
   });
   test('database completion requires the separate worker-to-app broker token', async () => {
     const request = (authorization: string) => new NextRequest('http://localhost/api/internal/compute/maintenance', {

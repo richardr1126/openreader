@@ -1475,7 +1475,7 @@
         "description": "Use the prepared descriptor instead of constructing this URL. The body must match its declared byte length. Presigned mode rejects proxy transfers. A URL prepared by the MCP docs upload command carries owner, expires and signature query parameters in place of a token, valid for that upload only."
       }
     },
-    "/uploads/{uploadId}/events": {
+    "/uploads/{uploadId}/event-ticket": {
       "parameters": [
         {
           "name": "uploadId",
@@ -1496,12 +1496,11 @@
         }
       ],
       "get": {
-        "operationId": "getUploadEvents",
+        "operationId": "getUploadEventTicket",
         "tags": [
           "Uploads"
         ],
-        "summary": "Follow an upload",
-        "description": "Streams progress for an upload as server-sent events. Pass the `operationId` of the upload as `opId`.",
+        "summary": "Authorize upload progress",
         "x-required-scope": "documents:read",
         "security": [
           {
@@ -1518,11 +1517,11 @@
         ],
         "responses": {
           "200": {
-            "description": "SSE snapshot frames from the authorized operation. Reconnect after disconnect; streams are bounded to 300 seconds.",
+            "description": "Use url to open the worker SSE stream directly without forwarding credentials. On reconnect, get a fresh ticket and append sinceEventId from the last snapshot of this operation.",
             "content": {
-              "text/event-stream": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/OperationEventTicket"
                 }
               }
             }
@@ -1556,7 +1555,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Use eventTicketUrl from a processing upload. The app validates the upload and its linked conversion operation."
       }
     },
     "/folders": {
@@ -3073,7 +3073,7 @@
         "description": "Searches the same reading plan the reader uses, so each match is a sentence the reader can open at. A document never opened before is prepared first, as opening it would; that work is admitted against the user's compute limits, and this request does not wait for it."
       }
     },
-    "/documents/{id}/audiobooks/events": {
+    "/documents/{id}/audiobooks/event-ticket": {
       "parameters": [
         {
           "name": "id",
@@ -3094,12 +3094,11 @@
         }
       ],
       "get": {
-        "operationId": "getAudiobookEvents",
+        "operationId": "getAudiobookEventTicket",
         "tags": [
           "Audiobooks"
         ],
-        "summary": "Follow an audiobook",
-        "description": "Streams progress for an audiobook as server-sent events. Pass its generation or artifact `operationId` as `opId`.",
+        "summary": "Authorize audiobook progress",
         "x-required-scope": "documents:read",
         "security": [
           {
@@ -3116,11 +3115,11 @@
         ],
         "responses": {
           "200": {
-            "description": "SSE snapshot frames from the authorized operation. Reconnect after disconnect; streams are bounded to 300 seconds.",
+            "description": "Use url to open the worker SSE stream directly without forwarding credentials. On reconnect, get a fresh ticket and append sinceEventId from the last snapshot of this operation.",
             "content": {
-              "text/event-stream": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/OperationEventTicket"
                 }
               }
             }
@@ -3154,7 +3153,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Use the active generation or artifact operation ID from this audiobook. The app validates ownership and the operation admission."
       }
     },
     "/documents/{id}/audiobooks/files/{artifactId}": {
@@ -3929,6 +3929,28 @@
           "expiresAt"
         ]
       },
+      "OperationEventTicket": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Short-lived worker SSE URL. Treat it as a secret."
+          },
+          "expiresAt": {
+            "type": "integer",
+            "description": "Unix milliseconds; the deadline to open the stream."
+          },
+          "operationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt",
+          "operationId"
+        ]
+      },
       "Upload": {
         "type": "object",
         "properties": {
@@ -3970,7 +3992,7 @@
           "statusUrl": {
             "type": "string"
           },
-          "eventsUrl": {
+          "eventTicketUrl": {
             "type": [
               "string",
               "null"
@@ -3984,7 +4006,7 @@
           "operationId",
           "error",
           "statusUrl",
-          "eventsUrl"
+          "eventTicketUrl"
         ]
       },
       "Folder": {

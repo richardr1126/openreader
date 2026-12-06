@@ -18,11 +18,6 @@ const STREAM_RECONNECT_DELAY_MS = 2_000;
 // retries with backoff instead of interrupting the reader with a dialog.
 const REFRESH_RETRY_MAX_DELAY_MS = 30_000;
 
-function isClosedEventSource(event: Event): boolean {
-  const source = event.target as EventSource | null;
-  return source?.readyState === EventSource.CLOSED;
-}
-
 type ExportFormat = 'mp3' | 'm4b';
 
 export type AudiobookExportLiveCounts = {
@@ -93,7 +88,6 @@ export function useAudiobookExport(input: {
   const lastRefreshAtRef = useRef(0);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chapterSubscriptionsRef = useRef(new Map<number, () => void>());
-  const chapterRetryTimersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   // Bumped when this export's lifecycle ends (settings change or unmount), so
   // an in-flight chapter request can neither subscribe nor download afterward.
   const lifecycleRef = useRef(0);
@@ -173,11 +167,8 @@ export function useAudiobookExport(input: {
     refreshRef.current = (mode) => { void (mode === 'lookup' ? refresh() : refreshDetails()); };
   }, [refresh, refreshDetails]);
 
-  // EventSource retries a dropped connection by itself, but gives up for good
-  // (readyState CLOSED) when a reconnect is refused, for example after the
-  // stream's time limit or while the browser suspended a background tab.
-  // Reopening the streams and refreshing the snapshot catches progress up
-  // without a page reload.
+  // Visibility/online recovery can reopen streams that exhausted their
+  // bounded reconnect attempts while the browser was suspended.
   const [streamEpoch, setStreamEpoch] = useState(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnect = useCallback((delayMs = STREAM_RECONNECT_DELAY_MS) => {
@@ -188,14 +179,13 @@ export function useAudiobookExport(input: {
       setStreamEpoch((epoch) => epoch + 1);
     }, delayMs);
   }, [refresh]);
-  const reconnectIfClosed = useCallback((event: Event) => {
-    if (isClosedEventSource(event)) reconnect();
-  }, [reconnect]);
   useEffect(() => {
-    onRefreshFailedRef.current = (failures) => reconnect(Math.min(
-      REFRESH_RETRY_MAX_DELAY_MS,
-      STREAM_RECONNECT_DELAY_MS * 2 ** (failures - 1),
-    ));
+    onRefreshFailedRef.current = (failures) => {
+      if (failures <= 3) reconnect(Math.min(
+        REFRESH_RETRY_MAX_DELAY_MS,
+        STREAM_RECONNECT_DELAY_MS * 2 ** (failures - 1),
+      ));
+    };
     return () => {
       onRefreshFailedRef.current = () => undefined;
     };
@@ -240,7 +230,6 @@ export function useAudiobookExport(input: {
   }
   useEffect(() => {
     const chapterSubscriptions = chapterSubscriptionsRef.current;
-    const chapterRetryTimers = chapterRetryTimersRef.current;
     return () => {
       lifecycleRef.current += 1;
       requestControllerRef.current?.abort();
@@ -252,8 +241,6 @@ export function useAudiobookExport(input: {
       refreshTimerRef.current = null;
       chapterSubscriptions.forEach((unsubscribe) => unsubscribe());
       chapterSubscriptions.clear();
-      chapterRetryTimers.forEach((timer) => clearTimeout(timer));
-      chapterRetryTimers.clear();
     };
   }, [exportKey]);
 
@@ -280,9 +267,9 @@ export function useAudiobookExport(input: {
         if (event.status === 'succeeded' || event.status === 'failed') void refresh();
         else scheduleRefresh();
       },
-      onError: reconnectIfClosed,
+      onError: () => { void refresh(); },
     });
-  }, [documentId, generationOperationId, generationState, reconnectIfClosed, refresh, scheduleRefresh, streamEpoch]);
+  }, [documentId, generationOperationId, generationState, refresh, scheduleRefresh, streamEpoch]);
 
   const artifactState = snapshot?.artifact.state ?? null;
   const artifactOperationId = snapshot?.artifact.operationId ?? null;
@@ -300,9 +287,9 @@ export function useAudiobookExport(input: {
           ? progressPercent(event.completedSegments, event.plannedSegments) : null);
         if (event.status === 'succeeded' || event.status === 'failed') void refresh();
       },
-      onError: reconnectIfClosed,
+      onError: () => { void refresh(); },
     });
-  }, [artifactBuilding, artifactOperationId, documentId, reconnectIfClosed, refresh, streamEpoch]);
+  }, [artifactBuilding, artifactOperationId, documentId, refresh, streamEpoch]);
 
   // A build held back by a compute limit is retried when the limit says it can
   // be; the lookup advances it on the server.
@@ -315,8 +302,7 @@ export function useAudiobookExport(input: {
 
   const downloadChapter = useCallback(async (chapterIndex: number) => {
     const key = exportKeyRef.current;
-    if (!key || chapterSubscriptionsRef.current.has(chapterIndex)
-      || chapterRetryTimersRef.current.has(chapterIndex)) return;
+    if (!key || chapterSubscriptionsRef.current.has(chapterIndex)) return;
     const lifecycle = lifecycleRef.current;
     const isCurrent = () => exportKeyRef.current === key && lifecycleRef.current === lifecycle;
     const setChapter = (state: AudiobookChapterDownloadState | null) => {
@@ -360,16 +346,9 @@ export function useAudiobookExport(input: {
               setChapter({ status: 'preparing', progress: event.phase === 'assembling'
                 ? progressPercent(event.completedSegments, event.plannedSegments) : null });
             },
-            // A closed stream re-resolves the chapter, which downloads a
-            // finished file or subscribes to the build again.
-            onError: (event) => {
-              if (!isClosedEventSource(event)) return;
-              chapterSubscriptionsRef.current.get(chapterIndex)?.();
+            onError: () => {
               chapterSubscriptionsRef.current.delete(chapterIndex);
-              chapterRetryTimersRef.current.set(chapterIndex, setTimeout(() => {
-                chapterRetryTimersRef.current.delete(chapterIndex);
-                if (isCurrent()) void settle('resolve');
-              }, STREAM_RECONNECT_DELAY_MS));
+              setChapter({ status: 'error', message: 'Lost connection to chapter export progress. Try again.' });
             },
           });
           chapterSubscriptionsRef.current.set(chapterIndex, unsubscribe);

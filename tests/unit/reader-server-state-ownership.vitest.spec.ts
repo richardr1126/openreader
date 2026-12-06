@@ -25,7 +25,7 @@ describe('reader server-state ownership', () => {
     const serverBootstrap = source('src/lib/server/reader/bootstrap.ts');
     expect(serverBootstrap).toContain('fetchPdfParseOperation(requestedOperationId)');
     expect(serverBootstrap).toContain('isPdfParseOperationForDocument(requestedOperation, input)');
-    expect(source('src/lib/server/reader/bootstrap-events.ts')).toContain('resolveOptions');
+    expect(source('src/app/api/documents/[id]/reader-bootstrap/route.ts')).toContain('issueOperationEventTicket');
   });
 
   test('does not retain per-document startup query hooks', () => {

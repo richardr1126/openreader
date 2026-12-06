@@ -86,8 +86,7 @@ function operation(operationId: string, tag: Tag, summary: string, scope: string
 }
 const fileResponse = { description: 'File bytes in proxy mode, always sent as an attachment.', content: { '*/*': { schema: { type: 'string', format: 'binary' } } } };
 const redirectResponse = { description: 'Follow the short-lived signed storage URL; never persist it.', headers: { Location: { schema: { type: 'string', format: 'uri' } } } };
-const eventsResponse = { description: 'SSE snapshot frames from the authorized operation. Reconnect after disconnect; streams are bounded to 300 seconds.',
-  content: { 'text/event-stream': { schema: { type: 'string' } } } };
+const eventTicketResponse = response('Use url to open the worker SSE stream directly without forwarding credentials. On reconnect, get a fresh ticket and append sinceEventId from the last snapshot of this operation.', ref('OperationEventTicket'));
 const audiobookBody = object({ provider: { ...string, maxLength: 200, description: 'Shared provider slug. Omit to use the saved provider.' },
   model: { ...string, maxLength: 512, description: 'Model ID. Omit to use the saved model, or the default model of the named provider.' },
   voice: { ...string, description: 'Voice ID within that provider and model. Omit to use the saved voice, or the first voice of the named provider. A named voice must be one the provider lists.' },
@@ -160,8 +159,9 @@ export const publicApiSpec = {
     '/uploads/{uploadId}/file': { parameters: [parameter('uploadId', 'path', { type: 'string', format: 'uuid' })],
       put: operation('putUploadFile', 'Uploads', 'Send the file', 'documents:write', { '204': noContent, '409': { ...errorResponse, description: 'UPLOAD_IN_PROGRESS: another transfer or submit for this upload is running. UPLOAD_ALREADY_RECEIVED: the file arrived through its signed link and cannot be replaced. UPLOAD_ALREADY_SUBMITTED, PROXY_UPLOAD_DISABLED.' } },
         { requestBody: { required: true, content: { '*/*': { schema: { type: 'string', format: 'binary' } } } }, description: 'Use the prepared descriptor instead of constructing this URL. The body must match its declared byte length. Presigned mode rejects proxy transfers. A URL prepared by the MCP docs upload command carries owner, expires and signature query parameters in place of a token, valid for that upload only.' }) },
-    '/uploads/{uploadId}/events': { parameters: [parameter('uploadId', 'path', { type: 'string', format: 'uuid' }), parameter('opId', 'query', string, true)],
-      get: operation('getUploadEvents', 'Uploads', 'Follow an upload', 'documents:read', { '200': eventsResponse }) },
+    '/uploads/{uploadId}/event-ticket': { parameters: [parameter('uploadId', 'path', { type: 'string', format: 'uuid' }), parameter('opId', 'query', string, true)],
+      get: operation('getUploadEventTicket', 'Uploads', 'Authorize upload progress', 'documents:read', { '200': eventTicketResponse },
+        { description: 'Use eventTicketUrl from a processing upload. The app validates the upload and its linked conversion operation.' }) },
     '/folders': {
       get: operation('listFolders', 'Folders', 'List folders', 'documents:read', { '200': response('A page ordered by position, creation time and ID.', object({ data: array(ref('Folder')), nextCursor: nullableString })) }, { parameters: paging }),
       post: operation('createFolder', 'Folders', 'Create a folder', 'documents:write', { '201': { ...response('Created folder.', ref('Folder')), headers: { Location: { schema: string } } } },
@@ -217,8 +217,9 @@ export const publicApiSpec = {
       get: operation('searchDocument', 'Documents', 'Search a document', 'documents:read', { '200': response('Matches in reading order. truncated is true when more matches exist than limit.', ref('DocumentSearchResult')),
         '409': { ...errorResponse, description: 'DOCUMENT_PREPARING: the document is still being prepared for reading. Search again after retryAfterMs.' } },
         { description: 'Searches the same reading plan the reader uses, so each match is a sentence the reader can open at. A document never opened before is prepared first, as opening it would; that work is admitted against the user\'s compute limits, and this request does not wait for it.' }) },
-    '/documents/{id}/audiobooks/events': { parameters: [parameter('id', 'path', docId), parameter('opId', 'query', string, true)],
-      get: operation('getAudiobookEvents', 'Audiobooks', 'Follow an audiobook', 'documents:read', { '200': eventsResponse }) },
+    '/documents/{id}/audiobooks/event-ticket': { parameters: [parameter('id', 'path', docId), parameter('opId', 'query', string, true)],
+      get: operation('getAudiobookEventTicket', 'Audiobooks', 'Authorize audiobook progress', 'documents:read', { '200': eventTicketResponse },
+        { description: 'Use the active generation or artifact operation ID from this audiobook. The app validates ownership and the operation admission.' }) },
     '/documents/{id}/audiobooks/files/{artifactId}': { parameters: [parameter('id', 'path', docId), parameter('artifactId', 'path', { type: 'string', pattern: '^[a-fA-F0-9]{8,128}$' })],
       get: operation('getAudiobookFile', 'Audiobooks', 'Download an audiobook', 'documents:read', { '200': fileResponse, '303': redirectResponse }) },
   },
@@ -274,8 +275,10 @@ export const publicApiSpec = {
         name: string, folderId: nullableString, author: string, language: string,
       }, ['source']),
       PreparedUpload: object({ id: { type: 'string', format: 'uuid' }, url: string, headers: { type: 'object', additionalProperties: string }, expiresAt: number }),
+      OperationEventTicket: object({ url: { ...string, format: 'uri', description: 'Short-lived worker SSE URL. Treat it as a secret.' },
+        expiresAt: { type: 'integer', description: 'Unix milliseconds; the deadline to open the stream.' }, operationId: string }),
       Upload: object({ id: { type: 'string', format: 'uuid' }, status: enumeration('pending', 'processing', 'ready', 'failed'),
-        document: { anyOf: [ref('Document'), { type: 'null' }] }, operationId: nullableString, error: nullableString, statusUrl: string, eventsUrl: nullableString }),
+        document: { anyOf: [ref('Document'), { type: 'null' }] }, operationId: nullableString, error: nullableString, statusUrl: string, eventTicketUrl: nullableString }),
       Folder: object({ id: folderId, name: string, position: integer, createdAt: number, updatedAt: number }),
       ProviderList: object({ data: array(object({ id: string, name: string, type: string, defaultModel: string, selected: boolean, selectedModel: { type: ['string', 'null'] }, models: array(object({ id: string, name: string })), acceptsCustomModel: boolean })), nextCursor: { type: 'null' } }),
       VoiceList: object({ data: array(object({ id: string, name: string })), nextCursor: { type: 'null' }, provider: string, model: string,

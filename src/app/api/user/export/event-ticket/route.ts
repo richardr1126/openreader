@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getComputeWorkerClient, isComputeWorkerAvailable } from '@/lib/server/compute-worker/client';
-import { proxyOperationEvents } from '@/lib/server/compute-worker/operation-events-proxy';
+import { operationEventTicketResponse } from '@/lib/server/compute-worker/operation-event-ticket';
 import { errorResponse } from '@/lib/server/errors/next-response';
 import { createRequestLogger } from '@/lib/server/logger';
 import { getAuth } from '@/lib/server/auth/auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 300;
 
 export async function GET(request: NextRequest) {
   const { logger } = createRequestLogger({
-    route: '/api/user/export/events',
+    route: '/api/user/export/event-ticket',
     request,
   });
   try {
@@ -40,17 +39,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Operation does not belong to this account export' }, { status: 403 });
     }
 
-    return await proxyOperationEvents({
-      request,
-      opId,
-      streamErrorMessage: 'Failed to proxy account export event stream',
-    });
+    return operationEventTicketResponse(opId);
   } catch (error) {
     return errorResponse(error, {
       logger,
       event: 'user.export.events_failed',
-      msg: 'Failed to proxy account export events',
-      apiErrorMessage: 'Failed to proxy account export events',
+      msg: 'Failed to authorize account export events',
+      apiErrorMessage: 'Failed to authorize account export events',
       normalize: { code: 'USER_EXPORT_EVENTS_FAILED', errorClass: 'upstream' },
     });
   }

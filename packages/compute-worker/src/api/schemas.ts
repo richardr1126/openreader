@@ -353,6 +353,7 @@ export const operationParamsSchema = z.object({
 });
 
 export const operationEventsQuerySchema = z.object({
+  token: z.string().min(1).max(1_500).optional(),
   sinceEventId: z.union([z.string(), z.number()]).optional(),
 });
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import { parseApiError } from '@/lib/client/api/http';
 
 type AccountExportSnapshot = {
@@ -20,10 +21,10 @@ type AccountExportSnapshot = {
 
 export function useAccountExport() {
   const [isExporting, setIsExporting] = useState(false);
-  const sourceRef = useRef<EventSource | null>(null);
+  const sourceRef = useRef<(() => void) | null>(null);
 
   const closeSource = useCallback(() => {
-    sourceRef.current?.close();
+    sourceRef.current?.();
     sourceRef.current = null;
   }, []);
 
@@ -76,10 +77,6 @@ export function useAccountExport() {
       }
 
       const operationId = snapshot.operationId;
-      const createSource = () => new EventSource(`/api/user/export/events?opId=${encodeURIComponent(operationId)}`);
-      let source: EventSource | null = null;
-      let recoveryInFlight = false;
-
       const failExport = (error: unknown) => {
         closeSource();
         setIsExporting(false);
@@ -89,113 +86,42 @@ export function useAccountExport() {
         );
       };
 
-      const handleSnapshot = (event: Event) => {
-        if (!(event instanceof MessageEvent)) return;
-        try {
-          const payload = JSON.parse(event.data) as {
-            snapshot?: {
-              status?: 'queued' | 'running' | 'succeeded' | 'failed';
-              progress?: AccountExportSnapshot['progress'];
-            };
-          };
-          const status = payload.snapshot?.status;
-          const progress = payload.snapshot?.progress;
+      const finishExport = (ready: AccountExportSnapshot) => {
+        closeSource();
+        void downloadWhenReady(ready)
+          .then(() => toast.success('Account export ready.', { id: toastId }))
+          .catch(failExport)
+          .finally(() => setIsExporting(false));
+      };
+
+      const stop = subscribeOperationEvents(`/api/user/export/event-ticket?opId=${encodeURIComponent(operationId)}`, {
+        operationId,
+        onSnapshot: (event, header) => {
+          const { snapshot: update } = JSON.parse(event.data) as { snapshot: { progress?: AccountExportSnapshot['progress'] } };
+          const progress = update.progress;
           if (progress?.plannedFiles && progress.plannedFiles > 0) {
             toast.loading(
               `Preparing account export (${progress.completedFiles ?? 0}/${progress.plannedFiles})...`,
               { id: toastId },
             );
           }
-          if (status === 'failed') {
-            closeSource();
-            setIsExporting(false);
-            toast.error('Account export failed.', { id: toastId });
-          }
-          if (status === 'succeeded') {
-            closeSource();
-            void downloadWhenReady(snapshot)
-              .then(() => toast.success('Account export ready.', { id: toastId }))
-              .catch((error) => {
-                console.error('Failed to download account export:', error);
-                toast.error(
-                  error instanceof Error ? error.message : 'Failed to download account export',
-                  { id: toastId },
-                );
-              })
-              .finally(() => setIsExporting(false));
-          }
-        } catch {
-          // Ignore malformed frames and keep the event stream alive.
-        }
-      };
-
-      const registerSource = (nextSource: EventSource) => {
-        source = nextSource;
-        sourceRef.current = nextSource;
-        nextSource.addEventListener('snapshot', handleSnapshot);
-        nextSource.addEventListener('error', () => {
-          void recoverFromStreamError();
-        });
-      };
-
-      async function recoverFromStreamError() {
-        const recoveringSource = source;
-        if (
-          recoveryInFlight
-          || recoveringSource === null
-          || sourceRef.current !== recoveringSource
-        ) return;
-        recoveryInFlight = true;
-        let lastError: unknown = new Error('Lost connection while preparing account export');
-
-        for (let attempt = 1; attempt <= 3; attempt += 1) {
-          await new Promise((resolve) => setTimeout(resolve, attempt * 750));
-          if (sourceRef.current !== recoveringSource) return;
-
-          try {
-            const refreshed = await resolveExistingExport(snapshot);
-            if (sourceRef.current !== recoveringSource) return;
-            if (refreshed.status === 'failed') {
-              failExport(new Error('Account export failed.'));
-              return;
-            }
-            if (
-              refreshed.downloadUrl
-              || refreshed.status === 'ready'
-              || refreshed.status === 'succeeded'
-            ) {
-              closeSource();
-              try {
-                await downloadWhenReady(refreshed);
-                toast.success('Account export ready.', { id: toastId });
-                setIsExporting(false);
-              } catch (error) {
-                failExport(error);
-              }
-              return;
-            }
-
-            if (recoveringSource.readyState === EventSource.CLOSED) {
-              registerSource(createSource());
-            }
-            // The operation is still healthy. Let EventSource resume its normal
-            // reconnect loop when possible, replacing only a terminally closed
-            // source before allowing another recovery attempt.
-            recoveryInFlight = false;
-            return;
-          } catch (error) {
-            lastError = error;
-          }
-        }
-
-        if (sourceRef.current === recoveringSource) {
-          failExport(lastError);
-        }
-      }
-
-      registerSource(createSource());
-      // EventSource reconnects with Last-Event-ID. The operation snapshot is
-      // the source of truth, so transient transport errors remain non-terminal.
+          if (header.status === 'failed') failExport(new Error('Account export failed.'));
+          if (header.status === 'succeeded') finishExport(snapshot);
+        },
+        onError: error => {
+          // One final status read covers a completed export whose event was lost.
+          void resolveExistingExport(snapshot).then(
+            refreshed => {
+              if (sourceRef.current !== stop) return;
+              if (refreshed.status === 'failed') failExport(new Error('Account export failed.'));
+              else if (refreshed.downloadUrl || refreshed.status === 'succeeded' || refreshed.status === 'ready') finishExport(refreshed);
+              else failExport(error);
+            },
+            () => { if (sourceRef.current === stop) failExport(error); },
+          );
+        },
+      });
+      sourceRef.current = stop;
     } catch (error) {
       console.error('Failed to export account data:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to export account data', { id: toastId });

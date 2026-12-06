@@ -1,3 +1,4 @@
+import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import type {
   TTSRequestError,
   TTSRequestHeaders,
@@ -46,7 +47,7 @@ export const createTtsPlaybackSession = async (
   operation: unknown;
   audioUrl: string;
   timelineUrl: string;
-  eventsUrl: string;
+  eventTicketUrl: string;
   seekLayoutUrl: string;
   expiresAt: number;
 }> => {
@@ -292,54 +293,46 @@ export const subscribeTtsPlaybackEvents = (
   sessionId: string,
   handlers: {
     onSnapshot: (snapshot: TtsPlaybackEventSnapshot) => void;
-    onError?: (error: Event) => void;
+    onError?: (error: unknown) => void;
   },
   operationId?: string,
 ): (() => void) => {
   const suffix = operationId ? `?operationId=${encodeURIComponent(operationId)}` : '';
-  const source = new EventSource(`/api/tts/stream/${encodeURIComponent(sessionId)}/events${suffix}`);
-  source.addEventListener('snapshot', (event) => {
-    if (!(event instanceof MessageEvent)) return;
-    try {
-      const snapshot = parseTtsPlaybackSnapshotFrame(event.data);
-      if (snapshot) handlers.onSnapshot(snapshot);
-    } catch {
-      // Ignore malformed frames so a single bad payload can't break the stream.
-    }
+  return subscribeOperationEvents(`/api/tts/stream/${encodeURIComponent(sessionId)}/event-ticket${suffix}`, {
+    operationId,
+    onSnapshot: event => {
+      if (!(event instanceof MessageEvent)) return;
+      try {
+        const snapshot = parseTtsPlaybackSnapshotFrame(event.data);
+        if (snapshot) handlers.onSnapshot(snapshot);
+      } catch {
+        // Ignore malformed frames so a single bad payload can't break the stream.
+      }
+    },
+    onError: handlers.onError,
   });
-  source.addEventListener('error', (event) => {
-    handlers.onError?.(event);
-  });
-  return () => {
-    source.close();
-  };
 };
 
 export const subscribeTtsExportGenerationEvents = (
   input: { opId: string; documentId: string },
   handlers: {
     onSnapshot: (snapshot: TtsPlaybackEventSnapshot) => void;
-    onError?: (error: Event) => void;
+    onError?: (error: unknown) => void;
   },
 ): (() => void) => {
-  const source = new EventSource(
-    `${audiobooksUrl(input.documentId)}/events?opId=${encodeURIComponent(input.opId)}`,
-  );
-  source.addEventListener('snapshot', (event) => {
-    if (!(event instanceof MessageEvent)) return;
-    try {
-      const snapshot = parseTtsPlaybackSnapshotFrame(event.data);
-      if (snapshot) handlers.onSnapshot(snapshot);
-    } catch {
-      // Ignore malformed frames so EventSource can continue.
-    }
+  return subscribeOperationEvents(`${audiobooksUrl(input.documentId)}/event-ticket?opId=${encodeURIComponent(input.opId)}`, {
+    operationId: input.opId,
+    onSnapshot: event => {
+      if (!(event instanceof MessageEvent)) return;
+      try {
+        const snapshot = parseTtsPlaybackSnapshotFrame(event.data);
+        if (snapshot) handlers.onSnapshot(snapshot);
+      } catch {
+        // Ignore malformed frames so EventSource can continue.
+      }
+    },
+    onError: handlers.onError,
   });
-  source.addEventListener('error', (event) => {
-    handlers.onError?.(event);
-  });
-  return () => {
-    source.close();
-  };
 };
 
 export const subscribeTtsExportArtifactEvents = (
@@ -352,52 +345,47 @@ export const subscribeTtsExportArtifactEvents = (
       plannedSegments: number | null;
       skippedSegments: number | null;
     }) => void;
-    onError?: (error: Event) => void;
+    onError?: (error: unknown) => void;
   },
 ): (() => void) => {
-  const source = new EventSource(
-    `${audiobooksUrl(input.documentId)}/events?opId=${encodeURIComponent(input.opId)}`,
-  );
-  source.addEventListener('snapshot', (event) => {
-    if (!(event instanceof MessageEvent)) return;
-    try {
-      const payload = JSON.parse(event.data) as {
-        snapshot?: {
-          status?: 'queued' | 'running' | 'succeeded' | 'failed';
-          progress?: {
-            phase?: 'assembling' | 'transcoding' | 'uploading';
-            completedSegments?: number;
-            plannedSegments?: number;
-            skippedSegments?: number;
-          } | null;
+  return subscribeOperationEvents(`${audiobooksUrl(input.documentId)}/event-ticket?opId=${encodeURIComponent(input.opId)}`, {
+    operationId: input.opId,
+    onSnapshot: event => {
+      if (!(event instanceof MessageEvent)) return;
+      try {
+        const payload = JSON.parse(event.data) as {
+          snapshot?: {
+            status?: 'queued' | 'running' | 'succeeded' | 'failed';
+            progress?: {
+              phase?: 'assembling' | 'transcoding' | 'uploading';
+              completedSegments?: number;
+              plannedSegments?: number;
+              skippedSegments?: number;
+            } | null;
+          };
         };
-      };
-      const snapshot = payload?.snapshot;
-      if (!snapshot?.status) return;
-      const progress = snapshot.progress ?? null;
-      handlers.onSnapshot({
-        status: snapshot.status,
-        phase: progress?.phase ?? null,
-        completedSegments: progress && Number.isFinite(Number(progress.completedSegments))
-          ? Number(progress.completedSegments)
-          : null,
-        plannedSegments: progress && Number.isFinite(Number(progress.plannedSegments))
-          ? Number(progress.plannedSegments)
-          : null,
-        skippedSegments: progress && Number.isFinite(Number(progress.skippedSegments))
-          ? Number(progress.skippedSegments)
-          : null,
-      });
-    } catch {
-      // Ignore malformed frames so EventSource can continue.
-    }
+        const snapshot = payload?.snapshot;
+        if (!snapshot?.status) return;
+        const progress = snapshot.progress ?? null;
+        handlers.onSnapshot({
+          status: snapshot.status,
+          phase: progress?.phase ?? null,
+          completedSegments: progress && Number.isFinite(Number(progress.completedSegments))
+            ? Number(progress.completedSegments)
+            : null,
+          plannedSegments: progress && Number.isFinite(Number(progress.plannedSegments))
+            ? Number(progress.plannedSegments)
+            : null,
+          skippedSegments: progress && Number.isFinite(Number(progress.skippedSegments))
+            ? Number(progress.skippedSegments)
+            : null,
+        });
+      } catch {
+        // Ignore malformed frames so EventSource can continue.
+      }
+    },
+    onError: handlers.onError,
   });
-  source.addEventListener('error', (event) => {
-    handlers.onError?.(event);
-  });
-  return () => {
-    source.close();
-  };
 };
 
 /**

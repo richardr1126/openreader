@@ -8,8 +8,11 @@ test('anonymous user converts a DOCX file and reads the resulting PDF', async ({
   test.setTimeout(180_000);
   await enterAnonymousLibrary(page);
 
-  const conversionEventsRequest = page.waitForRequest((request) => (
-    /^\/api\/v1\/uploads\/[^/]+\/events$/.test(new URL(request.url()).pathname)
+  const conversionTicketRequest = page.waitForRequest((request) => (
+    /^\/api\/v1\/uploads\/[^/]+\/event-ticket$/.test(new URL(request.url()).pathname)
+  ));
+  const conversionStreamRequest = page.waitForRequest(request => (
+    /^\/v1\/operations\/[^/]+\/events$/.test(new URL(request.url()).pathname)
   ));
   await uploadLibraryFiles(page, resolve('tests/files/sample.docx'), {
     waitForLibraryEntries: false,
@@ -18,11 +21,19 @@ test('anonymous user converts a DOCX file and reads the resulting PDF', async ({
   await expect(page.getByText('Uploading', { exact: true })).toBeVisible();
   await expect(page.getByText('sample.docx', { exact: true })).toBeVisible();
 
-  const eventsRequest = await conversionEventsRequest;
+  const eventsRequest = await conversionTicketRequest;
   const eventsUrl = new URL(eventsRequest.url());
   expect(eventsRequest.method()).toBe('GET');
   expect(eventsUrl.searchParams.get('opId')).toBeTruthy();
-  expect(eventsUrl.pathname).toMatch(/^\/api\/v1\/uploads\/[0-9a-f-]+\/events$/);
+  expect(eventsUrl.pathname).toMatch(/^\/api\/v1\/uploads\/[0-9a-f-]+\/event-ticket$/);
+  const workerRequest = await conversionStreamRequest;
+  const workerUrl = new URL(workerRequest.url());
+  expect(workerUrl.origin).not.toBe(eventsUrl.origin);
+  expect(workerUrl.pathname).toContain(`/${encodeURIComponent(eventsUrl.searchParams.get('opId')!)}/events`);
+  expect(workerUrl.searchParams.has('token')).toBe(true);
+  const workerHeaders = await workerRequest.allHeaders();
+  expect(workerHeaders.authorization).toBeUndefined();
+  expect(workerHeaders.cookie).toBeUndefined();
 
   const convertedPdfLink = page.getByRole('link', { name: 'sample.pdf', exact: true });
   await expect(convertedPdfLink).toBeVisible({ timeout: 60_000 });

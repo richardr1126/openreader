@@ -1,3 +1,4 @@
+import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import type { BaseDocument, DocumentType } from '@/types/documents';
 import type { DocumentListPage, LibraryQuery } from '@/types/document-list-api';
 import type { DocumentSettings } from '@/types/document-settings';
@@ -51,26 +52,28 @@ export class DocumentConversionPendingError extends Error {
 }
 
 function waitForDocumentConversion(upload: DocumentUploadResource, sourceIndex: number, onProgress?: UploadOptions['onProgress'], signal?: AbortSignal): Promise<void> {
-  if (!upload.eventsUrl) return Promise.reject(new Error('Conversion did not provide an event stream.'));
+  if (!upload.eventTicketUrl) return Promise.reject(new Error('Conversion did not provide an event stream.'));
   if (signal?.aborted) return Promise.reject(signal.reason);
   return new Promise((resolve, reject) => {
-    const source = new EventSource(upload.eventsUrl!);
-    const cleanup = () => { clearTimeout(timeout); source.close(); signal?.removeEventListener('abort', abort); };
+    const cleanup = () => { clearTimeout(timeout); stop(); signal?.removeEventListener('abort', abort); };
     const abort = () => { cleanup(); reject(signal?.reason); };
     const timeout = setTimeout(() => { cleanup(); reject(new DocumentConversionPendingError([upload])); }, DOCUMENT_CONVERSION_TIMEOUT_MS);
-    source.addEventListener('snapshot', event => {
-      try {
-        const snapshot = JSON.parse((event as MessageEvent<string>).data).snapshot as {
-          status: 'queued' | 'running' | 'succeeded' | 'failed'; error?: { message?: string };
-          progress?: { phase?: 'fetching' | 'converting' | 'uploading' };
-        };
-        if (snapshot.status === 'succeeded') { cleanup(); resolve(); }
-        else if (snapshot.status === 'failed') { cleanup(); reject(new Error(snapshot.error?.message || 'Document conversion failed.')); }
-        else onProgress?.({ phase: 'processing', sourceIndex, operationStatus: snapshot.status, workerPhase: snapshot.progress?.phase });
-      } catch { /* A malformed frame must not replace valid operation state. */ }
+    const stop = subscribeOperationEvents(upload.eventTicketUrl!, {
+      operationId: upload.operationId ?? undefined,
+      onSnapshot: event => {
+        try {
+          const snapshot = JSON.parse((event as MessageEvent<string>).data).snapshot as {
+            status: 'queued' | 'running' | 'succeeded' | 'failed'; error?: { message?: string };
+            progress?: { phase?: 'fetching' | 'converting' | 'uploading' };
+          };
+          if (snapshot.status === 'succeeded') { cleanup(); resolve(); }
+          else if (snapshot.status === 'failed') { cleanup(); reject(new Error(snapshot.error?.message || 'Document conversion failed.')); }
+          else onProgress?.({ phase: 'processing', sourceIndex, operationStatus: snapshot.status, workerPhase: snapshot.progress?.phase });
+        } catch { /* A malformed frame must not replace valid operation state. */ }
+      },
+      // A lost stream gets one authoritative status read in its caller.
+      onError: () => { cleanup(); resolve(); },
     });
-    // A closed stream will not reconnect, so the caller reads the current status instead.
-    source.onerror = () => { if (source.readyState === EventSource.CLOSED) { cleanup(); resolve(); } };
     signal?.addEventListener('abort', abort, { once: true });
   });
 }
@@ -367,7 +370,7 @@ function documentPreviewEventsUrl(id: string, opId: string): string {
   const params = new URLSearchParams();
   params.set('id', id);
   params.set('opId', opId);
-  return `/api/documents/blob/preview/events?${params.toString()}`;
+  return `/api/documents/blob/preview/event-ticket?${params.toString()}`;
 }
 
 export async function getDocumentPreviewStatus(
@@ -442,43 +445,40 @@ export function subscribeDocumentPreviewEvents(
       opId: string;
       error?: string | null;
     }) => void;
-    onError?: (error: Event) => void;
+    onError?: (error: unknown) => void;
   },
 ): () => void {
-  const source = new EventSource(documentPreviewEventsUrl(id, options.opId));
-  source.addEventListener('snapshot', (event) => {
-    if (!(event instanceof MessageEvent)) return;
-    try {
-      const payload = JSON.parse(event.data) as {
-        snapshot?: {
-          opId: string;
-          status: 'queued' | 'running' | 'succeeded' | 'failed';
-          error?: { message?: string } | null;
+  return subscribeOperationEvents(documentPreviewEventsUrl(id, options.opId), {
+    operationId: options.opId,
+    onSnapshot: event => {
+      if (!(event instanceof MessageEvent)) return;
+      try {
+        const payload = JSON.parse(event.data) as {
+          snapshot?: {
+            opId: string;
+            status: 'queued' | 'running' | 'succeeded' | 'failed';
+            error?: { message?: string } | null;
+          };
         };
-      };
-      const snapshot = payload?.snapshot;
-      if (!snapshot?.opId || !snapshot.status) return;
-      handlers.onSnapshot({
-        status: snapshot.status === 'running'
-          ? 'processing'
-          : snapshot.status === 'succeeded'
-            ? 'ready'
-            : snapshot.status,
-        opId: snapshot.opId,
-        ...(snapshot.status === 'failed' && snapshot.error?.message
-          ? { error: snapshot.error.message }
-          : {}),
-      });
-    } catch {
-      // Ignore malformed payloads so EventSource can continue.
-    }
+        const snapshot = payload?.snapshot;
+        if (!snapshot?.opId || !snapshot.status) return;
+        handlers.onSnapshot({
+          status: snapshot.status === 'running'
+            ? 'processing'
+            : snapshot.status === 'succeeded'
+              ? 'ready'
+              : snapshot.status,
+          opId: snapshot.opId,
+          ...(snapshot.status === 'failed' && snapshot.error?.message
+            ? { error: snapshot.error.message }
+            : {}),
+        });
+      } catch {
+        // Ignore malformed payloads so EventSource can continue.
+      }
+    },
+    onError: handlers.onError,
   });
-  source.addEventListener('error', (event) => {
-    handlers.onError?.(event);
-  });
-  return () => {
-    source.close();
-  };
 }
 
 export async function createTextDocument(text: string, name: string, options?: UploadOptions): Promise<DocumentResource> {

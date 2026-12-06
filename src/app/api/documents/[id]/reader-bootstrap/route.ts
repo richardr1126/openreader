@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isValidDocumentId } from '@/lib/server/documents/blobstore';
 import { errorResponse } from '@/lib/server/errors/next-response';
 import { createRequestLogger } from '@/lib/server/logger';
-import { resolveReaderBootstrap } from '@/lib/server/reader/bootstrap';
+import { issueOperationEventTicket } from '@/lib/server/compute-worker/operation-event-ticket';
+import { resolveReaderBootstrapState } from '@/lib/server/reader/bootstrap';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,10 +25,20 @@ export async function POST(
         { status: 400 },
       );
     }
-    const result = await resolveReaderBootstrap(request, documentId, {
-      retryPdf: request.nextUrl.searchParams.get('retry') === 'true',
+    const watching = request.nextUrl.searchParams.get('watch') === 'true';
+    const resolution = await resolveReaderBootstrapState(request, documentId, {
+      retryPdf: !watching && request.nextUrl.searchParams.get('retry') === 'true',
+      preparationOperationId: watching ? request.nextUrl.searchParams.get('operationId') : null,
     });
-    return result instanceof Response ? result : NextResponse.json(result, {
+    if (resolution instanceof Response) return resolution;
+    const { result, operationId } = resolution;
+    if (watching && result.status === 'pending' && !operationId) {
+      throw new Error('Pending reader bootstrap has no worker operation');
+    }
+    const body = watching && result.status === 'pending' && operationId
+      ? { ...result, eventTicket: issueOperationEventTicket(operationId, 'reader-bootstrap') }
+      : result;
+    return NextResponse.json(body, {
       status: result.status === 'pending' ? 202 : 200,
       headers: {
         'Cache-Control': 'private, no-store',

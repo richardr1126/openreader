@@ -1,19 +1,18 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@openreader/database';
 import { computeLimitAdmissions } from '@openreader/database/schema';
 import { apiCatchResponse, apiErrorResponse } from '@/lib/server/api/responses';
 import { resolveAudiobookCaller } from '@/lib/server/audiobooks/request';
 import { getComputeWorkerClient, isComputeWorkerAvailable } from '@/lib/server/compute-worker/client';
-import { proxyOperationEvents } from '@/lib/server/compute-worker/operation-events-proxy';
+import { operationEventTicketResponse } from '@/lib/server/compute-worker/operation-event-ticket';
 import { createRequestLogger } from '@/lib/server/logger';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 300;
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const { logger } = createRequestLogger({ route: '/api/v1/documents/[id]/audiobooks/events', request });
+  const { logger } = createRequestLogger({ route: '/api/v1/documents/[id]/audiobooks/event-ticket', request });
   try {
     if (!isComputeWorkerAvailable()) {
       return apiErrorResponse(503, 'COMPUTE_WORKER_REQUIRED', 'Compute worker is required for audiobooks.');
@@ -44,16 +43,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     )).limit(1);
     if (!admissions[0]) return apiErrorResponse(403, 'OPERATION_FORBIDDEN', 'Operation does not belong to this user.');
 
-    return await proxyOperationEvents({
-      request,
-      opId,
-      streamErrorMessage: 'Failed to proxy audiobook event stream',
-    }) as NextResponse;
+    return operationEventTicketResponse(opId);
   } catch (error) {
     return apiCatchResponse(error, {
       logger,
       event: 'audiobooks.events_failed',
-      msg: 'Failed to proxy audiobook events',
+      msg: 'Failed to authorize audiobook events',
       normalize: { code: 'AUDIOBOOK_EVENTS_FAILED', errorClass: 'upstream' },
     });
   }

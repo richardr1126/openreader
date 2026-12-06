@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
+import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import { Button, Input, Section, SettingRow, ToggleRow } from '@/components/ui';
 import { ChatBubbleIcon, EnvelopeOpenIcon, KeyIcon, MailIcon, UserIcon } from '@/components/icons/Icons';
 import {
@@ -26,6 +27,8 @@ export function AdminEmailPanel() {
   const [apiKey, setApiKey] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const testStream = useRef<(() => void) | null>(null);
+  useEffect(() => () => testStream.current?.(), []);
   const [testState, setTestState] = useState<'idle' | 'queued' | 'accepted' | 'failed'>('idle');
 
   useEffect(() => {
@@ -68,24 +71,16 @@ export function AdminEmailPanel() {
         setTestState('accepted');
         return;
       }
-      const source = new EventSource(`/api/admin/email/test/events?opId=${encodeURIComponent(body.operation.opId)}`);
-      source.addEventListener('snapshot', (event) => {
-        try {
-          const payload = JSON.parse((event as MessageEvent).data) as { snapshot?: { status?: string } };
-          if (payload.snapshot?.status === 'succeeded') {
-            setTestState('accepted');
-            source.close();
-          } else if (payload.snapshot?.status === 'failed') {
-            setTestState('failed');
-            source.close();
-          }
-        } catch {
-          setTestState('failed');
-          source.close();
-          toast.error('Unable to read test email status');
-        }
+      const opId = body.operation.opId;
+      testStream.current?.();
+      testStream.current = subscribeOperationEvents(`/api/admin/email/test/event-ticket?opId=${encodeURIComponent(opId)}`, {
+        operationId: opId,
+        onSnapshot: (_event, snapshot) => {
+          if (snapshot.status === 'succeeded') setTestState('accepted');
+          if (snapshot.status === 'failed') setTestState('failed');
+        },
+        onError: () => setTestState('failed'),
       });
-      source.onerror = () => { setTestState('failed'); source.close(); };
     } catch (error) {
       setTestState('failed');
       toast.error(error instanceof Error ? error.message : 'Unable to queue test email');

@@ -162,7 +162,7 @@ async function readyDocument(caller: DocumentCaller, stored: BaseDocument) {
 
 export async function readDocumentUpload(caller: DocumentCaller, id: string): Promise<DocumentUploadResource> {
   const value = await receipt(caller, id);
-  const base = { id, document: null, operationId: null, error: null, statusUrl: `/api/v1/uploads/${id}`, eventsUrl: null };
+  const base = { id, document: null, operationId: null, error: null, statusUrl: `/api/v1/uploads/${id}`, eventTicketUrl: null };
   if ('stored' in value) {
     const document = await requireDocument(caller.principal, value.stored.id);
     const size = await verifyDocumentBlobIntegrity(document.id, null);
@@ -174,7 +174,7 @@ export async function readDocumentUpload(caller: DocumentCaller, id: string): Pr
   const operation = result.kind === 'failed' ? result.failed : result.pending;
   return { ...base, status: result.kind === 'failed' ? 'failed' : 'processing', operationId: operation.opId,
     error: result.kind === 'failed' ? result.failed.error : null,
-    eventsUrl: operation.opId ? `/api/v1/uploads/${id}/events?opId=${encodeURIComponent(operation.opId)}` : null };
+    eventTicketUrl: operation.opId ? `/api/v1/uploads/${id}/event-ticket?opId=${encodeURIComponent(operation.opId)}` : null };
 }
 
 /** A repeated submit is idempotent only when it asks for the same folder. */

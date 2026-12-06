@@ -71,7 +71,7 @@ audio, not to show the document.
 | PDF parse job and artifact, playback plan | Compute/server pipeline |
 | Bootstrap aggregation | The server bootstrap operation |
 | Pending, ready and error snapshot | One TanStack Query |
-| Pending updates | One Next SSE route |
+| Pending updates | Direct worker operation SSE |
 | Loading presentation | `ReaderLoader` |
 | Initial mount, retry, progress-persistence gate | `ReaderShell` |
 | Canvas, text layer, relocation, layout, initial highlight | Each renderer |
@@ -86,16 +86,11 @@ durable PDF parse and playback-plan operations, reusing their idempotency keys,
 and resolves metadata, settings, source, parsed artifact, plan and position.
 
 `POST /api/documents/[id]/reader-bootstrap` ensures the required work and
-returns the current snapshot. While it is pending, the client opens
-`GET /api/documents/[id]/reader-bootstrap/events`, which:
-
-- authenticates and sends the current snapshot at once;
-- observes the active durable operation and emits complete
-  `ReaderBootstrapResult` snapshots, never partial events;
-- moves from PDF parse completion to plan resolution on the server;
-- closes after `ready` or a terminal `error`;
-- recomputes from the durable snapshot after an EventSource reconnect, which is
-  also the recovery path under serverless connection limits.
+returns the current snapshot. When it is pending, the observer repeats that short
+request with `watch=true` to receive a signed worker ticket. The client
+subscribes directly for status and PDF progress, and reads bootstrap state again
+only on a terminal event or to renew a disconnected stream. This preserves the
+server's PDF-then-plan sequencing and never runs an open connection through Next.js.
 
 The stream observes work and never owns it: closing it cancels nothing.
 

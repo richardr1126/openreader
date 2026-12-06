@@ -60,7 +60,10 @@ describe('document upload client', () => {
       if (url === '/api/v1/uploads') return Response.json({ id, url: 'https://uploads.example/sample.docx', headers: {} });
       if (url === 'https://uploads.example/sample.docx' && init?.method === 'PUT') return new Response(null, { status: 200 });
       if (url === '/api/v1/documents') return Response.json({ id, status: 'processing', statusUrl: `/api/v1/uploads/${id}`,
-        eventsUrl: `/api/v1/uploads/${id}/events?opId=op-1`, operationId: 'op-1', document: null }, { status: 202 });
+        eventTicketUrl: `/api/v1/uploads/${id}/event-ticket?opId=op-1`, operationId: 'op-1', document: null }, { status: 202 });
+      if (url === `/api/v1/uploads/${id}/event-ticket?opId=op-1`) return Response.json({
+        operationId: 'op-1', url: 'https://worker.example/v1/operations/op-1/events?token=ticket', expiresAt: Date.now() + 60_000,
+      });
       if (url === `/api/v1/uploads/${id}`) return Response.json({ id, status: 'ready', document: {
         id: 'a'.repeat(64), name: 'sample.pdf', type: 'pdf', size: 42, lastModified: 1, scope: 'user',
       } });
@@ -85,9 +88,9 @@ describe('document upload client', () => {
       type: 'pdf',
     })]);
 
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(eventUrls).toEqual([
-      '/api/v1/uploads/123e4567-e89b-12d3-a456-426614174000/events?opId=op-1',
+      'https://worker.example/v1/operations/op-1/events?token=ticket',
     ]);
     const finalizationBodies = fetchMock.mock.calls
       .filter(([candidate]) => String(candidate) === '/api/v1/documents')
@@ -104,23 +107,15 @@ describe('document upload client', () => {
     });
   });
 
-  test('reads the conversion status at once when its event stream closes for good', async () => {
-    class ClosedEventSource {
-      static readonly CLOSED = 2;
-      readonly readyState = ClosedEventSource.CLOSED;
-      onerror: (() => void) | null = null;
-      constructor() { queueMicrotask(() => this.onerror?.()); }
-      addEventListener() {}
-      close() {}
-    }
+  test('reads the conversion status at once when a stream ticket cannot be renewed', async () => {
     const id = '123e4567-e89b-12d3-a456-426614174000';
-    vi.stubGlobal('EventSource', ClosedEventSource);
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/v1/uploads') return Response.json({ id, url: 'https://uploads.example/sample.docx', headers: {} });
       if (init?.method === 'PUT') return new Response(null, { status: 200 });
       if (url === '/api/v1/documents') return Response.json({ id, status: 'processing', statusUrl: `/api/v1/uploads/${id}`,
-        eventsUrl: `/api/v1/uploads/${id}/events?opId=op-1`, operationId: 'op-1', document: null }, { status: 202 });
+        eventTicketUrl: `/api/v1/uploads/${id}/event-ticket?opId=op-1`, operationId: 'op-1', document: null }, { status: 202 });
+      if (url.includes('/event-ticket?')) return Response.json({ error: 'Operation no longer available' }, { status: 404 });
       return Response.json({ id, status: 'failed', error: 'Conversion failed.', document: null });
     }));
 

@@ -82,7 +82,7 @@ test('downloads account data and an already-completed audiobook export', async (
   let bookDeleted = false;
   await page.route('**/api/v1/documents/*/audiobooks{,/**}', async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname.endsWith('/events') || url.pathname.includes('/files/')) {
+    if (url.pathname.endsWith('/event-ticket') || url.pathname.includes('/files/')) {
       await route.fallback();
       return;
     }
@@ -145,10 +145,18 @@ test('downloads account data and an already-completed audiobook export', async (
       },
     });
   });
-  await page.route('**/api/v1/documents/*/audiobooks/events?**', async (route) => {
-    const operationId = new URL(route.request().url()).searchParams.get('opId') ?? '';
+  await page.route('**/api/v1/documents/*/audiobooks/event-ticket?**', async (route) => {
+    const app = new URL(route.request().url());
+    const operationId = app.searchParams.get('opId') ?? '';
+    await route.fulfill({ json: { operationId, expiresAt: Date.now() + 60_000,
+      url: `https://worker.example/v1/operations/${encodeURIComponent(operationId)}/events?token=fixture`,
+    } });
+  });
+  await page.route('https://worker.example/v1/operations/*/events?**', async (route) => {
+    const operationId = new URL(route.request().url()).pathname.split('/').at(-2) ?? '';
+    const headers = { 'Access-Control-Allow-Origin': '*' };
     if (operationId === 'm4b-generation') {
-      await route.fulfill({ contentType: 'text/event-stream', body: `event: snapshot\ndata: ${JSON.stringify({
+      await route.fulfill({ headers, contentType: 'text/event-stream', body: `event: snapshot\ndata: ${JSON.stringify({
         snapshot: { opId: operationId, status: 'running', progress: { phase: 'checking_cache',
           completedCount: 0, skippedCount: 0, plannedCount: 35, completedThroughOrdinal: -1 } },
       })}\n\n` });
@@ -165,6 +173,7 @@ test('downloads account data and an already-completed audiobook export', async (
             completedSegments: 35, skippedSegments: 1, plannedSegments: 35 },
         },
       })}\n\n`,
+      headers,
       contentType: 'text/event-stream',
     });
   });

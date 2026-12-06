@@ -329,12 +329,3 @@ export async function resolveReaderBootstrapState(
     },
   };
 }
-
-export async function resolveReaderBootstrap(
-  request: NextRequest,
-  documentId: string,
-  options: ReaderBootstrapResolveOptions = {},
-): Promise<ReaderBootstrapResult | Response> {
-  const resolution = await resolveReaderBootstrapState(request, documentId, options);
-  return resolution instanceof Response ? resolution : resolution.result;
-}

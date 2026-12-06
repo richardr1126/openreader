@@ -230,7 +230,7 @@ default** when the provider is offered. State lives in `useLocalVoices`.
   would start, so the two never fetch twice; opening the card while playback
   downloads joins that download to show its progress.
 - Progress arrives over the operation's SSE stream
-  (`/api/admin/local-voices/events`, proxied like every other operation), at
+  (`/api/admin/local-voices/event-ticket`, then direct worker SSE), at
   most every 8 MB or second. No polling loop.
 - Routes: `GET/POST/DELETE /api/admin/local-voices` and `POST …/cancel`, admin
   only, over the worker's `/v1/models/kokoro-82m` routes. Removing refuses (409)

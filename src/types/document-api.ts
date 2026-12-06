@@ -22,5 +22,5 @@ export type DocumentUploadResource = {
   operationId: string | null;
   error: string | null;
   statusUrl: string;
-  eventsUrl: string | null;
+  eventTicketUrl: string | null;
 };

@@ -16,14 +16,14 @@ vi.mock('@/lib/server/compute-worker/client', () => ({
   getComputeWorkerClient: () => ({ getOperation: mocks.operation }),
   ComputeWorkerClient: class { getTtsPlaybackExportArtifact = mocks.artifact; },
 }));
-vi.mock('@/lib/server/compute-worker/operation-events-proxy', () => ({ proxyOperationEvents: mocks.proxy }));
+vi.mock('@/lib/server/compute-worker/operation-event-ticket', () => ({ operationEventTicketResponse: mocks.proxy }));
 vi.mock('@/lib/server/storage/artifact-download', () => ({ sendStorageArtifact: mocks.send }));
 vi.mock('@/lib/server/storage/s3', () => ({ isS3Configured: () => true }));
 vi.mock('@/lib/server/reader/bootstrap', () => ({}));
 vi.mock('@/lib/server/reader/playback', () => ({}));
 vi.mock('@/lib/server/tts/playback-plans', () => ({}));
 
-import { GET as events } from '@/app/api/v1/documents/[id]/audiobooks/events/route';
+import { GET as events } from '@/app/api/v1/documents/[id]/audiobooks/event-ticket/route';
 import { GET as file } from '@/app/api/v1/documents/[id]/audiobooks/files/[artifactId]/route';
 import { resolveApiPrincipal } from '@/lib/server/api/principal';
 
@@ -33,12 +33,12 @@ beforeEach(() => {
   mocks.scope.mockResolvedValue({ userId: 'owner', storageUserId: 'owner', documentVersion: 1, readerType: 'html' });
   mocks.operation.mockResolvedValue({ subject: { kind: 'tts_playback', documentId: 'shared-content' } });
   mocks.artifact.mockResolvedValue({ storageUserId: 'owner', objectKey: 'owned-file', contentType: 'audio/mpeg', dispositionFilename: 'book.mp3' });
-  mocks.proxy.mockResolvedValue(new Response('event: snapshot\n\n'));
+  mocks.proxy.mockReturnValue(Response.json({ operationId: 'operation' }));
   mocks.send.mockResolvedValue(new Response('audio'));
   mocks.admissions = [{ id: 'owned-admission' }];
 });
 
-const eventRequest = () => new NextRequest('http://localhost/api/v1/documents/shared-content/audiobooks/events?opId=operation');
+const eventRequest = () => new NextRequest('http://localhost/api/v1/documents/shared-content/audiobooks/event-ticket?opId=operation');
 const eventContext = { params: Promise.resolve({ id: 'shared-content' }) };
 const fileRequest = () => new NextRequest('http://localhost/api/v1/documents/shared-content/audiobooks/files/abcdef1234567890');
 const fileContext = { params: Promise.resolve({ id: 'shared-content', artifactId: 'abcdef1234567890' }) };
