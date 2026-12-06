@@ -1,3 +1,4 @@
+import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import swagger from '@fastify/swagger';
 import {
@@ -160,10 +161,11 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const timeoutConfig = getComputeTimeoutConfig();
 
   let computePolicy = cloneComputeLimitPolicyDocument();
+  let generation: WorkerGenerationSettings = {};
   let computePolicyLastFetchedAt = 0;
   if (!disableWorkers) {
     try {
-      computePolicy = await fetchComputeLimitPolicy();
+      ({ policy: computePolicy, generation } = await fetchComputeLimitPolicy());
       computePolicyLastFetchedAt = Date.now();
     } catch (error) {
       computePolicy.worker.maxExecutingPerWorker = 1;
@@ -486,6 +488,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
       synthesize: generateTTSBuffer,
       acquireProviderCapacity: (input) => providerCapacity.acquire(input),
       synthesisTimeoutMs: ttsPlaybackSegmentTimeoutMs,
+      getGenerationSettings: () => generation,
     },
     readerPresence: options.routeDeps ? undefined : createReaderPresenceStore({ connection: async () => (await ensureConnected()).nc }),
   });
@@ -496,6 +499,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     pdfTimeoutMs,
     pdfHardCapMs,
     ttsPlaybackSegmentTimeoutMs,
+    getGenerationSettings: () => generation,
     s3Prefix,
     logger: app.log,
     acquireProviderCapacity: (input) => providerCapacity.acquire(input),
@@ -534,8 +538,9 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   let initialPolicyRetries = 0;
   const refreshComputePolicy = (): Promise<void> => {
     if (computePolicyRefresh) return computePolicyRefresh;
-    computePolicyRefresh = fetchComputeLimitPolicy().then((nextPolicy) => {
+    computePolicyRefresh = fetchComputeLimitPolicy().then(({ policy: nextPolicy, generation: nextGeneration }) => {
       computePolicy = nextPolicy;
+      generation = nextGeneration;
       computePolicyLastFetchedAt = Date.now();
       configureComputeJobConcurrency(nextPolicy.worker.maxExecutingPerWorker);
       workerLoops.policyChanged();

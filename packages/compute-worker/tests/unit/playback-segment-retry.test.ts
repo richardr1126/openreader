@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
+import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
+import { fetchComputeLimitPolicy } from '../../src/jobs/compute-limit-policy-broker';
 import type { TtsPlaybackSegmentMetadata, TtsPlaybackStorage } from '../../src/playback/storage';
 import { ProviderCapacityWaitTimeoutError } from '../../src/jobs/provider-capacity';
 
 const mocks = vi.hoisted(() => ({
-  generateTTSBuffer: vi.fn<(request?: unknown, signal?: AbortSignal) => Promise<Buffer>>(),
+  generateTTSBuffer: vi.fn<(request?: unknown, signal?: AbortSignal, generation?: WorkerGenerationSettings) => Promise<Buffer>>(),
 }));
 
 vi.mock('@openreader/tts/generate', () => ({
@@ -54,6 +57,7 @@ function errorSidecar(): TtsPlaybackSegmentMetadata {
 async function generate(input: {
   sidecar: TtsPlaybackSegmentMetadata | null;
   retryErroredSegments?: boolean;
+  generation?: WorkerGenerationSettings;
   acquireProviderCapacity?: () => Promise<() => Promise<void>>;
   text?: string;
   sourceTexts?: string[];
@@ -116,7 +120,8 @@ async function generate(input: {
     putAudioObject: vi.fn(async () => undefined),
     audioObjectExists: vi.fn(async () => false),
     playbackStorage,
-    synthesisTimeoutMs: 30_000,
+    synthesisTimeoutMs: input.generation?.ttsUpstreamTimeoutMs ?? 30_000,
+    generationSettings: input.generation,
     retryErroredSegments: input.retryErroredSegments,
     ...(input.acquireProviderCapacity ? { acquireProviderCapacity: input.acquireProviderCapacity } : {}),
     onSegmentCompleted,
@@ -129,6 +134,29 @@ describe('playback segment retries', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.generateTTSBuffer.mockResolvedValue(Buffer.from('mp3'));
+  });
+
+  test('applies the broker generation settings when synthesizing a segment', async () => {
+    const generation = {
+      ttsUpstreamTimeoutMs: 19_000,
+      ttsUpstreamMaxRetries: 4,
+      ttsCacheMaxSizeBytes: 128 * 1024,
+      ttsCacheTtlMs: 6000,
+    };
+    vi.stubEnv('COMPUTE_CREDENTIAL_BROKER_URL', 'https://openreader.example/api/internal/compute/tts-credentials');
+    vi.stubEnv('COMPUTE_CREDENTIAL_BROKER_TOKEN', 'worker-broker-token');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      policy: cloneComputeLimitPolicyDocument(),
+      generation,
+    })));
+    try {
+      const current = await fetchComputeLimitPolicy();
+      await generate({ sidecar: null, generation: current.generation });
+      expect(mocks.generateTTSBuffer).toHaveBeenCalledWith(expect.anything(), expect.any(AbortSignal), generation);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 
   test('keeps an error sidecar as skipped silence unless a retry is requested', async () => {

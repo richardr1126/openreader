@@ -1,3 +1,4 @@
+import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   resolveTtsCredentialsFromBroker,
@@ -124,6 +125,12 @@ describe('TTS credential broker client', () => {
     controller.abort(new Error('job cancelled'));
 
     await expect(request).rejects.toThrow('job cancelled');
+  });
+
+  test('accepts the older policy broker response without worker settings', async () => {
+    const policy = cloneComputeLimitPolicyDocument();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ policy })));
+    await expect(fetchComputeLimitPolicy()).resolves.toEqual({ policy, generation: {} });
   });
 
   test('passes an already-aborted signal to the policy request', async () => {

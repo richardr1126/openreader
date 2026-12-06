@@ -1,3 +1,4 @@
+import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
 import { MP3_ENCODER_DELAY_SEC, normalizeToMp3, getCbrSilenceSecond, parseMp3FrameLengths } from '@openreader/tts/audio-format';
 import { mapSpeechTextSegments, normalizeSpeechText, speechTextSection, remapSpeechAlignment } from '@openreader/tts/speech-text';
 import { voiceCustomizationCacheKey } from '@openreader/tts/voice-customization';
@@ -178,6 +179,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   cacheEpoch?: number;
   getCurrentCacheEpoch?: () => Promise<number>;
   synthesisTimeoutMs: number;
+  generationSettings?: WorkerGenerationSettings;
   signal?: AbortSignal;
   attempt?: JobAttempt;
   /** Regenerate terminal error sidecars instead of keeping their silence. */
@@ -391,7 +393,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       ...(effectiveSettings.voiceCustomization ? { voiceCustomization: effectiveSettings.voiceCustomization } : {}),
       apiKey: requestCreds.apiKey,
       baseUrl: requestCreds.baseUrl ?? undefined,
-    }, signal, { ttsUpstreamTimeoutMs: input.synthesisTimeoutMs });
+    }, signal, { ...input.generationSettings, ttsUpstreamTimeoutMs: input.synthesisTimeoutMs });
     return { audioBuffer, alignment: null };
   };
 

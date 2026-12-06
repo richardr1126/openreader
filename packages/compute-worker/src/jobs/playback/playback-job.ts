@@ -361,6 +361,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           () => generationController.abort(new Error('Playback generation was superseded or paused')),
         ).catch(() => () => undefined);
       try {
+        const generation = input.getGenerationSettings?.();
         await generateExplicitTtsPlaybackSegments({
           request: parsed,
           sessionInstanceId,
@@ -374,9 +375,10 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           readAudioObject: async (key) => Buffer.from(await input.storage.readObject(key)),
           cacheEpoch,
           getCurrentCacheEpoch: readCurrentCacheEpoch,
-          synthesisTimeoutMs: forceDocumentExtent
+          synthesisTimeoutMs: generation?.ttsUpstreamTimeoutMs ?? (forceDocumentExtent
             ? Math.max(input.ttsPlaybackSegmentTimeoutMs, DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS)
-            : Math.max(input.ttsPlaybackSegmentTimeoutMs, 1_000),
+            : Math.max(input.ttsPlaybackSegmentTimeoutMs, 1_000)),
+          generationSettings: generation,
           signal: generationSignal,
           attempt,
           retryErroredSegments,

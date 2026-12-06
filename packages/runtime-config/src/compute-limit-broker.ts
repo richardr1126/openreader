@@ -32,9 +32,30 @@ export interface TtsSynthesisConsumeResponse {
   } | null;
 }
 
+export const WORKER_GENERATION_SETTING_KEYS = [
+  'ttsUpstreamTimeoutMs', 'ttsUpstreamMaxRetries', 'ttsCacheMaxSizeBytes', 'ttsCacheTtlMs',
+] as const;
+
+export type WorkerGenerationSettings = Partial<Record<typeof WORKER_GENERATION_SETTING_KEYS[number], number>>;
+
+export function parseWorkerGenerationSettings(value: unknown): WorkerGenerationSettings | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const settings: WorkerGenerationSettings = {};
+  for (const key of WORKER_GENERATION_SETTING_KEYS) {
+    if (!Object.hasOwn(raw, key)) continue;
+    const setting = raw[key];
+    if (typeof setting !== 'number' || !Number.isSafeInteger(setting) || setting <= 0
+      || (key === 'ttsUpstreamTimeoutMs' && setting > 2_147_483_647)) return null;
+    settings[key] = setting;
+  }
+  return settings;
+}
+
 export interface ComputeLimitPolicyBrokerResponse {
   policy: import('./compute-limits').ComputeLimitPolicyDocument;
   policyVersion: number;
+  generation?: WorkerGenerationSettings;
 }
 
 export interface ComputeAdmissionTerminalRequest {

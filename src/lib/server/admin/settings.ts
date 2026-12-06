@@ -1,3 +1,4 @@
+import { WORKER_GENERATION_SETTING_KEYS, type WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
 import { asc, desc, eq } from 'drizzle-orm';
 import { db } from '@openreader/database';
 import { adminProviders, adminSettings } from '@openreader/database/schema';
@@ -327,6 +328,20 @@ export async function getRuntimeConfig(): Promise<RuntimeConfig> {
     }
   }
   return out;
+}
+
+/** Only explicitly stored overrides; the worker owns its deployment fallback. */
+export async function getWorkerGenerationOverrides(): Promise<WorkerGenerationSettings> {
+  const rows = await readAllRows();
+  const overrides: WorkerGenerationSettings = {};
+  for (const key of WORKER_GENERATION_SETTING_KEYS) {
+    const row = rows.get(key);
+    if (!row) continue;
+    const value = RUNTIME_CONFIG_SCHEMA[key].validate(row.value);
+    if (value !== undefined && Number.isSafeInteger(value)
+      && (key !== 'ttsUpstreamTimeoutMs' || value <= 2_147_483_647)) overrides[key] = value;
+  }
+  return overrides;
 }
 
 /** Like getRuntimeConfig() but also reports the source of each value. */
