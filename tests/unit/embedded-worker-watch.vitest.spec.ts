@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -101,3 +101,58 @@ describe('embedded development worker', () => {
     }
   }, 30_000);
 });
+
+test('the real detached tsx watcher and its worker stop after bootstrap is killed', async () => {
+  const launch = resolveEmbeddedWorkerLaunch({ fromSource: true });
+  const root = await mkdtemp(path.join(tmpdir(), 'openreader-worker-parent-'));
+  const entry = path.join(root, 'src/server.ts');
+  const marker = path.join(root, 'closed');
+  await mkdir(path.dirname(entry), { recursive: true });
+  await writeFile(entry, `
+    import { writeFileSync } from 'node:fs';
+    process.on('SIGTERM', () => {
+      setTimeout(() => {
+        writeFileSync(${JSON.stringify(marker)}, 'cleaned up');
+        process.exit(0);
+      }, 200);
+    });
+    console.log('worker:' + process.pid);
+    setInterval(() => {}, 1000);
+  `);
+
+  const bootstrap = spawn(process.execPath, ['--input-type=module', '-e', `
+    import { spawn } from 'node:child_process';
+    const watcher = spawn(${JSON.stringify(launch.cmd)}, ${JSON.stringify(launch.args)}, {
+      cwd: ${JSON.stringify(root)}, detached: process.platform !== 'win32',
+      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+    });
+    console.log('watcher:' + watcher.pid);
+    setInterval(() => {}, 1000);
+  `], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const bootstrapExited = once(bootstrap, 'exit');
+  let output = '';
+  bootstrap.stdout!.on('data', (chunk) => { output += chunk; });
+  bootstrap.stderr!.on('data', (chunk) => { output += chunk; });
+  const readPid = (role: string) => Number(output.match(new RegExp(role + ':([0-9]+)'))?.[1]);
+  const alive = (pid: number) => {
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  try {
+    await expect.poll(() => readPid('worker'), { timeout: 8_000, message: output }).toBeGreaterThan(0);
+    const watcher = readPid('watcher');
+    const worker = readPid('worker');
+    expect([watcher, worker].map(alive)).toEqual([true, true]);
+    bootstrap.kill('SIGKILL');
+    await bootstrapExited;
+    await expect.poll(() => [watcher, worker].map(alive), { timeout: 8_000, message: output }).toEqual([false, false]);
+    if (process.platform !== 'win32') {
+      expect(await readFile(marker, 'utf8')).toBe('cleaned up');
+    }
+  } finally {
+    for (const pid of [bootstrap.pid, readPid('watcher'), readPid('worker')]) {
+      if (pid) try { process.kill(pid, 'SIGKILL'); } catch {}
+    }
+    await bootstrapExited;
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20_000);

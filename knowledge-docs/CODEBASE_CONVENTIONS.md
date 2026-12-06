@@ -73,9 +73,11 @@ publication contracts in `COMPUTE_LIMITS.md`; development does not add a separat
 queue or retry policy. On Windows, bootstrap stops the source worker's entire
 process tree with the built-in `taskkill /t /f`, because a Windows termination
 signal cannot run the watcher's forwarding handlers.
-The source worker also has a development-only IPC preloader: bootstrap gives
-tsx a channel, tsx gives its worker a channel, and watcher death closes the
-worker's channel and exits it independently of process-tree cleanup.
+The development-only IPC preloader runs in both tsx and the source worker.
+If bootstrap exits before cleanup can run (for example, a terminal hangup),
+losing its IPC channel stops tsx; losing the watcher also stops the worker.
+This is independent of process-tree cleanup. POSIX gives processes time to
+shut down, and repeat signals do not interrupt the worker's cleanup.
 
 ## Compatibility register
 

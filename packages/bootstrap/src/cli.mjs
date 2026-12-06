@@ -476,8 +476,8 @@ async function main() {
         {
           cwd: workerLaunch.cwd,
           env: workerEnv,
-          // tsx passes an IPC channel through to its worker; the development
-          // preloader exits that worker if the watcher disappears, on any OS.
+          // The preloader gives watcher and worker independent handling for
+          // loss of their respective parents, even outside normal shutdown.
           stdio: runWorkerFromSource ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
           // The development watcher owns a child worker. Keep both in a group
           // so shutdown's forced termination cannot leave a worker behind.

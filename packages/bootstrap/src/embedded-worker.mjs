@@ -10,6 +10,7 @@ const bootstrapDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 // deployed bundle). `fromSource` is only for `pnpm dev`, which runs the
 // TypeScript sources through tsx watch from the monorepo checkout.
 export function resolveEmbeddedWorkerLaunch({ fromSource = false } = {}) {
+  const parentMonitor = pathToFileURL(path.join(bootstrapDir, 'src', 'worker-watch-parent.mjs')).href;
   const entry = fromSource ? path.join('src', 'server.ts') : path.join('dist', 'server.js');
   const candidateDirs = [
     path.resolve(bootstrapDir, '..', 'embedded-compute-worker'),
@@ -24,6 +25,7 @@ export function resolveEmbeddedWorkerLaunch({ fromSource = false } = {}) {
     return {
       cmd: process.execPath,
       args: fromSource ? [
+        '--import', parentMonitor,
         createRequire(path.join(workerDir, 'package.json')).resolve('tsx/cli'),
         'watch',
         '--clear-screen=false',
@@ -32,7 +34,7 @@ export function resolveEmbeddedWorkerLaunch({ fromSource = false } = {}) {
         '--include', 'src/**/*',
         '--include', '../tts/src/**/*',
         '--include', '../runtime-config/src/**/*',
-        '--import', pathToFileURL(path.join(bootstrapDir, 'src', 'worker-watch-parent.mjs')).href,
+        '--import', parentMonitor,
         entry,
       ] : ['--enable-source-maps', entry],
       cwd: workerDir,
