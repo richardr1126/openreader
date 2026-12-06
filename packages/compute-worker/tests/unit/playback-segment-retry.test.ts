@@ -181,10 +181,10 @@ describe('playback segment retries', () => {
     expect(writes.map((metadata) => metadata.status)).toEqual(['generating', 'generating']);
   });
 
-  test('does not report success while the replacing lease holder is still synthesizing', async () => {
+  test('does not report success if the replacing lease expires without an outcome', async () => {
     await expect(generate({
       sidecar: null,
-      onOwnershipRead: (current) => current && { ...current, leaseOwnerId: 'successor' },
+      onOwnershipRead: (current) => current && { ...current, leaseOwnerId: 'successor', leaseExpiresAt: 1 },
     })).rejects.toThrow('Unable to publish playback segment metadata');
   });
 

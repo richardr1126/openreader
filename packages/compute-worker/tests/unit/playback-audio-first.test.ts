@@ -621,7 +621,7 @@ describe('playback audio-first segment generation', () => {
     expect(sidecars[1]).toMatchObject({ status: 'generating', error: null, leaseOwnerId: null, leaseUpdatedAt: 0 });
   });
 
-  test('a shorter timeout cannot steal another session’s live segment lease', async () => {
+  test.each([false, true])('waits for another session’s live segment lease (audio already uploaded: %s)', async (audioExists) => {
     const { generateExplicitTtsPlaybackSegments } = await import('../../src/jobs/playback/segment-generation');
     const now = Date.now();
     const foreign = {
@@ -657,7 +657,7 @@ describe('playback audio-first segment generation', () => {
         putAudioObject: vi.fn(async () => undefined),
         audioObjectExists: vi.fn(async (key: string) => {
           foreign.audioKey = key;
-          return false;
+          return audioExists;
         }),
         playbackStorage: { artifacts: {
           readSegmentMetadata: vi.fn(async () => current),
@@ -670,7 +670,8 @@ describe('playback audio-first segment generation', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(write).not.toHaveBeenCalled();
       expect(mocks.generateTTSBuffer).not.toHaveBeenCalled();
-      current = { ...foreign, status: 'completed' };
+      expect(onCompleted).not.toHaveBeenCalled();
+      current = { ...foreign, status: 'completed', durationMs: 1250 };
       await vi.advanceTimersByTimeAsync(1_000);
       await generation;
       expect(onCompleted).toHaveBeenCalledWith(0);

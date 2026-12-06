@@ -569,9 +569,29 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       audioContentHash: segment.audioContentHash,
     });
 
+    const waitForForeignOwner = async (
+      initial: TtsPlaybackSegmentMetadata | null,
+      reread = () => freshSidecar(segment),
+    ) => {
+      let current = initial;
+      while (isFreshForeignLease(current, audioKey)) {
+        if (!await shouldContinueWrites(planOrdinal)) {
+          stopScheduling = true;
+          return { stopped: true, current: null } as const;
+        }
+        await sleep(1_000);
+        current = await reread();
+      }
+      return { stopped: false, current } as const;
+    };
     let existing = await freshSidecar(segment);
     const audioExists = await input.audioObjectExists(audioKey).catch(() => false);
     if (audioExists) {
+      // The owner uploads audio before publishing its sidecar. While its lease
+      // is still live, wait for that publication rather than spending a job retry.
+      const pending = await waitForForeignOwner(existing);
+      if (pending.stopped) return null;
+      existing = pending.current;
       if (!await shouldContinueWrites(planOrdinal)) {
         stopScheduling = true;
         return null;
@@ -599,7 +619,9 @@ export async function generateExplicitTtsPlaybackSegments(input: {
           || (matchesEpoch(current) && !isFreshForeignLease(current, audioKey)
             && current?.updatedAt === existing?.updatedAt && current?.status === existing?.status)).catch(() => false);
         if (!repaired) {
-          const current = await freshSidecar(segment);
+          const winner = await waitForForeignOwner(await freshSidecar(segment));
+          if (winner.stopped) return null;
+          const { current } = winner;
           if (current?.status !== 'completed' || current.audioKey !== audioKey) {
             if (!await shouldContinueWrites(planOrdinal)) return null;
             throw new SegmentPublicationError(new Error('Cached audio is missing its playback metadata'));
@@ -623,13 +645,10 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       return null;
     }
 
-    while (isFreshForeignLease(existing, audioKey)) {
-      if (!await shouldContinueWrites(planOrdinal)) {
-        stopScheduling = true;
-        return null;
-      }
-      await sleep(1_000);
-      existing = await freshSidecar(segment);
+    if (isFreshForeignLease(existing, audioKey)) {
+      const pending = await waitForForeignOwner(existing);
+      if (pending.stopped) return null;
+      existing = pending.current;
       if (existing?.status === 'completed') {
         await input.onSegmentCompleted?.(planOrdinal);
         return null;
@@ -708,7 +727,9 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       .catch((error) => { throw new SegmentPublicationError(error); });
     const adoptWinnerOrRetry = async (): Promise<null> => {
       if (!await shouldContinueWrites(planOrdinal)) return null;
-      const winner = await readOwnership();
+      const pending = await waitForForeignOwner(await readOwnership(), readOwnership);
+      if (pending.stopped) return null;
+      const winner = pending.current;
       if (winner?.status === 'completed' && matchesEpoch(winner) && winner.audioKey === audioKey) {
         await input.onSegmentCompleted?.(planOrdinal);
         return null;
