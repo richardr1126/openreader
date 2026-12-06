@@ -3,7 +3,7 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions, Transition } from '@headlessui/react';
 import { Fragment, type ComponentProps, type Key, type ReactNode } from 'react';
 import { cn } from './cn';
-import { CheckIcon, ChevronUpDownIcon } from '@/components/icons/Icons';
+import { CheckIcon, ChevronUpDownIcon } from '../icons/Icons';
 
 const listboxButtonClass =
   'relative w-full cursor-pointer rounded-md bg-surface-sunken border border-line py-1.5 pl-2.5 pr-9 text-left text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-accent-line hover:bg-accent-wash transition-colors duration-fast ease-standard';

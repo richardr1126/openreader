@@ -1,5 +1,7 @@
 import { ApiError, DEFAULT_ORIGIN, DEVICE_GRANT, CALLBACK_PATH, EXTENSION_CLIENT_ID, browserAuthorization, browserAuthorizationResult, connectionScopes, discover, instanceOrigin, instanceUrl, publicState, request, sameConnection, tokenRecord } from './api.js';
 import { EXTENSION_APP_NAME, EXTENSION_READER_OPT_IN } from '../../../src/lib/shared/extension-consent.ts';
+import { registerDocumentArticlePlayback } from './article-playback-background.js';
+import { importEventTicketPath, importReceiptPath } from './import-progress.js';
 
 const browser = globalThis.browser ?? globalThis.chrome;
 const KEY = 'openreaderConnection';
@@ -18,7 +20,9 @@ async function startConnection(value, enableReader) {
   const origin = instanceOrigin(value);
   const old = await read();
   const endpoints = await discover(origin);
-  const scopes = connectionScopes(endpoints.scopeSelection, enableReader);
+  const scopes = enableReader === 'article'
+    ? [...new Set([...connectionScopes(false, false), ...(old.origin === origin ? old.token?.scopes ?? [] : []), 'audio:generate'])]
+    : connectionScopes(endpoints.scopeSelection, enableReader);
   // The hosted authorization-code path remains opt-in for development until
   // installed Chrome and Safari both pass the return journey.
   const browserFlow = import.meta.env.OPENREADER_BROWSER_OAUTH === '1';
@@ -200,9 +204,9 @@ function access(expected, rejectedToken) {
   });
 }
 
-async function apiCall(path, json, expected) {
+async function apiCall(path, json, expected, method) {
   const original = await access(expected);
-  const call = connection => request(connection.origin, '/api/v1' + path, { accessToken: connection.token.value, json });
+  const call = connection => request(connection.origin, '/api/v1' + path, { accessToken: connection.token.value, json, method });
   try { return await call(original); } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
     // Check identity inside the same queue that rotates credentials.
@@ -229,19 +233,45 @@ async function connectionStatus() {
   });
 }
 
+const IMPORT_KEY = 'openreaderPendingImport';
+const importStorage = browser.storage.session ?? browser.storage.local;
+let importTail = Promise.resolve();
+function queueImport(run) {
+  const next = importTail.then(run);
+  importTail = next.catch(() => {});
+  return next;
+}
+async function readPendingImport(expected) {
+  const entry = (await importStorage.get(IMPORT_KEY))[IMPORT_KEY];
+  if (!entry) return null;
+  const current = await read();
+  return sameConnection(current, entry.expected) && sameConnection(current, expected) ? entry.receipt : null;
+}
+async function clearPendingImport(id, expected) {
+  if ((await readPendingImport(expected))?.id === id) await importStorage.remove(IMPORT_KEY);
+}
+
+const articlePlayback = registerDocumentArticlePlayback(browser, apiCall, connectionStatus);
 const handlers = {
+  ...articlePlayback,
   status: connectionStatus,
-  connect: ({ origin, reader }) => serial(() => startConnection(origin, reader)),
+  connect: async ({ origin, reader }) => {
+    await articlePlayback.stopArticlePlayback();
+    return serial(() => startConnection(origin, reader));
+  },
   poll: () => serial(poll),
   openApproval: () => serial(openApproval).then(() => true),
   cancel: () => serial(async () => {
     const state = { ...await read(), pending: null }; await write(state); return publicState(state);
   }),
-  disconnect: () => serial(async () => {
-    const old = await read();
-    const state = { origin: old.origin, clientId: old.clientId, connectionKind: old.connectionKind };
-    await write(state); return publicState(state);
-  }),
+  disconnect: async () => {
+    await articlePlayback.stopArticlePlayback();
+    return serial(async () => {
+      const old = await read();
+      const state = { origin: old.origin, clientId: old.clientId, connectionKind: old.connectionKind };
+      await write(state); return publicState(state);
+    });
+  },
   folders: async ({ origin, accountId, connectionId }) => {
     const data = [];
     let cursor;
@@ -282,19 +312,53 @@ const handlers = {
     }
     return { id: prepared.id, url: url.href, headers, expiresAt: prepared.expiresAt };
   },
-  save: async ({ document, origin, accountId, connectionId }) => {
+  save: ({ document, origin, accountId, connectionId }) => queueImport(async () => {
     const expected = { origin, accountId, connectionId };
+    await access(expected);
+    const previous = await readPendingImport(expected);
+    if (previous) return { receipt: previous, resumed: true };
     const saved = await apiCall('/documents', document, expected);
-    if (!saved.id || saved.statusUrl) throw new Error('OpenReader hasn’t finished preparing this document. Check your library.');
+    if (saved.statusUrl) {
+      importReceiptPath(saved.id);
+      const receipt = { id: saved.id, operationId: saved.operationId, status: saved.status, error: saved.error, document: saved.document };
+      if (saved.status !== 'failed' && sameConnection(await read(), expected))
+        await importStorage.set({ [IMPORT_KEY]: { expected, receipt } });
+      return { receipt };
+    }
+    if (!saved.id) throw new Error('OpenReader did not return a saved document or an import receipt.');
     try { return await apiCall('/documents/' + encodeURIComponent(saved.id), undefined, expected); }
     catch { return saved; } // Creation succeeded; discovery failure must not suggest retrying the write.
-  },
-  reader: ({ origin, accountId, connectionId }) => apiCall('/reader', undefined, { origin, accountId, connectionId }),
+  }),
+  pendingImport: ({ origin, accountId, connectionId }) => readPendingImport({ origin, accountId, connectionId }),
+  importStatus: ({ id, origin, accountId, connectionId }) => queueImport(async () => {
+    const expected = { origin, accountId, connectionId };
+    const path = importReceiptPath(id);
+    try {
+      const result = await apiCall(path, undefined, expected);
+      if (result.status === 'ready' || result.status === 'failed') await clearPendingImport(id, expected);
+      else if ((await readPendingImport(expected))?.id === id) await importStorage.set({ [IMPORT_KEY]: {
+        expected, receipt: { id, operationId: result.operationId, status: result.status },
+      } });
+      return result;
+    } catch (error) {
+      if ([404, 410].includes(error.status)) await clearPendingImport(id, expected);
+      throw error;
+    }
+  }),
+  importTicket: ({ id, operationId, origin, accountId, connectionId }) =>
+    apiCall(importEventTicketPath(id, operationId), undefined, { origin, accountId, connectionId }),
+  reader: ({ origin, accountId, connectionId, sharedOnly }) => apiCall(
+    sharedOnly ? '/reader?mode=shared' : '/reader', undefined, { origin, accountId, connectionId },
+  ),
+  readerEventTicket: ({ origin, accountId, connectionId }) => apiCall(
+    '/reader/event-ticket', undefined, { origin, accountId, connectionId },
+  ),
   command: async ({ command, documentId, origin, accountId, connectionId }) => {
     if (!['play', 'pause'].includes(command)) throw new Error('Unknown playback command.');
     const expected = { origin, accountId, connectionId };
     const current = await apiCall('/reader', undefined, expected);
     if (current.source !== 'live' || current.open !== 'reader' || current.document?.id !== documentId) return { outcome: 'not_open' };
+    if (command === 'play') await articlePlayback.stopArticlePlayback();
     return apiCall('/reader/commands', { type: command, documentId }, expected);
   },
 };
@@ -302,7 +366,7 @@ const handlers = {
 browser.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== browser.runtime.id || sender.tab && !sender.url?.startsWith(browser.runtime.getURL('')) ||
       !message || !Object.hasOwn(handlers, message.action)) return;
-  Promise.resolve().then(() => handlers[message.action](message)).then(
+  Promise.resolve().then(() => handlers[message.action](message, sender)).then(
     value => reply({ value }),
     error => reply({ error: { message: error.message, status: error.status, code: error.code } }),
   );

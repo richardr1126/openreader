@@ -14,6 +14,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
+import { parseLocalKokoroVoiceBlend, type VoiceWeight } from '@openreader/tts/kokoro';
 import { normalizeVoiceCustomization, type VoiceCustomization } from '@openreader/tts/voice-customization';
 import { openOnnxThreadSession, type OnnxThreadSession } from '../onnx-thread';
 import type { ModelDownloadProgressHandler } from '../model-download';
@@ -272,28 +273,8 @@ function wordTimings(tokens: MToken[], spans: Map<MToken, TokenSpan>): KokoroWor
   return words;
 }
 
-export interface VoiceWeight {
-  voice: string;
-  weight: number;
-}
-
-/**
- * Kokoro-FastAPI's blend syntax: `af_heart`, `af_heart+bf_emma`, or with
- * weights, `af_heart(0.7)+bf_emma(0.3)`. Weights are normalized.
- */
 export function parseVoiceBlend(spec: string): VoiceWeight[] {
-  const parts = spec.split('+').map((part) => part.trim()).filter(Boolean);
-  const voices = parts.map((part) => {
-    const match = /^([a-z]{2}_[a-z0-9]+)(?:\(\s*([0-9]*\.?[0-9]+)\s*\))?$/i.exec(part);
-    if (!match) throw new Error(`Local Kokoro cannot read the voice "${part}"`);
-    const voice = match[1]!.toLowerCase();
-    if (!Object.hasOwn(KOKORO_VOICE_SHA256, voice)) throw new Error(`Local Kokoro has no voice "${voice}"`);
-    return { voice, weight: match[2] === undefined ? 1 : Number(match[2]) };
-  });
-  if (voices.length === 0) throw new Error('Local Kokoro needs a voice');
-  const total = voices.reduce((sum, entry) => sum + entry.weight, 0);
-  if (!(total > 0)) throw new Error('Local Kokoro voice weights must add up to more than zero');
-  return voices.map((entry) => ({ voice: entry.voice, weight: entry.weight / total }));
+  return parseLocalKokoroVoiceBlend(spec, voice => Object.hasOwn(KOKORO_VOICE_SHA256, voice));
 }
 
 export function blendVoices(packs: Float32Array[], weights: number[]): Float32Array {

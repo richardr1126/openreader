@@ -239,8 +239,8 @@ export default async function LandingPage() {
         <div className="lu-wrap">
           <div className="lu-glass lu-extension-option">
             <p className="lu-eyebrow">Browser extension · Beta</p>
-            <h2 id="lu-extension">Save a page. <Lit>Listen when you’re ready.</Lit></h2>
-            <p>Send the article or selection you’re already reading straight to your OpenReader library.</p>
+            <h2 id="lu-extension">Save an article. <Lit>Listen right on the page.</Lit></h2>
+            <p>Send the article to your OpenReader library and follow the words as they’re spoken on the original page.</p>
             <Link href="/extension" className="lu-btn lu-btn-glass lu-btn-sm">Get the browser extension</Link>
           </div>
         </div>

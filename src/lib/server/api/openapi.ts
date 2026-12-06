@@ -52,6 +52,7 @@ type Tag = keyof typeof TAGS;
 
 /** What each operation does. One with a longer contract of its own describes itself in `extra` instead. */
 const DESCRIPTIONS: Record<string, string> = {
+  getDocumentPlaybackVoice: 'Resolves the saved document choice or the current account defaults without writing preferences.',
   getOpenApi: 'Returns this document. It needs no authentication, so a client can read it before connecting.',
   getMe: 'Returns the caller, the scopes this request carries, and the speech usage and storage limits that apply to new generation.',
   listDocuments: 'Returns one page of documents ordered by ID. Request `nextCursor` until it is null. Preparation status is not included; read it from the document itself.',
@@ -78,10 +79,11 @@ const DESCRIPTIONS: Record<string, string> = {
   getAudiobookFile: 'Downloads a finished audiobook. Use the `downloadUrl` of the audiobook instead of building this address.',
 };
 
-function operation(operationId: string, tag: Tag, summary: string, scope: string | null, responses: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+function operation(operationId: string, tag: Tag, summary: string, scope: string | string[] | null, responses: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   const description = DESCRIPTIONS[operationId];
-  return { operationId, tags: [tag], summary, ...(description ? { description } : {}), ...(scope ? { 'x-required-scope': scope } : {}),
-    security: scope ? [{ sessionCookie: [] }, { secureSessionCookie: [] }, { oauth: [scope] }] : [],
+  const scopes = Array.isArray(scope) ? scope : scope ? [scope] : [];
+  return { operationId, tags: [tag], summary, ...(description ? { description } : {}), ...(scope ? { 'x-required-scope': scopes[0] } : {}),
+    security: scope ? [{ sessionCookie: [] }, { secureSessionCookie: [] }, { oauth: scopes }] : [],
     responses: { ...responses, ...(scope ? { default: errorResponse, '429': limitedResponse } : {}) }, ...extra };
 }
 const fileResponse = { description: 'File bytes in proxy mode, always sent as an attachment.', content: { '*/*': { schema: { type: 'string', format: 'binary' } } } };
@@ -112,7 +114,13 @@ export const publicApiSpec = {
     '/reader': { get: operation('getReader', 'Reader', 'Get the open reader', 'reader:read', { '200': response('The open reader view that is sharing (source live), else the last document opened and its saved position (source saved).', ref('ReaderContext')),
       '403': { ...errorResponse, description: 'READER_NOT_SHARED: the user keeps their books from connected apps.' },
       '404': { ...errorResponse, description: 'READER_EMPTY: the user has not opened a document yet.' }, '409': { ...errorResponse, description: 'READER_NEEDS_APPROVAL: the user has not chosen whether to share their reader with connected apps. The call asked them in any open OpenReader page and waited up to a minute; ask them to answer there, then try again.' } },
-      { description: 'A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user\'s default; until the user has chosen that default, the first call asks them. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database.' }) },
+      {
+        parameters: [parameter('mode', 'query', enumeration('shared-live', 'shared'), false, 'Neither mode prompts. shared-live returns already shared live playback only. shared also falls back to the most recently opened shared document.')],
+        description: 'A reader view shares its live state only while an app the user approved holds a reader scope. A book is shared when its own setting says so, else by the user\'s default; until the user has chosen that default, the first call can ask them. The shared and shared-live modes never ask. A document the user keeps from connected apps never appears, live or saved. Live state is kept briefly while OpenReader stays open and is never stored in the database.',
+      }) },
+    '/reader/event-ticket': { get: operation('getReaderEventTicket', 'Reader', 'Authorize live reader updates', 'reader:read', {
+      '200': response('Connect to the returned worker URL. The changed event contains no document data; re-read the authorized shared reader snapshot.', object({ url: string }, ['url'])),
+    }, { description: 'Opens a direct worker subscription for coarse reader-state changes. It does not deliver commands or contain reader content.' }) },
     '/reader/commands': { post: operation('commandReader', 'Reader', 'Command the reader', 'reader:control', { '200': response('What the open reader view did with the command.', ref('ReaderCommandResult')),
       '403': { ...errorResponse, description: 'DOCUMENT_NOT_SHARED: the user keeps the goto document from connected apps. INSUFFICIENT_SCOPE: play without audio:generate.' },
       '404': { ...errorResponse, description: 'DOCUMENT_NOT_FOUND: goto named a document the user does not have.' }, '409': { ...errorResponse, description: 'READER_NEEDS_APPROVAL: the user has not chosen whether to share their reader with connected apps. The call asked them in any open OpenReader page and waited up to a minute; ask them to answer there, then try again.' } },
@@ -204,6 +212,81 @@ export const publicApiSpec = {
       post: operation('cancelAudiobook', 'Audiobooks', 'Cancel an audiobook', 'audio:generate', { '200': response('Cancelled state, which later reads also report. Chapter cancel is rejected.', ref('Audiobook')) },
         { description: 'Formats and speeds of the same settings share one generation run, so stopping it also cancels the other whole-book requests that share it. POST to the collection with the same settings resumes from the cached audio.' }),
     },
+    '/documents/{id}/playback/voice': { parameters: [parameter('id', 'path', docId)],
+      get: operation('getDocumentPlaybackVoice', 'Speech', 'Read the document’s effective voice', 'documents:read', {
+        '200': response('The effective provider, model and voice, whether it is editable, and whether an override is stored.', ref('DocumentPlaybackVoice')),
+      }),
+      put: operation('putDocumentPlaybackVoice', 'Speech', 'Change the voice for one document', ['documents:write', 'documents:read'], {
+        '200': response('The resulting document voice and provider settings.', ref('DocumentPlaybackVoice')),
+        '403': { ...errorResponse, description: 'Required scope or admin permission to change the voice is missing.' },
+      }, {
+        requestBody: body(object({ selection: { anyOf: [object({ provider: string, model: string, voice: string }), { type: 'null' }] } })),
+        description: 'A null selection resets the document to the account defaults. Updates this document only; never changes account defaults or starts narration.',
+      }),
+    },
+    '/documents/{id}/playback/prepare': { parameters: [parameter('id', 'path', docId)],
+      post: operation('prepareDocumentPlayback', 'Speech', 'Prepare the document reading plan', ['audio:generate', 'documents:read'], {
+        '200': response('Canonical reading plan for this document version.', object({
+          status: enumeration('ready'), documentId: docId, documentVersion: integer,
+          readerType: enumeration('html', 'epub', 'pdf'), planId: string, planSignature: string, segments: array(object({
+            ordinal: integer, segmentKey: nullableString, text: string, locator: { type: ['object', 'null'] },
+          })), initialPosition: { type: ['object', 'null'] },
+        })),
+        '202': response('Plan is preparing. Wait for the direct worker event, then repeat preparation.', object({
+          status: enumeration('pending'), operationId: string, eventTicket: ref('OperationEventTicket'),
+        })),
+      }, {
+        parameters: [parameter('retry', 'query', { ...boolean, description: 'Retry an earlier failed PDF parse. Omit for normal preparation.' })],
+        description: 'Also requires documents:read. Uses the ordinary reader plan and saved voice and document settings. Does not start narration.',
+      }),
+    },
+    '/documents/{id}/playback/sessions': { parameters: [parameter('id', 'path', docId)],
+      post: operation('prepareDocumentPlaybackSession', 'Speech', 'Prepare a document playback session', ['audio:generate', 'documents:read'], {
+        '202': response('The canonical session and its direct worker audio URL.', object({
+          sessionId: string, sessionInstanceId: string, expiresAt: integer,
+          audioUrl: string, timelineUrl: string, eventTicketUrl: string, cursorUrl: string,
+        })),
+        '409': { ...errorResponse, description: 'PLAYBACK_PLAN_CHANGED: re-prepare the current document plan.' },
+      }, {
+        requestBody: body(object({ planId: string, planSignature: string, ordinal: { ...integer, minimum: 0 } })),
+        description: 'Also requires documents:read. Uses a prepared plan for this owned document. Activate playback with the cursor URL and play audio directly from the worker.',
+      }),
+    },
+    '/documents/{id}/playback/sessions/{sessionId}/cursor': {
+      parameters: [parameter('id', 'path', docId), parameter('sessionId', 'path', string)],
+      post: operation('updateDocumentPlaybackCursor', 'Speech', 'Update the document playback cursor', ['audio:generate', 'documents:read'], {
+        '200': response('Current generation operation. A new ID means the event subscription has moved.', object({
+          sessionId: string, workerOpId: nullableString, cursorOrdinal: integer, playbackActive: boolean, expiresAt: integer, audioUrl: string,
+        }, ['sessionId', 'workerOpId', 'cursorOrdinal', 'playbackActive', 'expiresAt'])),
+      }, {
+        requestBody: body(object({ ordinal: { ...integer, minimum: 0 }, sessionInstanceId: string, playbackActive: boolean, renewAudio: { ...boolean, description: 'Return a fresh direct audio URL for the same session.' } }, ['ordinal', 'sessionInstanceId'])),
+        description: 'Also requires documents:read. Set playbackActive to start or pause the canonical session; subsequent writes keep the worker cursor current. An old session instance cannot control a newer one.',
+      }),
+    },
+    '/documents/{id}/playback/sessions/{sessionId}/timeline': {
+      parameters: [parameter('id', 'path', docId), parameter('sessionId', 'path', string)],
+      get: operation('readDocumentPlaybackTimeline', 'Speech', 'Read the document playback timeline', ['audio:generate', 'documents:read'], {
+        '200': response('Canonical audio states, timings and alignments.', object({
+          sessionId: string, documentId: docId, status: string, sessionUpdatedAt: integer,
+          startOrdinal: integer, generationStartOrdinal: integer, durationMs: number, segments: array({ type: 'object' }),
+          readWindow: { type: 'object' },
+        }, ['sessionId', 'documentId', 'status', 'sessionUpdatedAt', 'startOrdinal', 'generationStartOrdinal', 'durationMs', 'segments'])),
+      }, {
+        parameters: [parameter('minOrdinal', 'query', integer), parameter('limit', 'query', { ...integer, minimum: 1, maximum: 256 }),
+          parameter('rows', 'query', enumeration('window'))],
+        description: 'Also requires documents:read. Read once on activation and refresh on direct worker events. With minOrdinal, limit and rows=window, merge the bounded rows into the current session grid.',
+      }),
+    },
+    '/documents/{id}/playback/sessions/{sessionId}/event-ticket': {
+      parameters: [parameter('id', 'path', docId), parameter('sessionId', 'path', string)],
+      get: operation('getDocumentPlaybackEventTicket', 'Speech', 'Authorize direct playback events', ['audio:generate', 'documents:read'], {
+        '200': response('Direct worker ticket for the current generation operation.', ref('OperationEventTicket')),
+        '409': { ...errorResponse, description: 'PLAYBACK_OPERATION_CHANGED: there is no matching current operation.' },
+      }, {
+        parameters: [parameter('operationId', 'query', string)],
+        description: 'Also requires documents:read. Follow the current cursor operation on the worker directly; never replay an earlier operation’s event cursor.',
+      }),
+    },
     '/documents/{id}/cached-voices': { parameters: [parameter('id', 'path', docId)],
       get: operation('listCachedVoices', 'Speech', 'List cached voices', 'documents:read', { '200': response('Voices whose cached audio this document can reuse with its current reading settings, newest first. Requesting one of them, with its modelSpeed, reuses that audio.', ref('CachedVoiceList')) }) },
     '/documents/{id}/chapters': { parameters: [parameter('id', 'path', docId)],
@@ -283,6 +366,7 @@ export const publicApiSpec = {
       ProviderList: object({ data: array(object({ id: string, name: string, type: string, defaultModel: string, selected: boolean, selectedModel: { type: ['string', 'null'] }, models: array(object({ id: string, name: string })), acceptsCustomModel: boolean })), nextCursor: { type: 'null' } }),
       VoiceList: object({ data: array(object({ id: string, name: string })), nextCursor: { type: 'null' }, provider: string, model: string,
         status: { ...enumeration('listed', 'defaults', 'unreachable'), description: 'listed: the provider named these voices. defaults: it has no voice list, so these are its standard voices. unreachable: it did not answer, so they are unconfirmed.' } }),
+      DocumentPlaybackVoice: object({ title: string, provider: string, model: string, voice: string, voiceName: string, editable: boolean, overridden: boolean }),
       CachedVoiceList: object({ data: array(object({ provider: string, model: string, voice: string, name: string,
         modelSpeed: { type: 'number', description: 'Speaking rate the cached audio was generated at.' },
         segments: integer, durationMs: { ...integer, description: 'Cached narration at 1x.' }, updatedAt: number })), nextCursor: { type: 'null' } }),

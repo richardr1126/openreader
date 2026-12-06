@@ -21,18 +21,18 @@ Phase 6, the Chrome extension, is still planned.
 - No v1 or MCP request waits for compute, except `POST /speech`, which returns
   its audio and so waits for synthesis when the text is not cached. Requests
   return a status at once, uploads and downloads use presigned storage URLs
-  (self-hosted proxy mode keeps streaming), and optional SSE stays within the
-  300-second function limit and must be reconnectable. Polling a resource's status is the main path for
-  external clients; the rule against new polling loops applies to the reader UI.
+  (self-hosted proxy mode keeps streaming). For live progress obtain a
+  short-lived ticket and connect directly to the worker. App routes never
+  relay worker SSE. A status read reconciles a completed or disconnected job;
+  the reader and extension do not poll for progress.
 - Route handlers stay thin. Logic lives in shared server modules that take a
   resolved principal rather than a request.
   `resolveReaderBootstrapState` updates `recentlyOpenedAt`, so it runs only when
   the reader opens, never on API reads.
 
-Out of scope: live playback streaming (external clients use audiobooks, or
-`webUrl` to open the reader), changes to reader routes or playback invariants,
-personal access tokens (they can be added later on the same scope and principal
-handling), and moving user, session or authorization logic into the worker.
+External clients can play an owned document with its canonical plan and direct
+worker audio, or use `webUrl` to open the reader. Personal access tokens and
+moving user, session, or authorization logic into the worker are out of scope.
 The desktop app is an API target for apps on the same computer: it keeps its
 port, and so its `BASE_URL`, across launches (`DESKTOP_SHELL.md`). Exposing it
 publicly through a tunnel is out of scope.
@@ -70,9 +70,15 @@ All under `/api/v1`:
 | `PUT /uploads/{uploadId}/file` | Transfer bytes in proxy storage mode |
 | `GET /uploads/{uploadId}` | Conversion status; registers the canonical document when done |
 | `GET /uploads/{uploadId}/event-ticket?opId=` | Authorize a direct worker stream for conversion |
+| `GET /reader/event-ticket` | Authorize direct worker invalidations for the shared Now reading panel (`reader:read`); read `/reader?mode=shared-live` after a change |
 | `GET /providers` | Enabled providers and their allowed models |
 | `GET /voices` | Voices for a provider and model, with stable IDs |
 | `POST /speech` | Speak up to 2,000 characters as `audio/mpeg` (`audio:generate`) |
+| `GET /documents/{id}/playback/voice`, `PUT .../voice` | Read the actual provider/model/voice; set a document-only choice or reset with `selection: null`. The instance’s voice-selection setting applies; no global settings change. |
+| `POST /documents/{id}/playback/prepare` | Prepare the same saved-document plan as the web reader; pending results provide a direct worker ticket |
+| `POST /documents/{id}/playback/sessions` | Prepare/attach the canonical playback session and get direct worker audio plus URLs for cursor, timeline and event tickets |
+| `POST .../playback/sessions/{sessionId}/cursor` | Activate, pause or update the canonical playback cursor |
+| `GET .../playback/sessions/{sessionId}/timeline`, `GET .../event-ticket` | Read the canonical grid or get a direct worker event ticket; refresh the grid on worker events |
 | `POST`, `GET /documents/{id}/audiobooks` | Start an audiobook or return the matching one; list without advancing |
 | `GET`, `DELETE /documents/{id}/audiobooks/{audiobookId}` | Status, progress and links; delete the request and file |
 | `POST /documents/{id}/audiobooks/{audiobookId}/cancel` | Stop generation |

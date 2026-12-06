@@ -202,6 +202,16 @@ export async function resolveReaderBootstrapState(
 ): Promise<ReaderBootstrapResolution | Response> {
   const scope = await resolveSegmentDocumentScope(request, documentId);
   if (scope instanceof Response) return scope;
+  return resolveOwnedReaderBootstrapState(request, documentId, scope, options);
+}
+
+/** Reuse the canonical reader after the caller has resolved an owned document. */
+export async function resolveOwnedReaderBootstrapState(
+  request: NextRequest,
+  documentId: string,
+  scope: ResolvedSegmentDocumentScope,
+  options: ReaderBootstrapResolveOptions = {},
+): Promise<ReaderBootstrapResolution | Response> {
   let parsedPdfDocument: ParsedPdfDocument | null = null;
   let layoutUpdateAvailable = false;
   if (scope.readerType === 'pdf') {

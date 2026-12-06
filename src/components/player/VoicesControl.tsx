@@ -1,6 +1,5 @@
 'use client';
 
-import { useConfig } from '@/contexts/ConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { AudioWaveIcon, InfoIcon } from '@/components/icons/Icons';
 import { getTtsLanguageCompatibilityWarnings } from '@openreader/tts/language';
@@ -14,8 +13,7 @@ export const VoicesControl = ({ disabled = false, onOpen }: {
   disabled?: boolean;
   onOpen: () => void;
 }) => {
-  const { ttsModel, providerRef, providerType } = useConfig();
-  const { voice, voiceSpeed, documentLanguage, detectedDocumentLanguage } = useTTS();
+  const { ttsModel, providerRef, providerType, voice, voiceSpeed, documentLanguage, detectedDocumentLanguage } = useTTS();
   const policy = resolveTtsProviderModelPolicy({ providerRef, providerType, model: ttsModel });
   const clonedNames = useClonedVoiceNames(voice || '');
   const label = formatVoiceDockLabel({

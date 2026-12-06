@@ -63,7 +63,7 @@ describe('playback seek ownership', () => {
       playbackAnchorRef: { current: null }, playbackPlanReady: true, playbackPlanRef: { current: plan },
       playbackSegmentsRef: { current: segments }, selectedOrdinalRef: { current: 1 },
       cancelPendingSeek: vi.fn(), pauseActivePlayback: vi.fn(), seekPlaybackToOrdinal: vi.fn(),
-      syncActivePlaybackToOrdinal: vi.fn(), selectPlaybackSegment: vi.fn(), setCurrDocPage: vi.fn(),
+      syncActivePlaybackToOrdinal: vi.fn(), onExplicitNavigation: vi.fn(), selectPlaybackSegment: vi.fn(), setCurrDocPage: vi.fn(),
       setIsPlaying: vi.fn(), setIsProcessing: vi.fn(), setPlaybackAnchor: vi.fn(),
       setSelectedOrdinal: vi.fn(), syncPlaybackLocator: vi.fn(),
     };
@@ -78,6 +78,7 @@ describe('playback seek ownership', () => {
       }
     });
     expect(input.setCurrDocPage).toHaveBeenCalled();
+    expect(input.onExplicitNavigation).not.toHaveBeenCalled();
     expect(input.setSelectedOrdinal).not.toHaveBeenCalled();
     expect(input.seekPlaybackToOrdinal).not.toHaveBeenCalled();
     expect(input.syncActivePlaybackToOrdinal).not.toHaveBeenCalled();
@@ -143,7 +144,7 @@ describe('playback seek ownership', () => {
       playbackAnchorRef: { current: null }, playbackPlanReady: true, playbackPlanRef: { current: null },
       playbackSegmentsRef: { current: segments }, selectedOrdinalRef,
       cancelPendingSeek: vi.fn(), pauseActivePlayback: vi.fn(), seekPlaybackToOrdinal: seek,
-      syncActivePlaybackToOrdinal: vi.fn(), selectPlaybackSegment: vi.fn(), setCurrDocPage: vi.fn(),
+      syncActivePlaybackToOrdinal: vi.fn(), onExplicitNavigation: vi.fn(), selectPlaybackSegment: vi.fn(), setCurrDocPage: vi.fn(),
       setIsPlaying: vi.fn(), setIsProcessing: vi.fn(), setPlaybackAnchor: vi.fn(),
       setSelectedOrdinal: vi.fn(), syncPlaybackLocator: vi.fn(),
     };
@@ -156,6 +157,7 @@ describe('playback seek ownership', () => {
       void navigation.skipBackward();
     });
     expect(seek.mock.calls.map(([ordinal]) => ordinal)).toEqual([1, 2, 1]);
+    expect(input.onExplicitNavigation).toHaveBeenCalledTimes(3);
     expect(input.setIsPlaying).not.toHaveBeenCalled();
   });
 

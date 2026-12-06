@@ -1,60 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  ComputeWorkerClient,
-  computeWorkerRefusal,
-  getComputeWorkerPublicBaseUrl,
-  isComputeWorkerAvailable,
-} from '@/lib/server/compute-worker/client';
-import { createTtsPlaybackToken } from '@openreader/tts/playback-token';
-import { buildTtsPlaybackCanonicalSessionId } from '@openreader/tts/playback-scope';
+import { computeWorkerRefusal, isComputeWorkerAvailable } from '@/lib/server/compute-worker/client';
 import { resolveSegmentDocumentScope } from '@/lib/server/tts/segments-auth';
-import {
-  buildTtsPlaybackPlanningInput,
-  parseTtsPlaybackRequestBody,
-  validateTtsPlaybackSessionStartOrdinal,
-} from '@/lib/server/tts/playback-request';
-import { TTS_PLAYBACK_SESSION_TTL_MS } from '@/lib/server/tts/playback-sessions';
-import { getRuntimeConfig } from '@/lib/server/admin/settings';
-import { TTS_PLAYBACK_AHEAD_WINDOW } from '@/types/tts';
+import { parseTtsPlaybackRequestBody, validateTtsPlaybackSessionStartOrdinal } from '@/lib/server/tts/playback-request';
+import { prepareCanonicalPlaybackSession } from '@/lib/server/tts/canonical-playback-session';
 import { createRequestLogger } from '@/lib/server/logger';
 import { errorResponse } from '@/lib/server/errors/next-response';
-import {
-  activateComputeAdmission,
-  buildTtsPlaybackAdmissionRequestKey,
-  finishComputeAdmission,
-  reserveComputeAdmission,
-} from '@/lib/server/compute-limits/admission';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-function getPlaybackTokenSecret(): string {
-  const secret = process.env.TTS_PLAYBACK_TOKEN_SECRET?.trim();
-  if (!secret) throw new Error('TTS_PLAYBACK_TOKEN_SECRET is required for worker-owned playback');
-  return secret;
-}
-
-function buildWorkerAudioUrl(input: {
-  sessionId: string;
-  userId: string;
-  storageUserId: string;
-  documentId: string;
-  expiresAt: number;
-}): string {
-  const token = createTtsPlaybackToken({
-    sessionId: input.sessionId,
-    userId: input.userId,
-    storageUserId: input.storageUserId,
-    documentId: input.documentId,
-    exp: input.expiresAt,
-  }, getPlaybackTokenSecret());
-  const url = new URL(
-    `/v1/tts-playback/sessions/${encodeURIComponent(input.sessionId)}/audio`,
-    getComputeWorkerPublicBaseUrl(),
-  );
-  url.searchParams.set('token', token);
-  return url.toString();
-}
 
 export async function POST(request: NextRequest) {
   const { logger } = createRequestLogger({
@@ -87,121 +40,25 @@ export async function POST(request: NextRequest) {
     }
     const planObjectKey = parsed.planObjectKey;
 
-    // How far the worker keeps generating after the client disconnects, so
-    // background playback survives JS suspending (admin-tunable).
-    const runtimeConfig = await getRuntimeConfig();
-    const { ttsPlaybackBackgroundExtent } = runtimeConfig;
-    const backgroundExtent = parsed.generationExtent === 'document'
-      ? 'document'
-      : ttsPlaybackBackgroundExtent;
-
-    const now = Date.now();
-    const expiresAt = now + TTS_PLAYBACK_SESSION_TTL_MS;
-    const { settingsHash, settingsJson, planning } = await buildTtsPlaybackPlanningInput(parsed, scope);
-    const sessionId = buildTtsPlaybackCanonicalSessionId({
-      storageUserId: scope.storageUserId,
-      documentId: parsed.documentId,
-      documentVersion: scope.documentVersion,
-      readerType: scope.readerType,
-      settingsHash,
-      planObjectKey,
-      purpose: parsed.generationExtent === 'document' ? 'export-document' : 'live',
-    });
-    const admissionAction = parsed.generationExtent === 'document' ? 'tts_playback_document' : 'tts_playback';
-    const admission = await reserveComputeAdmission({
-      policy: runtimeConfig.computeLimitPolicies,
-      action: admissionAction,
-      requestKey: buildTtsPlaybackAdmissionRequestKey(sessionId, now),
-      subject: {
-        userId: scope.userId,
-        isAnonymous: scope.isAnonymousUser,
-      },
-    });
-    if (!admission.allowed || !admission.admissionId) {
+    const result = await prepareCanonicalPlaybackSession({ ...parsed, planObjectKey }, scope, selectedOrdinal, request.signal);
+    if (!result.session) {
+      const retryAfterMs = result.retryAfterMs;
       return NextResponse.json({
         error: 'Compute work is temporarily limited. Please try again shortly.',
         code: 'COMPUTE_ADMISSION_RATE_LIMITED',
-        retryAfterMs: admission.retryAfterMs,
-      }, {
-        status: 429,
-        headers: { 'Retry-After': String(Math.max(1, Math.ceil(admission.retryAfterMs / 1000))) },
-      });
+        retryAfterMs,
+      }, { status: 429, headers: { 'Retry-After': String(Math.max(1, Math.ceil(retryAfterMs / 1000))) } });
     }
-    const playbackLeaseSeconds = Math.max(
-      60,
-      ...runtimeConfig.computeLimitPolicies.actions[admissionAction].admission.active
-        .map((limit) => limit.leaseSeconds),
-    );
-    await activateComputeAdmission({
-      admissionId: admission.admissionId,
-      leaseSeconds: playbackLeaseSeconds,
-    });
-    const client = new ComputeWorkerClient();
-    const preparedGenerationRunId = parsed.generationExtent === 'document'
-      ? null
-      : `prepared:${expiresAt}:${selectedOrdinal}`;
-    const workerRequest = {
-      sessionId,
-      userId: scope.userId,
-      storageUserId: scope.storageUserId,
-      documentId: parsed.documentId,
-      documentVersion: scope.documentVersion,
-      readerType: scope.readerType,
-      settingsHash,
-      settingsJson,
-      planObjectKey,
-      expiresAt,
-      // Bounded forward-generation runs fill a window ahead of the client's
-      // playback cursor; cursor heartbeats enqueue follow-up runs as needed.
-      aheadWindow: TTS_PLAYBACK_AHEAD_WINDOW,
-      backgroundExtent,
-      ...(preparedGenerationRunId === null ? {} : { generationRunId: preparedGenerationRunId }),
-      ...(parsed.generationExtent === 'document' ? { generationExtent: 'document' as const } : {}),
-      planning,
-    };
-    let prepared;
-    let operation;
-    try {
-      prepared = preparedGenerationRunId === null ? null
-        : await client.prepareTtsPlaybackSession({
-          ...workerRequest,
-          generationRunId: preparedGenerationRunId,
-        }, { signal: request.signal });
-      operation = parsed.generationExtent === 'document'
-        ? await client.createTtsPlaybackOperation(workerRequest, { signal: request.signal }) : null;
-      await activateComputeAdmission({
-        admissionId: admission.admissionId,
-        operationId: operation?.opId ?? null,
-        leaseSeconds: playbackLeaseSeconds,
-      });
-    } catch (error) {
-      await finishComputeAdmission({ admissionId: admission.admissionId, state: 'cancelled' })
-        .catch(() => undefined);
-      throw error;
-    }
-
-    const responseBase = {
-      sessionId,
-      operation,
-      ...(prepared ? { sessionInstanceId: prepared.sessionInstanceId } : {}),
-      timelineUrl: `/api/tts/stream/${encodeURIComponent(sessionId)}/timeline`,
-      eventTicketUrl: `/api/tts/stream/${encodeURIComponent(sessionId)}/event-ticket`,
+    const { session } = result;
+    const encoded = encodeURIComponent(session.sessionId);
+    return NextResponse.json({
+      ...session,
+      timelineUrl: `/api/tts/stream/${encoded}/timeline`,
+      eventTicketUrl: `/api/tts/stream/${encoded}/event-ticket`,
       seekLayoutUrl: parsed.planId
-        ? `/api/tts/playback/plans/${encodeURIComponent(parsed.planId)}/seek-layout?sessionId=${encodeURIComponent(sessionId)}`
+        ? `/api/tts/playback/plans/${encodeURIComponent(parsed.planId)}/seek-layout?sessionId=${encoded}`
         : '',
-      expiresAt,
-    };
-    const response = NextResponse.json({
-      ...responseBase,
-      audioUrl: buildWorkerAudioUrl({
-        sessionId,
-        userId: scope.userId,
-        storageUserId: scope.storageUserId,
-        documentId: parsed.documentId,
-        expiresAt,
-      }),
     }, { status: 202 });
-    return response;
   } catch (error) {
     if (computeWorkerRefusal(error)?.code === 'PLAN_LAYOUT_CHANGED') {
       // This tab holds a plan from before a PDF layout redo. It re-plans and retries.

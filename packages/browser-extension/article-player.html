@@ -1,0 +1,49 @@
+<!doctype html>
+<html data-openreader-system-theme lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>OpenReader article player</title>
+  </head>
+  <body>
+    <section class="player-panel" id="article-details" aria-label="Playback details" hidden>
+      <strong>Article playback</strong>
+      <span id="article-voice" class="article-voice-name"></span>
+      <span id="article-ahead-details"></span>
+      <span class="timeline-legend"><i></i> Generated audio <span>·</span> ~ Estimated duration</span>
+      <button id="article-undo-scrub" type="button" hidden>Undo scrub</button>
+    </section>
+    <section class="player-panel" id="article-speed-panel" aria-label="Playback speed" hidden></section>
+    <main aria-label="OpenReader on-page player">
+      <div class="article-scrub">
+        <div id="article-rail" aria-hidden="true"></div>
+        <div id="article-ready" aria-hidden="true"></div>
+        <div id="article-heard" aria-hidden="true"></div>
+        <input id="article-scrubber" type="range" min="0" max="0" step="0.25" value="0" aria-label="Playback position" disabled>
+      </div>
+      <div class="playback-summary">
+        <button id="article-details-toggle" type="button" class="time-control" aria-label="Playback details" aria-controls="article-details" aria-expanded="false" title="Playback details">
+          <span id="article-time">0:00 / —</span>
+        </button>
+        <span id="article-ahead" class="ahead-pill" hidden><strong>0s</strong><span> ahead</span></span>
+        <p class="status" role="status"><span id="status-label">Preparing…</span><span id="status-detail" class="sr-only"></span></p>
+      </div>
+      <div class="controls">
+        <button id="skip-backward" class="skip" aria-label="Skip backward" title="Skip backward" disabled><span aria-hidden="true" data-icon="skipBackward"></span></button>
+        <button id="listen" class="transport" aria-label="Play" title="Play" disabled><span aria-hidden="true" data-icon="play"></span></button>
+        <button id="skip-forward" class="skip" aria-label="Skip forward" title="Skip forward" disabled><span aria-hidden="true" data-icon="skipForward"></span></button>
+        <button class="speed" id="speed" type="button" aria-label="Playback speed 1x" aria-controls="article-speed-panel" aria-expanded="false" title="Playback speed">
+          <span aria-hidden="true" data-icon="speed"></span><span id="speed-value" aria-hidden="true">1x</span><span aria-hidden="true" data-icon="speedChevron"></span>
+        </button>
+        <div class="follow-controls">
+          <button id="follow" title="Follow narration" aria-label="Follow narration" aria-pressed="true"><span aria-hidden="true" data-icon="follow"></span></button>
+          <button id="return" title="Return to narration" aria-label="Return to narration" hidden disabled><span aria-hidden="true" data-icon="return"></span></button>
+        </div>
+        <button id="reader" title="Open in OpenReader" aria-label="Open in OpenReader" hidden><span aria-hidden="true" data-icon="reader"></span></button>
+        <button id="close" aria-label="Close player" title="Close player"><span aria-hidden="true" data-icon="close"></span></button>
+      </div>
+    </main>
+    <script type="module" src="/src/article-player-frame.js"></script>
+  </body>
+</html>
