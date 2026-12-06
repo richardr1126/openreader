@@ -8,6 +8,7 @@ const KEY = CONNECTION_STORAGE_KEY;
 void browser.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => {});
 // One serial owner for refresh-token rotation and persistent OAuth state.
 let tail = Promise.resolve();
+let desktopApprovalAttempt;
 function serial(run) {
   const next = tail.then(run, run);
   tail = next.catch(() => {});
@@ -92,13 +93,19 @@ async function checkDesktopApproval(state) {
   const { pending } = state;
   const origin = pending.origin ?? state.origin;
   if (pending.next > Date.now()) return publicState(state);
-  const { clientId, endpoints } = pending;
+  const { clientId, endpoints, deviceCode } = pending;
+  if (desktopApprovalAttempt?.deviceCode !== deviceCode) {
+    desktopApprovalAttempt = { deviceCode, controller: new AbortController() };
+  }
+  const { signal } = desktopApprovalAttempt.controller;
+  if (signal.aborted) return publicState(state);
   try {
-    const token = await request(origin, endpoints.token, { form: {
+    const token = await request(origin, endpoints.token, { signal, form: {
       grant_type: DEVICE_GRANT, client_id: clientId, device_code: pending.deviceCode, resource: endpoints.resource,
     } });
-    return await acceptToken({ ...state, origin, clientId, endpoints, redirectUri: null }, token, 'desktop');
+    return await acceptToken({ ...state, origin, clientId, endpoints, redirectUri: null }, token, 'desktop', signal);
   } catch (error) {
+    if (signal.aborted) return publicState(state);
     if (!(error instanceof ApiError) || error.status >= 500 || ['authorization_pending', 'slow_down'].includes(error.code)) {
       const interval = pending.interval + (error.code === 'slow_down' ? 5000 : 0);
       const next = { ...state, pending: { ...pending, interval, next: Date.now() + interval } };
@@ -113,13 +120,15 @@ async function checkDesktopApproval(state) {
   }
 }
 
-async function acceptToken(state, token, connectionKind = 'browser') {
+async function acceptToken(state, token, connectionKind = 'browser', signal) {
+  signal?.throwIfAborted();
   const credentials = tokenRecord(token);
   let accountId = null;
   if (credentials.scopes.includes('documents:read')) {
-    const me = await request(state.origin, '/api/v1/me', { accessToken: credentials.value }).catch(() => null);
+    const me = await request(state.origin, '/api/v1/me', { accessToken: credentials.value, signal }).catch(() => null);
     if (typeof me?.id === 'string') accountId = me.id;
   }
+  signal?.throwIfAborted();
   const next = { ...state, pending: null, connectionProblem: null, connectionKind, token: credentials, accountId, connectionId: crypto.randomUUID() };
   await write(next);
   return publicState(next);
@@ -278,9 +287,14 @@ const handlers = {
   },
   checkApproval: () => serial(checkApproval),
   openApproval: () => serial(openApproval).then(() => true),
-  cancel: () => serial(async () => {
-    const state = { ...await read(), pending: null }; await write(state); return publicState(state);
-  }),
+  cancel: () => {
+    // Abort before joining the queue so a delayed token response cannot
+    // commit the Desktop connection ahead of the user's cancellation.
+    desktopApprovalAttempt?.controller.abort();
+    return serial(async () => {
+      const state = { ...await read(), pending: null }; await write(state); return publicState(state);
+    });
+  },
   disconnect: async () => {
     await articlePlayback.stopArticlePlayback();
     return serial(async () => {

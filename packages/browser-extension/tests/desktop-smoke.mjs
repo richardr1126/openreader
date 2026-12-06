@@ -10,6 +10,7 @@ import { chromium, expect } from '@playwright/test';
 import { DEVICE_GRANT } from '../src/api.js';
 
 let answer = 'authorization_pending', grant, previousReads = 0, deviceRequests = 0, desktopSupportsPairing = false;
+let issuedCode = 0, finishToken;
 const respond = (res, data, status = 200) =>
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
 const web = createServer((req, res) => {
@@ -45,15 +46,17 @@ const local = createServer(async (req, res) => {
     const form = new URLSearchParams(raw);
     assert.equal(form.get('resource'), origin + '/api/v1');
     grant = form.get('scope');
-    return respond(res, { device_code: 'fixture-device-secret', user_code: 'PAIR-TEST', verification_uri: origin + '/oauth/device', expires_in: 600, interval: 5 });
+    return respond(res, { device_code: 'fixture-device-secret-' + ++issuedCode, user_code: 'PAIR-TEST', verification_uri: origin + '/oauth/device', expires_in: 600, interval: 5 });
   }
   if (req.url === '/api/auth/oauth2/token') {
     deviceRequests++;
     const form = new URLSearchParams(raw);
-    assert.equal(form.get('device_code'), 'fixture-device-secret');
+    assert.equal(form.get('device_code'), 'fixture-device-secret-' + issuedCode);
     assert.equal(form.get('resource'), origin + '/api/v1');
+    const token = () => respond(res, { access_token: 'desktop-token', refresh_token: 'desktop-refresh', scope: grant, expires_in: 900 });
+    if (answer === 'held') { finishToken = token; return; }
     if (answer !== 'approved') return respond(res, { error: answer }, 400);
-    return respond(res, { access_token: 'desktop-token', refresh_token: 'desktop-refresh', scope: grant, expires_in: 900 });
+    return token();
   }
   if (!req.url.startsWith('/api/v1/')) return respond(res, { error: 'Fixture route not found' }, 404);
   assert.equal(req.headers.authorization, 'Bearer desktop-token');
@@ -120,6 +123,20 @@ try {
   await denied.close();
   await verifyOld();
 
+  answer = 'held';
+  const canceledInFlight = await start();
+  await expect.poll(() => Boolean(finishToken), { timeout: 12_000 }).toBe(true);
+  try {
+    const cancel = popup.getByRole('button', { name: 'Cancel', exact: true });
+    await cancel.click();
+    await expect(cancel).toBeHidden({ timeout: 2_000 });
+  } finally {
+    finishToken();
+  }
+  await canceledInFlight.close();
+  await verifyOld();
+
+  answer = 'authorization_pending';
   const approved = await start();
   assert.match(grant, /reader:control/);
   answer = 'approved';

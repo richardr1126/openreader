@@ -121,14 +121,15 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(origin, url, { accessToken, json, form, method } = {}) {
+export async function request(origin, url, { accessToken, json, form, method, signal } = {}) {
   const headers = { Accept: 'application/json' };
   if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
   if (json !== undefined) headers['Content-Type'] = 'application/json';
+  const timeout = AbortSignal.timeout(65000);
   const response = await fetch(instanceUrl(url, origin), {
     method: method ?? (json !== undefined || form ? 'POST' : 'GET'),
     headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
-    signal: AbortSignal.timeout(65000),
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     body: json !== undefined ? JSON.stringify(json) : form ? new URLSearchParams(form) : undefined,
   });
   const body = await response.json().catch(() => null);
