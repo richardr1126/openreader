@@ -84,7 +84,10 @@ async function openApproval() {
   const state = await read();
   if (state.pending?.kind !== 'browser' || state.pending.expires <= Date.now()) return;
   const oldTab = state.pending.tabId && await browser.tabs.get(state.pending.tabId).catch(() => null);
-  if (oldTab?.url?.startsWith(state.origin + '/')) {
+  const oldUrl = oldTab?.url ? new URL(oldTab.url) : null;
+  const approvalPaths = [new URL(state.pending.verifyUrl).pathname, '/oauth/consent', '/oauth/sign-in',
+    '/signin', '/signup', '/forgot-password', '/reset-password', '/verify-email'];
+  if (oldUrl?.origin === state.origin && approvalPaths.includes(oldUrl.pathname)) {
     await browser.tabs.update(oldTab.id, { active: true });
     return;
   }

@@ -131,7 +131,7 @@ try {
   await expect(popup.getByRole('alert')).toContainText('wasn’t approved');
   const abandoned = await openSignIn('Connect');
   await expect(abandoned.getByRole('button', { name: 'Approve fixture' })).toBeVisible();
-  await abandoned.goto('about:blank');
+  await abandoned.goto(origin() + '/app');
   const approval = await openSignIn('Open approval page');
   await approval.getByRole('button', { name: 'Approve fixture' }).click();
   await popup.getByRole('heading', { name: 'Save to OpenReader' }).waitFor({ timeout: 18000 });
