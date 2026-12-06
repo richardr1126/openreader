@@ -261,5 +261,14 @@
     "enabled": true,
     "serverUrl": "https://gutendex.com",
     "apiKey": null
+  },
+  "scheduledTasks": {
+    "reap-orphaned-blobs": { "enabled": true, "intervalMs": 86400000 },
+    "cleanup-temp-uploads": { "enabled": true, "intervalMs": 86400000 },
+    "prune-compute-limits": { "enabled": true, "intervalMs": 86400000 },
+    "prune-api-records": { "enabled": true, "intervalMs": 86400000 },
+    "retry-storage-cleanups": { "enabled": true, "intervalMs": 86400000 },
+    "repair-storage-usage": { "enabled": true, "intervalMs": 86400000 },
+    "expire-anonymous-users": { "enabled": false, "intervalMs": 86400000 }
   }
 }

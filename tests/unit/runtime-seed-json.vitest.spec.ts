@@ -3,11 +3,13 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import { db } from '@openreader/database';
-import { adminProviders, adminSettings } from '@openreader/database/schema';
+import { adminProviders, adminSettings, scheduledTasks } from '@openreader/database/schema';
 import { RUNTIME_KEYS, seedRuntimeConfigFromValues } from '../../src/lib/server/admin/settings';
 import { __seedInternals } from '../../src/lib/server/admin/seed';
 import { getAccountEmailSettings } from '../../src/lib/server/admin/email-settings';
 import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
+import { listTasks, updateTask } from '../../src/lib/server/tasks/engine';
+import { TASK_REGISTRY } from '../../src/lib/server/tasks/registry';
 import { RUNTIME_SEED as DESKTOP_RUNTIME_SEED } from '../../desktop/src/runtime.mjs';
 
 type SettingRow = {
@@ -151,6 +153,7 @@ describe('runtime seed JSON parsing', () => {
     const parsed = __seedInternals.parseRuntimeSeedDocument(raw);
     expect(Object.keys(parsed.seed.runtimeConfig ?? {}).sort()).toEqual([...RUNTIME_KEYS].sort());
     expect(parsed.seed.runtimeConfig?.computeLimitPolicies).toEqual(cloneComputeLimitPolicyDocument());
+    expect(Object.keys(parsed.seed.scheduledTasks ?? {}).sort()).toEqual(Object.keys(TASK_REGISTRY).sort());
   });
 
   test('accepts the desktop shell seed, a Kokoro provider on the device', () => {
@@ -242,6 +245,51 @@ describe('runtime seed JSON parsing', () => {
       version: 1,
       gutendex: { serverUrl: 'https://gutendex.com', token: 'x' },
     }))).toThrow(/gutendex.*unknown/i);
+  });
+});
+
+describe('scheduled task JSON seeding', () => {
+  const key = 'expire-anonymous-users';
+  const parse = (tasks: unknown) => __seedInternals.parseRuntimeSeedDocument(JSON.stringify({
+    version: 1, scheduledTasks: tasks,
+  }));
+
+  test('validates scheduler intervals, known tasks and selectable fields', async () => {
+    await withEnv({ VERCEL: undefined }, async () => {
+      expect(parse({ [key]: { intervalMs: 60_000.8, enabled: false } }).seed.scheduledTasks)
+        .toEqual({ [key]: { intervalMs: 60_000, enabled: false } });
+      expect(() => parse({ [key]: { intervalMs: 59_999 } })).toThrow(/60000/);
+    });
+    await withEnv({ VERCEL: '1' }, async () => {
+      expect(() => parse({ [key]: { intervalMs: 60_000 } })).toThrow(/86400000/);
+    });
+    expect(() => parse({ missing: { enabled: true } })).toThrow(/unknown task/);
+    expect(() => parse({ [key]: { enabled: true, bogus: 1 } })).toThrow(/unknown field/);
+    expect(() => parse({ [key]: { enabled: 'true' } })).toThrow(/boolean/);
+  });
+
+  test('shows a seeded task in Maintenance and does not overwrite admin changes', async () => {
+    const [before] = await db.select().from(scheduledTasks).where(eq(scheduledTasks.key, key));
+    const removeRow = () => db.delete(scheduledTasks).where(eq(scheduledTasks.key, key));
+    const env = {
+      RUNTIME_SEED_JSON: JSON.stringify({
+        version: 1, providers: [], scheduledTasks: { [key]: { enabled: true, intervalMs: 90_000_000 } },
+      }),
+      RUNTIME_SEED_JSON_PATH: undefined,
+      USE_ANONYMOUS_AUTH_SESSIONS: undefined,
+    };
+    const task = async () => (await listTasks()).find((row) => row.key === key);
+    try {
+      await removeRow();
+      await withEnv(env, __seedInternals.runSeed);
+      expect(await task()).toMatchObject({ enabled: true, intervalMs: 90_000_000 });
+      await updateTask(key, { enabled: false, intervalMs: 100_000_000 });
+      await withEnv(env, __seedInternals.runSeed);
+      expect(await task()).toMatchObject({ enabled: false, intervalMs: 100_000_000 });
+    } finally {
+      await removeRow();
+      if (before) await db.insert(scheduledTasks).values(before);
+    }
   });
 });
 
