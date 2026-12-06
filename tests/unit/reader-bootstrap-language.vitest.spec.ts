@@ -93,7 +93,7 @@ describe('document language in reader bootstrap', () => {
   test('a failed redo survives admission refusal and retries a forced replacement, not the base layout', async () => {
     rows();
     const operation = { opId: 'redo-failed', status: 'failed', error: { code: 'WORKER_ORPHANED_OP' } };
-    mocks.pdf.mockResolvedValue({ artifact: { objectKey: 'old-layout.json' }, operation,
+    mocks.pdf.mockResolvedValue({ artifact: { objectKey: 'old-layout.json' }, operation, currentParserVersion: 'parser@3',
       replacement: { operationId: operation.opId, parserVersion: 'parser@2' } });
     mocks.createPdf.mockRejectedValueOnce(new ComputeAdmissionLimitedError(1_000))
       .mockResolvedValueOnce({ opId: 'redo-retry', status: 'queued' });
@@ -106,7 +106,7 @@ describe('document language in reader bootstrap', () => {
     });
     expect(mocks.createPdf).toHaveBeenLastCalledWith({ documentId: 'book', namespace: null, forceToken: 'retry:redo-failed' });
     expect(mocks.recordReplacement).toHaveBeenCalledExactlyOnceWith(
-      { documentId: 'book', storageUserId: 'owner' }, 'parser@2', 'redo-retry', { failedOperationId: 'redo-failed' },
+      { documentId: 'book', storageUserId: 'owner' }, 'parser@3', 'redo-retry', { failedOperationId: 'redo-failed', previousParserVersion: 'parser@2' },
     );
   });
 

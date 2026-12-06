@@ -142,8 +142,8 @@ test('only the newest explicit redo can publish its operation to the pin', async
 
 test('a retry replaces only the failed operation it observed', async () => {
   seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@2', replacementOperationId: 'failed' } }, 42);
-  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed' })).toBe(true);
-  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'late', { failedOperationId: 'failed' })).toBe(false);
+  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed', previousParserVersion: 'parser@2' })).toBe(true);
+  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'late', { failedOperationId: 'failed', previousParserVersion: 'parser@2' })).toBe(false);
   expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2', replacementOperationId: 'retry' });
 });
 
@@ -156,13 +156,44 @@ test('a failed redo cannot be retried over a live explicit request, but an aband
   try {
     await beginPinnedPdfLayoutReplacement(scope, 'explicit');
     expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ replacementPending: true });
-    expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed' })).toBe(false);
+    expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed', previousParserVersion: 'parser@2' })).toBe(false);
     now.mockReturnValue(122_000);
     expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ replacementPending: false });
     expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'late-explicit', { requestId: 'explicit' })).toBe(false);
-    expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed' })).toBe(true);
+    expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed', previousParserVersion: 'parser@2' })).toBe(true);
     expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2', replacementOperationId: 'retry' });
   } finally {
     now.mockRestore();
   }
+});
+
+test('an automatic pin cannot erase a replacement recorded during its lookup', async () => {
+  seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@1' } }, 42);
+  mocks.resolve.mockImplementationOnce(async () => {
+    await updateDocumentSettingsRow(key, row => ({ data: {
+      ...row!.data, pdfLayout: { parserVersion: 'parser@1', replacementOperationId: 'redo-new' },
+    }, clientUpdatedAtMs: 42 }));
+    return layout('parser@2');
+  }).mockResolvedValue(layout('parser@2'));
+  mocks.getOperation.mockResolvedValue({ opId: 'redo-new', status: 'running',
+    subject: { kind: 'pdf_layout', documentId: scope.documentId, namespace: null } });
+  expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ operation: { opId: 'redo-new' } });
+  expect(stored().pdfLayout).toMatchObject({ parserVersion: 'parser@1', replacementOperationId: 'redo-new' });
+});
+
+test('a forced retry after a parser upgrade moves the pin atomically to the admitted version', async () => {
+  seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@1', replacementOperationId: 'failed-old' } }, 42);
+  expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry-new', {
+    failedOperationId: 'failed-old', previousParserVersion: 'parser@1',
+  })).toBe(true);
+  expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2', replacementOperationId: 'retry-new' });
+});
+
+test('the published replacement wins if the worker changed parser version during admission', async () => {
+  seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@1', replacementOperationId: 'redo' } }, 42);
+  mocks.resolve.mockImplementation(async ({ parserVersion }: { parserVersion?: string }) => layout(parserVersion ?? 'parser@2'));
+  mocks.getOperation.mockResolvedValue({ opId: 'redo', status: 'succeeded', result: { parsedObjectKey: 'parser@2.json' },
+    subject: { kind: 'pdf_layout', documentId: scope.documentId, namespace: null } });
+  expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ artifact: { objectKey: 'parser@2.json' } });
+  expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2' });
 });

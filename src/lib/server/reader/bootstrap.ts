@@ -123,7 +123,9 @@ export async function ensurePdfReady(
         create: () => createOrReuseCurrentPdfParseOperation({ ...input, ...(forceToken ? { forceToken } : {}) }),
       });
       const recorded = !replacement || await recordPinnedPdfLayoutReplacement(
-        layoutScope, replacement.parserVersion, operation.opId, { failedOperationId: replacement.operationId },
+        layoutScope, resolved.currentParserVersion, operation.opId, {
+          failedOperationId: replacement.operationId, previousParserVersion: replacement.parserVersion,
+        },
       );
       resolved = !recorded || operation.status === 'succeeded'
         ? await resolvePinnedPdfLayout(layoutScope)
