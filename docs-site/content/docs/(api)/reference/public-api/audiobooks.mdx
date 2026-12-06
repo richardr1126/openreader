@@ -22,7 +22,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ### Follow it
 
-Follow [live job progress](#progress). When the current operation settles, read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` for the next operation or `downloadUrl`. If the response is `waiting` and there is no active operation to follow, wait at least `retryAfterMs` when provided and read the status again. Resume the live stream when an operation becomes available. If generation stops, POST again to resume. A chapter request does not start audio generation: if the chapter has no cached audio and no operation to follow, start or follow whole-book generation before checking the chapter again.
+Follow [live job progress](#progress). When the current operation settles, read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` for the next operation or `downloadUrl`. If the response is `preparing` or `waiting` and there is no active operation to follow, wait at least `retryAfterMs` when provided and read the status again. Resume the live stream when an operation becomes available. If generation stops, POST again to resume. A chapter request does not start audio generation: if the chapter has no cached audio and no operation to follow, start or follow whole-book generation before checking the chapter again.
 
 </Step>
 <Step>
@@ -57,7 +57,7 @@ A disabled or unknown provider, or a voice it does not list, returns `400`. A pr
 - Signed-in whole-book requests continue after the tab closes. Guest requests advance only on the guest's own requests.
 - Only a caller with `audio:generate` advances a request by reading it. With `documents:read` alone, reading and lookup only observe.
 - An unparsed PDF returns `409 DOCUMENT_PREPARING` with `retryAfterMs`. A POST starts the parse.
-- Work held back by admission limits reports `waiting` and can recover on a later read.
+- When admission limits hold a job back, plan preparation reports `preparing` and audiobook assembly reports `waiting`. With no active operation, wait at least the supplied `retryAfterMs` before reading status again.
 - Usage-limited, failed or interrupted generation needs a new POST to resume.
 - If the provider fails several segments in a row, generation stops with `PROVIDER_UNAVAILABLE` or `PROVIDER_REJECTED` in `generation.issue`. POST again once it is back.
 

@@ -110,6 +110,20 @@ describe('document language in reader bootstrap', () => {
     );
   });
 
+  test('retry does not start another parse while an explicit redo is being admitted', async () => {
+    rows();
+    mocks.pdf.mockResolvedValue({
+      artifact: { objectKey: 'old-layout.json' }, replacementPending: true,
+      operation: { opId: 'redo-failed', status: 'failed', error: { code: 'WORKER_ORPHANED_OP' } },
+      replacement: { operationId: 'redo-failed', parserVersion: 'parser@2' },
+    });
+    await expect(resolveReaderBootstrapState(request, 'book', { retryPdf: true })).resolves.toMatchObject({
+      result: { status: 'error', retryable: true, message: expect.stringContaining('already starting') },
+    });
+    expect(mocks.createPdf).not.toHaveBeenCalled();
+    expect(mocks.recordReplacement).not.toHaveBeenCalled();
+  });
+
   test('detects a PDF without metadata before planning, returns it, and persists it', async () => {
     rows();
     const result = await resolveReaderBootstrapState(request, 'book');

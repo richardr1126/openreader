@@ -146,3 +146,23 @@ test('a retry replaces only the failed operation it observed', async () => {
   expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'late', { failedOperationId: 'failed' })).toBe(false);
   expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2', replacementOperationId: 'retry' });
 });
+
+test('a failed redo cannot be retried over a live explicit request, but an abandoned claim expires', async () => {
+  seed({ schemaVersion: 1, pdfLayout: { parserVersion: 'parser@2', replacementOperationId: 'failed' } }, 42);
+  mocks.resolve.mockResolvedValue(layout('parser@2'));
+  mocks.getOperation.mockResolvedValue({ opId: 'failed', status: 'failed',
+    subject: { kind: 'pdf_layout', documentId: scope.documentId, namespace: null } });
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+  try {
+    await beginPinnedPdfLayoutReplacement(scope, 'explicit');
+    expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ replacementPending: true });
+    expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed' })).toBe(false);
+    now.mockReturnValue(122_000);
+    expect(await resolvePinnedPdfLayout(scope)).toMatchObject({ replacementPending: false });
+    expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'late-explicit', { requestId: 'explicit' })).toBe(false);
+    expect(await recordPinnedPdfLayoutReplacement(scope, 'parser@2', 'retry', { failedOperationId: 'failed' })).toBe(true);
+    expect(stored().pdfLayout).toEqual({ parserVersion: 'parser@2', replacementOperationId: 'retry' });
+  } finally {
+    now.mockRestore();
+  }
+});

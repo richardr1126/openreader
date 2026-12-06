@@ -16,10 +16,19 @@ import type { PdfLayoutPin } from '@/types/document-settings';
  */
 type LayoutScope = { documentId: string; storageUserId: string };
 
+// The initiating request has a 60-second hosted deadline. An abandoned
+// request must not permanently suppress retries after the server exits.
+const REPLACEMENT_REQUEST_LEASE_MS = 120_000;
+
+const hasLiveReplacementRequest = (pin: PdfLayoutPin | undefined) => Boolean(
+  pin?.replacementRequestId && (pin.replacementRequestExpiresAtMs ?? 0) > Date.now(),
+);
+
 export type PinnedPdfLayoutResolution = PdfLayoutResolution & {
   /** A newer layout exists that this reader has neither taken nor dismissed. */
   updateAvailable: boolean;
-  replacement?: { operationId: string; parserVersion: string; requestId?: string };
+  replacement?: { operationId: string; parserVersion: string };
+  replacementPending?: boolean;
 };
 
 async function readPin({ documentId, storageUserId }: LayoutScope): Promise<PdfLayoutPin | undefined> {
@@ -65,6 +74,7 @@ function resolveLayout(documentId: string, parserVersion: string | undefined): P
 export async function resolvePinnedPdfLayout(scope: LayoutScope): Promise<PinnedPdfLayoutResolution> {
   const pin = await readPin(scope);
   const resolved = await resolveLayout(scope.documentId, pin?.parserVersion);
+  const replacementPending = hasLiveReplacementRequest(pin);
   if (pin?.replacementOperationId) {
     const replacement = await getComputeWorkerClient().getOperation<PdfLayoutResult>(pin.replacementOperationId);
     if (pin.parserVersion && replacement?.subject.kind === 'pdf_layout' && replacement.subject.documentId === scope.documentId
@@ -72,7 +82,8 @@ export async function resolvePinnedPdfLayout(scope: LayoutScope): Promise<Pinned
       if (replacement.status !== 'succeeded') {
         return {
           ...resolved, operation: replacement, updateAvailable: false,
-          replacement: { operationId: replacement.opId, parserVersion: pin.parserVersion, requestId: pin.replacementRequestId },
+          replacement: { operationId: replacement.opId, parserVersion: pin.parserVersion },
+          replacementPending,
         };
       }
       // Read again after observing publication; the first lookup could predate it.
@@ -85,13 +96,14 @@ export async function resolvePinnedPdfLayout(scope: LayoutScope): Promise<Pinned
   const version = resolved.artifact?.parserVersion;
   // Pins the layout served: the first one opened, or the newest stored one
   // when the pinned version's layout is gone. A pin moved meanwhile wins.
-  if (version && version !== pin?.parserVersion && !pin?.replacementRequestId) {
-    const winner = await writePin(scope, (stored) => (stored?.parserVersion === pin?.parserVersion && !stored?.replacementRequestId ? { dismissedParserVersion: stored?.dismissedParserVersion, parserVersion: version } : null));
+  if (version && version !== pin?.parserVersion && !replacementPending) {
+    const winner = await writePin(scope, (stored) => (stored?.parserVersion === pin?.parserVersion && !hasLiveReplacementRequest(stored) ? { dismissedParserVersion: stored?.dismissedParserVersion, parserVersion: version } : null));
     // Another request pinned first: serve its layout, so every request agrees.
     if (winner?.parserVersion !== version) return resolvePinnedPdfLayout(scope);
   }
   return {
     ...resolved,
+    replacementPending,
     updateAvailable: Boolean(version && version !== resolved.currentParserVersion
       && pin?.dismissedParserVersion !== resolved.currentParserVersion),
   };
@@ -107,9 +119,11 @@ export async function pinCurrentPdfLayout(scope: LayoutScope): Promise<PinnedPdf
 /** Reserve the explicit redo before admission so a late response cannot supersede a newer redo. */
 export async function beginPinnedPdfLayoutReplacement(scope: LayoutScope, requestId: string): Promise<string> {
   const { currentParserVersion } = await resolveLayout(scope.documentId, undefined);
+  const expiresAtMs = Date.now() + REPLACEMENT_REQUEST_LEASE_MS;
   await writePin(scope, stored => ({
     parserVersion: currentParserVersion,
     replacementRequestId: requestId,
+    replacementRequestExpiresAtMs: expiresAtMs,
     replacementOperationId: stored?.parserVersion === currentParserVersion ? stored.replacementOperationId : undefined,
   }));
   return currentParserVersion;
@@ -120,20 +134,21 @@ export async function recordPinnedPdfLayoutReplacement(
   scope: LayoutScope,
   parserVersion: string,
   opId: string,
-  owner: { requestId: string } | { failedOperationId: string; expectedRequestId?: string },
+  owner: { requestId: string } | { failedOperationId: string },
 ): Promise<boolean> {
   const pin = await writePin(scope, stored => {
     if (!stored || stored.parserVersion !== parserVersion) return null;
-    if ('requestId' in owner ? stored.replacementRequestId !== owner.requestId
-      : stored.replacementRequestId !== owner.expectedRequestId || stored.replacementOperationId !== owner.failedOperationId) return null;
-    return { ...stored, replacementRequestId: undefined, replacementOperationId: opId };
+    const requestPending = hasLiveReplacementRequest(stored);
+    if ('requestId' in owner ? !requestPending || stored.replacementRequestId !== owner.requestId
+      : requestPending || stored.replacementOperationId !== owner.failedOperationId) return null;
+    return { ...stored, replacementRequestId: undefined, replacementRequestExpiresAtMs: undefined, replacementOperationId: opId };
   });
   return pin?.parserVersion === parserVersion && pin.replacementOperationId === opId;
 }
 
 export async function abandonPinnedPdfLayoutReplacement(scope: LayoutScope, requestId: string): Promise<void> {
   await writePin(scope, stored => stored?.replacementRequestId === requestId
-    ? { ...stored, replacementRequestId: undefined }
+    ? { ...stored, replacementRequestId: undefined, replacementRequestExpiresAtMs: undefined }
     : null);
 }
 

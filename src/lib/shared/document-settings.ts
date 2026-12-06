@@ -58,12 +58,14 @@ function normalizePdfLayoutPin(value: unknown): PdfLayoutPin | undefined {
   const dismissedParserVersion = text(rec.dismissedParserVersion);
   const replacementOperationId = parserVersion ? text(rec.replacementOperationId) : undefined;
   const replacementRequestId = parserVersion ? text(rec.replacementRequestId) : undefined;
+  const replacementRequestExpiresAtMs = typeof rec.replacementRequestExpiresAtMs === 'number'
+    && Number.isSafeInteger(rec.replacementRequestExpiresAtMs) ? rec.replacementRequestExpiresAtMs : undefined;
   if (!parserVersion && !dismissedParserVersion) return undefined;
   return {
     ...(parserVersion ? { parserVersion } : {}),
     ...(dismissedParserVersion ? { dismissedParserVersion } : {}),
     ...(replacementOperationId ? { replacementOperationId } : {}),
-    ...(replacementRequestId ? { replacementRequestId } : {}),
+    ...(replacementRequestId && replacementRequestExpiresAtMs ? { replacementRequestId, replacementRequestExpiresAtMs } : {}),
   };
 }
 

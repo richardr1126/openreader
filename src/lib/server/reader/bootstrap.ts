@@ -98,8 +98,12 @@ export async function ensurePdfReady(
   const failedResult = resolved.operation?.status === 'failed'
     ? resolvePdfOperationReadiness(resolved.operation)?.result
     : undefined;
-  const retryFailed = options.retryPdf && !options.observeOnly
+  const retryRequested = options.retryPdf && !options.observeOnly
     && failedResult?.status === 'error' && failedResult.retryable;
+  if (resolved.replacementPending && (retryRequested || (!resolved.artifact && !resolved.operation))) {
+    return { result: { status: 'error', message: 'A new PDF layout redo is already starting. Try again shortly.', retryable: true } };
+  }
+  const retryFailed = retryRequested && !resolved.replacementPending;
   const replacement = retryFailed ? resolved.replacement : undefined;
   const forceToken = replacement ? `retry:${replacement.operationId}` : undefined;
   if (retryFailed || (!resolved.artifact && !resolved.operation)) {
@@ -119,7 +123,7 @@ export async function ensurePdfReady(
         create: () => createOrReuseCurrentPdfParseOperation({ ...input, ...(forceToken ? { forceToken } : {}) }),
       });
       const recorded = !replacement || await recordPinnedPdfLayoutReplacement(
-        layoutScope, replacement.parserVersion, operation.opId, { failedOperationId: replacement.operationId, expectedRequestId: replacement.requestId },
+        layoutScope, replacement.parserVersion, operation.opId, { failedOperationId: replacement.operationId },
       );
       resolved = !recorded || operation.status === 'succeeded'
         ? await resolvePinnedPdfLayout(layoutScope)
