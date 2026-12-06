@@ -12,7 +12,7 @@ describe('desktop approval links', () => {
     });
     signed.append('ba_param', 'client_id');
 
-    const opened = new URL(handoffPath(`openreader://oauth/authorize?${signed}`)!, 'http://localhost');
+    const opened = new URL(handoffPath(`openreader-desktop://oauth/authorize?${signed}`)!, 'http://localhost');
 
     expect(opened.pathname).toBe('/api/auth/oauth2/authorize');
     expect(Object.fromEntries(opened.searchParams)).toEqual({
@@ -23,36 +23,37 @@ describe('desktop approval links', () => {
   });
 
   test('open a device approval with only its code', () => {
-    expect(handoffPath('openreader://oauth/device?user_code=ABCD-EFGH&next=/admin')).toBe('/oauth/device?user_code=ABCD-EFGH');
-    expect(handoffPath('openreader://oauth/device?user_code=ABCD-EFGH&openreader_reader_controls=1&next=/admin')).toBe('/oauth/device?user_code=ABCD-EFGH&openreader_reader_controls=1');
-    expect(handoffPath('openreader://oauth/device?user_code=')).toBe('/oauth/device');
+    expect(handoffPath('openreader-desktop://oauth/device?user_code=ABCD-EFGH&next=/admin')).toBe('/oauth/device?user_code=ABCD-EFGH');
+    expect(handoffPath('openreader-desktop://oauth/device?user_code=ABCD-EFGH&openreader_reader_controls=1&next=/admin')).toBe('/oauth/device?user_code=ABCD-EFGH&openreader_reader_controls=1');
+    expect(handoffPath('openreader-desktop://oauth/device?user_code=')).toBe('/oauth/device');
   });
 
   test('open nothing else', () => {
     for (const link of [
-      'openreader://oauth/authorize',
-      'openreader://oauth/consent?accept=true',
-      'openreader://app/settings',
+      'openreader-desktop://oauth/authorize',
+      'openreader-desktop://oauth/consent?accept=true',
+      'openreader-desktop://app/settings',
       'https://oauth/authorize?client_id=abc',
+      'openreader://oauth/authorize?client_id=abc',
       'not a url',
     ]) expect(handoffPath(link)).toBeNull();
   });
 
   test('opens only named local library pages or a canonical saved document', () => {
     const id = 'ab'.repeat(32);
-    expect(handoffPath('openreader://open/library')).toBe('/app');
-    expect(handoffPath('openreader://open/connections')).toBe('/app/settings?section=connected-apps');
+    expect(handoffPath('openreader-desktop://open/library')).toBe('/app');
+    expect(handoffPath('openreader-desktop://open/connections')).toBe('/app/settings?section=connected-apps');
     for (const type of ['html', 'epub', 'pdf']) {
-      expect(handoffPath(`openreader://open/${type}/${id}`)).toBe(`/${type}/${id}`);
+      expect(handoffPath(`openreader-desktop://open/${type}/${id}`)).toBe(`/${type}/${id}`);
     }
     for (const link of [
-      'openreader://open/admin', 'openreader://open/library?next=https://example.org',
-      'openreader://open/pdf/short', 'openreader://open/pdf/%2Fadmin',
-      `openreader://open/pdf/${id}#foo`, 'openreader://login@open/library'
+      'openreader-desktop://open/admin', 'openreader-desktop://open/library?next=https://example.org',
+      'openreader-desktop://open/pdf/short', 'openreader-desktop://open/pdf/%2Fadmin',
+      `openreader-desktop://open/pdf/${id}#foo`, 'openreader-desktop://login@open/library'
     ]) expect(handoffPath(link)).toBeNull();
   });
 
   test('come from the command line on Windows and Linux', () => {
-    expect(handoffLinksInArgv(['--flag', '/tmp/book.epub', 'openreader://oauth/device?user_code=X'])).toEqual(['openreader://oauth/device?user_code=X']);
+    expect(handoffLinksInArgv(['--flag', '/tmp/book.epub', 'openreader-desktop://oauth/device?user_code=X'])).toEqual(['openreader-desktop://oauth/device?user_code=X']);
   });
 });

@@ -197,7 +197,7 @@ function registerBridge() {
 
 // Schemes an approval's redirect never opens, even though apps may register
 // their own (myapp://callback).
-const UNSAFE_REDIRECT_SCHEMES = new Set(['file:', 'javascript:', 'data:', 'blob:', 'about:', 'vbscript:', `${PROTOCOL}:`]);
+const UNSAFE_REDIRECT_SCHEMES = new Set(['file:', 'javascript:', 'data:', 'blob:', 'about:', 'vbscript:', 'openreader:', `${PROTOCOL}:`]);
 
 /**
  * Opens a page outside the app origin in the system: web and mail links, plus

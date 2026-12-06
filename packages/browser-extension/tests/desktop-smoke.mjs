@@ -116,7 +116,7 @@ try {
   const approved = await start();
   assert.match(grant, /reader:control/);
   answer = 'approved';
-  await expect(popup.getByRole('link', { name: 'Open library' })).toHaveAttribute('href', 'openreader://open/library', { timeout: 12000 });
+  await expect(popup.getByRole('link', { name: 'Open library' })).toHaveAttribute('href', 'openreader-desktop://open/library', { timeout: 12000 });
   assert.ok(previousReads >= 2);
   const status = await rpc('status', {});
   assert.equal(status.value.origin, address(local));

@@ -14,6 +14,7 @@ import { getAuthClient } from '@/lib/client/auth-client';
 import { requestJson } from '@/lib/client/api/http';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
 import { EXTENSION_READER_OPT_IN } from '@/lib/shared/extension-consent';
+import { DESKTOP_PROTOCOL } from '../../../desktop/src/protocol.mjs';
 
 type RequestInfo = { name: string; scopes: string[]; apis: string[]; uncheckedScopes: string[]; destination: string | null; clientId: string; logoUrl: string | null; verifiedDomain: string | null };
 export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
@@ -106,7 +107,7 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   if (linkedReaderOptIn && code === linkedCode) deviceParams.set(EXTENSION_READER_OPT_IN, '1');
   const signIn = device ? `/signin?returnTo=${encodeURIComponent(`/oauth/device?${deviceParams}`)}` : `/signin?${query}`;
   // Desktop signs its owner in only inside the app window (desktop/src/handoff.mjs).
-  const continueIn = device && installProfile === 'desktop' ? `openreader://oauth/device?${deviceParams}` : null;
+  const continueIn = device && installProfile === 'desktop' ? `${DESKTOP_PROTOCOL}://oauth/device?${deviceParams}` : null;
 
   async function switchAccount() {
     setError(null);

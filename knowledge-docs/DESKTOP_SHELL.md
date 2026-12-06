@@ -118,7 +118,7 @@ import, so the smoke test runs the shell's own startup and sign-in code.
   `mailto` only); new windows on the app origin are allowed. The one exception
   is an approval's redirect, which may use the app's own callback scheme
   (`myapp://callback`); `file`, `javascript`, `data` and similar never open.
-- The app registers the `openreader://` scheme (electron-builder `protocols`
+- The app registers the `openreader-desktop://` scheme (electron-builder `protocols`
   and `setAsDefaultProtocolClient` when packaged). macOS delivers links through
   `open-url`, Windows and Linux on the command line (first launch or
   `second-instance`). `handoff.mjs` accepts only connected-app approval links

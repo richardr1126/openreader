@@ -205,8 +205,8 @@ offers no way in. That is intended for the app itself.
 
 Connected apps are the exception: their approval starts in the system browser.
 On desktop, an app's OAuth sign-in page and the signed-out device page show
-**Open OpenReader Desktop**, an `openreader://oauth/authorize?…` or
-`openreader://oauth/device?user_code=…` link. The shell (`desktop/src/handoff.mjs`)
+**Open OpenReader Desktop**, an `openreader-desktop://oauth/authorize?…` or
+`openreader-desktop://oauth/device?user_code=…` link. The shell (`desktop/src/handoff.mjs`)
 maps it to the authorize endpoint (dropping Better Auth's signing parameters and
 the `login`/`select_account` prompts the owner cannot answer) or the device
 page, and loads it in the signed-in window. Nothing else is accepted, and the
