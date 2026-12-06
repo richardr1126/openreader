@@ -403,7 +403,7 @@ describe('runtime config JSON seeding', () => {
 
   test.each(['openai', 'openrouter', 'replicate'])('accepts the %s guide’s documented provider seed', (provider) => {
     const guide = readFileSync(`docs-site/content/docs/(self-host)/configure/tts-provider-guides/${provider}.mdx`, 'utf8');
-    const seedJson = guide.split('```json\n')[1]?.split('\n```')[0];
+    const seedJson = guide.match(/```json\r?\n([\s\S]+?)\r?\n```/)?.[1];
     expect(seedJson).toBeDefined();
     expect(__seedInternals.parseRuntimeSeedDocument(seedJson!).seed.providers?.[0]).toMatchObject({ providerType: provider });
   });
