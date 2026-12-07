@@ -47,11 +47,16 @@ on:
         type: string
         default: ''
 
+      validate_cutover_assets_run:
+        description: Check all old and new release assets together without publishing
+        type: string
+        default: ''
+
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ inputs.cutover_artifact_run && format('cutover-{0}-', inputs.cutover_platforms) || inputs.next_update_baseline_run && 'next-update-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+  group: desktop-${{ inputs.validate_cutover_assets_run && 'validate-assets-' || inputs.cutover_artifact_run && format('cutover-{0}-', inputs.cutover_platforms) || inputs.next_update_baseline_run && 'next-update-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -60,7 +65,7 @@ env:
 
 jobs:
   package:
-    if: ${{ (!inputs.cutover_artifact_run && !inputs.next_update_baseline_run) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.7.0-cutover' && !inputs.release_tag && ((inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.sign) || (inputs.next_update_baseline_run && !inputs.cutover_artifact_run && inputs.sign))) }}
+    if: ${{ !inputs.validate_cutover_assets_run && ((!inputs.cutover_artifact_run && !inputs.next_update_baseline_run) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.7.0-cutover' && !inputs.release_tag && ((inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.sign) || (inputs.next_update_baseline_run && !inputs.cutover_artifact_run && inputs.sign)))) }}
     name: ${{ matrix.os }}
     permissions:
       actions: read
@@ -295,7 +300,7 @@ jobs:
   publish:
     name: Attach to release
     needs: package
-    if: github.event.release.tag_name || inputs.release_tag
+    if: ${{ always() && ((needs.package.result == 'success' && (github.event.release.tag_name || inputs.release_tag)) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.7.0-cutover' && inputs.validate_cutover_assets_run && inputs.cutover_package_sha && !inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.release_tag && !inputs.sign)) }}
     runs-on: ubuntu-24.04
     environment: Release
     permissions:
@@ -303,9 +308,28 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
+        if: ${{ !inputs.validate_cutover_assets_run }}
         with:
           pattern: openreader-desktop-*
           path: artifacts
+      - uses: actions/checkout@v5
+        if: inputs.validate_cutover_assets_run
+        with:
+          persist-credentials: false
+      - name: Retrieve tested Desktop archives and published legacy feeds
+        if: inputs.validate_cutover_assets_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.validate_cutover_assets_run }}
+          BUILD_SHA: ${{ inputs.cutover_package_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh run view "$BUILD_RUN" --json headSha,headBranch,conclusion |
+            jq -e --arg sha "$BUILD_SHA" '.headSha == $sha and .headBranch == "desktop/5.7.0-cutover" and .conclusion == "success"'
+          gh run download "$BUILD_RUN" --pattern 'openreader-desktop-*' -D artifacts
+          gh release download desktop-v5.6.1 --pattern 'latest*.yml' --pattern 'OpenReader-Desktop-5.6.1-*' -D legacy
       - name: Collect installers and update feeds
         run: |
           mkdir installers feeds
@@ -324,15 +348,22 @@ jobs:
             fi
           done
           cat feeds/latest-desktop.yml
+      - name: Verify both updater generations without uploading
+        if: inputs.validate_cutover_assets_run
+        run: |
+          cp feeds/*.yml installers/
+          bash desktop/scripts/prepare-cutover-assets.sh legacy installers staged
       # Don't make a release current until the compatible legacy files have
       # also been validated. The three-platform cutover rehearsal must happen
       # before wiring these artifacts into production publishing.
       - name: Hold publication until the legacy delivery is rehearsed
+        if: ${{ !inputs.validate_cutover_assets_run }}
         run: |
           echo "::error::Verify and stage the compatible 5.6.1 assets before publishing 5.7 Desktop."
           exit 1
       # Feeds go last, so an app never reads one naming an installer not yet there.
       - name: Upload installers and update feeds
+        if: false # Public cutover requires a verified consolidated release draft.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
