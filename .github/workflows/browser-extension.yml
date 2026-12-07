@@ -28,10 +28,6 @@ on:
         type: boolean
         default: false
 
-      rehearse_5_7:
-        description: Build the 5.7.0 extension version without publishing a release
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -42,12 +38,13 @@ concurrency:
 
 env:
   RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
-  OPENREADER_EXTENSION_REHEARSAL_VERSION: ${{ github.event_name == 'workflow_dispatch' && !inputs.release_tag && inputs.rehearse_5_7 && '5.7.0' || '' }}
+  # A signed no-upload build from main uses the same version as the release.
+  OPENREADER_EXTENSION_USE_APP_VERSION: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_safari && 'true' || '' }}
   SIGN_SAFARI: ${{ (github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.release_tag || inputs.sign_safari))) && 'true' || '' }}
 
 jobs:
   chrome:
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || (!inputs.release_tag && !inputs.sign_safari)
+    if: ${{ (github.event.release.tag_name || inputs.release_tag) != 'v5.7.0' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || (!inputs.release_tag && !inputs.sign_safari)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -85,7 +82,7 @@ jobs:
           if-no-files-found: error
 
   safari:
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || (!inputs.release_tag && !inputs.sign_safari)
+    if: ${{ (github.event.release.tag_name || inputs.release_tag) != 'v5.7.0' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || (!inputs.release_tag && !inputs.sign_safari)) }}
     runs-on: xcode-27
     timeout-minutes: 30
     environment: ${{ (github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.release_tag || inputs.sign_safari))) && 'Release' || '' }}
@@ -193,7 +190,7 @@ jobs:
   publish:
     name: Attach to release
     needs: [chrome, safari]
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')
+    if: ${{ (github.event.release.tag_name || inputs.release_tag) != 'v5.7.0' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')) }}
     runs-on: ubuntu-latest
     environment: Release
     permissions:

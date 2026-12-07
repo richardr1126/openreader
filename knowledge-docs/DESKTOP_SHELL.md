@@ -317,3 +317,24 @@ pnpm --dir desktop package
   Installed apps are unaffected.
 - **Associations on Linux.** The `.deb` registers the MIME types. The AppImage
   registers nothing unless the user integrates it.
+
+
+## One-time 5.7.0 release cutover
+
+5.7.0 uses the usual OpenReader version tag and GitHub release. The version
+tag runs the existing Docker publication workflow; do not publish a separate
+Desktop release for this version. For this release only, stage the Desktop
+and browser downloads in the normal GitHub release draft before publishing.
+The regular attachment jobs skip this tag so they cannot overwrite the signed
+files already staged in the draft. The ordinary attachment jobs remain active
+for other versions.
+
+With the tagged version confirmed and the signed builds rehearsed, use
+`desktop/scripts/prepare-cutover-assets.sh LEGACY MODERN OUTPUT` on the
+verified 5.6.1 and 5.7.0 packages and their merged update manifests. Stage all
+30 resulting files, the tested Chrome ZIP and notarized Safari DMG, and
+`desktop-manual-update.json` with `{"version":"5.7.0","manual":true}`.
+Compare the draft's asset names and hashes to the signed inputs, and verify
+the Docker images from the exact same source tag before making the draft
+public/latest. Keep the 5.6.1 release available and retain the marker on the
+5.7.0 release: existing 5.6.1 installations read that specific URL.

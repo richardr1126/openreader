@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 
-export function resolveExtensionVersion({ releaseTag = '', appVersion, developmentVersion, rehearsalVersion = '' }) {
-  if (releaseTag && rehearsalVersion) throw new Error('Do not use a rehearsal version with a release tag.');
-  const version = releaseTag ? appVersion : rehearsalVersion || developmentVersion;
+export function resolveExtensionVersion({ releaseTag = '', appVersion, developmentVersion, useAppVersion = false }) {
+  const version = releaseTag || useAppVersion ? appVersion : developmentVersion;
   if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) ||
     version === '0.0.0' || version.split('.').some(part => Number(part) > 65535)) {
     throw new Error('Browser extension builds need a nonzero numeric X.Y.Z version (each component ≤ 65535).');
@@ -19,6 +18,6 @@ export function extensionBuildVersion() {
     releaseTag: process.env.RELEASE_TAG,
     appVersion: readVersion('../../../package.json'),
     developmentVersion: readVersion('../package.json'),
-    rehearsalVersion: process.env.OPENREADER_EXTENSION_REHEARSAL_VERSION,
+    useAppVersion: process.env.OPENREADER_EXTENSION_USE_APP_VERSION === 'true',
   });
 }
