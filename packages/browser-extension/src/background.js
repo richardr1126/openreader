@@ -104,7 +104,7 @@ async function checkDesktopApproval(state) {
     const token = await request(origin, endpoints.token, { signal, form: {
       grant_type: DEVICE_GRANT, client_id: clientId, device_code: pending.deviceCode, resource: endpoints.resource,
     } });
-    return await acceptToken({ ...state, origin, clientId, endpoints, redirectUri: null }, token, 'desktop', signal);
+    return await acceptToken({ ...state, origin, clientId, endpoints, redirectUri: null }, token, 'desktop', { signal, previous: state });
   } catch (error) {
     if (signal.aborted) return publicState(state);
     if (!(error instanceof ApiError) || error.status >= 500 || ['authorization_pending', 'slow_down'].includes(error.code)) {
@@ -121,7 +121,7 @@ async function checkDesktopApproval(state) {
   }
 }
 
-async function acceptToken(state, token, connectionKind = 'browser', signal) {
+async function acceptToken(state, token, connectionKind = 'browser', { signal, previous } = {}) {
   signal?.throwIfAborted();
   const credentials = tokenRecord(token);
   let accountId = null;
@@ -132,6 +132,12 @@ async function acceptToken(state, token, connectionKind = 'browser', signal) {
   signal?.throwIfAborted();
   const next = { ...state, pending: null, connectionProblem: null, connectionKind, token: credentials, accountId, connectionId: crypto.randomUUID() };
   await write(next);
+  // Cancel signals immediately, even during storage.set. Restore the original
+  // connection before releasing the serialized writer to the queued Cancel.
+  if (signal?.aborted) {
+    await write({ ...previous, pending: null });
+    signal.throwIfAborted();
+  }
   return publicState(next);
 }
 

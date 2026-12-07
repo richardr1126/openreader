@@ -61,6 +61,9 @@ const local = createServer(async (req, res) => {
   if (!req.url.startsWith('/api/v1/')) return respond(res, { error: 'Fixture route not found' }, 404);
   assert.equal(req.headers.authorization, 'Bearer desktop-token');
   if (req.url === '/api/v1/me') return respond(res, { id: 'desktop-owner' });
+  if (req.url === '/api/v1/documents?sort=added&limit=5') {
+    return respond(res, { sort: 'added', data: [{ id: 'ab'.repeat(32), name: 'LongDesktopTitle'.repeat(40), type: 'html' }], nextCursor: null });
+  }
   return respond(res, { data: [], nextCursor: null });
 });
 const listen = server => new Promise((resolveListen, rejectListen) => {
@@ -145,11 +148,45 @@ try {
   await canceledInFlight.close();
   await verifyOld();
 
+  // Freeze the storage write after the new grant is on disk but before the
+  // worker hears it completed. Cancel must restore the old connection.
+  await worker.evaluate(() => {
+    const set = chrome.storage.local.set.bind(chrome.storage.local);
+    chrome.storage.local.set = async items => {
+      await set(items);
+      if (items.openreaderConnection?.connectionKind === 'desktop' && !globalThis.releaseDesktopWrite) {
+        await new Promise(resolve => { globalThis.releaseDesktopWrite = resolve; });
+      }
+    };
+    chrome.runtime.onMessage.addListener(message => {
+      if (message.action === 'cancel') globalThis.sawStorageRaceCancel = true;
+    });
+  });
+  answer = 'approved';
+  const canceledDuringWrite = await start();
+  await expect.poll(() => worker.evaluate(() => Boolean(globalThis.releaseDesktopWrite)), { timeout: 12000 }).toBe(true);
+  const cancelDuringWrite = rpc('cancel', {});
+  try {
+    await expect.poll(() => worker.evaluate(() => globalThis.sawStorageRaceCancel), { timeout: 2000 }).toBe(true);
+  } finally {
+    await worker.evaluate(() => globalThis.releaseDesktopWrite());
+  }
+  const canceled = await cancelDuringWrite;
+  assert.equal(canceled.value.origin, address(web));
+  await canceledDuringWrite.close();
+  await verifyOld();
+
   answer = 'authorization_pending';
   const approved = await start();
   assert.match(grant, /reader:control/);
   answer = 'approved';
   await expect(popup.getByRole('link', { name: 'Open library' })).toHaveAttribute('href', 'openreader-desktop://open/library', { timeout: 12000 });
+  await popup.getByRole('button', { name: 'Back', exact: true }).click();
+  await popup.getByRole('button', { name: 'Save', exact: true }).click();
+  const recentLink = popup.getByRole('link', { name: /LongDesktopTitle/ });
+  await expect(recentLink).toHaveAttribute('href', 'openreader-desktop://open/html/' + 'ab'.repeat(32));
+  assert.ok(await recentLink.locator('span').evaluate(span =>
+    getComputedStyle(span).textOverflow === 'ellipsis' && span.scrollWidth > span.clientWidth));
   assert.ok(previousReads >= 2);
   const status = await rpc('status', {});
   assert.equal(status.value.origin, address(local));

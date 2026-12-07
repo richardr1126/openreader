@@ -47,6 +47,10 @@ describe('desktop approval links', () => {
     for (const type of ['html', 'epub', 'pdf']) {
       expect(handoffPath(`openreader-desktop://open/${type}/${id}`)).toBe(`/${type}/${id}`);
     }
+    expect(handoffPath(`openreader-desktop://open/pdf/${id}?page=8&at=para%3A7&next=%2Fadmin`))
+      .toBe(`/pdf/${id}?at=para%3A7&page=8`);
+    expect(handoffPath(`openreader-desktop://open/pdf/${id}?page=-2&at=a&at=b`)).toBe(`/pdf/${id}`);
+    expect(handoffPath(`openreader-desktop://open/epub/${id}?at=sentence&page=8`)).toBe(`/epub/${id}?at=sentence`);
     for (const link of [
       'openreader-desktop://open/admin', 'openreader-desktop://open/library?next=https://example.org',
       'openreader-desktop://open/pdf/short', 'openreader-desktop://open/pdf/%2Fadmin',

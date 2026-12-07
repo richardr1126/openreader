@@ -89,6 +89,10 @@ test('Desktop links use only a known library page or a canonical document', () =
   assert.equal(desktopOpenUrl('/app', origin), 'openreader-desktop://open/library');
   assert.equal(desktopOpenUrl('/app/settings?section=connected-apps', origin), 'openreader-desktop://open/connections');
   assert.equal(desktopOpenUrl('/pdf/' + id, origin), 'openreader-desktop://open/pdf/' + id);
+  assert.equal(desktopOpenUrl('/pdf/' + id + '?at=seg%3A4&page=8&next=/admin', origin),
+    'openreader-desktop://open/pdf/' + id + '?at=seg%3A4&page=8');
+  assert.equal(desktopOpenUrl('/pdf/' + id + '?at=' + 'x'.repeat(513) + '&page=0', origin),
+    'openreader-desktop://open/pdf/' + id);
   assert.equal(desktopOpenUrl('/api/admin/users', origin), null);
   assert.equal(desktopOpenUrl('https://example.org/pdf/' + id, origin), null);
   assert.equal(desktopOpenUrl('/app', 'https://example.org'), null);

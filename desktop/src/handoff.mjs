@@ -4,7 +4,7 @@
 // (knowledge-docs/DESKTOP_SINGLE_OWNER.md). The link only opens the consent
 // screen: the owner still chooses Allow or Deny there.
 
-import { DESKTOP_PROTOCOL as PROTOCOL } from './protocol.mjs';
+import { DESKTOP_PROTOCOL as PROTOCOL, desktopReaderPath } from './protocol.mjs';
 
 export { PROTOCOL };
 
@@ -28,10 +28,9 @@ export function handoffPath(link) {
   }
   if (url.protocol !== `${PROTOCOL}:` || url.username || url.password || url.hash) return null;
   if (url.host === 'open') {
-    if (url.search) return null;
-    if (url.pathname === '/library') return '/app';
-    if (url.pathname === '/connections') return '/app/settings?section=connected-apps';
-    return /^\/(html|epub|pdf)\/[a-f0-9]{64}$/.test(url.pathname) ? url.pathname : null;
+    if (!url.search && url.pathname === '/library') return '/app';
+    if (!url.search && url.pathname === '/connections') return '/app/settings?section=connected-apps';
+    return desktopReaderPath(url);
   }
   if (url.host !== 'oauth') return null;
   const params = new URLSearchParams(url.search);

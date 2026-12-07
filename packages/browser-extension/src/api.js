@@ -1,6 +1,6 @@
 import { EXTENSION_INITIAL_STATE_PREFIX, EXTENSION_READER_OPT_IN, EXTENSION_READER_SCOPES, EXTENSION_RETURN_PATH } from '../../../src/lib/shared/extension-consent.ts';
 
-import { DESKTOP_PROTOCOL } from '../../../desktop/src/protocol.mjs';
+import { DESKTOP_PROTOCOL, desktopReaderPath } from '../../../desktop/src/protocol.mjs';
 
 export const CONNECTION_STORAGE_KEY = 'openreaderConnection';
 export const SAVE_SCOPES = ['documents:read', 'documents:write'];
@@ -93,7 +93,8 @@ export function desktopOpenUrl(target, origin) {
   const destination = DESKTOP_PROTOCOL + '://open';
   if (url.pathname === '/app' && !url.search) return destination + '/library';
   if (url.pathname === '/app/settings' && url.search === '?section=connected-apps') return destination + '/connections';
-  return /^\/(html|epub|pdf)\/[a-f0-9]{64}$/.test(url.pathname) ? destination + url.pathname : null;
+  const reader = desktopReaderPath(url);
+  return reader ? destination + reader : null;
 }
 
 export function sameConnection(state, expected) {

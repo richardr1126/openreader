@@ -43,9 +43,9 @@ label { display: block; font-size: 12px; font-weight: 600; } label input, label 
 .recent-library { gap: 4px; }
 .recent-library ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .recent-library li { min-width: 0; }
-.recent-library button { width: 100%; justify-content: space-between; font-size: 12px; text-align: start; padding-inline: 6px; }
-.recent-library button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-library button svg { width: 13px; height: 13px; flex: none; }
+.recent-library :is(button, .desktop-link) { width: 100%; justify-content: space-between; font-size: 12px; text-align: start; padding-inline: 6px; }
+.recent-library :is(button, .desktop-link) span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-library :is(button, .desktop-link) svg { width: 13px; height: 13px; flex: none; }
 .primary, .transport { background: var(--accent); border-color: var(--accent); color: var(--background); }
 .primary:hover:not(:disabled) { background: var(--secondary-accent); border-color: var(--secondary-accent); color: var(--background); }
 .tabs, .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; gap: 3px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: 9px; }
