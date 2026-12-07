@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { handoffLinksInArgv, handoffPath } from '../../desktop/src/handoff.mjs';
-import { desktopSigningOptions, MAC_DESKTOP_BUNDLE_ID, MAC_UPDATE_SIGNING_ID } from '../../desktop/scripts/mac-sign.mjs';
+import { DESKTOP_APP_ID, DESKTOP_PROTOCOL, DESKTOP_UPDATE_CHANNEL } from '../../desktop/src/protocol.mjs';
 
 describe('desktop approval links', () => {
   test('resume the original authorize request without the sign-in page signature', () => {
@@ -63,17 +63,8 @@ describe('desktop approval links', () => {
   });
 });
 
-test('only the outer Mac app keeps the legacy signing identity', () => {
-  const app = '/tmp/OpenReader Desktop.app';
-  const nested = app + '/Contents/Frameworks/OpenReader Desktop Helper.app';
-  const defaults = { hardenedRuntime: true, additionalArguments: ['--verbose'] };
-  const options = desktopSigningOptions({ app, keychain: 'build.keychain', optionsForFile: () => defaults });
-  expect(MAC_DESKTOP_BUNDLE_ID).toBe('dev.richardr.openreader.desktop');
-  expect(MAC_UPDATE_SIGNING_ID).toBe('dev.richardr.openreader');
-  expect(options.keychain).toBe('build.keychain');
-  expect(options.optionsForFile(app)).toEqual({
-    ...defaults, additionalArguments: ['--verbose', '--identifier', MAC_UPDATE_SIGNING_ID],
-  });
-  expect(options.optionsForFile(nested)).toBe(defaults);
-  expect(defaults.additionalArguments).toEqual(['--verbose']);
+test('the new Desktop identity and download channel are shared across platforms', () => {
+  expect(DESKTOP_APP_ID).toBe('dev.richardr.openreader.desktop');
+  expect(DESKTOP_PROTOCOL).toBe('openreader-desktop');
+  expect(DESKTOP_UPDATE_CHANNEL).toBe('latest-desktop');
 });

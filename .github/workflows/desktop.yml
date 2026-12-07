@@ -133,10 +133,9 @@ jobs:
           # Gatekeeper's verdict on the result without another ticket lookup.
           apps=(desktop/dist/mac*/"OpenReader Desktop.app")
           app="${apps[0]}"
-          # The URL handler uses the new app ID; older ShipIt versions
-          # must still see the original signing identifier.
+          # The manual cutover uses the new identity for both the app and its signing.
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.richardr.openreader.desktop
-          codesign --verify --strict --test-requirement '=identifier "dev.richardr.openreader"' "$app"
+          codesign --verify --strict --test-requirement '=identifier "dev.richardr.openreader.desktop"' "$app"
           spctl --assess --type execute -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt"
       - uses: actions/upload-artifact@v7
@@ -172,9 +171,9 @@ jobs:
         run: |
           mkdir installers feeds
           find artifacts -type f ! -name 'latest*.yml' -exec mv -t installers {} +
-          # Windows x64 and arm64 each write latest.yml. electron-updater installs
+          # Windows x64 and arm64 each write latest-desktop.yml. electron-updater installs
           # the listed file whose name has its arch, so one feed lists both.
-          for feed in latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml; do
+          for feed in latest-desktop.yml latest-desktop-mac.yml latest-desktop-linux.yml latest-desktop-linux-arm64.yml; do
             sources=(artifacts/*/"$feed")
             [ -f "${sources[0]}" ] || { echo "::error::No $feed was built"; exit 1; }
             yq eval-all '. as $item ireduce ({}; . *+ $item)' "${sources[@]}" > "feeds/$feed"
@@ -185,7 +184,14 @@ jobs:
               echo "::error::Could not merge $feed"; exit 1
             fi
           done
-          cat feeds/latest.yml
+          cat feeds/latest-desktop.yml
+      # Don't make a release current until the compatible legacy files have
+      # also been validated. The three-platform cutover rehearsal must happen
+      # before wiring these artifacts into production publishing.
+      - name: Hold publication until the legacy delivery is rehearsed
+        run: |
+          echo "::error::Verify and stage the compatible 5.6.1 assets before publishing 5.7 Desktop."
+          exit 1
       # Feeds go last, so an app never reads one naming an installer not yet there.
       - name: Upload installers and update feeds
         env:
