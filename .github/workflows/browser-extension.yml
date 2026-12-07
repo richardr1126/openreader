@@ -138,9 +138,29 @@ jobs:
           node packages/browser-extension/scripts/safari.mjs --release
           app="$GITHUB_WORKSPACE/packages/browser-extension/dist/xcode/Build/Products/Release/OpenReader for Safari.app"
           codesign --verify --deep --strict "$app"
+          # Developer ID notarization requires a secure timestamp on both targets.
+          extension=("$app"/Contents/PlugIns/*.appex)
+          test "${#extension[@]}" -eq 1
+          for bundle in "$app" "${extension[0]}"; do
+            codesign --display --verbose=4 "$bundle" 2>&1 | grep '^Timestamp='
+          done
           notary=(--key "$temporary/AuthKey.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
+          notarize() {
+            local result="$temporary/notary.json" submission
+            if xcrun notarytool submit "$1" "${notary[@]}" --wait --output-format json > "$result" \
+              && jq -e '.status == "Accepted"' "$result" > /dev/null; then
+              cat "$result"
+              return
+            fi
+            cat "$result"
+            submission=$(jq -r '.id // empty' "$result" || true)
+            if [[ -n "$submission" ]]; then
+              xcrun notarytool log "$submission" "${notary[@]}" || true
+            fi
+            return 1
+          }
           ditto -c -k --keepParent "$app" "$temporary/app.zip"
-          xcrun notarytool submit "$temporary/app.zip" "${notary[@]}" --wait
+          notarize "$temporary/app.zip"
           xcrun stapler staple "$app"
           spctl --assess --type execute -vv "$app"
           mkdir -p "$temporary/dmg"
@@ -149,7 +169,7 @@ jobs:
           dmg="$GITHUB_WORKSPACE/packages/browser-extension/dist/OpenReader-Safari.dmg"
           hdiutil create -volname 'OpenReader for Safari' -srcfolder "$temporary/dmg" -format UDZO "$dmg"
           codesign --sign 'Developer ID Application' --timestamp "$dmg"
-          xcrun notarytool submit "$dmg" "${notary[@]}" --wait
+          notarize "$dmg"
           xcrun stapler staple "$dmg"
           xcrun stapler validate "$dmg"
       - uses: actions/upload-artifact@v7
