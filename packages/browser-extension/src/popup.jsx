@@ -1,7 +1,7 @@
 import { ArticleVoiceSettings } from './ArticleVoiceSettings.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { DEFAULT_ORIGIN, readerControls } from './api.js';
+import { DEFAULT_ORIGIN, desktopOpenUrl, readerControls } from './api.js';
 import { createImport } from './capture-model.js';
 import { finishImport } from './import-progress.js';
 import { subscribeOperationEvents } from '../../../src/lib/client/api/operation-events';
@@ -42,6 +42,8 @@ function FolderPicker({ value, onChange, folders }) {
 function Popup() {
   const [session, setSession] = useState(null);
   const [origin, setOrigin] = useState(DEFAULT_ORIGIN);
+  const [desktopEntry, setDesktopEntry] = useState(false);
+  const [desktopAddress, setDesktopAddress] = useState('');
   const [screen, go] = useState(null);
   const [capture, setCapture] = useState(null);
   const [article, setArticle] = useState(null);
@@ -101,6 +103,14 @@ function Popup() {
     });
     return () => { alive = false; unwatch(); };
   }, []);
+  const desktopRetryAt = session?.pending?.kind === 'desktop' ? session.pending.retryAt : null;
+  const desktopExpires = session?.pending?.kind === 'desktop' ? session.pending.expires : null;
+  useEffect(() => {
+    if (!desktopRetryAt || !desktopExpires) return;
+    // Only while the popup is open; the background owns RFC device timing.
+    const timer = setTimeout(() => void rpc('checkApproval').catch(() => {}), Math.max(250, Math.min(desktopRetryAt, desktopExpires) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [desktopRetryAt, desktopExpires]);
   useEffect(() => {
     if (screen !== 'save' || !session?.connected || capture) return;
     let alive = true;
@@ -201,11 +211,17 @@ function Popup() {
     setProblem(''); setNotice(''); setSaved(null);
   }
   const link = target => run('open', () => openInstance(instance, target));
+  const desktopHref = target => session.desktop && desktopOpenUrl(target, instance);
+  const openLink = (target, className, children, attributes = {}) => {
+    const href = desktopHref(target);
+    return href ? <a className={className + ' desktop-link'} href={href} {...attributes}>{children}</a>
+      : <button className={className} onClick={() => link(target)} {...attributes}>{children}</button>;
+  };
   const importInProgress = () => Boolean(savingImport.current || importWatch.current || pendingImport);
-  const start = (address, readerMode) => {
+  const start = (address, readerMode, desktop = session?.desktop === true) => {
     if (importInProgress()) return;
     return run('connect', async () => {
-      const result = await connect(address, readerMode);
+      const result = await connect(address, readerMode, desktop);
       setSession(result);
       setFolder('');
       setSaved(null);
@@ -298,8 +314,11 @@ function Popup() {
       void preferredFolder(session, folder).catch(() => {});
       if (listen) {
         await rpc('stopArticlePlayback');
-        setNotice('Saved. Press Play in the reader to listen.');
-        await openInstance(instance, savedUrl(result));
+        if (session.desktop) setNotice('Saved. Choose Open in Desktop, then press Play there.');
+        else {
+          setNotice('Saved. Press Play in the reader to listen.');
+          await openInstance(instance, savedUrl(result));
+        }
       } else setNotice('Saved to your library.');
     }).finally(() => { savingImport.current = false; });
   };
@@ -307,8 +326,11 @@ function Popup() {
     const command = reader?.playback === 'playing' ? 'pause' : 'play';
     const { outcome } = await rpc('command', { command, documentId: reader.document.id, origin: instance, accountId, connectionId });
     if (outcome === 'needs_user_gesture') {
-      setNotice('Your browser needs a click in the OpenReader tab. Press Play there.');
-      await openInstance(instance, reader.webUrl, true);
+      if (session.desktop) setNotice('Open the Desktop reader and press Play there.');
+      else {
+        setNotice('Your browser needs a click in the OpenReader tab. Press Play there.');
+        await openInstance(instance, reader.webUrl, true);
+      }
     } else if (outcome === 'done') {
       await loadReader();
     } else if (outcome === 'sent') {
@@ -340,7 +362,7 @@ function Popup() {
       <div className="brand">
         {isPreview ? <span className="mark" aria-hidden="true">O</span> : <img className="brand-icon" src="./icons/128.png" alt="" />}
         <strong>OpenReader</strong>
-        {session?.connected && !connecting && <button className="quiet library-shortcut" aria-label="Open library" onClick={() => link('/app')}>Library <Icon name="launch" /></button>}
+        {session?.connected && !connecting && openLink('/app', 'quiet library-shortcut', <>Library <Icon name="launch" /></>, { 'aria-label': 'Open library' })}
         {isPreview && <span className="badge">Preview</span>}
       </div>
       <button className="quiet" onClick={() => switchScreen(screen === 'settings' ? 'listen' : 'settings')}>{screen === 'settings' ? <><Icon name="back" /> Back</> : 'Settings'}</button>
@@ -348,7 +370,7 @@ function Popup() {
     {session?.connected && screen !== 'settings' && <nav className="tabs" aria-label="Extension sections">
       <button aria-current={screen === 'listen' ? 'page' : undefined} onClick={() => switchScreen('listen')}>Listen</button>
       <button aria-current={screen === 'save' ? 'page' : undefined} onClick={() => switchScreen('save')}>Save</button>
-      <button aria-current={screen === 'reader' ? 'page' : undefined} onClick={() => switchScreen('reader')}>OpenReader tab</button>
+      <button aria-current={screen === 'reader' ? 'page' : undefined} onClick={() => switchScreen('reader')}>{session.desktop ? 'Desktop reader' : 'OpenReader tab'}</button>
     </nav>}
     {(problem || session?.connectionProblem) && <div className="feedback error" role="alert">{problem || session.connectionProblem}</div>}
     {notice && <div className="feedback" role="status">{notice}</div>}
@@ -356,7 +378,9 @@ function Popup() {
 
     {session && connecting && <section className="card stack">
       <h1>Approve this connection</h1>
-      <p className="muted">Finish signing in on the approval tab, then reopen this popup.</p>
+      <p className="muted">{session.pending?.kind === 'desktop'
+        ? 'On the approval page, choose Open OpenReader Desktop. Approve in the app, then reopen this popup.'
+        : 'Finish signing in on the approval tab, then reopen this popup.'}</p>
       <button className="primary" onClick={() => run('connect', () => rpc('openApproval'))}>Open approval page <Icon name="launch" /></button>
       <div className="row"><button onClick={() => run('connect', async () => setSession(await rpc('checkApproval')))}>Check connection</button>
         <button className="quiet" onClick={() => run('connect', async () => setSession(await rpc('cancel')))}>Cancel</button></div>
@@ -365,12 +389,19 @@ function Popup() {
     {session && !connecting && (!session.connected || screen === 'settings') && <section className="card stack">
       <h1>{session.connected ? 'Connected instance' : 'Connect to OpenReader'}</h1>
       <p className="muted">Use OpenReader on the web or enter your own server address.</p>
-      <form className="stack" onSubmit={event => { event.preventDefault(); start(origin, false); }}>
+      {desktopEntry ? <form className="stack" onSubmit={event => { event.preventDefault(); start(desktopAddress, false, true); }}>
+        <p className="muted">In OpenReader Desktop, go to Settings → Connected apps. Copy the Desktop address under Browser extension and paste it here.</p>
+        <label>Desktop address<input autoComplete="url" type="url" required placeholder="http://127.0.0.1:…"
+          value={desktopAddress} onChange={event => setDesktopAddress(event.target.value)} /></label>
+        <button className="primary" disabled={Boolean(busy) || importInProgress()}>{busy === 'connect' ? 'Connecting…' : 'Connect to Desktop'}</button>
+        <button className="quiet" type="button" onClick={() => setDesktopEntry(false)}>Use a web instance</button>
+      </form> : <form className="stack" onSubmit={event => { event.preventDefault(); start(origin, false, false); }}>
         <label>Instance URL<input autoComplete="url" type="url" required value={origin} onChange={event => setOrigin(event.target.value)} /></label>
         <button className="primary" disabled={Boolean(busy) || importInProgress()}>{busy === 'connect' ? 'Connecting…' : session.connected ? 'Change connection' : 'Connect'}</button>
-      </form>
+        <button className="quiet" type="button" onClick={() => { setDesktopAddress(session.desktop ? instance : ''); setDesktopEntry(true); }}>Use OpenReader Desktop</button>
+      </form>}
       {session.connected && <div className="row">
-        <button className="quiet" onClick={() => link('/app/settings?section=connected-apps')}>Connected apps <Icon name="launch" /></button>
+        {openLink('/app/settings?section=connected-apps', 'quiet', <>Connected apps <Icon name="launch" /></>)}
         <button disabled={Boolean(busy) || importInProgress()} onClick={disconnect}>Sign out here</button>
       </div>}
     </section>}
@@ -453,22 +484,20 @@ function Popup() {
         </div>}
         {!pdfPermissionRequest && !pendingImport && <div className="cta">
           <button disabled={Boolean(busy) || !canSave} onClick={() => commit(false)}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
-          <button className="primary" disabled={Boolean(busy) || !canSave} onClick={() => commit(true)}><PlayIcon aria-hidden="true" />Save &amp; Listen</button>
+          <button className="primary" disabled={Boolean(busy) || !canSave} onClick={() => commit(true)}><PlayIcon aria-hidden="true" />{session.desktop ? 'Save for Desktop' : 'Save & Listen'}</button>
         </div>}
-        {saved && <button className="quiet saved-shortcut" onClick={() => link(savedUrl(saved))}>Open saved document <Icon name="launch" /></button>}
+        {saved && openLink(savedUrl(saved), 'quiet saved-shortcut', <>{session.desktop ? 'Open in Desktop' : 'Open saved document'} <Icon name="launch" /></>)}
     </section>}
 
     {recentDocuments.length > 0 && <section className="card stack recent-library">
       <h2>Recently added</h2>
       <ul>{recentDocuments.map(document => <li key={document.id}>
-        <button className="quiet" title={document.name} onClick={() => link(savedUrl(document))}>
-          <span>{document.name}</span><Icon name="launch" />
-        </button>
+        {openLink(savedUrl(document), 'quiet', <><span>{document.name}</span><Icon name="launch" /></>, { title: document.name })}
       </li>)}</ul>
     </section>}
 
     {session?.connected && !connecting && screen === 'reader' && <section className="card stack">
-      <h1>Control OpenReader tab</h1>
+      <h1>{session.desktop ? 'Control OpenReader Desktop' : 'Control OpenReader tab'}</h1>
       {!session.readerEnabled ? <>
         <p className="muted">Connect reader controls to play or pause from here. This is optional and doesn’t affect saving.</p>
         <button className="primary" disabled={Boolean(busy)} onClick={() => start(instance, true)}>Enable reader controls</button>
@@ -482,8 +511,9 @@ function Popup() {
         </div>
         {reader?.sentence && <blockquote className="reading-line">{reader.sentence}</blockquote>}
         <div className="row">
-          <button className="primary" disabled={Boolean(busy)} onClick={() => run('open', () => reader?.webUrl
-            ? openInstance(instance, reader.webUrl, true) : openExistingReader(instance))}>{reader?.webUrl ? 'Jump to Reader' : 'Open OpenReader'} <Icon name="launch" /></button>
+          {session.desktop ? openLink(reader?.webUrl || '/app', 'primary', <>Open Desktop reader <Icon name="launch" /></>)
+            : <button className="primary" disabled={Boolean(busy)} onClick={() => run('open', () => reader?.webUrl
+              ? openInstance(instance, reader.webUrl, true) : openExistingReader(instance))}>{reader?.webUrl ? 'Jump to Reader' : 'Open OpenReader'} <Icon name="launch" /></button>}
           <button disabled={Boolean(busy)} onClick={() => run('reader', () => loadReader())}>Refresh</button>
         </div>
       </>}

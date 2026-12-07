@@ -13,6 +13,7 @@ From the monorepo root, after installing the locked dependencies:
 - `pnpm --filter @openreader/browser-extension safari:build`: build the standalone Safari companion in `dist/xcode/Build/Products/Debug`. For a local signed build, set `DEVELOPMENT_TEAM` and add `--sign`. Open the built app, then enable its extension in Safari Settings. The checked-in project uses the Xcode 27 project format and references generated assets rather than keeping a second copy.
 - `pnpm --filter @openreader/browser-extension test`: capture and API-boundary unit checks.
 - `pnpm --filter @openreader/browser-extension test:browser`: test the built Chromium extension against an isolated instance-shaped fixture. Pass an absolute folder path to test a ZIP you've unpacked instead, as release CI does. Install Playwright Chromium if it is not already available. The main OpenReader Playwright suite also exercises the unpacked extension against its real disposable OpenReader app.
+- `pnpm --filter @openreader/browser-extension test:desktop`: test Desktop pairing, cancellation and denial in the installed Chromium extension against two isolated fixtures. Accepts the same absolute unpacked-build path. This does not replace testing the signed Safari extension with packaged Desktop.
 
 When iterating on Safari, verify the *painted popup*, not just its accessibility tree. Safari uses the popup document’s dimensions to size its native panel; the root states a minimum width and opaque background. Use a local fixture or dedicated test account, not the owner's library. Verify actual narrated playback separately from a fixture acknowledgement.
 
@@ -25,6 +26,10 @@ the toolbar popup. The official instance shows the verified hosted identity.
 Local and self-hosted installs need client registration enabled for their first
 connection and show an unverified OAuth identity; this is separate from Safari
 code signing. Sign-in tokens always come from the selected instance.
+
+For OpenReader Desktop, use **Use OpenReader Desktop** in Settings and enter
+the app’s local address. Confirm in the app and reopen the popup. Saves go to
+the Desktop library; browser playback still uses the Public API, not MCP.
 
 ## Beta rollout
 

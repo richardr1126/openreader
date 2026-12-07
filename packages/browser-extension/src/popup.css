@@ -19,10 +19,10 @@ body { margin: 0; width: 365px; min-height: 128px; background: var(--background)
 #root { max-height: 535px; overflow: auto; background: var(--background); }
 p, h1, h2 { margin: 0; }
 h1 { font-size: 16px; line-height: 1.25; } h2 { font-size: 13px; }
-button, input, select, textarea { font: inherit; color: inherit; }
-button, input, select, textarea { border: 1px solid var(--line); border-radius: 8px; background: var(--background); }
-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 5px 10px; cursor: pointer; font-weight: 600; }
-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+button, .desktop-link, input, select, textarea { font: inherit; color: inherit; }
+button, .desktop-link, input, select, textarea { border: 1px solid var(--line); border-radius: 8px; background: var(--background); }
+button, .desktop-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 5px 10px; cursor: pointer; font-weight: 600; }
+button:hover:not(:disabled), .desktop-link:hover { border-color: var(--accent); color: var(--accent); }
 button:disabled { opacity: .55; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input, select, textarea { display: block; min-width: 0; width: 100%; padding: 7px 9px; margin-top: 4px; }
@@ -43,9 +43,9 @@ label { display: block; font-size: 12px; font-weight: 600; } label input, label 
 .recent-library { gap: 4px; }
 .recent-library ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .recent-library li { min-width: 0; }
-.recent-library button { width: 100%; justify-content: space-between; font-size: 12px; text-align: start; padding-inline: 6px; }
-.recent-library button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-library button svg { width: 13px; height: 13px; flex: none; }
+.recent-library :is(button, .desktop-link) { width: 100%; justify-content: space-between; font-size: 12px; text-align: start; padding-inline: 6px; }
+.recent-library :is(button, .desktop-link) span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-library :is(button, .desktop-link) svg { width: 13px; height: 13px; flex: none; }
 .primary, .transport { background: var(--accent); border-color: var(--accent); color: var(--background); }
 .primary:hover:not(:disabled) { background: var(--secondary-accent); border-color: var(--secondary-accent); color: var(--background); }
 .tabs, .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; gap: 3px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: 9px; }
@@ -119,3 +119,6 @@ label { display: block; font-size: 12px; font-weight: 600; } label input, label 
   display: grid; position: absolute; inset-block: 0; inset-inline-start: 6px; align-items: center;
 }
 .article-voice-option svg { width: 15px; height: 15px; }
+
+.desktop-link { text-decoration: none; }
+.desktop-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

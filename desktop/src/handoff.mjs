@@ -1,10 +1,12 @@
 // Connected-app approval links. The owner's session lives only in the desktop
 // window, so when an app opens OpenReader's sign-in page in the system browser,
-// the page offers an openreader:// link that hands the request to the window
+// the page offers an openreader-desktop:// link that hands the request to the window
 // (knowledge-docs/DESKTOP_SINGLE_OWNER.md). The link only opens the consent
 // screen: the owner still chooses Allow or Deny there.
 
-export const PROTOCOL = 'openreader';
+import { DESKTOP_PROTOCOL as PROTOCOL, desktopReaderPath } from './protocol.mjs';
+
+export { PROTOCOL };
 
 // Better Auth adds these when it signs the authorize request for the sign-in page.
 const SIGNING_PARAMS = ['sig', 'exp', 'ba_iat', 'ba_pl', 'ba_param'];
@@ -12,9 +14,10 @@ const SIGNING_PARAMS = ['sig', 'exp', 'ba_iat', 'ba_pl', 'ba_param'];
 const UNSUPPORTED_PROMPTS = new Set(['login', 'select_account']);
 
 /**
- * The app path an openreader:// link opens, or null for anything else.
- * openreader://oauth/authorize?<query> resumes an authorization request and
- * openreader://oauth/device?user_code=<code> opens a device approval.
+ * The app path an openreader-desktop:// link opens, or null for anything else.
+ * openreader-desktop://oauth/authorize?<query> resumes an authorization request and
+ * openreader-desktop://oauth/device?user_code=<code> opens a device approval.
+ * openreader-desktop://open/* only opens recognized, local library and reader pages.
  */
 export function handoffPath(link) {
   let url;
@@ -23,7 +26,13 @@ export function handoffPath(link) {
   } catch {
     return null;
   }
-  if (url.protocol !== `${PROTOCOL}:` || url.host !== 'oauth') return null;
+  if (url.protocol !== `${PROTOCOL}:` || url.username || url.password || url.hash) return null;
+  if (url.host === 'open') {
+    if (!url.search && url.pathname === '/library') return '/app';
+    if (!url.search && url.pathname === '/connections') return '/app/settings?section=connected-apps';
+    return desktopReaderPath(url);
+  }
+  if (url.host !== 'oauth') return null;
   const params = new URLSearchParams(url.search);
   if (url.pathname === '/authorize') {
     if (!params.get('client_id')) return null;
@@ -43,7 +52,7 @@ export function handoffPath(link) {
   return null;
 }
 
-/** The openreader:// links on a command line (Windows and Linux deliver them this way). */
+/** The openreader-desktop:// links on a command line (Windows and Linux deliver them this way). */
 export function handoffLinksInArgv(argv) {
   return argv.filter((arg) => typeof arg === 'string' && arg.startsWith(`${PROTOCOL}://`));
 }

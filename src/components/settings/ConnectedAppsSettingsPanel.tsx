@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { requestJson } from '@/lib/client/api/http';
@@ -20,6 +20,9 @@ const SHARING_OPTIONS: Array<{ value: ReaderSharingDefault; label: string }> = [
 const READER_SCOPES = ['reader:read', 'reader:control'];
 const MCP_DOCS_URL = 'https://docs.openreader.richardr.dev/reference/mcp#connect-a-client';
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const subscribeToDesktopShell = () => () => {}; // The preload bridge is fixed for the lifetime of the window.
+const hasDesktopShell = () => 'openreaderDesktop' in window;
+const noDesktopShell = () => false;
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -46,6 +49,20 @@ function Snippet({ title, text }: { title: string; text: string }) {
     </div>
     <pre className="mt-2 overflow-x-auto rounded-md bg-surface-sunken p-2.5 text-xs"><code>{text}</code></pre>
   </div>;
+}
+
+function BrowserExtensionAddress({ baseUrl }: { baseUrl: string }) {
+  const local = new URL(baseUrl);
+  if (!LOOPBACK_HOSTS.has(local.hostname)) return null;
+  const address = local.origin;
+  return <section aria-labelledby="extension-address-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
+    <h3 id="extension-address-heading" className="text-sm font-semibold">Browser extension</h3>
+    <p className="mt-1 text-xs text-soft">Choose Use OpenReader Desktop in the browser extension and paste this address.</p>
+    <div className="mt-3 flex items-center gap-2">
+      <code className="min-w-0 flex-1 break-all rounded-md bg-surface-sunken px-2.5 py-1.5 text-sm">{address}</code>
+      <CopyButton text={address} label="Copy Desktop address" />
+    </div>
+  </section>;
 }
 
 /**
@@ -147,8 +164,10 @@ export function ConnectedAppsSettingsPanel() {
   const { baseUrl } = useAuthConfig();
   const canApprove = !!session?.user && !session.user.isAnonymous;
   const { available: extensionAvailable } = useBrowserExtensionBeta();
+  const desktopShell = useSyncExternalStore(subscribeToDesktopShell, hasDesktopShell, noDesktopShell);
   return <div className="space-y-2">
     {extensionAvailable && <p className="rounded-md border border-line bg-surface px-3 py-2 text-sm">Save pages from the browser you already use. <Link href="/extension" className="font-semibold text-accent underline" target="_blank" rel="noopener noreferrer">Get the Browser Extension.</Link></p>}
+    {baseUrl && canApprove && desktopShell && <BrowserExtensionAddress baseUrl={baseUrl} />}
     {baseUrl && <McpAddress baseUrl={baseUrl} canApprove={canApprove} />}
     {canApprove && <ApprovedApps />}
   </div>;

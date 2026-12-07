@@ -11,6 +11,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import builder from 'electron-builder';
 import { sourceTreeId } from './source-tree.mjs';
+import { DESKTOP_PROTOCOL } from '../src/protocol.mjs';
+import { MAC_DESKTOP_BUNDLE_ID, signDesktopMac } from './mac-sign.mjs';
 
 const { Arch, Platform, build } = builder;
 
@@ -54,10 +56,12 @@ const config = {
     { ext: 'pdf', name: 'PDF Document', mimeType: 'application/pdf', role: 'Viewer', rank: 'Alternate' },
   ],
   // Connected-app approval links from the system browser (src/handoff.mjs).
-  protocols: [{ name: 'OpenReader', schemes: ['openreader'] }],
+  protocols: [{ name: 'OpenReader Desktop', schemes: [DESKTOP_PROTOCOL] }],
   // Bakes app-update.yml into the app and writes the feed beside the installers.
   publish: { provider: 'github', owner: 'richardr1126', repo: 'openreader', releaseType: 'release' },
   mac: {
+    appId: MAC_DESKTOP_BUNDLE_ID,
+    sign: signDesktopMac,
     target: ['dmg', 'zip'],
     category: 'public.app-category.productivity',
     minimumSystemVersion: '12.0',

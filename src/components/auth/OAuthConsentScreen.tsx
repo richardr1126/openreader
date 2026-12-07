@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import toast from 'react-hot-toast';
 import { Badge, Button, ButtonLink, Checkbox, Field, InlineButton, Input } from '@/components/ui';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { AppAvatar } from '@/components/auth/AppAvatar';
@@ -14,6 +15,7 @@ import { getAuthClient } from '@/lib/client/auth-client';
 import { requestJson } from '@/lib/client/api/http';
 import { API_SCOPE_LABELS } from '@/lib/shared/api-scopes';
 import { EXTENSION_READER_OPT_IN } from '@/lib/shared/extension-consent';
+import { DESKTOP_PROTOCOL } from '@/lib/shared/desktop-protocol';
 
 type RequestInfo = { name: string; scopes: string[]; apis: string[]; uncheckedScopes: string[]; destination: string | null; clientId: string; logoUrl: string | null; verifiedDomain: string | null };
 export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
@@ -38,6 +40,12 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   const accountReady = !!session?.user && !session.user.isAnonymous;
   const busy = decision !== null;
   const accepted = info ? info.scopes.filter(scope => !declined.has(scope)) : [];
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   function toggleScope(scope: string, allowed: boolean) {
     setDeclined(current => {
@@ -77,6 +85,14 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
           await requestJson(`/api/auth/device/approve?${params}`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userCode: checkedCode }),
           }, 'Unable to approve this request');
+          if (installProfile === 'desktop') {
+            // Let approval finish even if the owner navigates away, but don't hijack their new page.
+            if (mounted.current) {
+              toast.success('Access approved. Return to the app you’re connecting.');
+              router.replace('/app/settings?section=connected-apps');
+            }
+            return;
+          }
         } else {
           const result = await client.device.deny({ userCode: checkedCode });
           if (result.error) throw new Error(result.error.error_description || 'Unable to deny this request.');
@@ -106,7 +122,7 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   if (linkedReaderOptIn && code === linkedCode) deviceParams.set(EXTENSION_READER_OPT_IN, '1');
   const signIn = device ? `/signin?returnTo=${encodeURIComponent(`/oauth/device?${deviceParams}`)}` : `/signin?${query}`;
   // Desktop signs its owner in only inside the app window (desktop/src/handoff.mjs).
-  const continueIn = device && installProfile === 'desktop' ? `openreader://oauth/device?${deviceParams}` : null;
+  const continueIn = device && installProfile === 'desktop' ? `${DESKTOP_PROTOCOL}://oauth/device?${deviceParams}` : null;
 
   async function switchAccount() {
     setError(null);

@@ -55,6 +55,15 @@ Desktop adds:
    obtain a boundary-1 session cookie. After that the desktop app runs on the
    same four boundaries as every other deployment.
 
+### External browser pairing
+
+The browser extension never receives the Desktop launch token or an owner
+session cookie. Desktop's loopback Public API issues a connected-app grant
+through device approval in the signed-in Desktop window. If the browser is
+already connected to another instance, the extension switches only after the
+new grant succeeds. MCP is a separate OAuth resource. Native links to the
+library, Connected apps, or a specific document only navigate the Desktop UI.
+
 ## Per-launch owner session
 
 ### The token
@@ -196,15 +205,19 @@ offers no way in. That is intended for the app itself.
 
 Connected apps are the exception: their approval starts in the system browser.
 On desktop, an app's OAuth sign-in page and the signed-out device page show
-**Open OpenReader Desktop**, an `openreader://oauth/authorize?…` or
-`openreader://oauth/device?user_code=…` link. The shell (`desktop/src/handoff.mjs`)
+**Open OpenReader Desktop**, an `openreader-desktop://oauth/authorize?…` or
+`openreader-desktop://oauth/device?user_code=…` link. The shell (`desktop/src/handoff.mjs`)
 maps it to the authorize endpoint (dropping Better Auth's signing parameters and
 the `login`/`select_account` prompts the owner cannot answer) or the device
 page, and loads it in the signed-in window. Nothing else is accepted, and the
 owner still chooses Allow or Deny on the consent screen. When the decision
 redirects to the app's loopback address or callback scheme, the system opens it
-and the window returns to Settings → Connected apps. A device link without a
-code opens the code-entry page. The link is presentation:
+and the window returns to Settings → Connected apps. A successful device
+approval returns there too, unless the owner already left the consent screen.
+In that case the approval still succeeds without changing the current page.
+If you closed the extension popup, reopen it before the approval expires to
+finish connecting. A device link without a code opens the code-entry page.
+The link is presentation:
 `installProfile` only decides which button the page shows.
 
 ## Local voices (model download UX)

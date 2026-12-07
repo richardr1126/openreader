@@ -54,7 +54,7 @@ player’s playback-rate slider alone.
 
 ## Connection and permissions
 
-The extension uses browser authorization code with S256 PKCE for the Public API,
+For a web connection, the extension uses authorization code with S256 PKCE for the Public API,
 not MCP. The official instance uses the extension's hosted HTTPS client metadata
 document (CIMD) and production return URL. Localhost and self-hosted instances
 register a public OAuth client with their exact same-origin return URL. Those
@@ -67,9 +67,17 @@ and stay-connected permissions are checked by default. The user can approve
 playback in the same screen or opt in later. The extension waits for its own
 approval tab to return, checks state and the exact callback, and exchanges the
 one-time code with its verifier. Older device-code grants can keep refreshing;
-the next connection uses browser sign-in. Device authorization remains in the
-Public API for clients that cannot receive a browser callback.
+the next web connection uses browser sign-in.
 See [Authentication](AUTHENTICATION.md).
+
+For the packaged app, choose **Use OpenReader Desktop** and enter its local
+address from **Settings → Connected apps → Browser extension**. An MCP address
+also works as input, but the extension extracts the origin and requests a
+Public API grant, not an MCP grant. A
+prefilled device approval opens in Desktop's signed-in owner window; no manual
+code entry is needed. Canceling or denying leaves the existing connection
+intact. Saves go to the Desktop library, and **Open in Desktop** navigates the
+app to the document. Reader control is still an optional permission.
 
 ## Discovery and release
 

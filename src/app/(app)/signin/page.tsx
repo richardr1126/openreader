@@ -12,6 +12,7 @@ import { LoadingSpinner } from '@/components/Spinner';
 import { Button, ButtonLink, Checkbox, Field, InlineButton, Input } from '@/components/ui';
 import { AuthCard, AuthFallback, AuthFooter } from '@/components/auth/AuthCard';
 import { signInReturnPath } from '@/lib/shared/sign-in-return';
+import { DESKTOP_PROTOCOL } from '@/lib/shared/desktop-protocol';
 
 function describeOAuthError(code: string): string {
   switch (code) {
@@ -186,7 +187,7 @@ function SignInContent() {
   if (isOAuthSignIn && installProfile === 'desktop') {
     return (
       <AuthCard title="Continue in OpenReader Desktop" description="You choose what the app can access in the OpenReader window.">
-        <ButtonLink href={`openreader://oauth/authorize?${searchParams}`} variant="primary" className="w-full">Open OpenReader Desktop</ButtonLink>
+        <ButtonLink href={`${DESKTOP_PROTOCOL}://oauth/authorize?${searchParams}`} variant="primary" className="w-full">Open OpenReader Desktop</ButtonLink>
       </AuthCard>
     );
   }

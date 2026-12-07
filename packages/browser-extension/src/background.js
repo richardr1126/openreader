@@ -1,4 +1,4 @@
-import { ApiError, DEFAULT_ORIGIN, CALLBACK_PATH, CONNECTION_STORAGE_KEY, EXTENSION_CLIENT_ID, browserAuthorization, browserAuthorizationResult, connectionScopes, discover, instanceOrigin, instanceUrl, publicState, request, sameConnection, tokenRecord } from './api.js';
+import { ApiError, DEFAULT_ORIGIN, DEVICE_GRANT, CALLBACK_PATH, desktopApprovalDetails, desktopInstanceOrigin, CONNECTION_STORAGE_KEY, EXTENSION_CLIENT_ID, browserAuthorization, browserAuthorizationResult, connectionScopes, discover, instanceOrigin, instanceUrl, publicState, request, sameConnection, tokenRecord } from './api.js';
 import { EXTENSION_APP_NAME } from '../../../src/lib/shared/extension-consent.ts';
 import { registerDocumentArticlePlayback } from './article-playback-background.js';
 import { importEventTicketPath, importReceiptPath } from './import-progress.js';
@@ -8,6 +8,8 @@ const KEY = CONNECTION_STORAGE_KEY;
 void browser.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => {});
 // One serial owner for refresh-token rotation and persistent OAuth state.
 let tail = Promise.resolve();
+let desktopApprovalAttempt;
+let desktopApprovalEpoch = 0;
 function serial(run) {
   const next = tail.then(run, run);
   tail = next.catch(() => {});
@@ -16,13 +18,14 @@ function serial(run) {
 const read = async () => (await browser.storage.local.get(KEY))[KEY] ?? { origin: DEFAULT_ORIGIN };
 const write = state => browser.storage.local.set({ [KEY]: state });
 
-async function startConnection(value, enableReader) {
-  const origin = instanceOrigin(value);
+async function startConnection(value, enableReader, desktop) {
+  const origin = desktop ? desktopInstanceOrigin(value) : instanceOrigin(value);
   const old = await read();
   const endpoints = await discover(origin);
   const scopes = enableReader === 'article'
     ? [...new Set([...connectionScopes(false, false), ...(old.origin === origin ? old.token?.scopes ?? [] : []), 'audio:generate'])]
     : connectionScopes(endpoints.scopeSelection, enableReader);
+  if (desktop) return startDesktopApproval(origin, endpoints, old, scopes, Boolean(enableReader));
   const redirectUri = origin + CALLBACK_PATH;
   const hosted = origin === DEFAULT_ORIGIN;
   if (hosted && !endpoints.cimd) throw new Error('The official OpenReader server doesn’t advertise verified extension sign-in.');
@@ -44,32 +47,108 @@ async function startConnection(value, enableReader) {
   }
   const details = await browserAuthorization(endpoints, clientId, redirectUri, scopes, endpoints.scopeSelection && !enableReader);
   // A cancelled or denied upgrade from device code should leave the old grant usable.
-  const next = { ...current, connectionProblem: null,
-    pending: { kind: 'browser', ...details, clientId, endpoints, expires: Date.now() + 10 * 60 * 1000 } };
+  const next = { ...old, origin: old.token ? old.origin : origin, connectionProblem: null,
+    pending: { kind: 'browser', origin, ...details, clientId, endpoints, expires: Date.now() + 10 * 60 * 1000 } };
   await write(next);
   await openApproval();
   return publicState(next);
 }
 
-async function acceptToken(state, token) {
+// Desktop approval takes place in Electron, not in the initiating browser.
+// The one-time OAuth device grant finishes in the extension that began it,
+// even when the OS default browser is a different browser.
+async function startDesktopApproval(origin, endpoints, old, scopes, optIn) {
+  if (!endpoints.device || !endpoints.desktopApproval) {
+    throw new Error('Update OpenReader Desktop before connecting the browser extension.');
+  }
+  const current = old.origin === origin ? old : { origin };
+  let clientId = current.token && current.connectionKind === 'desktop' ? current.clientId : null;
+  if (!clientId) {
+    if (!endpoints.registration) throw new Error('This instance has disabled registration for new connected apps.');
+    const client = await request(origin, endpoints.registration, { json: {
+      client_name: EXTENSION_APP_NAME, application_type: 'native', token_endpoint_auth_method: 'none',
+      grant_types: [DEVICE_GRANT, 'refresh_token'], response_types: [],
+      scope: connectionScopes(true, false).join(' '), resources: [endpoints.resource],
+    } });
+    if (typeof client.client_id !== 'string' || !client.client_id) throw new Error('OpenReader did not return a usable Desktop client ID.');
+    clientId = client.client_id;
+  }
+  let response;
+  try {
+    response = await request(origin, endpoints.device, { form: { client_id: clientId, scope: scopes.join(' '), resource: endpoints.resource } });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'invalid_client' && old.origin === origin && old.clientId === clientId) await write({ origin });
+    throw error;
+  }
+  const details = desktopApprovalDetails(response, origin, optIn);
+  // Device approval may be denied or abandoned. Preserve the previously
+  // connected instance until the Desktop grant has actually been accepted.
+  const next = { ...old, origin: old.token ? old.origin : origin, connectionProblem: null,
+    pending: { kind: 'desktop', origin, ...details, endpoints, clientId } };
+  await write(next);
+  await openApproval();
+  return publicState(next);
+}
+
+async function checkDesktopApproval(state) {
+  const { pending } = state;
+  const origin = pending.origin ?? state.origin;
+  if (pending.next > Date.now()) return publicState(state);
+  const { clientId, endpoints, deviceCode } = pending;
+  if (desktopApprovalAttempt?.deviceCode !== deviceCode) {
+    desktopApprovalAttempt = { deviceCode, controller: new AbortController() };
+  }
+  const { signal } = desktopApprovalAttempt.controller;
+  if (signal.aborted) return publicState(state);
+  try {
+    const token = await request(origin, endpoints.token, { signal, form: {
+      grant_type: DEVICE_GRANT, client_id: clientId, device_code: pending.deviceCode, resource: endpoints.resource,
+    } });
+    return await acceptToken({ ...state, origin, clientId, endpoints, redirectUri: null }, token, 'desktop', { signal, previous: state });
+  } catch (error) {
+    if (signal.aborted) return publicState(state);
+    if (!(error instanceof ApiError) || error.status >= 500 || ['authorization_pending', 'slow_down'].includes(error.code)) {
+      const interval = pending.interval + (error.code === 'slow_down' ? 5000 : 0);
+      const next = { ...state, pending: { ...pending, interval, next: Date.now() + interval } };
+      await write(next);
+      return publicState(next);
+    }
+    const current = error.code === 'invalid_client' && state.origin === origin && state.clientId === clientId ? { origin } : state;
+    const next = { ...current, pending: null,
+      connectionProblem: error.code === 'access_denied' ? 'OpenReader access wasn’t approved.' : error.message };
+    await write(next);
+    return publicState(next);
+  }
+}
+
+async function acceptToken(state, token, connectionKind = 'browser', { signal, previous } = {}) {
+  signal?.throwIfAborted();
   const credentials = tokenRecord(token);
   let accountId = null;
   if (credentials.scopes.includes('documents:read')) {
-    const me = await request(state.origin, '/api/v1/me', { accessToken: credentials.value }).catch(() => null);
+    const me = await request(state.origin, '/api/v1/me', { accessToken: credentials.value, signal }).catch(() => null);
     if (typeof me?.id === 'string') accountId = me.id;
   }
-  const next = { ...state, pending: null, connectionProblem: null, connectionKind: 'browser', token: credentials, accountId, connectionId: crypto.randomUUID() };
+  signal?.throwIfAborted();
+  const next = { ...state, pending: null, connectionProblem: null, connectionKind, token: credentials, accountId, connectionId: crypto.randomUUID() };
   await write(next);
+  // Cancel signals immediately, even during storage.set. Restore the original
+  // connection before releasing the serialized writer to the queued Cancel.
+  if (signal?.aborted) {
+    await write({ ...previous, pending: null });
+    signal.throwIfAborted();
+  }
   return publicState(next);
 }
 
 async function completeBrowserSignIn(tabId, value) {
   const state = await read();
-  const { pending, origin } = state;
+  const { pending } = state;
   if (pending?.kind !== 'browser' || pending.tabId !== tabId || pending.expires <= Date.now()) return publicState(state);
   const result = browserAuthorizationResult(pending, value);
   if (!result) return publicState(state);
   const { endpoints, clientId } = pending;
+  const origin = pending.origin ?? state.origin;
   // Remove the callback parameters from the visible page and never expose
   // the verifier, code, or token to the popup or the return page.
   void browser.tabs.update(tabId, { url: pending.redirectUri }).catch(() => {});
@@ -79,10 +158,10 @@ async function completeBrowserSignIn(tabId, value) {
       client_id: clientId, grant_type: 'authorization_code', resource: endpoints.resource,
       code: result.code, redirect_uri: pending.redirectUri, code_verifier: pending.verifier,
     } });
-    return await acceptToken({ ...state, endpoints, clientId, redirectUri: pending.redirectUri }, token);
+    return await acceptToken({ ...state, origin, endpoints, clientId, redirectUri: pending.redirectUri }, token);
   } catch (error) {
     const rejectedClient = error instanceof ApiError && error.code === 'invalid_client'
-      && clientId !== EXTENSION_CLIENT_ID && clientId === state.clientId;
+      && clientId !== EXTENSION_CLIENT_ID && clientId === state.clientId && origin === state.origin;
     const current = rejectedClient ? { origin } : state;
     const next = { ...current, pending: null, connectionProblem: rejectedClient
       ? 'OpenReader no longer recognizes this connection. Connect again.'
@@ -94,12 +173,12 @@ async function completeBrowserSignIn(tabId, value) {
 
 async function openApproval() {
   const state = await read();
-  if (state.pending?.kind !== 'browser' || state.pending.expires <= Date.now()) return;
+  if (!state.pending || state.pending.expires <= Date.now()) return;
   const oldTab = state.pending.tabId && await browser.tabs.get(state.pending.tabId).catch(() => null);
   const oldUrl = oldTab?.url ? new URL(oldTab.url) : null;
   const approvalPaths = [new URL(state.pending.verifyUrl).pathname, '/oauth/consent', '/oauth/sign-in',
     '/signin', '/signup', '/forgot-password', '/reset-password', '/verify-email'];
-  if (oldUrl?.origin === state.origin && approvalPaths.includes(oldUrl.pathname)) {
+  if (oldUrl?.origin === (state.pending.origin ?? state.origin) && approvalPaths.includes(oldUrl.pathname)) {
     await browser.tabs.update(oldTab.id, { active: true });
     return;
   }
@@ -108,15 +187,17 @@ async function openApproval() {
   await browser.tabs.update(tab.id, { url: state.pending.verifyUrl });
 }
 
-async function checkApproval() {
+async function checkApproval(epoch) {
   const state = await read();
   const { pending } = state;
-  if (pending?.kind !== 'browser') return publicState(state);
-  if (pending.expires <= Date.now() || pending.redirectUri !== state.origin + CALLBACK_PATH) {
+  if (!pending) return publicState(state);
+  if (pending.expires <= Date.now() || (pending.kind === 'browser' && pending.redirectUri !== (pending.origin ?? state.origin) + CALLBACK_PATH)) {
     const next = { ...state, pending: null, connectionProblem: 'Sign-in expired. Connect again.' };
     await write(next);
     return publicState(next);
   }
+  if (pending.kind === 'desktop') return epoch === desktopApprovalEpoch ? checkDesktopApproval(state) : publicState(state);
+  if (pending.kind !== 'browser') return publicState(state);
   const tab = pending.tabId && await browser.tabs.get(pending.tabId).catch(() => null);
   return tab ? completeBrowserSignIn(tab.id, tab.url) : publicState(state);
 }
@@ -204,18 +285,28 @@ const articlePlayback = registerDocumentArticlePlayback(browser, apiCall, connec
 const handlers = {
   ...articlePlayback,
   status: async () => {
+    const epoch = desktopApprovalEpoch;
     const state = await read();
-    return state.pending?.kind === 'browser' ? serial(checkApproval) : connectionStatus();
+    return state.pending ? serial(() => checkApproval(epoch)) : connectionStatus();
   },
-  connect: async ({ origin, reader }) => {
+  connect: async ({ origin, reader, desktop }) => {
     await articlePlayback.stopArticlePlayback();
-    return serial(() => startConnection(origin, reader));
+    return serial(() => startConnection(origin, reader, desktop === true));
   },
-  checkApproval: () => serial(checkApproval),
+  checkApproval: () => {
+    const epoch = desktopApprovalEpoch;
+    return serial(() => checkApproval(epoch));
+  },
   openApproval: () => serial(openApproval).then(() => true),
-  cancel: () => serial(async () => {
-    const state = { ...await read(), pending: null }; await write(state); return publicState(state);
-  }),
+  cancel: () => {
+    // Abort before joining the queue so a delayed token response cannot
+    // commit the Desktop connection ahead of the user's cancellation.
+    desktopApprovalEpoch++;
+    desktopApprovalAttempt?.controller.abort();
+    return serial(async () => {
+      const state = { ...await read(), pending: null }; await write(state); return publicState(state);
+    });
+  },
   disconnect: async () => {
     await articlePlayback.stopArticlePlayback();
     return serial(async () => {
