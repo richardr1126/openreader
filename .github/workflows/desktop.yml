@@ -36,6 +36,10 @@ on:
         description: Verified commit SHA of the staged notice artifacts
         type: string
         default: ''
+      rehearse_notice:
+        description: Install 5.6.0 and privately update to signed 5.6.1 on a disposable hosted Mac
+        type: boolean
+        default: false
       publish_notice:
         description: Publish an already verified 5.6.1 draft as latest
         type: boolean
@@ -45,7 +49,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+  group: desktop-${{ inputs.rehearse_notice && 'rehearse-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -220,7 +224,7 @@ jobs:
 
   notice-release:
     name: Stage or publish Desktop 5.6.1 only
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.6.1-notice' && inputs.notice_artifact_run && !inputs.release_tag && !inputs.sign
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.6.1-notice' && inputs.notice_artifact_run && !inputs.release_tag && !inputs.sign && !inputs.rehearse_notice
     runs-on: ubuntu-24.04
     environment: Release
     permissions:
@@ -238,3 +242,40 @@ jobs:
           NOTICE_SHA: ${{ inputs.notice_package_sha }}
           PUBLISH_NOTICE: ${{ inputs.publish_notice }}
         run: bash desktop/scripts/release-5.6.1-notice.sh
+
+
+  notice-rehearsal:
+    name: Rehearse native 5.6.0 to 5.6.1 update
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.6.1-notice' && inputs.notice_artifact_run && inputs.rehearse_notice && !inputs.release_tag && !inputs.sign && !inputs.publish_notice
+    runs-on: macos-15
+    timeout-minutes: 14
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
+      - name: Extract signed baseline and candidate release feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.notice_artifact_run }}
+          BUILD_SHA: ${{ inputs.notice_package_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          gh run view "$RUN_ID" --json headSha,headBranch,conclusion |
+            jq -e --arg sha "$BUILD_SHA" '.headSha == $sha and .headBranch == "desktop/5.6.1-notice" and .conclusion == "success"'
+          p="$RUNNER_TEMP/desktop-notice-rehearsal"
+          mkdir -p "$p"
+          gh release download v5.6.0 --pattern 'OpenReader-Desktop-5.6.0-arm64.zip' -D "$p"
+          gh run download "$RUN_ID" --name openreader-desktop-macos-15 -D "$p/feed"
+          ditto -x -k "$p/OpenReader-Desktop-5.6.0-arm64.zip" "$p"
+          codesign --verify --deep --strict "$p/OpenReader Desktop.app"
+      - name: Run the real updater against a private loopback feed
+        run: node desktop/test/rehearse-5.6.1-mac.mjs "$RUNNER_TEMP/desktop-notice-rehearsal"
