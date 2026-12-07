@@ -4,7 +4,7 @@
 // browser. The preload bridge (preload.cjs) is the page's only way into the
 // shell, and every bridge call must come from the app's own origin.
 
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
@@ -12,6 +12,7 @@ import { buildMenu } from './menu.mjs';
 import { DOCUMENT_EXTENSIONS, DocumentInbox, documentPathsInArgv } from './open-documents.mjs';
 import { exchangeLaunchToken, startRuntime } from './runtime.mjs';
 import { createUpdates } from './updates.mjs';
+import { DESKTOP_DOWNLOAD_URL, manualUpdateAvailable } from './manual-update.mjs';
 
 const srcDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,6 +25,8 @@ app.setPath('userData', dataDir);
 let runtime = null;
 let mainWindow = null;
 let quitting = false;
+let manualUpdateReady = false;
+let manualUpdateDialog = false;
 
 /** Stops the runtime once; later quits and runtime exits pass straight through. */
 function stopRuntime() {
@@ -43,8 +46,41 @@ const updates = createUpdates({
   },
 });
 
+// Remember the dismissal per Desktop library, but keep a Help link available.
+async function showManualUpdateNotice({ force = false } = {}) {
+  const seen = path.join(dataDir, 'manual-update-5.7.0-seen');
+  const window = mainWindow;
+  if (!window || window.isDestroyed() || (!force && existsSync(seen)) || manualUpdateDialog) return;
+  manualUpdateDialog = true;
+  try {
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'info',
+      message: 'OpenReader Desktop 5.7 is available',
+      detail: 'This upgrade needs a one-time download. You can keep using this version until you’re ready. See the download page for installation steps.',
+      buttons: ['Download Page', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0) await shell.openExternal(DESKTOP_DOWNLOAD_URL);
+    try { writeFileSync(seen, '', { flag: 'wx' }); } catch { /* The menu link is still available. */ }
+  } finally {
+    manualUpdateDialog = false;
+  }
+}
+
+async function checkForManualUpdate() {
+  if (manualUpdateReady || !app.isPackaged || !await manualUpdateAvailable() || quitting) return;
+  manualUpdateReady = true;
+  setMenu();
+  await showManualUpdateNotice();
+}
+
 /** The menu's Check for Updates… answers in a message box: the page is not involved. */
 async function checkForUpdatesFromMenu() {
+  if (manualUpdateReady) {
+    await showManualUpdateNotice({ force: true });
+    return;
+  }
   if (updates.state.status === 'ready') {
     await updates.install();
     return;
@@ -70,6 +106,7 @@ function setMenu() {
     onOpen: () => void chooseDocuments(),
     onSettings: () => showAppPage('/app/settings'),
     onOpenLogs: () => void shell.openPath(app.getPath('logs')),
+    onManualUpdate: manualUpdateReady ? () => void shell.openExternal(DESKTOP_DOWNLOAD_URL).catch(() => {}) : null,
     openExternal: openExternally,
   }));
 }
@@ -297,6 +334,12 @@ async function launch() {
   }
   if (mainWindow) await mainWindow.loadURL(`${runtime.baseUrl}/app`);
   updates.start();
+  if (app.isPackaged) {
+    const checkNotice = () => void checkForManualUpdate().catch(() => {});
+    checkNotice();
+    // A library left open during the release should still get the notice.
+    setInterval(checkNotice, 4 * 60 * 60 * 1000).unref();
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {

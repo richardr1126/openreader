@@ -301,3 +301,26 @@ pnpm --dir desktop package
   Installed apps are unaffected.
 - **Associations on Linux.** The `.deb` registers the MIME types. The AppImage
   registers nothing unless the user integrates it.
+
+### One-time Desktop identity cutover
+
+The notice build comes from the 5.6.0 release line and keeps its app IDs, data
+directory, signing requirements and updater configuration. It shows a
+dismissible notice once per library only after the 5.7.0 release carries
+`desktop-manual-update.json` with `{"version":"5.7.0","manual":true}`. A missing
+or unreachable marker leaves 5.6.1 usable and silent. The same download page
+remains in Help after dismissal.
+
+For the cutover, use distinct updater channel files for 5.7 on **all three**
+platforms. Keep the legacy `latest.yml`, `latest-mac.yml`,
+`latest-linux.yml`, and `latest-linux-arm64.yml` and their matching, immutable
+5.6.1 installer assets under the latest stable GitHub tag during the migration
+window. The old updater resolves the installer relative to that tag. Never
+point an old channel at a new-identity installer. Upload the notice marker only
+after the new packages and migration instructions are ready for all platforms.
+Ensure the download page leads with the 5.7 packages, not compatibility assets.
+
+Before publishing, rehearse in disposable profiles: 5.6.0 → 5.6.1 on each
+platform; 5.6.0 checking after 5.7 is latest; 5.6.1 staying usable when the notice
+is dismissed or offline; and fresh 5.7 opening the existing library and finding
+its next update. Verify Safari opens Electron on Mac while Swift is installed.

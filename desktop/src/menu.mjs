@@ -15,7 +15,7 @@ const UPDATE_LABELS = {
 };
 
 /** `updates` is null where the app cannot update itself (unpackaged runs). */
-export function buildMenu({ isMac, isPackaged, updates, onOpen, onSettings, onOpenLogs, openExternal }) {
+export function buildMenu({ isMac, isPackaged, updates, onOpen, onSettings, onOpenLogs, onManualUpdate, openExternal }) {
   const settings = { label: isMac ? 'Settings…' : 'Settings', accelerator: 'CmdOrCtrl+,', click: onSettings };
   const update = updates && {
     label: UPDATE_LABELS[updates.status],
@@ -71,6 +71,7 @@ export function buildMenu({ isMac, isPackaged, updates, onOpen, onSettings, onOp
       submenu: [
         { label: 'OpenReader Documentation', click: () => openExternal(DOCS_URL) },
         { label: 'Open Logs Folder', click: onOpenLogs },
+        ...(onManualUpdate ? [{ label: 'Download OpenReader Desktop 5.7…', click: onManualUpdate }] : []),
         ...(update && !isMac ? [{ type: 'separator' }, update] : []),
       ],
     },
