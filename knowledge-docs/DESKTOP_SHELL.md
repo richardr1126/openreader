@@ -279,7 +279,7 @@ not open a window.
 ## Building
 
 ```bash
-pnpm build
+OPENREADER_DESKTOP_BUILD_VERSION="$(node -p "require('./desktop/package.json').version")" pnpm build
 pnpm --dir desktop install
 pnpm --dir desktop run stage
 pnpm --dir desktop smoke

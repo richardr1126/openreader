@@ -75,7 +75,7 @@ env:
 
 jobs:
   package:
-    if: ${{ !inputs.validate_cutover_assets_run && ((!inputs.cutover_artifact_run && !inputs.next_update_baseline_run) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.7.0-cutover' && !inputs.release_tag && ((inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.sign) || (inputs.next_update_baseline_run && !inputs.cutover_artifact_run && inputs.sign)))) }}
+    if: ${{ !inputs.validate_cutover_assets_run && ((!inputs.cutover_artifact_run && !inputs.next_update_baseline_run) || (github.event_name == 'workflow_dispatch' && (github.ref_name == 'desktop/5.7.0-cutover' || github.ref == 'refs/heads/main') && !inputs.release_tag && ((inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.sign) || (inputs.next_update_baseline_run && !inputs.cutover_artifact_run && inputs.sign)))) }}
     name: ${{ matrix.os }}
     permissions:
       actions: read
@@ -123,9 +123,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[a-f0-9]{40}$ ]]
-          gh run view "$RUN_ID" --json headSha,headBranch,jobs |
-            jq -e --arg sha "$BUILD_SHA" --arg runner "$RUNNER_LABEL" '
-              .headSha == $sha and .headBranch == "desktop/5.7.0-cutover" and
+          if [[ "$GITHUB_REF_NAME" == main ]]; then
+            [[ "$BUILD_SHA" == "$GITHUB_SHA" ]]
+          fi
+          gh run view "$RUN_ID" --json headSha,headBranch,event,jobs |
+            jq -e --arg sha "$BUILD_SHA" --arg branch "$GITHUB_REF_NAME" --arg runner "$RUNNER_LABEL" '
+              .headSha == $sha and .headBranch == $branch and .event == "workflow_dispatch" and
               any(.jobs[]; .name == $runner and .conclusion == "success")'
           p="$RUNNER_TEMP/desktop-cutover"
           mkdir -p "$p/old" "$p/new"
@@ -284,8 +287,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$BASELINE_RUN" =~ ^[0-9]+$ ]]
-          gh run view "$BASELINE_RUN" --json headBranch,conclusion |
-            jq -e '.headBranch == "desktop/5.7.0-cutover" and .conclusion == "success"'
+          gh run view "$BASELINE_RUN" --json headSha,headBranch,event,conclusion |
+            jq -e --arg branch "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '
+              .headBranch == $branch and .event == "workflow_dispatch" and .conclusion == "success" and
+              ($branch != "main" or .headSha == $sha)'
           p="$RUNNER_TEMP/desktop-next-update-rehearsal"
           mkdir -p "$p/baseline"
           gh run download "$BASELINE_RUN" --name openreader-desktop-macos-15 -D "$p/baseline"
