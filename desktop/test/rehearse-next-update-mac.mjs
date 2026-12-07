@@ -114,7 +114,11 @@ try {
   const port = await poll(async () => {
     const thisLaunch = readFileSync(runtimeLog).subarray(oldLength).toString('utf8');
     const port = /Local:\s+http:\/\/127\.0\.0\.1:(\d+)/.exec(thisLaunch)?.[1];
-    if (!port || port === oldPort) return false;
+    // The new app should reuse the existing origin so pairings survive. The
+    // original Electron process must have exited, and this log is only new
+    // bytes appended after the installation request.
+    if (!port || (child.exitCode === null && child.signalCode === null)) return false;
+    assert.equal(port, oldPort, 'the relaunch must preserve the library origin');
     return (await fetch('http://127.0.0.1:' + port + '/api/auth/ok', { signal: AbortSignal.timeout(1500) })).ok ? port : false;
   }, 'Automatic relaunch into the existing profile');
   assert.ok(port);
