@@ -37,11 +37,16 @@ on:
         type: string
         default: ''
 
+      next_update_baseline_run:
+        description: Build a private 5.7.1 Mac fixture and upgrade the signed 5.7.0 artifact from this run
+        type: string
+        default: ''
+
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ inputs.cutover_artifact_run && 'cutover-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+  group: desktop-${{ inputs.cutover_artifact_run && 'cutover-' || inputs.next_update_baseline_run && 'next-update-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -50,7 +55,7 @@ env:
 
 jobs:
   package:
-    if: ${{ !inputs.cutover_artifact_run || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.7.0-cutover' && !inputs.release_tag && !inputs.sign) }}
+    if: ${{ (!inputs.cutover_artifact_run && !inputs.next_update_baseline_run) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.7.0-cutover' && !inputs.release_tag && ((inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.sign) || (inputs.next_update_baseline_run && !inputs.cutover_artifact_run && inputs.sign))) }}
     name: ${{ matrix.os }}
     permissions:
       actions: read
@@ -59,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.cutover_artifact_run && '["macos-15","windows-2025","ubuntu-24.04"]' || '["macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
+        os: ${{ fromJSON(inputs.next_update_baseline_run && '["macos-15"]' || inputs.cutover_artifact_run && '["macos-15","windows-2025","ubuntu-24.04"]' || '["macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     environment: ${{ (github.event.release.tag_name || inputs.release_tag || inputs.sign) && 'Release' || '' }}
     env:
@@ -199,6 +204,9 @@ jobs:
       - name: Install desktop dependencies
         if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop install --frozen-lockfile
+      - name: Set a version only for the private next-update fixture
+        if: inputs.next_update_baseline_run
+        run: node --input-type=module -e 'import fs from "node:fs"; const f="desktop/package.json"; const p=JSON.parse(fs.readFileSync(f)); if(p.version!=="5.7.0") process.exit(1); p.version="5.7.1"; fs.writeFileSync(f,JSON.stringify(p,null,2)+"\n");'
       - name: Stage runtime
         if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop run stage
@@ -244,6 +252,23 @@ jobs:
           codesign --verify --strict --test-requirement '=identifier "dev.richardr.openreader.desktop"' "$app"
           spctl --assess --type execute -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt"
+      - name: Run the actual next update from the new Mac channel
+        if: inputs.next_update_baseline_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_RUN: ${{ inputs.next_update_baseline_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BASELINE_RUN" =~ ^[0-9]+$ ]]
+          gh run view "$BASELINE_RUN" --json headBranch,conclusion |
+            jq -e '.headBranch == "desktop/5.7.0-cutover" and .conclusion == "success"'
+          p="$RUNNER_TEMP/desktop-next-update-rehearsal"
+          mkdir -p "$p/baseline"
+          gh run download "$BASELINE_RUN" --name openreader-desktop-macos-15 -D "$p/baseline"
+          ditto -x -k "$p/baseline/OpenReader-Desktop-5.7.0-arm64.zip" "$p"
+          ln -s "$PWD/desktop/dist" "$p/feed"
+          node desktop/test/rehearse-next-update-mac.mjs "$p"
       - uses: actions/upload-artifact@v7
         if: ${{ !inputs.cutover_artifact_run }}
         with:
