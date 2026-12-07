@@ -173,6 +173,39 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   } });
   expect(desktopToken.status()).toBe(200);
   await disconnect();
+
+  // A submitted approval remains valid if the owner leaves while its response is pending.
+  const leavingRequest = await request.post(metadata.device_authorization_endpoint, { form: {
+    client_id: clientId, scope: 'documents:read offline_access', resource,
+  } });
+  expect(leavingRequest.status()).toBe(200);
+  const leaving = await leavingRequest.json();
+  let releaseApproval!: () => void;
+  const holdApproval = new Promise<void>(resolve => { releaseApproval = resolve; });
+  let approvalSubmitted!: () => void;
+  const submitted = new Promise<void>(resolve => { approvalSubmitted = resolve; });
+  await page.route('**/api/auth/device/approve?**', async route => {
+    approvalSubmitted();
+    await holdApproval;
+    await route.continue();
+  });
+  await page.goto(leaving.verification_uri_complete);
+  await expect(page.getByRole('heading', { name: `${name} wants to connect`, exact: true })).toBeVisible();
+  const decisionResponse = page.waitForResponse(response => response.url().includes('/api/auth/device/approve?'));
+  try {
+    await page.getByRole('button', { name: 'Allow access', exact: true }).click();
+    await submitted;
+    await page.getByRole('link', { name: 'OpenReader', exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/);
+  } finally {
+    releaseApproval();
+  }
+  expect((await decisionResponse).ok()).toBe(true);
+  expect((await request.post(metadata.token_endpoint, { form: {
+    grant_type: 'urn:ietf:params:oauth:grant-type:device_code', client_id: clientId, device_code: leaving.device_code, resource,
+  } })).status()).toBe(200);
+  await expect(page).toHaveURL(/\/app$/);
+  await disconnect();
 });
 
 test('a verified app shows its logo from our domain, and falls back to no image', async ({ page }) => {

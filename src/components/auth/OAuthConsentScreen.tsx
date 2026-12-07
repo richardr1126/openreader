@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { Badge, Button, ButtonLink, Checkbox, Field, InlineButton, Input } from '@/components/ui';
@@ -40,6 +40,12 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
   const accountReady = !!session?.user && !session.user.isAnonymous;
   const busy = decision !== null;
   const accepted = info ? info.scopes.filter(scope => !declined.has(scope)) : [];
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   function toggleScope(scope: string, allowed: boolean) {
     setDeclined(current => {
@@ -80,9 +86,11 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userCode: checkedCode }),
           }, 'Unable to approve this request');
           if (installProfile === 'desktop') {
-            // The extension finishes in Safari; don't leave the Desktop window on the device code.
-            toast.success('Access approved. You can return to your browser.');
-            router.replace('/app/settings?section=connected-apps');
+            // Let approval finish even if the owner navigates away, but don't hijack their new page.
+            if (mounted.current) {
+              toast.success('Access approved. Return to the app you’re connecting.');
+              router.replace('/app/settings?section=connected-apps');
+            }
             return;
           }
         } else {
