@@ -58,13 +58,16 @@ env:
 
 jobs:
   package:
-    if: "!inputs.notice_artifact_run"
+    if: ${{ !inputs.notice_artifact_run || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.6.1-notice' && inputs.rehearse_notice && !inputs.release_tag && !inputs.sign && !inputs.publish_notice) }}
     name: ${{ matrix.os }}
+    permissions:
+      actions: read
+      contents: read
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+        os: ${{ fromJSON(inputs.rehearse_notice && '["macos-15"]' || '["macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     environment: ${{ (github.event.release.tag_name || inputs.release_tag || inputs.sign) && 'Release' || '' }}
     env:
@@ -92,7 +95,29 @@ jobs:
         with:
           node-version: 26.12.1
           package-manager-cache: false
+      - name: Extract signed baseline and candidate release feed
+        if: inputs.rehearse_notice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.notice_artifact_run }}
+          BUILD_SHA: ${{ inputs.notice_package_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          gh run view "$RUN_ID" --json headSha,headBranch,conclusion |
+            jq -e --arg sha "$BUILD_SHA" '.headSha == $sha and .headBranch == "desktop/5.6.1-notice" and .conclusion == "success"'
+          p="$RUNNER_TEMP/desktop-notice-rehearsal"
+          mkdir -p "$p"
+          gh release download v5.6.0 --pattern 'OpenReader-Desktop-5.6.0-arm64.zip' -D "$p"
+          gh run download "$RUN_ID" --name openreader-desktop-macos-15 -D "$p/feed"
+          ditto -x -k "$p/OpenReader-Desktop-5.6.0-arm64.zip" "$p"
+          codesign --verify --deep --strict "$p/OpenReader Desktop.app"
+      - name: Run the real updater against a private loopback feed
+        if: inputs.rehearse_notice
+        run: node desktop/test/rehearse-5.6.1-mac.mjs "$RUNNER_TEMP/desktop-notice-rehearsal"
       - uses: pnpm/action-setup@v6
+        if: ${{ !inputs.rehearse_notice }}
       - name: Install fpm
         # electron-builder's bundled fpm (for the .deb) is x64-only.
         if: matrix.os == 'ubuntu-24.04-arm'
@@ -108,19 +133,25 @@ jobs:
           sed -i 's/^  ffmpeg-static: true$/  ffmpeg-static: false/' pnpm-workspace.yaml
           grep -q '^  ffmpeg-static: false$' pnpm-workspace.yaml
       - name: Install dependencies
+        if: ${{ !inputs.rehearse_notice }}
         run: pnpm install --frozen-lockfile
       - name: Build
+        if: ${{ !inputs.rehearse_notice }}
         run: pnpm build
       - name: Install desktop dependencies
+        if: ${{ !inputs.rehearse_notice }}
         run: pnpm --dir desktop install --frozen-lockfile
       - name: Test the Desktop cutover notice
+        if: ${{ !inputs.rehearse_notice }}
         run: node --test desktop/test/manual-update.test.mjs
       - name: Stage runtime
+        if: ${{ !inputs.rehearse_notice }}
         run: pnpm --dir desktop run stage
       - name: Smoke test
+        if: ${{ !inputs.rehearse_notice }}
         run: pnpm --dir desktop smoke
       - name: Package
-        if: env.SIGN_MAC == '' || runner.os != 'macOS'
+        if: ${{ !inputs.rehearse_notice && (env.SIGN_MAC == '' || runner.os != 'macOS') }}
         run: pnpm --dir desktop package
       - name: Package, sign and notarize
         if: env.SIGN_MAC != '' && runner.os == 'macOS'
@@ -156,6 +187,7 @@ jobs:
           spctl --assess --type execute -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt"
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.rehearse_notice }}
         with:
           name: openreader-desktop-${{ matrix.os }}
           path: |
@@ -242,40 +274,3 @@ jobs:
           NOTICE_SHA: ${{ inputs.notice_package_sha }}
           PUBLISH_NOTICE: ${{ inputs.publish_notice }}
         run: bash desktop/scripts/release-5.6.1-notice.sh
-
-
-  notice-rehearsal:
-    name: Rehearse native 5.6.0 to 5.6.1 update
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.6.1-notice' && inputs.notice_artifact_run && inputs.rehearse_notice && !inputs.release_tag && !inputs.sign && !inputs.publish_notice
-    runs-on: macos-15
-    timeout-minutes: 14
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 26.12.1
-          package-manager-cache: false
-      - name: Extract signed baseline and candidate release feed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.notice_artifact_run }}
-          BUILD_SHA: ${{ inputs.notice_package_sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$RUN_ID" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[a-f0-9]{40}$ ]]
-          gh run view "$RUN_ID" --json headSha,headBranch,conclusion |
-            jq -e --arg sha "$BUILD_SHA" '.headSha == $sha and .headBranch == "desktop/5.6.1-notice" and .conclusion == "success"'
-          p="$RUNNER_TEMP/desktop-notice-rehearsal"
-          mkdir -p "$p"
-          gh release download v5.6.0 --pattern 'OpenReader-Desktop-5.6.0-arm64.zip' -D "$p"
-          gh run download "$RUN_ID" --name openreader-desktop-macos-15 -D "$p/feed"
-          ditto -x -k "$p/OpenReader-Desktop-5.6.0-arm64.zip" "$p"
-          codesign --verify --deep --strict "$p/OpenReader Desktop.app"
-      - name: Run the real updater against a private loopback feed
-        run: node desktop/test/rehearse-5.6.1-mac.mjs "$RUNNER_TEMP/desktop-notice-rehearsal"
