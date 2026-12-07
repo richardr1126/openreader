@@ -14,12 +14,12 @@ supervisor, the embedded worker, nats-server, SeaweedFS and SQLite. There is no
 Docker and no separate install step. The shell adds no server code: it starts
 the runtime, signs the owner in, and shows one window.
 
-Its installed name is **OpenReader Desktop**, distinct from the OpenReader iOS
-app available on macOS. The macOS bundle ID is
-`dev.richardr.openreader.desktop`, so Launch Services can distinguish the apps.
-Developer ID builds retain `dev.richardr.openreader` as the outer app’s
-code-signing identifier for update compatibility. The Windows installer ID and
-the shell’s `<appData>/OpenReader` userData path are unchanged.
+Its installed name is **OpenReader Desktop**, distinct from the OpenReader
+Swift app available on macOS. Desktop uses `dev.richardr.openreader.desktop`
+for its app identity on all platforms, including the macOS Developer ID signing
+identifier and the Windows app identity. Its URL scheme is
+`openreader-desktop://`. Desktop 5.6 users replace the app once, without
+deleting the unchanged `<appData>/OpenReader` library.
 
 `desktop/` is its own pnpm project (like `docs-site/`), outside the root
 workspace, so Electron and electron-builder never enter the app's dependency
@@ -220,11 +220,12 @@ The packaged app updates itself from GitHub Releases with electron-updater
 
 `pnpm --dir desktop package` builds for the host: a DMG on macOS, an NSIS
 installer on Windows, an AppImage and a `.deb` on Linux, plus a zip on macOS
-for updates. The version is the root package version. The `publish` setting
-names the GitHub repository, which bakes `app-update.yml` into the app and
-writes the update feed (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`,
-`latest-linux-arm64.yml`) and blockmaps beside the installers; packaging itself
-never uploads. On macOS electron-builder signs every Mach-O in the bundle with
+for updates. The Desktop version comes from `desktop/package.json` and must
+match the root version for a tagged release. The `publish` setting bakes the
+GitHub repository and `latest-desktop` channel into `app-update.yml`.
+Packaging writes `latest-desktop.yml`, `latest-desktop-mac.yml`,
+`latest-desktop-linux.yml`, `latest-desktop-linux-arm64.yml`, and blockmaps
+beside the installers; it never uploads. On macOS electron-builder signs every Mach-O in the bundle with
 the hardened runtime and Electron's JIT entitlements, which the bundled Node.js
 needs; a local build uses whatever identity is in the keychain.
 
@@ -256,12 +257,10 @@ the App Store Connect API key (`APPLE_API_KEY_P8`, the base64 `.p8`;
 `APPLE_API_KEY_ID`; `APPLE_API_ISSUER`), and the job requires `spctl` to report a notarized Developer ID app.
 A final job attaches every installer to the release, then the update feeds, so
 an installed app never reads a feed naming a file not yet uploaded. Windows x64
-and arm64 each build their own `latest.yml`; the job merges them with `yq` into
-one feed listing both installers, and electron-updater installs the one whose
-name has its architecture. Until that job finishes, a new release has no feed
-and installed apps keep the version they have. To redo a release, run the
-workflow by hand with its tag as `release_tag`; existing installers are
-replaced. A manual run with `sign` checked signs and notarizes without touching
+and arm64 each build `latest-desktop.yml`; the job merges them into a feed
+listing both installers. To reattach builds to an ordinary release, run the
+workflow with its tag as `release_tag`. The one-time 5.7.0 cutover instead keeps
+the already verified assets staged in its release draft, as described below. A manual run with `sign` checked signs and notarizes without touching
 a release, to check the credentials. Windows and Linux installers are unsigned.
 
 The public download page (`/download`) lists installers from the docs changelog
