@@ -7,6 +7,9 @@ tag=desktop-v5.6.1
 [[ "$GITHUB_REF_NAME" == desktop/5.6.1-notice && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
 [[ "$NOTICE_RUN_ID" =~ ^[0-9]+$ && "$NOTICE_SHA" =~ ^[0-9a-f]{40}$ ]]
 git merge-base --is-ancestor "$NOTICE_SHA" HEAD
+# The authorized tag must already exist and point at the tested build.
+# GitHub's workflow token cannot create a tag at a workflow-changing commit.
+test "$(git ls-remote --exit-code --refs origin "refs/tags/$tag" | cut -f1)" = "$NOTICE_SHA"
 gh run view "$NOTICE_RUN_ID" --repo "$GITHUB_REPOSITORY" --json event,headSha,headBranch,conclusion,jobs |
   jq -e --arg sha "$NOTICE_SHA" '
     .event == "workflow_dispatch" and .headBranch == "desktop/5.6.1-notice" and
@@ -46,11 +49,11 @@ for required in arm64.dmg arm64.zip arm64.exe x64.exe arm64.AppImage x86_64.AppI
 done
 
 if [[ "$PUBLISH_NOTICE" == true ]]; then
-  gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,assets > draft.json
-  python3 - "$NOTICE_SHA" <<'PY'
-import hashlib, json, pathlib, sys
+  gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets > draft.json
+  python3 - <<'PY'
+import hashlib, json, pathlib
 draft = json.loads(pathlib.Path("draft.json").read_text())
-assert draft["isDraft"] and draft["targetCommitish"] == sys.argv[1]
+assert draft["isDraft"]
 local = {p.name: p for p in pathlib.Path("assets").iterdir()}
 assert set(local) == {a["name"] for a in draft["assets"]}
 for a in draft["assets"]:
@@ -69,5 +72,5 @@ switch to the new identity. You can continue using 5.6.1 until you're ready.
 
 This release does not change the browser extension, iOS, web app, or server.
 NOTES
-  gh release create "$tag" assets/* --repo "$GITHUB_REPOSITORY" --target "$NOTICE_SHA" --draft --title 'OpenReader Desktop 5.6.1' --notes-file notes.md
+  gh release create "$tag" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title 'OpenReader Desktop 5.6.1' --notes-file notes.md
 fi
