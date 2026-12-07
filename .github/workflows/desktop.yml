@@ -28,6 +28,19 @@ on:
         type: boolean
         default: false
 
+      notice_artifact_run:
+        description: Completed signed 5.6.1 artifact run to stage (notice branch only)
+        type: string
+        default: ''
+      notice_package_sha:
+        description: Verified commit SHA of the staged notice artifacts
+        type: string
+        default: ''
+      publish_notice:
+        description: Publish an already verified 5.6.1 draft as latest
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -41,6 +54,7 @@ env:
 
 jobs:
   package:
+    if: "!inputs.notice_artifact_run"
     name: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -202,3 +216,25 @@ jobs:
             -f "inputs[full_reconcile]=false" \
             -f "inputs[release_tag]=$RELEASE_TAG" \
             -f "inputs[release_action]=edited"
+
+
+  notice-release:
+    name: Stage or publish Desktop 5.6.1 only
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.6.1-notice' && inputs.notice_artifact_run && !inputs.release_tag && !inputs.sign
+    runs-on: ubuntu-24.04
+    environment: Release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and stage the signed Desktop-only notice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTICE_RUN_ID: ${{ inputs.notice_artifact_run }}
+          NOTICE_SHA: ${{ inputs.notice_package_sha }}
+          PUBLISH_NOTICE: ${{ inputs.publish_notice }}
+        run: bash desktop/scripts/release-5.6.1-notice.sh
