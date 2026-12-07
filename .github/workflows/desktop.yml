@@ -212,7 +212,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         if: ${{ !inputs.cutover_artifact_run }}
-        run: pnpm build
+        shell: bash
+        run: OPENREADER_DESKTOP_BUILD_VERSION="$(node -p "require('./desktop/package.json').version")" pnpm build
       - name: Install desktop dependencies
         if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop install --frozen-lockfile
