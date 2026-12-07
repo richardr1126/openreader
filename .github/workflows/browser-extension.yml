@@ -143,6 +143,11 @@ jobs:
           test "${#extension[@]}" -eq 1
           for bundle in "$app" "${extension[0]}"; do
             codesign --display --verbose=4 "$bundle" 2>&1 | grep '^Timestamp='
+            entitlements=$(codesign --display --entitlements - "$bundle" 2>&1)
+            if [[ "$entitlements" == *com.apple.security.get-task-allow* ]]; then
+              echo "::error::Release bundle requests the debug entitlement: $bundle"
+              exit 1
+            fi
           done
           notary=(--key "$temporary/AuthKey.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
           notarize() {
