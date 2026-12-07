@@ -96,7 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG || github.ref }}
+          ref: ${{ env.RELEASE_TAG || (github.event_name == 'workflow_dispatch' && github.sha || github.ref) }}
           persist-credentials: false
       - name: Check release version
         if: env.RELEASE_TAG != ''

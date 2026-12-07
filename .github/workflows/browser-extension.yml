@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.ref }}
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || (github.event_name == 'workflow_dispatch' && github.sha || github.ref) }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -92,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.ref }}
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || (github.event_name == 'workflow_dispatch' && github.sha || github.ref) }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
