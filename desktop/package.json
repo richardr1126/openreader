@@ -1,5 +1,6 @@
 {
   "name": "openreader-desktop",
+  "version": "5.6.1",
   "productName": "OpenReader Desktop",
   "private": true,
   "description": "OpenReader desktop app: the slim runtime in an Electron shell",

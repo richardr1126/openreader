@@ -16,8 +16,7 @@ const { Arch, Platform, build } = builder;
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(desktopDir, '..');
-const { version } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
-const { productName } = JSON.parse(fs.readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
+const { productName, version } = JSON.parse(fs.readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
 
 if (!fs.existsSync(path.join(desktopDir, 'stage', 'runtime', 'app', 'server.js'))) {
   console.error('[package] desktop/stage/runtime is missing: run `pnpm run stage` first.');

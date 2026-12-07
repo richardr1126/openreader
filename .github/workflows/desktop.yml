@@ -95,6 +95,8 @@ jobs:
         run: pnpm build
       - name: Install desktop dependencies
         run: pnpm --dir desktop install --frozen-lockfile
+      - name: Test the Desktop cutover notice
+        run: node --test desktop/test/manual-update.test.mjs
       - name: Stage runtime
         run: pnpm --dir desktop run stage
       - name: Smoke test
