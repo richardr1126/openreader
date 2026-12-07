@@ -205,7 +205,7 @@ jobs:
   publish:
     name: Attach to release
     needs: package
-    if: github.event.release.tag_name || inputs.release_tag
+    if: ${{ always() && ((needs.package.result == 'success' && (github.event.release.tag_name || inputs.release_tag)) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.6.1-notice' && inputs.notice_artifact_run && !inputs.release_tag && !inputs.sign && !inputs.rehearse_notice)) }}
     runs-on: ubuntu-24.04
     environment: Release
     permissions:
@@ -213,10 +213,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
+        if: ${{ !inputs.notice_artifact_run }}
         with:
           pattern: openreader-desktop-*
           path: artifacts
       - name: Collect installers and update feeds
+        if: ${{ !inputs.notice_artifact_run }}
         run: |
           mkdir installers feeds
           find artifacts -type f ! -name 'latest*.yml' -exec mv -t installers {} +
@@ -236,6 +238,7 @@ jobs:
           cat feeds/latest.yml
       # Feeds go last, so an app never reads one naming an installer not yet there.
       - name: Upload installers and update feeds
+        if: ${{ !inputs.notice_artifact_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -244,6 +247,7 @@ jobs:
       # Attaching assets fires no release event, so the relay in
       # docs-deploy-on-release.yml ran before these installers existed.
       - name: Refresh the docs release feed
+        if: ${{ !inputs.notice_artifact_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -252,22 +256,13 @@ jobs:
             -f "inputs[full_reconcile]=false" \
             -f "inputs[release_tag]=$RELEASE_TAG" \
             -f "inputs[release_action]=edited"
-
-
-  notice-release:
-    name: Stage or publish Desktop 5.6.1 only
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.6.1-notice' && inputs.notice_artifact_run && !inputs.release_tag && !inputs.sign && !inputs.rehearse_notice
-    runs-on: ubuntu-24.04
-    environment: Release
-    permissions:
-      actions: read
-      contents: write
-    steps:
       - uses: actions/checkout@v5
+        if: inputs.notice_artifact_run
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Verify and stage the signed Desktop-only notice
+        if: inputs.notice_artifact_run
         env:
           GH_TOKEN: ${{ github.token }}
           NOTICE_RUN_ID: ${{ inputs.notice_artifact_run }}
