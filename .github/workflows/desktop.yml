@@ -32,6 +32,11 @@ on:
         description: Completed Desktop 5.7 build to rehearse on disposable runners
         type: string
         default: ''
+      cutover_platforms:
+        description: Platforms to rehearse (one group can run before the others are ready)
+        type: choice
+        options: [all, mac, non-mac]
+        default: all
       cutover_package_sha:
         description: Commit SHA belonging to the exact artifact run
         type: string
@@ -46,7 +51,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ inputs.cutover_artifact_run && 'cutover-' || inputs.next_update_baseline_run && 'next-update-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+  group: desktop-${{ inputs.cutover_artifact_run && format('cutover-{0}-', inputs.cutover_platforms) || inputs.next_update_baseline_run && 'next-update-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -64,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.next_update_baseline_run && '["macos-15"]' || inputs.cutover_artifact_run && '["macos-15","windows-2025","ubuntu-24.04"]' || '["macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
+        os: ${{ fromJSON(inputs.next_update_baseline_run && '["macos-15"]' || inputs.cutover_artifact_run && (inputs.cutover_platforms == 'mac' && '["macos-15"]' || inputs.cutover_platforms == 'non-mac' && '["windows-2025","ubuntu-24.04"]' || '["macos-15","windows-2025","ubuntu-24.04"]') || '["macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     environment: ${{ (github.event.release.tag_name || inputs.release_tag || inputs.sign) && 'Release' || '' }}
     env:
@@ -103,8 +108,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[a-f0-9]{40}$ ]]
-          gh run view "$RUN_ID" --json headSha,headBranch,conclusion |
-            jq -e --arg sha "$BUILD_SHA" '.headSha == $sha and .headBranch == "desktop/5.7.0-cutover" and .conclusion == "success"'
+          gh run view "$RUN_ID" --json headSha,headBranch,jobs |
+            jq -e --arg sha "$BUILD_SHA" --arg runner "$RUNNER_LABEL" '
+              .headSha == $sha and .headBranch == "desktop/5.7.0-cutover" and
+              any(.jobs[]; .name == $runner and .conclusion == "success")'
           p="$RUNNER_TEMP/desktop-cutover"
           mkdir -p "$p/old" "$p/new"
           case "$RUNNER_LABEL" in
