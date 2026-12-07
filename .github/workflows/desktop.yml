@@ -28,11 +28,20 @@ on:
         type: boolean
         default: false
 
+      cutover_artifact_run:
+        description: Completed Desktop 5.7 build to rehearse on disposable runners
+        type: string
+        default: ''
+      cutover_package_sha:
+        description: Commit SHA belonging to the exact artifact run
+        type: string
+        default: ''
+
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+  group: desktop-${{ inputs.cutover_artifact_run && 'cutover-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -41,12 +50,16 @@ env:
 
 jobs:
   package:
+    if: ${{ !inputs.cutover_artifact_run || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.7.0-cutover' && !inputs.release_tag && !inputs.sign) }}
     name: ${{ matrix.os }}
+    permissions:
+      actions: read
+      contents: read
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+        os: ${{ fromJSON(inputs.cutover_artifact_run && '["macos-15","windows-2025","ubuntu-24.04"]' || '["macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     environment: ${{ (github.event.release.tag_name || inputs.release_tag || inputs.sign) && 'Release' || '' }}
     env:
@@ -74,7 +87,95 @@ jobs:
         with:
           node-version: 26.12.1
           package-manager-cache: false
+      - name: Download exact old and new Desktop artifacts
+        if: inputs.cutover_artifact_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.cutover_artifact_run }}
+          BUILD_SHA: ${{ inputs.cutover_package_sha }}
+          RUNNER_LABEL: ${{ matrix.os }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          gh run view "$RUN_ID" --json headSha,headBranch,conclusion |
+            jq -e --arg sha "$BUILD_SHA" '.headSha == $sha and .headBranch == "desktop/5.7.0-cutover" and .conclusion == "success"'
+          p="$RUNNER_TEMP/desktop-cutover"
+          mkdir -p "$p/old" "$p/new"
+          case "$RUNNER_LABEL" in
+            macos-15) asset='arm64.zip' ;;
+            windows-2025) asset='x64.exe' ;;
+            ubuntu-24.04) asset='x86_64.AppImage' ;;
+            *) exit 1 ;;
+          esac
+          gh release download desktop-v5.6.1 --pattern "OpenReader-Desktop-5.6.1-$asset" -D "$p/old"
+          gh run download "$RUN_ID" --name "openreader-desktop-$RUNNER_LABEL" -D "$p/new"
+      - name: Replace the Mac app and verify its library
+        if: inputs.cutover_artifact_run && runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/desktop-cutover"
+          mkdir "$p/installed" "$p/candidate"
+          ditto -x -k "$p/old/OpenReader-Desktop-5.6.1-arm64.zip" "$p/installed"
+          ditto -x -k "$p/new/OpenReader-Desktop-5.7.0-arm64.zip" "$p/candidate"
+          old="$p/installed/OpenReader Desktop.app"
+          new="$p/candidate/OpenReader Desktop.app"
+          codesign --verify --deep --strict "$old"
+          codesign --verify --deep --strict "$new"
+          spctl --assess --type execute -vv "$new"
+          node desktop/test/rehearse-manual-cutover.mjs seed "$old/Contents/MacOS/OpenReader Desktop"
+          mv "$old" "$p/retired-561"
+          mv "$new" "$old"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$old/Contents/Info.plist")" = dev.richardr.openreader.desktop
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$old/Contents/Info.plist" | grep -q openreader-desktop
+          node desktop/test/rehearse-manual-cutover.mjs verify "$old/Contents/MacOS/OpenReader Desktop"
+      - name: Replace the Linux AppImage and verify its library
+        if: inputs.cutover_artifact_run && runner.os == 'Linux'
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/desktop-cutover"
+          app="$p/OpenReader.AppImage"
+          cp "$p/old/OpenReader-Desktop-5.6.1-x86_64.AppImage" "$app"
+          chmod +x "$app"
+          xvfb-run -a node desktop/test/rehearse-manual-cutover.mjs seed "$app"
+          cp "$p/new/OpenReader-Desktop-5.7.0-x86_64.AppImage" "$app"
+          chmod +x "$app"
+          xvfb-run -a node desktop/test/rehearse-manual-cutover.mjs verify "$app"
+      - name: Replace the Windows installation and verify its library
+        if: inputs.cutover_artifact_run && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Join-Path $env:RUNNER_TEMP 'desktop-cutover'
+          $install = Join-Path $p 'installed'
+          $exe = Join-Path $install 'OpenReader Desktop.exe'
+          $old = Join-Path $p 'old/OpenReader-Desktop-5.6.1-x64.exe'
+          $new = Join-Path $p 'new/OpenReader-Desktop-5.7.0-x64.exe'
+          $first = Start-Process -FilePath $old -ArgumentList '/S', "/D=$install" -Wait -PassThru
+          if ($first.ExitCode -ne 0) { throw 'The 5.6.1 installer failed' }
+          node desktop/test/rehearse-manual-cutover.mjs seed $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $remove = Get-ChildItem -LiteralPath $install -Filter 'Uninstall *Desktop.exe' | Select-Object -First 1
+          if (!$remove) { throw 'The original uninstaller is missing' }
+          $uninstall = Start-Process -FilePath $remove.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe)) { throw 'The old app was not fully removed' }
+          $second = Start-Process -FilePath $new -ArgumentList '/S', "/D=$install" -Wait -PassThru
+          if ($second.ExitCode -ne 0) { throw 'The 5.7.0 installer failed' }
+          $keys = @(
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          )
+          $installed = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match '^OpenReader Desktop( |$)' })
+          if ($installed.Count -ne 1) { throw "Expected one OpenReader Desktop uninstall entry; found $($installed.Count)" }
+          node desktop/test/rehearse-manual-cutover.mjs verify $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: pnpm/action-setup@v6
+        if: ${{ !inputs.cutover_artifact_run }}
       - name: Install fpm
         # electron-builder's bundled fpm (for the .deb) is x64-only.
         if: matrix.os == 'ubuntu-24.04-arm'
@@ -90,17 +191,22 @@ jobs:
           sed -i 's/^  ffmpeg-static: true$/  ffmpeg-static: false/' pnpm-workspace.yaml
           grep -q '^  ffmpeg-static: false$' pnpm-workspace.yaml
       - name: Install dependencies
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm install --frozen-lockfile
       - name: Build
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm build
       - name: Install desktop dependencies
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop install --frozen-lockfile
       - name: Stage runtime
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop run stage
       - name: Smoke test
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop smoke
       - name: Package
-        if: env.SIGN_MAC == '' || runner.os != 'macOS'
+        if: ${{ !inputs.cutover_artifact_run && (env.SIGN_MAC == '' || runner.os != 'macOS') }}
         run: pnpm --dir desktop package
       - name: Package, sign and notarize
         if: env.SIGN_MAC != '' && runner.os == 'macOS'
@@ -139,6 +245,7 @@ jobs:
           spctl --assess --type execute -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt"
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.cutover_artifact_run }}
         with:
           name: openreader-desktop-${{ matrix.os }}
           path: |
