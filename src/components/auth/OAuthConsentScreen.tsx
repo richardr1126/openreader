@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import toast from 'react-hot-toast';
 import { Badge, Button, ButtonLink, Checkbox, Field, InlineButton, Input } from '@/components/ui';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { AppAvatar } from '@/components/auth/AppAvatar';
@@ -78,6 +79,12 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
           await requestJson(`/api/auth/device/approve?${params}`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userCode: checkedCode }),
           }, 'Unable to approve this request');
+          if (installProfile === 'desktop') {
+            // The extension finishes in Safari; don't leave the Desktop window on the device code.
+            toast.success('Access approved. You can return to your browser.');
+            router.replace('/app/settings?section=connected-apps');
+            return;
+          }
         } else {
           const result = await client.device.deny({ userCode: checkedCode });
           if (result.error) throw new Error(result.error.error_description || 'Unable to deny this request.');
