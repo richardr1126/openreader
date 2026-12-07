@@ -99,8 +99,13 @@ try {
   assert.equal(check.version, '5.6.1');
   await poll(async () => (await evaluate(renderer('window.openreaderDesktop.getUpdates()')))?.state?.status === 'ready', 'Signed native update download', 240_000);
   assert.ok(requestedZIP);
-  // The IPC request normally outlives the original Electron process.
-  await evaluate(renderer('void window.openreaderDesktop.installUpdate(); true')).catch(() => {});
+  // Electron waits for an attached inspector before exiting. Give the
+  // fixture time to disconnect, then use the unmodified preload action.
+  await evaluate(`setTimeout(() => { void ${renderer('void window.openreaderDesktop.installUpdate(); true')}.catch(() => {}); }, 750); true`);
+  const disconnected = new Promise(resolve => socket.addEventListener('close', resolve, { once: true }));
+  socket.close();
+  await Promise.race([disconnected, delay(700)]);
+  socket = undefined;
   await poll(() => plist('CFBundleShortVersionString') === '5.6.1', 'In-place native installation');
   assert.equal(plist('CFBundleIdentifier'), appId);
   execFileSync('/usr/bin/codesign', ['--verify', '--strict', '--deep', installed]);
