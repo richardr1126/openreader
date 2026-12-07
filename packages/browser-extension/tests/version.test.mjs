@@ -19,9 +19,6 @@ test('rejects versions that a browser or macOS could interpret differently', () 
   }
 });
 
-
-test('builds the exact cutover version only for an unpublished rehearsal', () => {
-  const fixture = { appVersion: '5.6.0', developmentVersion: '0.1.0', rehearsalVersion: '5.7.0' };
-  assert.equal(resolveExtensionVersion(fixture), '5.7.0');
-  assert.throws(() => resolveExtensionVersion({ ...fixture, releaseTag: 'v5.6.0' }), /Do not use a rehearsal version/);
+test('a signed build without a release tag uses the project version', () => {
+  assert.equal(resolveExtensionVersion({ ...versions, useAppVersion: true }), '5.6.0');
 });
