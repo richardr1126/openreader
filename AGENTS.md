@@ -238,7 +238,8 @@ caused conflicts, high CPU, misleading failures, and overheating.
 
 - `desktop/` is a separate pnpm project (Electron + electron-builder) outside the
   root workspace. It stages the Docker image's runtime layout for the host
-  platform (`pnpm --dir desktop run stage`, after `pnpm build`) and packages it
+  platform (`pnpm --dir desktop run stage`, after the production build with
+  `OPENREADER_DESKTOP_BUILD_VERSION` set from `desktop/package.json`) and packages it
   (`pnpm --dir desktop package`). See `knowledge-docs/DESKTOP_SHELL.md`.
 - The shell adds no server code and no environment variables beyond
   `DESKTOP_LAUNCH_TOKEN`; it configures the runtime through existing settings.

@@ -17,6 +17,8 @@ export const metadata: Metadata = {
 export default async function DownloadPage() {
   const { desktopReleases } = await getReleaseFeed();
   const [latest = null, ...older] = desktopReleases;
+  const [major, minor] = latest?.version.split(".").map(Number) ?? [];
+  const showCutover = major > 5 || (major === 5 && minor >= 7);
 
   return (
     <main id="main" className="lu-main lu-dl">
@@ -30,9 +32,16 @@ export default async function DownloadPage() {
         </h1>
         <p className="lu-lede lu-in" style={{ '--d': 2 } as CSSProperties}>
           Read-along audio, local voices, and audiobook export in one app, with no server, Docker, or account to
-          set up. Your library stays on your computer, and new versions install themselves.
+          set up. Your library stays on your computer.
         </p>
       </header>
+
+      {latest && showCutover ? (
+        <p className="lu-wrap">
+          Moving from Desktop 5.6? This upgrade needs a one-time download. Quit the old app and follow its replacement
+          steps in the <a href={LINKS.desktopCutoverNotes}>5.7.0 release notes</a>. Leave your OpenReader data folder in place.
+        </p>
+      ) : null}
 
       <DesktopDownloads latest={latest} />
 

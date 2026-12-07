@@ -28,11 +28,45 @@ on:
         type: boolean
         default: false
 
+      cutover_artifact_run:
+        description: Completed Desktop 5.7 build to rehearse on disposable runners
+        type: string
+        default: ''
+      cutover_platforms:
+        description: Platforms to rehearse (one group can run before the others are ready)
+        type: choice
+        options: [all, mac, non-mac]
+        default: all
+      cutover_package_sha:
+        description: Commit SHA belonging to the exact artifact run
+        type: string
+        default: ''
+
+      next_update_baseline_run:
+        description: Build a private 5.7.1 Mac fixture and upgrade the signed 5.7.0 artifact from this run
+        type: string
+        default: ''
+
+      validate_cutover_assets_run:
+        description: Check all old and new release assets together without publishing
+        type: string
+        default: ''
+
+      cutover_release_phase:
+        description: Stage or promote the verified consolidated release (main only)
+        type: choice
+        options: [none, draft, promote]
+        default: none
+      signed_extension_run:
+        description: Signed no-publish Chrome and Safari artifact run for the final main commit
+        type: string
+        default: ''
+
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+  group: desktop-${{ inputs.validate_cutover_assets_run && 'validate-assets-' || inputs.cutover_artifact_run && format('cutover-{0}-', inputs.cutover_platforms) || inputs.next_update_baseline_run && 'next-update-' || '' }}${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -41,12 +75,16 @@ env:
 
 jobs:
   package:
+    if: ${{ !inputs.validate_cutover_assets_run && ((!inputs.cutover_artifact_run && !inputs.next_update_baseline_run) || (github.event_name == 'workflow_dispatch' && (github.ref_name == 'desktop/5.7.0-cutover' || github.ref == 'refs/heads/main') && !inputs.release_tag && ((inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.sign) || (inputs.next_update_baseline_run && !inputs.cutover_artifact_run && inputs.sign)))) }}
     name: ${{ matrix.os }}
+    permissions:
+      actions: read
+      contents: read
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+        os: ${{ fromJSON(inputs.next_update_baseline_run && '["macos-15"]' || inputs.cutover_artifact_run && (inputs.cutover_platforms == 'mac' && '["macos-15"]' || inputs.cutover_platforms == 'non-mac' && '["windows-2025","ubuntu-24.04"]' || '["macos-15","windows-2025","ubuntu-24.04"]') || '["macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     environment: ${{ (github.event.release.tag_name || inputs.release_tag || inputs.sign) && 'Release' || '' }}
     env:
@@ -58,7 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG || github.ref }}
+          ref: ${{ env.RELEASE_TAG || (github.event_name == 'workflow_dispatch' && github.sha || github.ref) }}
           persist-credentials: false
       - name: Check release version
         if: env.RELEASE_TAG != ''
@@ -74,7 +112,100 @@ jobs:
         with:
           node-version: 26.12.1
           package-manager-cache: false
+      - name: Download exact old and new Desktop artifacts
+        if: inputs.cutover_artifact_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.cutover_artifact_run }}
+          BUILD_SHA: ${{ inputs.cutover_package_sha }}
+          RUNNER_LABEL: ${{ matrix.os }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$GITHUB_REF_NAME" == main ]]; then
+            [[ "$BUILD_SHA" == "$GITHUB_SHA" ]]
+          fi
+          gh run view "$RUN_ID" --json headSha,headBranch,event,jobs |
+            jq -e --arg sha "$BUILD_SHA" --arg branch "$GITHUB_REF_NAME" --arg runner "$RUNNER_LABEL" '
+              .headSha == $sha and .headBranch == $branch and .event == "workflow_dispatch" and
+              any(.jobs[]; .name == $runner and .conclusion == "success")'
+          p="$RUNNER_TEMP/desktop-cutover"
+          mkdir -p "$p/old" "$p/new"
+          case "$RUNNER_LABEL" in
+            macos-15) asset='arm64.zip' ;;
+            windows-2025) asset='x64.exe' ;;
+            ubuntu-24.04) asset='x86_64.AppImage' ;;
+            *) exit 1 ;;
+          esac
+          gh release download desktop-v5.6.1 --pattern "OpenReader-Desktop-5.6.1-$asset" -D "$p/old"
+          gh run download "$RUN_ID" --name "openreader-desktop-$RUNNER_LABEL" -D "$p/new"
+      - name: Replace the Mac app and verify its library
+        if: inputs.cutover_artifact_run && runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/desktop-cutover"
+          mkdir "$p/installed" "$p/candidate"
+          ditto -x -k "$p/old/OpenReader-Desktop-5.6.1-arm64.zip" "$p/installed"
+          ditto -x -k "$p/new/OpenReader-Desktop-5.7.0-arm64.zip" "$p/candidate"
+          old="$p/installed/OpenReader Desktop.app"
+          new="$p/candidate/OpenReader Desktop.app"
+          codesign --verify --deep --strict "$old"
+          codesign --verify --deep --strict "$new"
+          spctl --assess --type execute -vv "$new"
+          node desktop/test/rehearse-manual-cutover.mjs seed "$old/Contents/MacOS/OpenReader Desktop"
+          mv "$old" "$p/retired-561"
+          mv "$new" "$old"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$old/Contents/Info.plist")" = dev.richardr.openreader.desktop
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$old/Contents/Info.plist" | grep -q openreader-desktop
+          node desktop/test/rehearse-manual-cutover.mjs verify "$old/Contents/MacOS/OpenReader Desktop"
+      - name: Replace the Linux AppImage and verify its library
+        if: inputs.cutover_artifact_run && runner.os == 'Linux'
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/desktop-cutover"
+          app="$p/OpenReader.AppImage"
+          cp "$p/old/OpenReader-Desktop-5.6.1-x86_64.AppImage" "$app"
+          chmod +x "$app"
+          xvfb-run -a node desktop/test/rehearse-manual-cutover.mjs seed "$app"
+          cp "$p/new/OpenReader-Desktop-5.7.0-x86_64.AppImage" "$app"
+          chmod +x "$app"
+          xvfb-run -a node desktop/test/rehearse-manual-cutover.mjs verify "$app"
+      - name: Replace the Windows installation and verify its library
+        if: inputs.cutover_artifact_run && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Join-Path $env:RUNNER_TEMP 'desktop-cutover'
+          $install = Join-Path $p 'installed'
+          $exe = Join-Path $install 'OpenReader Desktop.exe'
+          $old = Join-Path $p 'old/OpenReader-Desktop-5.6.1-x64.exe'
+          $new = Join-Path $p 'new/OpenReader-Desktop-5.7.0-x64.exe'
+          $first = Start-Process -FilePath $old -ArgumentList '/S', "/D=$install" -Wait -PassThru
+          if ($first.ExitCode -ne 0) { throw 'The 5.6.1 installer failed' }
+          node desktop/test/rehearse-manual-cutover.mjs seed $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $remove = Get-ChildItem -LiteralPath $install -Filter 'Uninstall *Desktop.exe' | Select-Object -First 1
+          if (!$remove) { throw 'The original uninstaller is missing' }
+          $uninstall = Start-Process -FilePath $remove.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe)) { throw 'The old app was not fully removed' }
+          $second = Start-Process -FilePath $new -ArgumentList '/S', "/D=$install" -Wait -PassThru
+          if ($second.ExitCode -ne 0) { throw 'The 5.7.0 installer failed' }
+          $keys = @(
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          )
+          $installed = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match '^OpenReader Desktop( |$)' })
+          if ($installed.Count -ne 1) { throw "Expected one OpenReader Desktop uninstall entry; found $($installed.Count)" }
+          node desktop/test/rehearse-manual-cutover.mjs verify $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: pnpm/action-setup@v6
+        if: ${{ !inputs.cutover_artifact_run }}
       - name: Install fpm
         # electron-builder's bundled fpm (for the .deb) is x64-only.
         if: matrix.os == 'ubuntu-24.04-arm'
@@ -90,17 +221,26 @@ jobs:
           sed -i 's/^  ffmpeg-static: true$/  ffmpeg-static: false/' pnpm-workspace.yaml
           grep -q '^  ffmpeg-static: false$' pnpm-workspace.yaml
       - name: Install dependencies
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm install --frozen-lockfile
       - name: Build
-        run: pnpm build
+        if: ${{ !inputs.cutover_artifact_run }}
+        shell: bash
+        run: OPENREADER_DESKTOP_BUILD_VERSION="$(node -p "require('./desktop/package.json').version")" pnpm build
       - name: Install desktop dependencies
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop install --frozen-lockfile
+      - name: Set a version only for the private next-update fixture
+        if: inputs.next_update_baseline_run
+        run: node --input-type=module -e 'import fs from "node:fs"; const f="desktop/package.json"; const p=JSON.parse(fs.readFileSync(f)); if(p.version!=="5.7.0") process.exit(1); p.version="5.7.1"; fs.writeFileSync(f,JSON.stringify(p,null,2)+"\n");'
       - name: Stage runtime
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop run stage
       - name: Smoke test
+        if: ${{ !inputs.cutover_artifact_run }}
         run: pnpm --dir desktop smoke
       - name: Package
-        if: env.SIGN_MAC == '' || runner.os != 'macOS'
+        if: ${{ !inputs.cutover_artifact_run && (env.SIGN_MAC == '' || runner.os != 'macOS') }}
         run: pnpm --dir desktop package
       - name: Package, sign and notarize
         if: env.SIGN_MAC != '' && runner.os == 'macOS'
@@ -133,13 +273,32 @@ jobs:
           # Gatekeeper's verdict on the result without another ticket lookup.
           apps=(desktop/dist/mac*/"OpenReader Desktop.app")
           app="${apps[0]}"
-          # The URL handler uses the new app ID; older ShipIt versions
-          # must still see the original signing identifier.
+          # The manual cutover uses the new identity for both the app and its signing.
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.richardr.openreader.desktop
-          codesign --verify --strict --test-requirement '=identifier "dev.richardr.openreader"' "$app"
+          codesign --verify --strict --test-requirement '=identifier "dev.richardr.openreader.desktop"' "$app"
           spctl --assess --type execute -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt"
+      - name: Run the actual next update from the new Mac channel
+        if: inputs.next_update_baseline_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_RUN: ${{ inputs.next_update_baseline_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BASELINE_RUN" =~ ^[0-9]+$ ]]
+          gh run view "$BASELINE_RUN" --json headSha,headBranch,event,conclusion |
+            jq -e --arg branch "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '
+              .headBranch == $branch and .event == "workflow_dispatch" and .conclusion == "success" and
+              ($branch != "main" or .headSha == $sha)'
+          p="$RUNNER_TEMP/desktop-next-update-rehearsal"
+          mkdir -p "$p/baseline"
+          gh run download "$BASELINE_RUN" --name openreader-desktop-macos-15 -D "$p/baseline"
+          ditto -x -k "$p/baseline/OpenReader-Desktop-5.7.0-arm64.zip" "$p"
+          ln -s "$PWD/desktop/dist" "$p/feed"
+          node desktop/test/rehearse-next-update-mac.mjs "$p"
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.cutover_artifact_run }}
         with:
           name: openreader-desktop-${{ matrix.os }}
           path: |
@@ -157,7 +316,7 @@ jobs:
   publish:
     name: Attach to release
     needs: package
-    if: github.event.release.tag_name || inputs.release_tag
+    if: ${{ always() && ((needs.package.result == 'success' && (github.event.release.tag_name || inputs.release_tag)) || (github.event_name == 'workflow_dispatch' && (github.ref_name == 'desktop/5.7.0-cutover' || github.ref == 'refs/heads/main') && inputs.validate_cutover_assets_run && inputs.cutover_package_sha && !inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.release_tag && !inputs.sign)) }}
     runs-on: ubuntu-24.04
     environment: Release
     permissions:
@@ -165,16 +324,35 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
+        if: ${{ !inputs.validate_cutover_assets_run }}
         with:
           pattern: openreader-desktop-*
           path: artifacts
+      - uses: actions/checkout@v5
+        if: inputs.validate_cutover_assets_run
+        with:
+          persist-credentials: false
+      - name: Retrieve tested Desktop archives and published legacy feeds
+        if: inputs.validate_cutover_assets_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.validate_cutover_assets_run }}
+          BUILD_SHA: ${{ inputs.cutover_package_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh run view "$BUILD_RUN" --json headSha,headBranch,conclusion |
+            jq -e --arg sha "$BUILD_SHA" --arg branch "$GITHUB_REF_NAME" '.headSha == $sha and .headBranch == $branch and .conclusion == "success"'
+          gh run download "$BUILD_RUN" --pattern 'openreader-desktop-*' -D artifacts
+          gh release download desktop-v5.6.1 --pattern 'latest*.yml' --pattern 'OpenReader-Desktop-5.6.1-*' -D legacy
       - name: Collect installers and update feeds
         run: |
           mkdir installers feeds
           find artifacts -type f ! -name 'latest*.yml' -exec mv -t installers {} +
-          # Windows x64 and arm64 each write latest.yml. electron-updater installs
+          # Windows x64 and arm64 each write latest-desktop.yml. electron-updater installs
           # the listed file whose name has its arch, so one feed lists both.
-          for feed in latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml; do
+          for feed in latest-desktop.yml latest-desktop-mac.yml latest-desktop-linux.yml latest-desktop-linux-arm64.yml; do
             sources=(artifacts/*/"$feed")
             [ -f "${sources[0]}" ] || { echo "::error::No $feed was built"; exit 1; }
             yq eval-all '. as $item ireduce ({}; . *+ $item)' "${sources[@]}" > "feeds/$feed"
@@ -185,9 +363,31 @@ jobs:
               echo "::error::Could not merge $feed"; exit 1
             fi
           done
-          cat feeds/latest.yml
+          cat feeds/latest-desktop.yml
+      - name: Verify both updater generations without uploading
+        if: inputs.validate_cutover_assets_run
+        run: |
+          cp feeds/*.yml installers/
+          bash desktop/scripts/prepare-cutover-assets.sh legacy installers staged
+      - name: Stage or promote exact rehearsed 5.7.0 assets
+        if: inputs.validate_cutover_assets_run && (inputs.cutover_release_phase == 'draft' || inputs.cutover_release_phase == 'promote')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PHASE: ${{ inputs.cutover_release_phase }}
+          EXTENSION_RUN: ${{ inputs.signed_extension_run }}
+          BUILD_SHA: ${{ inputs.cutover_package_sha }}
+        run: bash desktop/scripts/publish-rehearsed-cutover.sh staged
+      # Don't make a release current until the compatible legacy files have
+      # also been validated. The three-platform cutover rehearsal must happen
+      # before wiring these artifacts into production publishing.
+      - name: Hold publication until the legacy delivery is rehearsed
+        if: ${{ !inputs.validate_cutover_assets_run }}
+        run: |
+          echo "::error::Verify and stage the compatible 5.6.1 assets before publishing 5.7 Desktop."
+          exit 1
       # Feeds go last, so an app never reads one naming an installer not yet there.
       - name: Upload installers and update feeds
+        if: false # Public cutover requires a verified consolidated release draft.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

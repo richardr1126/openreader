@@ -13,6 +13,7 @@ import { buildMenu } from './menu.mjs';
 import { DOCUMENT_EXTENSIONS, DocumentInbox, documentPathsInArgv } from './open-documents.mjs';
 import { exchangeLaunchToken, startRuntime } from './runtime.mjs';
 import { createUpdates } from './updates.mjs';
+import { DESKTOP_APP_ID } from './protocol.mjs';
 
 const srcDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,6 +25,7 @@ const explicitProfile = app.commandLine.getSwitchValue('user-data-dir');
 const dataDir = path.isAbsolute(explicitProfile) ? explicitProfile : path.join(app.getPath('appData'), 'OpenReader');
 mkdirSync(dataDir, { recursive: true });
 app.setPath('userData', dataDir);
+if (process.platform === 'win32') app.setAppUserModelId(DESKTOP_APP_ID);
 
 let runtime = null;
 let mainWindow = null;

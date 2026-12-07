@@ -18,3 +18,10 @@ test('rejects versions that a browser or macOS could interpret differently', () 
     assert.throws(() => resolveExtensionVersion({ ...versions, developmentVersion }), /numeric X.Y.Z/);
   }
 });
+
+
+test('builds the exact cutover version only for an unpublished rehearsal', () => {
+  const fixture = { appVersion: '5.6.0', developmentVersion: '0.1.0', rehearsalVersion: '5.7.0' };
+  assert.equal(resolveExtensionVersion(fixture), '5.7.0');
+  assert.throws(() => resolveExtensionVersion({ ...fixture, releaseTag: 'v5.6.0' }), /Do not use a rehearsal version/);
+});

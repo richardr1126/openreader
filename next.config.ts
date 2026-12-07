@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 import { version as appVersion } from "./package.json";
 
+const desktopBuildVersion = process.env.OPENREADER_DESKTOP_BUILD_VERSION;
+if (desktopBuildVersion && !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(desktopBuildVersion)) {
+  throw new Error("OPENREADER_DESKTOP_BUILD_VERSION must be a stable X.Y.Z version");
+}
+
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
@@ -37,7 +42,7 @@ const nextConfig: NextConfig = {
   // Inlined at build time. Importing package.json from app code makes
   // Turbopack bundle the whole manifest, scripts included.
   env: {
-    OPENREADER_APP_VERSION: appVersion,
+    OPENREADER_APP_VERSION: desktopBuildVersion || appVersion,
   },
   async headers() {
     return [

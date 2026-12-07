@@ -28,6 +28,11 @@ on:
         type: boolean
         default: false
 
+      rehearse_5_7:
+        description: Build the 5.7.0 extension version without publishing a release
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -37,6 +42,7 @@ concurrency:
 
 env:
   RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+  OPENREADER_EXTENSION_REHEARSAL_VERSION: ${{ github.event_name == 'workflow_dispatch' && !inputs.release_tag && inputs.rehearse_5_7 && '5.7.0' || '' }}
   SIGN_SAFARI: ${{ (github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.release_tag || inputs.sign_safari))) && 'true' || '' }}
 
 jobs:
@@ -47,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.ref }}
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || (github.event_name == 'workflow_dispatch' && github.sha || github.ref) }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -86,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.ref }}
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || (github.event_name == 'workflow_dispatch' && github.sha || github.ref) }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -143,6 +149,11 @@ jobs:
           test "${#extension[@]}" -eq 1
           for bundle in "$app" "${extension[0]}"; do
             codesign --display --verbose=4 "$bundle" 2>&1 | grep '^Timestamp='
+            entitlements=$(codesign --display --entitlements - "$bundle" 2>&1)
+            if [[ "$entitlements" == *com.apple.security.get-task-allow* ]]; then
+              echo "::error::Release bundle requests the debug entitlement: $bundle"
+              exit 1
+            fi
           done
           notary=(--key "$temporary/AuthKey.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
           notarize() {

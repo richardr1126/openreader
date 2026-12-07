@@ -1,4 +1,6 @@
 // Shared by the installed shell, the approval pages, and the browser extension.
+export const DESKTOP_APP_ID = 'dev.richardr.openreader.desktop';
+export const DESKTOP_UPDATE_CHANNEL = 'latest-desktop';
 export const DESKTOP_PROTOCOL = 'openreader-desktop';
 
 /** The only reader destinations supported by the external Desktop handoff. */

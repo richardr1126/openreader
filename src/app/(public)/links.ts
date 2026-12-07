@@ -9,6 +9,7 @@ export const LINKS = {
   issues: 'https://github.com/richardr1126/openreader/issues',
   license: 'https://github.com/richardr1126/openreader/blob/main/LICENSE',
   releases: 'https://github.com/richardr1126/openreader/releases',
+  desktopCutoverNotes: 'https://github.com/richardr1126/openreader/releases/tag/v5.7.0',
   releaseFeed: 'https://docs.openreader.richardr.dev/changelog/manifest.json',
   testflight: 'https://testflight.apple.com/join/eJTYjDwV',
 } as const;

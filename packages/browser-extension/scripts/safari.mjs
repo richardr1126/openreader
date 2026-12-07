@@ -22,7 +22,8 @@ run('xcodebuild', [
   ...(unsigned ? ['CODE_SIGNING_ALLOWED=NO'] : []),
   ...(!unsigned && process.env.DEVELOPMENT_TEAM ? ['DEVELOPMENT_TEAM=' + process.env.DEVELOPMENT_TEAM] : []),
   ...(release ? ['CODE_SIGN_STYLE=Manual', 'CODE_SIGN_IDENTITY=Developer ID Application',
-    'OTHER_CODE_SIGN_FLAGS=--timestamp', 'ENABLE_HARDENED_RUNTIME=YES',
+    'OTHER_CODE_SIGN_FLAGS=--timestamp', 'CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO',
+    'ENABLE_HARDENED_RUNTIME=YES',
     'ARCHS=arm64 x86_64', 'ONLY_ACTIVE_ARCH=NO'] : []),
   'build',
 ]);

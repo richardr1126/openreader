@@ -1,5 +1,5 @@
 import type { BrowserExtensionInstaller, ChangelogManifestEntry, DesktopInstaller } from '@/lib/shared/changelog';
-import { sortManifestEntries } from '@/lib/shared/changelog';
+import { desktopInstallersForTag, desktopVersionFromTag, sortManifestEntries } from '@/lib/shared/changelog';
 import { LINKS } from './links';
 
 /**
@@ -59,14 +59,12 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
   }
   return {
     stars: typeof stars === 'number' && Number.isFinite(stars) ? stars : null,
-    desktopReleases: releases
-      .filter((r) => !r.prerelease && Array.isArray(r.desktop_installers) && r.desktop_installers.length > 0)
-      .map((r) => ({
-        version: r.tag_name.replace(/^v/, ''),
-        publishedAt: r.published_at,
-        notesUrl: r.html_url,
-        installers: r.desktop_installers ?? [],
-      })),
+    desktopReleases: releases.flatMap((r) => {
+      if (r.prerelease || !Array.isArray(r.desktop_installers)) return [];
+      const version = desktopVersionFromTag(r.tag_name);
+      const installers = desktopInstallersForTag(r.tag_name, r.desktop_installers);
+      return version && installers.length ? [{ version, publishedAt: r.published_at, notesUrl: r.html_url, installers }] : [];
+    }),
     browserExtensions,
   };
 }

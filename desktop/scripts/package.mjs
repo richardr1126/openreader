@@ -11,15 +11,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import builder from 'electron-builder';
 import { sourceTreeId } from './source-tree.mjs';
-import { DESKTOP_PROTOCOL } from '../src/protocol.mjs';
-import { MAC_DESKTOP_BUNDLE_ID, signDesktopMac } from './mac-sign.mjs';
+import { DESKTOP_APP_ID, DESKTOP_PROTOCOL, DESKTOP_UPDATE_CHANNEL } from '../src/protocol.mjs';
 
 const { Arch, Platform, build } = builder;
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(desktopDir, '..');
-const { version } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
-const { productName } = JSON.parse(fs.readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
+const { productName, version } = JSON.parse(fs.readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
 
 if (!fs.existsSync(path.join(desktopDir, 'stage', 'runtime', 'app', 'server.js'))) {
   console.error('[package] desktop/stage/runtime is missing: run `pnpm run stage` first.');
@@ -37,7 +35,7 @@ if (currentTree && stagedTree !== currentTree) {
 }
 
 const config = {
-  appId: 'dev.richardr.openreader',
+  appId: DESKTOP_APP_ID,
   productName,
   copyright: 'Copyright © Richard R',
   extraMetadata: { version },
@@ -58,10 +56,8 @@ const config = {
   // Connected-app approval links from the system browser (src/handoff.mjs).
   protocols: [{ name: 'OpenReader Desktop', schemes: [DESKTOP_PROTOCOL] }],
   // Bakes app-update.yml into the app and writes the feed beside the installers.
-  publish: { provider: 'github', owner: 'richardr1126', repo: 'openreader', releaseType: 'release' },
+  publish: { provider: 'github', owner: 'richardr1126', repo: 'openreader', releaseType: 'release', channel: DESKTOP_UPDATE_CHANNEL },
   mac: {
-    appId: MAC_DESKTOP_BUNDLE_ID,
-    sign: signDesktopMac,
     target: ['dmg', 'zip'],
     category: 'public.app-category.productivity',
     minimumSystemVersion: '12.0',
