@@ -28,6 +28,11 @@ on:
         type: boolean
         default: false
 
+      rehearse_5_7:
+        description: Build the 5.7.0 extension version without publishing a release
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -37,6 +42,7 @@ concurrency:
 
 env:
   RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+  OPENREADER_EXTENSION_REHEARSAL_VERSION: ${{ github.event_name == 'workflow_dispatch' && !inputs.release_tag && inputs.rehearse_5_7 && '5.7.0' || '' }}
   SIGN_SAFARI: ${{ (github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.release_tag || inputs.sign_safari))) && 'true' || '' }}
 
 jobs:
