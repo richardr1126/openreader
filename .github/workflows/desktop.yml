@@ -52,6 +52,16 @@ on:
         type: string
         default: ''
 
+      cutover_release_phase:
+        description: Stage or promote the verified consolidated release (main only)
+        type: choice
+        options: [none, draft, promote]
+        default: none
+      signed_extension_run:
+        description: Signed no-publish Chrome and Safari artifact run for the final main commit
+        type: string
+        default: ''
+
 permissions:
   contents: read
 
@@ -301,7 +311,7 @@ jobs:
   publish:
     name: Attach to release
     needs: package
-    if: ${{ always() && ((needs.package.result == 'success' && (github.event.release.tag_name || inputs.release_tag)) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'desktop/5.7.0-cutover' && inputs.validate_cutover_assets_run && inputs.cutover_package_sha && !inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.release_tag && !inputs.sign)) }}
+    if: ${{ always() && ((needs.package.result == 'success' && (github.event.release.tag_name || inputs.release_tag)) || (github.event_name == 'workflow_dispatch' && (github.ref_name == 'desktop/5.7.0-cutover' || github.ref == 'refs/heads/main') && inputs.validate_cutover_assets_run && inputs.cutover_package_sha && !inputs.cutover_artifact_run && !inputs.next_update_baseline_run && !inputs.release_tag && !inputs.sign)) }}
     runs-on: ubuntu-24.04
     environment: Release
     permissions:
@@ -328,7 +338,7 @@ jobs:
           set -euo pipefail
           [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$BUILD_SHA" =~ ^[0-9a-f]{40}$ ]]
           gh run view "$BUILD_RUN" --json headSha,headBranch,conclusion |
-            jq -e --arg sha "$BUILD_SHA" '.headSha == $sha and .headBranch == "desktop/5.7.0-cutover" and .conclusion == "success"'
+            jq -e --arg sha "$BUILD_SHA" --arg branch "$GITHUB_REF_NAME" '.headSha == $sha and .headBranch == $branch and .conclusion == "success"'
           gh run download "$BUILD_RUN" --pattern 'openreader-desktop-*' -D artifacts
           gh release download desktop-v5.6.1 --pattern 'latest*.yml' --pattern 'OpenReader-Desktop-5.6.1-*' -D legacy
       - name: Collect installers and update feeds
@@ -354,6 +364,14 @@ jobs:
         run: |
           cp feeds/*.yml installers/
           bash desktop/scripts/prepare-cutover-assets.sh legacy installers staged
+      - name: Stage or promote exact rehearsed 5.7.0 assets
+        if: inputs.validate_cutover_assets_run && (inputs.cutover_release_phase == 'draft' || inputs.cutover_release_phase == 'promote')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PHASE: ${{ inputs.cutover_release_phase }}
+          EXTENSION_RUN: ${{ inputs.signed_extension_run }}
+          BUILD_SHA: ${{ inputs.cutover_package_sha }}
+        run: bash desktop/scripts/publish-rehearsed-cutover.sh staged
       # Don't make a release current until the compatible legacy files have
       # also been validated. The three-platform cutover rehearsal must happen
       # before wiring these artifacts into production publishing.
