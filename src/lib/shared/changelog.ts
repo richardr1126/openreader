@@ -20,6 +20,16 @@ export interface ChangelogManifestEntry {
   browser_extensions?: BrowserExtensionInstaller[];
 }
 
+export function desktopVersionFromTag(tag: string): string | null {
+  return /^(?:desktop-)?v(\d+\.\d+\.\d+)$/.exec(tag)?.[1] ?? null;
+}
+
+export function desktopInstallersForTag(tag: string, installers: DesktopInstaller[]): DesktopInstaller[] {
+  const version = desktopVersionFromTag(tag);
+  const prefix = `OpenReader-Desktop-${version}-`;
+  return version ? installers.filter((asset) => asset.name.startsWith(prefix)) : [];
+}
+
 export interface BrowserExtensionInstaller {
   browser: 'safari' | 'chrome';
   url: string;

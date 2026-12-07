@@ -38,8 +38,12 @@ const PLATFORM_BY_EXT: Record<string, string> = {
   deb: 'linux',
 };
 
-function desktopInstallers(assets: GitHubRelease['assets']) {
+function desktopInstallers(assets: GitHubRelease['assets'], tag: string) {
+  const version = /^(?:desktop-)?v(\d+\.\d+\.\d+)$/.exec(tag)?.[1];
+  if (!version) return [];
   return assets.flatMap((asset) => {
+    // A cutover release also hosts the previous updater’s packages.
+    if (!asset.name.startsWith(`OpenReader-Desktop-${version}-`)) return [];
     const extension = INSTALLER.exec(asset.name)?.[1];
     if (!extension) return [];
     return {
@@ -107,7 +111,7 @@ export async function getManifest() {
     releases: releases.map(({ summary, path, assets }) => ({
       ...summary,
       body_path: path,
-      desktop_installers: desktopInstallers(assets),
+      desktop_installers: desktopInstallers(assets, summary.tag_name),
       browser_extensions: browserExtensions(assets),
     })),
   };
