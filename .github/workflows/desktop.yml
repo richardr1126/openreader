@@ -99,6 +99,11 @@ jobs:
         run: pnpm --dir desktop run stage
       - name: Smoke test
         run: pnpm --dir desktop smoke
+      - name: Verify macOS migration helper
+        if: runner.os == 'macOS'
+        run: |
+          xcrun swiftc -typecheck desktop/migration/Migrate.swift
+          node --test desktop/migration/migration-ready.test.mjs
       - name: Package
         if: env.SIGN_MAC == '' || runner.os != 'macOS'
         run: pnpm --dir desktop package
@@ -106,6 +111,7 @@ jobs:
         if: env.SIGN_MAC != '' && runner.os == 'macOS'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: true
+          OPENREADER_BUILD_MAC_MIGRATION: 'true'
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
@@ -139,6 +145,14 @@ jobs:
           codesign --verify --strict --test-requirement '=identifier "dev.richardr.openreader"' "$app"
           spctl --assess --type execute -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
           grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt"
+          # Old clients can only install the old-ID wrapper; new-ID clients
+          # must never see that wrapper advertised as their next update.
+          grep -q 'OpenReader-Desktop-Mac-Compatibility-' desktop/dist/latest-mac.yml
+          test -s desktop/dist/latest-desktop-mac.yml
+          if grep -q 'OpenReader-Desktop-Mac-Compatibility-' desktop/dist/latest-desktop-mac.yml; then
+            echo "::error::A modern Mac feed points to a legacy migration package"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: openreader-desktop-${{ matrix.os }}
@@ -174,7 +188,7 @@ jobs:
           find artifacts -type f ! -name 'latest*.yml' -exec mv -t installers {} +
           # Windows x64 and arm64 each write latest.yml. electron-updater installs
           # the listed file whose name has its arch, so one feed lists both.
-          for feed in latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml; do
+          for feed in latest.yml latest-mac.yml latest-desktop-mac.yml latest-linux.yml latest-linux-arm64.yml; do
             sources=(artifacts/*/"$feed")
             [ -f "${sources[0]}" ] || { echo "::error::No $feed was built"; exit 1; }
             yq eval-all '. as $item ireduce ({}; . *+ $item)' "${sources[@]}" > "feeds/$feed"

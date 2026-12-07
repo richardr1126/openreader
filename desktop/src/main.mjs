@@ -13,6 +13,7 @@ import { buildMenu } from './menu.mjs';
 import { DOCUMENT_EXTENSIONS, DocumentInbox, documentPathsInArgv } from './open-documents.mjs';
 import { exchangeLaunchToken, startRuntime } from './runtime.mjs';
 import { createUpdates } from './updates.mjs';
+import { acknowledgeMacMigration } from './migration-ready.mjs';
 
 const srcDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -362,7 +363,13 @@ async function launch() {
     fail('OpenReader Desktop could not start.', error);
     return;
   }
-  if (mainWindow) await mainWindow.loadURL(`${runtime.baseUrl}${takeStartPath()}`);
+  if (mainWindow) {
+    await mainWindow.loadURL(`${runtime.baseUrl}${takeStartPath()}`);
+    if (process.platform === 'darwin' && app.isPackaged) {
+      // Electron's executable is <bundle>/Contents/MacOS/<binary>.
+      acknowledgeMacMigration(path.resolve(app.getPath('exe'), '../../..'));
+    }
+  }
   updates.start();
 }
 

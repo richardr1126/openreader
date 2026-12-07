@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import builder from 'electron-builder';
 import { sourceTreeId } from './source-tree.mjs';
 import { DESKTOP_PROTOCOL } from '../src/protocol.mjs';
-import { MAC_DESKTOP_BUNDLE_ID, signDesktopMac } from './mac-sign.mjs';
+import { MAC_DESKTOP_BUNDLE_ID, desktopSigningIdentity, signDesktopMac } from './mac-sign.mjs';
+import { MODERN_MAC_UPDATE_CHANNEL, packageLegacyMacUpdate } from './mac-migration-package.mjs';
 
 const { Arch, Platform, build } = builder;
 
@@ -36,6 +37,8 @@ if (currentTree && stagedTree !== currentTree) {
   process.exit(1);
 }
 
+const githubPublish = { provider: 'github', owner: 'richardr1126', repo: 'openreader', releaseType: 'release' };
+const legacyMacFeeds = [];
 const config = {
   appId: 'dev.richardr.openreader',
   productName,
@@ -58,10 +61,16 @@ const config = {
   // Connected-app approval links from the system browser (src/handoff.mjs).
   protocols: [{ name: 'OpenReader Desktop', schemes: [DESKTOP_PROTOCOL] }],
   // Bakes app-update.yml into the app and writes the feed beside the installers.
-  publish: { provider: 'github', owner: 'richardr1126', repo: 'openreader', releaseType: 'release' },
+  publish: githubPublish,
+  async afterSign(context) {
+    if (context.electronPlatformName !== 'darwin' || process.env.OPENREADER_BUILD_MAC_MIGRATION !== 'true') return;
+    const app = path.join(context.appOutDir, `${productName}.app`);
+    legacyMacFeeds.push(await packageLegacyMacUpdate(context, desktopSigningIdentity(app)));
+  },
   mac: {
     appId: MAC_DESKTOP_BUNDLE_ID,
     sign: signDesktopMac,
+    publish: { ...githubPublish, channel: MODERN_MAC_UPDATE_CHANNEL },
     target: ['dmg', 'zip'],
     category: 'public.app-category.productivity',
     minimumSystemVersion: '12.0',
@@ -89,3 +98,8 @@ await build({
   // CI attaches installers to the release itself (.github/workflows/desktop.yml).
   publish: 'never',
 });
+
+if (process.platform === 'darwin' && process.env.OPENREADER_BUILD_MAC_MIGRATION === 'true') {
+  if (legacyMacFeeds.length !== 1) throw new Error('Expected exactly one legacy Mac update feed.');
+  fs.writeFileSync(path.join(desktopDir, 'dist', 'latest-mac.yml'), JSON.stringify(legacyMacFeeds[0]) + '\n');
+}

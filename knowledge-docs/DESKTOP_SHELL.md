@@ -254,6 +254,21 @@ environment: electron-builder signs with `MAC_CERTS` (a base64 Developer ID
 Application `.p12`) and `MAC_CERTS_PASSWORD`, then notarizes and staples with
 the App Store Connect API key (`APPLE_API_KEY_P8`, the base64 `.p8`;
 `APPLE_API_KEY_ID`; `APPLE_API_ISSUER`), and the job requires `spctl` to report a notarized Developer ID app.
+On macOS, the existing `latest-mac.yml` serves a signed compatibility ZIP
+for installs with the old bundle identifier. Squirrel matches the identifier
+before code-signature validation, so it installs and relaunches an old-ID
+launcher first. The launcher validates the Developer ID signature and new
+bundle identity of the enclosed Desktop app, swaps it into the same location,
+and waits for the app to report that its library page opened. It never moves
+library data. On a launch failure it restores the launcher when it can do so
+without replacing a running app. This is a retryable migration, not an automatic
+downgrade of a potentially migrated library.
+
+New-ID Mac builds use `latest-desktop-mac.yml` and receive the standard Desktop
+ZIP. Continue producing the legacy ZIP and feed so people who skipped releases
+can still update directly. The public Mac DMG stays a normal new-ID app and
+Windows and Linux keep their existing package and update metadata.
+
 A final job attaches every installer to the release, then the update feeds, so
 an installed app never reads a feed naming a file not yet uploaded. Windows x64
 and arm64 each build their own `latest.yml`; the job merges them with `yq` into

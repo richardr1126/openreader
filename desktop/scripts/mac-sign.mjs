@@ -19,6 +19,12 @@ export function desktopSigningOptions(options) {
   };
 }
 
+const signingByApp = new Map();
+
+export function desktopSigningIdentity(app) {
+  return signingByApp.get(path.resolve(app));
+}
+
 export async function signDesktopMac(options) {
   // Use electron-builder's pinned signer and its normal retry, verification,
   // entitlements, certificate and keychain; only customize the outer ID.
@@ -26,4 +32,5 @@ export async function signDesktopMac(options) {
   const builderRequire = createRequire(require.resolve('electron-builder'));
   const { sign } = builderRequire('app-builder-lib/out/codeSign/macCodeSign');
   await sign(desktopSigningOptions(options));
+  signingByApp.set(path.resolve(options.app), { identity: options.identity, keychain: options.keychain });
 }
