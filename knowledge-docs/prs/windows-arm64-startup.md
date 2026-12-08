@@ -1,7 +1,7 @@
 # Windows ARM64 Desktop startup
 
 - Issue: [#290](https://github.com/richardr1126/openreader/issues/290).
-- Planned branch: `windows-arm64-startup`. Investigation only; no fix has been verified on the affected machine.
+- Investigation branch: `windows-arm64-startup-investigation`. No fix has been verified on the affected machine.
 
 ## What we know
 
@@ -11,7 +11,25 @@
 
 ## Plan
 
-1. Reproduce with the public signed 5.7.0 build on Windows ARM64, using disposable clean and existing-library profiles. Compare cold launch, a second launch after quitting, and a retry after a failed startup. Keep the current Windows x64 path as a control.
+1. Reproduce with the public 5.6.0 and 5.7.0 installers on Windows ARM64, using disposable clean and existing-library profiles. Compare first launch, a second launch after quitting, and a retry after a failed startup. Keep native x64 as a control.
 2. Measure each interval separately: process start, embedded worker listening and ready, local web server ready, owner sign-in, initial renderer navigation, and window visible. Collect the runtime logs for both a fast and a slow run. Do not infer a slow worker from a late window.
 3. Check whether the Windows timeout path leaves worker or service children running after the parent exits. Treat that as a separate candidate defect until a trace connects it to the reported launch. Fix the measured bottleneck or cleanup failure; don't raise the timeout merely to hide it. Consider visible startup feedback if a measured step can legitimately take time.
-4. Verify the targeted fix on a signed Windows ARM64 package with an existing library, and confirm a normal launch and retry on Windows x64. If the affected machine is unavailable, document what was and wasn't reproduced. Fold the durable findings into the Desktop knowledge docs before merging and remove this plan.
+4. Verify the targeted fix on a packaged Windows ARM64 build with an existing library, and confirm a normal launch and retry on Windows x64. If the affected machine is unavailable, document what was and wasn't reproduced. Fold the durable findings into the Desktop knowledge docs before merging and remove this plan.
+
+## What can block startup
+
+- Bootstrap finishes migrations and starts storage and NATS, spawns the worker, and waits for an HTTP 200 from `/health/ready` before spawning Next. That endpoint advertises NATS connectivity but responds 200 even when disconnected. Worker spawn-to-listen and listen-to-readiness must be timed separately.
+- The worker awaits its **initial** policy fetch before listening, even though the embedded web broker cannot yet be listening. The request has a 5-second default timeout and falls back to conservative limits. This is a bounded startup dependency, not evidence that it consumed 5 seconds or caused the 90-second worker timeout.
+- The repeated **refresh** warning in the successful attempt follows listener startup. Both scheduled refresh and worker-loop hookup run outside the HTTP readiness gate: the latter is triggered by a fire-and-forget NATS connection, though that background connection does await policy fetch before starting consumers. NATS also runs periodic reconciliation without gating that HTTP endpoint. These warnings can point to workload contention or slow web startup; they do not directly block the shell's startup checks. The Ready endpoint should not be redefined to wait for the web broker, which would make an embedded startup dependency cycle.
+- The shell has a 120-second wait for `GET /api/auth/ok`. After that it separately awaits the owner session exchange and cookie installation, navigates to the library, and shows the window at the first renderer paint. A 120-second window appearance is not itself a 120-second shell timeout. Do not infer a phase from that coincidence.
+- The reporter's two minute successful launch has about **91–104 seconds after worker listening** that the supplied log summary cannot attribute. The first failed attempt is a separate worker-not-ready case. The old shell timeout cleanup observation is not evidence for either without a process or port trace.
+
+## Disposable Windows baseline
+
+Use a fresh GitHub-hosted VM per version/architecture cell, with no credentials besides read-only checkout; do not dispatch the release workflow. Use native `windows-11-arm` for ARM64 and `windows-2025` for x64. Existing Desktop CI smoke verifies the staged runtime, not an installed user-visible window.
+
+1. Set up Node 26 and verify interactivity (`UserInteractive` and nonzero session ID). Download **only** `OpenReader-Desktop-<version>-<arch>.exe` from the exact public `v5.6.0` or `v5.7.0` release. Compare its SHA-256 with the GitHub asset digest and record it; do not use a latest URL. Run the verified installer silently (`/S`) in that fresh VM and locate its installed `OpenReader Desktop.exe` under `%LOCALAPPDATA%\Programs` (resolve the exact path, not an arbitrary first match).
+2. Run `pwsh -NoProfile -File desktop/scripts/investigation/windows-startup.ps1 -Exe $exe -Version 5.6.0 -Architecture Arm64 -Output "$env:RUNNER_TEMP\startup.json" -SeedLibrary`, substituting version and architecture. The script refuses an existing profile or noninteractive runner, disables only automatic updates in the new disposable profile, and records timestamps without recording token/cookie values or raw log output. The synthetic import is checked against the disposable SQLite database. Upload the emitted summary even on failure; **no raw runtime log, Electron profile, database, or binary upload**.
+3. Repeat on independent new VMs to get genuine process-first samples; also keep the within-VM second launch. `seeded-first` means the first measured start after the seed/import process exited, **not** cold OS cache. Account for within-VM caching and VM-vs-Snapdragon/Defender differences. A VM that refuses interactive windows is an unverified window leg, not a passed test. Its clean warm launches cannot invalidate the reporter's measurements.
+4. If baseline measurements identify a large gap, build a temporary trace-only package at the corresponding release source (no publication). Log event names and relative times only: shell starts runtime; web health succeeds; owner exchange starts and cookies installed; navigation starts; first paint/window shows. The public package's external probe times the OS window and observes the worker/Next log milestones, **not** the exact owner-session or health-probe transitions. Shell fetch uses Node, not Electron Chromium networking, so Electron net-log is not a reliable way to time the owner request and must not be uploaded. Compare trace-only and public runs to see whether the added tracing perturbs startup before using those boundaries as evidence.
+5. If testing whether policy refresh causes a downstream delay, compare no-work traces and a fixed synthetic library with the same version, profile warmth and architecture. First observe whether the delay is prior to worker listen, between worker readiness and Next, in owner session, or in renderer navigation; don't change timeouts, queue policy or NATS solely to make the warnings disappear.
