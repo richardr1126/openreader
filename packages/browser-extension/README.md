@@ -33,7 +33,7 @@ the Desktop library; browser playback still uses the Public API, not MCP.
 
 ## Beta rollout
 
-The **Browser Extension** workflow follows Desktop's release trigger. A GitHub release builds from its exact tag, uses that app version in both packages, and attaches `OpenReader-Chrome.zip` and `OpenReader-Safari.dmg`. The docs site's cached release feed discovers those assets for the landing page, `/extension`, and the in-app banner. The links may take time to appear as the caches refresh. A merge alone does not publish anything.
+The **Browser Extension** workflow follows Desktop's release trigger. A GitHub release builds from its exact tag and attaches `OpenReader-Chrome-<version>.zip` and `OpenReader-Safari-<version>.dmg` after verifying both packages carry that version. The docs site's cached release feed discovers those assets for the landing page, `/extension`, and the in-app banner. Existing unversioned downloads remain supported. The links may take time to appear as the caches refresh. A merge alone does not publish anything.
 
 - **Rehearse without publishing:** manually run **Browser Extension** on `main`, leave `release_tag` blank, and set `sign_safari` if you need a real notarized DMG. The workflow leaves downloads as Actions artifacts. Clean-install both before publishing the first beta.
 - **Recover a failed release build:** rerun it or dispatch on `main` with that exact existing published tag. The workflow validates that the tag matches the tagged root package version before signing and requires both build artifacts before upload.

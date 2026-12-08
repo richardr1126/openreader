@@ -49,9 +49,11 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
   for (const browser of ['safari', 'chrome'] as const) {
     for (const release of releases) {
       const entries = Array.isArray(release.browser_extensions) ? release.browser_extensions : [];
-      const file = browser === 'safari' ? 'OpenReader-Safari.dmg' : 'OpenReader-Chrome.zip';
-      const asset = entries.find((entry) => entry?.browser === browser &&
-        typeof entry.url === 'string' && entry.url === `${LINKS.releases}/download/${encodeURIComponent(release.tag_name)}/${file}`);
+      const version = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(release.tag_name)?.[1];
+      const [stem, suffix] = browser === 'safari' ? ['OpenReader-Safari', '.dmg'] : ['OpenReader-Chrome', '.zip'];
+      const prefix = `${LINKS.releases}/download/${encodeURIComponent(release.tag_name)}/`;
+      const find = (file: string) => entries.find((entry) => entry?.browser === browser && entry.url === prefix + file);
+      const asset = (version ? find(`${stem}-${version}${suffix}`) : undefined) ?? find(`${stem}${suffix}`);
       if (!asset) continue;
       browserExtensions.push({ browser, url: asset.url, version: release.tag_name.replace(/^v/, '') });
       break;

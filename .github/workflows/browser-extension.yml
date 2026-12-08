@@ -61,23 +61,33 @@ jobs:
       - run: pnpm --filter @openreader/browser-extension test
       - run: node packages/browser-extension/scripts/build.mjs chrome
       - name: Package the unpacked build
+        id: package
         working-directory: packages/browser-extension/dist/chrome
+        shell: bash
         run: |
-          zip -q -r ../OpenReader-Chrome.zip .
-          unzip -tq ../OpenReader-Chrome.zip
+          set -euo pipefail
+          version=$(node -p "require('./manifest.json').version")
+          expected=$(node --input-type=module -e "import { extensionBuildVersion } from '../../scripts/version.mjs'; console.log(extensionBuildVersion())")
+          test "$version" = "$expected"
+          file="OpenReader-Chrome-${version}.zip"
+          zip -q -r "../$file" .
+          unzip -tq "../$file"
+          echo "filename=$file" >> "$GITHUB_OUTPUT"
       - run: pnpm exec playwright install --with-deps chromium
       - name: Load and smoke-test the packaged ZIP
         shell: bash
+        env:
+          PACKAGE_FILE: ${{ steps.package.outputs.filename }}
         run: |
           set -euo pipefail
           unpacked=$(mktemp -d "$RUNNER_TEMP/openreader-chrome.XXXXXX")
           trap 'rm -rf "$unpacked"' EXIT
-          unzip -q packages/browser-extension/dist/OpenReader-Chrome.zip -d "$unpacked"
+          unzip -q "packages/browser-extension/dist/$PACKAGE_FILE" -d "$unpacked"
           pnpm --filter @openreader/browser-extension test:browser "$unpacked"
           pnpm --filter @openreader/browser-extension test:desktop "$unpacked"
       - uses: actions/upload-artifact@v7
         with:
-          path: packages/browser-extension/dist/OpenReader-Chrome.zip
+          path: packages/browser-extension/dist/${{ steps.package.outputs.filename }}
           name: OpenReader-Chrome
           if-no-files-found: error
 
@@ -103,6 +113,7 @@ jobs:
       - if: env.SIGN_SAFARI != 'true'
         run: pnpm --filter @openreader/browser-extension safari:build
       - name: Sign and notarize the Safari distribution
+        id: package
         if: env.SIGN_SAFARI == 'true'
         env:
           MAC_CERTS: ${{ secrets.MAC_CERTS }}
@@ -144,6 +155,10 @@ jobs:
           # Developer ID notarization requires a secure timestamp on both targets.
           extension=("$app"/Contents/PlugIns/*.appex)
           test "${#extension[@]}" -eq 1
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+          expected=$(node --input-type=module -e "import { extensionBuildVersion } from './packages/browser-extension/scripts/version.mjs'; console.log(extensionBuildVersion())")
+          test "$version" = "$expected"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "${extension[0]}/Contents/Info.plist")" = "$version"
           for bundle in "$app" "${extension[0]}"; do
             codesign --display --verbose=4 "$bundle" 2>&1 | grep '^Timestamp='
             entitlements=$(codesign --display --entitlements - "$bundle")
@@ -185,7 +200,8 @@ jobs:
           mkdir -p "$temporary/dmg"
           ditto "$app" "$temporary/dmg/OpenReader for Safari.app"
           ln -s /Applications "$temporary/dmg/Applications"
-          dmg="$GITHUB_WORKSPACE/packages/browser-extension/dist/OpenReader-Safari.dmg"
+          file="OpenReader-Safari-${version}.dmg"
+          dmg="$GITHUB_WORKSPACE/packages/browser-extension/dist/$file"
           test -f "$temporary/dmg/OpenReader for Safari.app/Contents/Info.plist"
           diskutil image create from --format UDZO --volumeName 'OpenReader for Safari' "$temporary/dmg" "$dmg"
           test -s "$dmg"
@@ -193,10 +209,11 @@ jobs:
           notarize "$dmg"
           xcrun stapler staple "$dmg"
           xcrun stapler validate "$dmg"
+          echo "filename=$file" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         if: env.SIGN_SAFARI == 'true'
         with:
-          path: packages/browser-extension/dist/OpenReader-Safari.dmg
+          path: packages/browser-extension/dist/${{ steps.package.outputs.filename }}
           name: OpenReader-Safari
           if-no-files-found: error
 
@@ -223,11 +240,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$RELEASE_TAG"
-          test -s release-assets/OpenReader-Chrome.zip
-          test -s release-assets/OpenReader-Safari.dmg
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::The release must have a vX.Y.Z tag."
+            exit 1
+          fi
+          version=${RELEASE_TAG#v}
+          chrome="release-assets/OpenReader-Chrome-${version}.zip"
+          safari="release-assets/OpenReader-Safari-${version}.dmg"
+          test -s "$chrome"
+          test -s "$safari"
           if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" != false ]; then
             echo "::error::The target must be an existing published release."
             exit 1
           fi
-          gh release upload "$RELEASE_TAG" release-assets/OpenReader-Chrome.zip release-assets/OpenReader-Safari.dmg --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$RELEASE_TAG" "$chrome" "$safari" --clobber --repo "$GITHUB_REPOSITORY"
