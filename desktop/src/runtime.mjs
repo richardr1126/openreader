@@ -134,8 +134,8 @@ function openLog(logDir) {
   return { file, fd: fs.openSync(file, 'a') };
 }
 
-async function waitUntilReady(url, child) {
-  const deadline = Date.now() + READY_TIMEOUT_MS;
+async function waitUntilReady(url, child, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (child.exitCode !== null || child.signalCode !== null) {
       throw new Error('OpenReader stopped while starting.');
@@ -155,7 +155,7 @@ async function waitUntilReady(url, child) {
  * Starts the runtime staged at `root` and resolves once the app answers. `onExit`
  * is called if the runtime stops by itself afterwards.
  */
-export async function startRuntime({ root, dataDir, logDir, onExit }) {
+export async function startRuntime({ root, dataDir, logDir, onExit }, { readyTimeoutMs = READY_TIMEOUT_MS } = {}) {
   const node = path.join(root, 'node', exe('node'));
   if (!fs.existsSync(node)) {
     throw new Error(`The OpenReader runtime is missing (${root}). Run \`pnpm run stage\` first.`);
@@ -238,14 +238,32 @@ export async function startRuntime({ root, dataDir, logDir, onExit }) {
       resolve();
       if (!stopping) onExit({ code, signal, logFile: log.file });
     });
+    child.on('error', () => {
+      // A failed spawn has no process to await. Other errors, such as an IPC
+      // disconnect race, do not prove that bootstrap has exited.
+      if (!child.pid) resolve();
+    });
   });
-  child.once('error', () => {});
+
+  async function stop() {
+    if (stopping) return exited;
+    stopping = true;
+    if (child.exitCode !== null || child.signalCode !== null) return exited;
+    // Disconnect first so bootstrap can stop its services. On Windows even
+    // SIGTERM kills the supervisor immediately rather than running handlers.
+    if (child.connected) child.disconnect();
+    const timer = setTimeout(() => child.kill('SIGKILL'), STOP_TIMEOUT_MS);
+    try {
+      await exited;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   try {
-    await waitUntilReady(`${baseUrl}/api/auth/ok`, child);
+    await waitUntilReady(`${baseUrl}/api/auth/ok`, child, readyTimeoutMs);
   } catch (error) {
-    stopping = true;
-    child.kill();
+    await stop();
     error.logFile = log.file;
     throw error;
   }
@@ -254,15 +272,7 @@ export async function startRuntime({ root, dataDir, logDir, onExit }) {
     baseUrl,
     launchToken,
     logFile: log.file,
-    async stop() {
-      if (stopping) return exited;
-      stopping = true;
-      if (child.exitCode !== null || child.signalCode !== null) return exited;
-      if (child.connected) child.disconnect();
-      const timer = setTimeout(() => child.kill('SIGKILL'), STOP_TIMEOUT_MS);
-      await exited;
-      clearTimeout(timer);
-    },
+    stop,
   };
 }
 

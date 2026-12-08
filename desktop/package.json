@@ -14,7 +14,7 @@
     "stage": "node scripts/stage.mjs",
     "start": "electron .",
     "package": "node scripts/package.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node --test scripts/runtime-startup.test.mjs && node scripts/smoke.mjs"
   },
   "devDependencies": {
     "electron": "45.3.2",

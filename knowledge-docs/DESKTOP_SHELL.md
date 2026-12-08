@@ -103,7 +103,9 @@ import, so the smoke test runs the shell's own startup and sign-in code.
   is the `AuthLoader` loading overlay. A startup failure shows an error box with
   the log path instead.
 - **Stopping.** The shell owns an IPC channel to bootstrap and disconnects it on
-  quit; bootstrap treats that as SIGTERM and stops every service (this works on
+  quit or when the shell's startup deadline is exceeded. It waits for bootstrap
+  to exit before reporting the startup timeout, so a retry doesn't race service
+  shutdown. Bootstrap treats disconnect as SIGTERM and stops every service (this works on
   Windows, where there are no signals, and the channel also closes if the shell
   dies). The shell kills bootstrap after 15 seconds if it has not exited. If the
   runtime stops by itself, the shell shows the log path and quits.
