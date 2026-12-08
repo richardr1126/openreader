@@ -12,7 +12,7 @@ test(`${providerType} personal voices require sample permission and persist thro
   const admin = await signInAdmin(playwright);
   const providerName = `Cloning ${providerType} ${testInfo.project.name}`;
   const provider = await admin.createProvider({ slug: `cloning-${providerType}-${testInfo.project.name}`,
-    displayName: providerName, providerType, defaultModel: providerType === 'fish-audio' ? 's2.1-pro-free' : 'fish-audio/s2.1-pro-free:free', apiKey: 'cloning-test-placeholder' });
+    displayName: providerName, providerType, defaultModel: providerType === 'fish-audio' ? 's3-pro-free' : 'fish-audio/s2.1-pro-free:free', apiKey: 'cloning-test-placeholder' });
   try {
     if (providerType === 'fish-audio') {
       // Legacy/inherited drafts can carry a model from the previous provider.
@@ -29,9 +29,9 @@ test(`${providerType} personal voices require sample permission and persist thro
       });
       await page.goto('/app/settings?section=api');
       const response = await capability;
-      expect(new URL(response.url()).searchParams.get('model')).toBe('s2.1-pro-free');
+      expect(new URL(response.url()).searchParams.get('model')).toBe('s3-pro-free');
       expect((await response.json()).supportsCloning).toBe(true);
-      await expect(page.getByRole('button', { name: 'Model', exact: true })).toContainText('S2.1 Pro Free');
+      await expect(page.getByRole('button', { name: 'Model', exact: true })).toContainText('S3 Pro Free');
       await expect(page.getByText('Voice cloning is unavailable for this model.', { exact: true })).toHaveCount(0);
     } else {
       await page.goto('/app/settings?section=api');
