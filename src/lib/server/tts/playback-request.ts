@@ -3,6 +3,7 @@ import { normalizeVoiceCustomization } from '@openreader/tts/voice-customization
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
 import { isTtsProviderType } from '@openreader/tts/provider-catalog';
 import { normalizeLanguageTag } from '@openreader/tts/language';
+import { normalizeTtsCredentialProviderRef } from '@openreader/tts/credential-broker';
 import { defaultModelForProviderType } from '@openreader/tts/provider-policy';
 import { resolveTtsProvider } from '@/lib/server/admin/resolve-credentials';
 import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
@@ -187,7 +188,7 @@ export function parseTtsPlaybackRequestBody(value: unknown): ParsedTtsPlaybackRe
  */
 export async function resolveBlankFishModel(parsed: ParsedTtsPlaybackRequestBody): Promise<ParsedTtsPlaybackRequestBody> {
   if (parsed.settings.ttsModel.trim()) return parsed;
-  const provider = await resolveTtsProvider({ providerHeader: parsed.settings.providerRef.trim() });
+  const provider = await resolveTtsProvider({ providerHeader: normalizeTtsCredentialProviderRef(parsed.settings.providerRef) });
   if (provider?.providerType !== 'fish-audio') return parsed;
   const ttsModel = provider.defaultModel?.trim() || defaultModelForProviderType('fish-audio');
   return { ...parsed, settings: { ...parsed.settings, ttsModel } };

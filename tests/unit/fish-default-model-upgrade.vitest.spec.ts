@@ -19,7 +19,7 @@ import { resolveDocumentStorageScope } from '@/lib/server/tts/storage-scope';
 
 const body = (ttsModel: string, providerType = 'fish-audio') => ({
   documentId: 'doc-1',
-  settings: { providerRef: 'my-provider', providerType, ttsModel, voice: 'default', nativeSpeed: 1 },
+  settings: { providerRef: 'My-Provider', providerType, ttsModel, voice: 'default', nativeSpeed: 1 },
 });
 const cacheKey = async (ttsModel: string, providerType?: string) => {
   const resolved = await resolveDocumentStorageScope(new NextRequest('http://localhost', {
@@ -58,6 +58,7 @@ describe('Fish Audio default model upgrade', () => {
   test('names audio by the resolved model when a Fish request has none', async () => {
     mocks.provider.mockResolvedValue({ providerType: 'fish-audio', defaultModel: 's2.1-pro-free' });
     expect(await cacheKey(' ')).toBe(await sentKey('s2.1-pro-free'));
+    expect(mocks.provider).toHaveBeenLastCalledWith('my-provider');
     mocks.provider.mockResolvedValue({ providerType: 'fish-audio', defaultModel: null });
     expect(await cacheKey('')).toBe(await sentKey('s3-pro-free'));
     expect(await cacheKey('')).not.toBe(await sentKey(''));
