@@ -87,8 +87,15 @@ assets exist. The library waits for availability before choosing an eligible
 extension banner or falling back to the iOS banner; each is dismissible.
 
 The Browser Extension workflow packages unsigned PR builds. A published
-release builds from its exact tag and attaches `OpenReader-Chrome.zip` and
-`OpenReader-Safari.dmg`. Fumadocs discovers them on release-feed revalidation;
+release builds from its exact tag and attaches `OpenReader-Chrome-<version>.zip`
+and `OpenReader-Safari-<version>.dmg`. The versions in the packaged Chrome
+manifest and Safari bundles must match the build version and the release tag.
+The docs feed and website prefer a file matching the release tag, reject
+mismatched versioned files, and retain the original unversioned links for
+older releases. The extension page keeps the newest available download for each
+browser at the top. Its Past versions section groups the remaining downloads by
+release, newest first, and is hidden when there are no earlier downloads.
+Fumadocs discovers the assets on release-feed revalidation;
 merging alone does not publish downloads. Before the first beta is released,
 run the protected, no-publish signing rehearsal and clean-install both
 artifacts. [Package README](../packages/browser-extension/README.md) owns the

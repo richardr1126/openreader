@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { DownloadIcon } from '@/components/icons/Icons';
+import { formatReleaseDate } from '../desktop-downloads';
+import { LINKS } from '../links';
 import { getReleaseFeed } from '../release-feed';
 import { ExtensionOptions } from './ExtensionOptions';
 
@@ -10,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ExtensionPage() {
-  const { browserExtensions } = await getReleaseFeed();
+  const { browserExtensions, pastBrowserExtensionReleases } = await getReleaseFeed();
   return (
     <main id="main" className="lu-main lu-dl">
       <header className="lu-wrap lu-policy-head lu-extension-head">
@@ -33,6 +36,41 @@ export default async function ExtensionPage() {
           <Link href="/privacy" className="lu-btn lu-btn-glass lu-btn-sm">Privacy &amp; data</Link>
         </div>
       </section>
+      {pastBrowserExtensionReleases.length ? (
+        <section className="lu-wrap lu-dl-past" aria-labelledby="extension-past">
+          <header>
+            <h2 id="extension-past" className="lu-eyebrow">Past versions</h2>
+            <a href={LINKS.releases} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-glass lu-btn-sm">
+              All releases on GitHub
+            </a>
+          </header>
+          <ol>
+            {pastBrowserExtensionReleases.map((release) => (
+              <li key={release.tag}>
+                <details className="lu-dl-release lu-glass">
+                  <summary>
+                    <strong>{release.version}</strong>
+                    <span>{formatReleaseDate(release.publishedAt)}</span>
+                  </summary>
+                  <ul>
+                    {release.installers.map((installer) => (
+                      <li key={installer.browser}>
+                        <a href={installer.url} className="lu-dl-row">
+                          <span>{installer.browser === 'safari' ? 'Safari on Mac · .dmg' : 'Chrome · .zip'}</span>
+                          <DownloadIcon width={16} height={16} aria-hidden="true" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                  <a href={release.notesUrl} target="_blank" rel="noopener noreferrer" className="lu-dl-notes">
+                    Release notes
+                  </a>
+                </details>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
     </main>
   );
 }
