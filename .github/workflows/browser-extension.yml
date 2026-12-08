@@ -146,7 +146,18 @@ jobs:
           test "${#extension[@]}" -eq 1
           for bundle in "$app" "${extension[0]}"; do
             codesign --display --verbose=4 "$bundle" 2>&1 | grep '^Timestamp='
-            entitlements=$(codesign --display --entitlements - "$bundle" 2>&1)
+            entitlements=$(codesign --display --entitlements - "$bundle")
+            # macOS 27 prints a typed entitlement table. Match the sandbox
+            # Boolean itself, rather than merely checking that the key exists.
+            if ! printf '%s\n' "$entitlements" | awk '
+              /\[Key\] com\.apple\.security\.app-sandbox$/ {
+                getline; getline; if ($0 ~ /\[Bool\] true$/) found = 1
+              }
+              END { exit !found }
+            '; then
+              echo "::error::Safari requires the sandbox entitlement: $bundle"
+              exit 1
+            fi
             if [[ "$entitlements" == *com.apple.security.get-task-allow* ]]; then
               echo "::error::Release bundle requests the debug entitlement: $bundle"
               exit 1
