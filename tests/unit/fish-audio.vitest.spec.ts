@@ -18,9 +18,10 @@ describe('Fish Audio', () => {
   test('uses the free model explicitly and supports broker resolution', () => {
     expect(EXTERNAL_PROVIDER_ORDER).toEqual(['openrouter', 'fish-audio', 'openai', 'google-ai-studio', 'replicate', 'custom-openai']);
     expect(resolveProviderDefaults({ providerRef: 'fish-audio' })).toMatchObject({
-      providerType: 'fish-audio', defaultModel: 's2.1-pro-free', defaultVoice: FISH_AUDIO_VOICES[0].id,
+      providerType: 'fish-audio', defaultModel: 's3-pro-free', defaultVoice: FISH_AUDIO_VOICES[0].id,
     });
     expect(providerSupportsCustomModel('fish-audio')).toBe(false);
+    expect(resolveProviderModels('fish-audio').map(({ id }) => id)).toEqual(['s3-pro-free', 's3-pro', 's2.1-pro-free', 's2.1-pro', 's2-pro', 'drama-3']);
     for (const { id } of resolveProviderModels('fish-audio')) {
       expect(getDefaultVoices('fish-audio', id)).toEqual([...FISH_AUDIO_VOICES.map(({ id }) => id), 'default']);
     }
@@ -53,7 +54,7 @@ describe('Fish Audio', () => {
     });
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual({ text: 'default voice', format: 'mp3', prosody: { speed: 2 } });
-    expect((init.headers as Record<string, string>).model).toBe('s2.1-pro-free');
+    expect((init.headers as Record<string, string>).model).toBe('s3-pro-free');
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
@@ -73,7 +74,7 @@ describe('Fish Audio', () => {
     await expect(generateTTSBuffer({ ...request, text: 'retry request' }, undefined, { ttsUpstreamMaxRetries: 1 }))
       .resolves.toEqual(Buffer.from([4]));
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1][1].headers.model).toBe('s2.1-pro-free');
+    expect(fetchMock.mock.calls[1][1].headers.model).toBe('s3-pro-free');
   });
 
   test('propagates rate limits without exposing upstream text', async () => {

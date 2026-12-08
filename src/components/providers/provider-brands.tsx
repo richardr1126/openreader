@@ -20,7 +20,7 @@ export const PROVIDER_BRANDS: Record<TtsProviderId, ProviderBrand> = {
   openrouter: { name: 'OpenRouter', summary: 'Speech models from many providers with one API key', apiKeyUrl: 'https://openrouter.ai/settings/keys' },
   'fish-audio': {
     name: 'Fish Audio',
-    summary: 'S2.1 Pro, S2 Pro and Drama 3 with custom voice IDs',
+    summary: 'S3 Pro, S2.1 Pro, S2 Pro and Drama 3 with custom voice IDs',
     apiKeyUrl: 'https://fish.audio/app/api-keys',
   },
   openai: {

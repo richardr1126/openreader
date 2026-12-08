@@ -9,9 +9,9 @@ test('Fish Audio offers named voices for every model and preserves voice referen
   await page.context().addCookies(admin.cookies);
   await page.goto('/app/settings?section=providers');
   await page.getByRole('button', { name: 'Add provider', exact: true }).click();
-  await page.getByRole('button', { name: /Fish Audio S2/ }).click();
+  await page.getByRole('button', { name: /Fish Audio S3/ }).click();
   const editor = page.getByRole('dialog', { name: 'Add Fish Audio', exact: true });
-  await expect(editor.getByRole('button', { name: 'Default model', exact: true })).toContainText('S2.1 Pro Free');
+  await expect(editor.getByRole('button', { name: 'Default model', exact: true })).toContainText('S3 Pro Free');
   await expect(editor.getByRole('textbox', { name: 'TTS instructions', exact: true })).toBeVisible();
   await editor.getByText('Advanced', { exact: true }).click();
   await expect(editor.getByRole('textbox', { name: 'Slug', exact: true })).toHaveValue('fish-audio-2');
@@ -34,7 +34,7 @@ test('Fish Audio offers named voices for every model and preserves voice referen
     await expect(page.getByRole('option', { name: 'Other', exact: true })).toHaveCount(0);
     await expect(page.getByRole('option', { name: 'S1', exact: true })).toHaveCount(0);
     await page.getByRole('option', { name: 'S2.1 Pro Free', exact: true }).click();
-    for (const model of ['S2.1 Pro', 'S2 Pro', 'Drama 3', 'S2.1 Pro Free']) {
+    for (const model of ['S3 Pro Free', 'S3 Pro', 'S2.1 Pro', 'S2 Pro', 'Drama 3', 'S2.1 Pro Free']) {
       await page.getByRole('button', { name: 'Model', exact: true }).click();
       await page.getByRole('option', { name: model, exact: true }).click();
       for (const voice of ['Sarah', 'Energetic Male', 'Adrian', 'Delia', 'Sheila', 'default']) {
