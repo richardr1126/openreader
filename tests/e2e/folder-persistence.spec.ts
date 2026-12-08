@@ -5,6 +5,8 @@ import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
 
 test('anonymous user creates a folder by dragging documents together and keeps it after reload', async ({ page }) => {
+  // Keep release availability out of this folder journey.
+  await page.route('**/extension/releases.json', route => route.fulfill({ json: { browsers: [] } }));
   await enterAnonymousLibrary(page);
 
   await uploadLibraryFiles(page, [
@@ -23,31 +25,6 @@ test('anonymous user creates a folder by dragging documents together and keeps i
   await expect(epubLink).toBeVisible();
   await expect(pdfLink).toBeVisible();
   await expect(page.getByRole('button', { name: 'All Documents 3', exact: true })).toBeVisible();
-  const iosBanner = page.getByRole('complementary', { name: 'OpenReader for iPhone, iPad, and Mac beta' });
-  await expect(iosBanner).toBeVisible();
-  await expect(iosBanner.getByRole('link', { name: 'Join the beta' })).toHaveAttribute(
-    'href',
-    'https://testflight.apple.com/join/eJTYjDwV',
-  );
-
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    const mobileTitle = iosBanner.getByText('OpenReader for iOS and Mac', { exact: true });
-    const mobileAction = iosBanner.getByRole('link', { name: 'Join beta' });
-    await expect(mobileTitle).toBeVisible();
-    await expect(mobileAction).toBeInViewport();
-    const titleBox = await mobileTitle.boundingBox();
-    const actionBox = await mobileAction.boundingBox();
-    expect(titleBox).not.toBeNull();
-    expect(actionBox).not.toBeNull();
-    expect(actionBox!.y).toBeLessThan(titleBox!.y + 36);
-    expect(actionBox!.x + actionBox!.width).toBeLessThanOrEqual(width);
-  }
-
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await iosBanner.getByRole('button', { name: 'Dismiss beta banner' }).click();
-  await expect(iosBanner).toBeHidden();
-
   const textTile = page.locator('[data-doc-tile]').filter({ has: textLink });
   const epubTile = page.locator('[data-doc-tile]').filter({ has: epubLink });
   const textBox = await textTile.boundingBox();
@@ -113,7 +90,6 @@ test('anonymous user creates a folder by dragging documents together and keeps i
   await expect(epubLink).toBeVisible();
   await expect(markdownLink).toBeVisible();
   await expect(pdfLink).toBeHidden();
-  await expect(iosBanner).toBeHidden();
   await expect(page.getByRole('status')).toContainText('3 items');
 
   // Removing a folder keeps its documents in the unfiled library.
