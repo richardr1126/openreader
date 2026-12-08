@@ -39,6 +39,9 @@ const serverExternalPackages = [
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // The bundled Desktop server runs inside a sealed macOS application.
+  // Serve its prerendered routes without writing new cache files into the app.
+  ...(desktopBuildVersion ? { experimental: { isrFlushToDisk: false } } : {}),
   // Inlined at build time. Importing package.json from app code makes
   // Turbopack bundle the whole manifest, scripts included.
   env: {
