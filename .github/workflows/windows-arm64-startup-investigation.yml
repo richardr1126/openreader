@@ -1,0 +1,105 @@
+name: Windows startup investigation (temporary)
+
+'on':
+  push:
+    branches: [windows-arm64-startup-investigation]
+    paths:
+      - '.github/workflows/windows-arm64-startup-investigation.yml'
+      - 'desktop/scripts/investigation/windows-startup.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: '5.6.0', arch: arm64, runner: windows-11-arm, digest: 9ea1d98cc4045c859a30e0157dc913e6e37f73e7cb951ba6399d2bbb97e21e57 }
+          - { version: '5.7.0', arch: arm64, runner: windows-11-arm, digest: 9354143282761163a1ffac9221a9a149096a3ed0438442f2d3224df9000cf4ac }
+          - { version: '5.7.0', arch: x64, runner: windows-2025, digest: 2fa0001bf85ea8d736bdc2aab2971b708bd37ec7b5675e86b6883ad324130a4a }
+    name: Baseline ${{ matrix.version }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 22
+    env:
+      OPENREADER_BASELINE_VERSION: ${{ matrix.version }}
+      OPENREADER_BASELINE_ARCH: ${{ matrix.arch }}
+      OPENREADER_BASELINE_SHA256: ${{ matrix.digest }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
+      - name: Check Windows desktop and probe syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          $probe = (Resolve-Path 'desktop/scripts/investigation/windows-startup.ps1').Path
+          [void][Management.Automation.Language.Parser]::ParseFile($probe, [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { throw (($errors | ForEach-Object ToString) -join [Environment]::NewLine) }
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_ARCH -ine $env:OPENREADER_BASELINE_ARCH) {
+            throw 'Wrong Windows runner environment or architecture.'
+          }
+          if (-not [Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq 0) {
+            throw 'The hosted runner has no interactive desktop; window visibility cannot be verified here.'
+          }
+          "Windows $([Environment]::OSVersion.Version); Node $(node -p 'process.arch'); session $((Get-Process -Id $PID).SessionId)"
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'OpenReader')) {
+            throw 'OpenReader data already exists; only use a fresh disposable runner.'
+          }
+      - name: Download, verify, and install the public package
+        shell: pwsh
+        run: |
+          $version = $env:OPENREADER_BASELINE_VERSION
+          $arch = $env:OPENREADER_BASELINE_ARCH
+          $file = "OpenReader-Desktop-$version-$arch.exe"
+          $url = "https://github.com/richardr1126/openreader/releases/download/v$version/$file"
+          $installer = Join-Path $env:RUNNER_TEMP $file
+          & curl.exe --fail --location --retry 3 --max-time 360 --output $installer $url
+          if ($LASTEXITCODE -ne 0) { throw 'Release download failed.' }
+          $sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          if ($sha256 -ine $env:OPENREADER_BASELINE_SHA256) { throw "Release asset checksum mismatch: $sha256" }
+          "Verified $file SHA-256 $sha256"
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\OpenReader Desktop'
+          if (Test-Path -LiteralPath $installDir) { throw 'The installer destination is occupied.' }
+          # NSIS /D must be last and unquoted, including any spaces.
+          $process = Start-Process -FilePath $installer -ArgumentList "/S /D=$installDir" -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "The installer exited $($process.ExitCode)." }
+          $exe = Join-Path $installDir 'OpenReader Desktop.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The expected packaged Desktop executable is absent.' }
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
+          try {
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadInt32()
+            if ($reader.ReadUInt32() -ne 0x4550) { throw 'The installed app is not a PE executable.' }
+            $machine = $reader.ReadUInt16()
+            $expectedMachine = if ($arch -eq 'arm64') { 0xAA64 } else { 0x8664 }
+            if ($machine -ne $expectedMachine) {
+              throw ('Installed executable architecture mismatch: {0:X4}' -f $machine)
+            }
+          } finally { $reader.Dispose() }
+          "OPENREADER_BASELINE_EXE=$exe" >> $env:GITHUB_ENV
+      - name: Measure clean and seeded launches
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'openreader-startup-timing.json'
+          try {
+            & './desktop/scripts/investigation/windows-startup.ps1' -Exe $env:OPENREADER_BASELINE_EXE `
+              -Version $env:OPENREADER_BASELINE_VERSION -Architecture $env:OPENREADER_BASELINE_ARCH `
+              -Output $output -SeedLibrary
+          } finally {
+            if (Test-Path -LiteralPath $output) { Get-Content -LiteralPath $output -Raw }
+          }
+      - name: Save timing summary only
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-${{ matrix.version }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/openreader-startup-timing.json
+          if-no-files-found: ignore
+          retention-days: 1

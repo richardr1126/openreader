@@ -127,8 +127,7 @@ try {
     $found = $false
     while (-not $found -and $wait.Elapsed.TotalSeconds -lt 30) {
       if (Test-Path -LiteralPath $db) {
-        & node -e "const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1],{readOnly:true}); if(!db.prepare('SELECT 1 FROM documents WHERE name=?').get('openreader-startup-fixture.txt'))process.exitCode=1; db.close()" $db
-        $found = $LASTEXITCODE -eq 0
+        $found = (& node -e "const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1],{readOnly:true}); try { console.log(db.prepare('SELECT 1 FROM documents WHERE name=?').get('openreader-startup-fixture.txt') ? 'found' : 'not yet'); } finally { db.close(); }" $db) -eq 'found'
       }
       if (-not $found) { Start-Sleep -Milliseconds 500 }
     }
