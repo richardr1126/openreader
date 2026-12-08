@@ -1,4 +1,6 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, test, vi } from 'vitest';
+import ExtensionPage from '../../src/app/(public)/extension/page';
 import { getReleaseFeed } from '../../src/app/(public)/release-feed';
 
 const repoUrl = 'https://github.com/richardr1126/openreader';
@@ -53,4 +55,62 @@ test('the website rejects mismatched tags and origins even in a malformed feed',
   expect((await getReleaseFeed()).browserExtensions).toEqual([
     { browser: 'chrome', url: validChrome, version: '5.7.2' },
   ]);
+});
+
+const release = (tag: string, day: string, names: string[]) => ({
+  tag_name: tag,
+  published_at: `2026-12-${day}T00:00:00Z`,
+  browser_extensions: names.map((name) => ({
+    browser: name.endsWith('.dmg') ? 'safari' : 'chrome',
+    url: downloadUrl(tag, name),
+  })),
+});
+
+test.each([true, false])('groups past files without repeating either current browser download (latest Safari: %s)', async (latestHasSafari) => {
+  const middleTag = 'v5.7.1';
+  const oldestTag = 'v5.7.0';
+  const middleSafari = 'OpenReader-Safari-5.7.1.dmg';
+  const middleChromeName = 'OpenReader-Chrome-5.7.1.zip';
+  const invalidTag = 'v5.7.3';
+  const releases = [
+    release(oldestTag, '07', [legacySafari, legacyChrome]),
+    release(invalidTag, '10', [mismatchedChrome]),
+    release(tag, '09', latestHasSafari ? [chrome, safari] : [chrome]),
+    release(middleTag, '08', [legacyChrome, middleChromeName, middleSafari, middleChromeName]),
+  ];
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ releases })));
+
+  const feed = await getReleaseFeed();
+  const currentSafari = latestHasSafari ? downloadUrl(tag, safari) : downloadUrl(middleTag, middleSafari);
+  const currentChrome = downloadUrl(tag, chrome);
+  const middleChrome = downloadUrl(middleTag, middleChromeName);
+  const oldestSafari = downloadUrl(oldestTag, legacySafari);
+  const oldestChrome = downloadUrl(oldestTag, legacyChrome);
+  expect(feed.browserExtensions.map(({ url }) => url)).toEqual([currentSafari, currentChrome]);
+  expect(feed.pastBrowserExtensionReleases.map(({ tag, installers }) => [tag, installers.map(({ url }) => url)]))
+    .toEqual([
+      [middleTag, latestHasSafari ? [downloadUrl(middleTag, middleSafari), middleChrome] : [middleChrome]],
+      [oldestTag, [oldestSafari, oldestChrome]],
+    ]);
+
+  const html = renderToStaticMarkup(await ExtensionPage());
+  const [top, past] = html.split('aria-labelledby="extension-past"');
+  expect(top).toContain(currentSafari);
+  expect(top).toContain(currentChrome);
+  expect(past).toContain('Past versions');
+  expect(past).not.toContain(currentSafari);
+  expect(past).not.toContain(currentChrome);
+  expect(past).not.toContain(downloadUrl(middleTag, legacyChrome));
+  expect(past).toMatch(/<strong>5\.7\.1<\/strong>.*<strong>5\.7\.0<\/strong>/s);
+  expect(past.split(`href="${middleChrome}"`)).toHaveLength(2);
+  expect(past).toContain(oldestSafari);
+  expect(past).toContain(oldestChrome);
+  expect(past).toContain(`${repoUrl}/releases/tag/${oldestTag}`);
+});
+
+test('the history section is absent when all shipped downloads are current', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ releases: [release(tag, '09', [chrome])] })));
+  const html = renderToStaticMarkup(await ExtensionPage());
+  expect(html).toContain(downloadUrl(tag, chrome));
+  expect(html).not.toContain('Past versions');
 });

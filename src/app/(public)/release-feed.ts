@@ -19,11 +19,21 @@ export interface DesktopRelease {
   installers: DesktopInstaller[];
 }
 
+export interface BrowserExtensionRelease {
+  tag: string;
+  version: string;
+  publishedAt: string;
+  notesUrl: string;
+  installers: BrowserExtensionInstaller[];
+}
+
 export interface ReleaseFeed {
   stars: number | null;
   /** Releases that carry desktop installers, newest first. */
   desktopReleases: DesktopRelease[];
   browserExtensions: BrowserExtensionInstaller[];
+  /** Older extension downloads, grouped by release rather than browser. */
+  pastBrowserExtensionReleases: BrowserExtensionRelease[];
 }
 
 interface FeedDocument {
@@ -45,18 +55,40 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
 
   const stars = doc?.repo?.stars;
   const releases = Array.isArray(doc?.releases) ? sortManifestEntries(doc.releases) : [];
-  const browserExtensions: BrowserExtensionInstaller[] = [];
-  for (const browser of ['safari', 'chrome'] as const) {
-    for (const release of releases) {
-      const entries = Array.isArray(release.browser_extensions) ? release.browser_extensions : [];
-      const version = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(release.tag_name)?.[1];
+  const browsers = ['safari', 'chrome'] as const;
+  const latest = new Map<BrowserExtensionInstaller['browser'], BrowserExtensionInstaller>();
+  const past = new Map<string, BrowserExtensionRelease>();
+  const seen = new Set<string>();
+  for (const release of releases) {
+    if (!Array.isArray(release.browser_extensions)) continue;
+    const entries = release.browser_extensions;
+    const tag = release.tag_name;
+    const encodedTag = encodeURIComponent(tag);
+    const version = tag.replace(/^v/, '');
+    const fileVersion = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(tag)?.[1];
+    for (const browser of browsers) {
+      const key = `${browser}:${tag}`;
+      if (seen.has(key)) continue;
       const [stem, suffix] = browser === 'safari' ? ['OpenReader-Safari', '.dmg'] : ['OpenReader-Chrome', '.zip'];
-      const prefix = `${LINKS.releases}/download/${encodeURIComponent(release.tag_name)}/`;
+      const prefix = `${LINKS.releases}/download/${encodedTag}/`;
       const find = (file: string) => entries.find((entry) => entry?.browser === browser && entry.url === prefix + file);
-      const asset = (version ? find(`${stem}-${version}${suffix}`) : undefined) ?? find(`${stem}${suffix}`);
+      const asset = (fileVersion ? find(`${stem}-${fileVersion}${suffix}`) : undefined) ?? find(`${stem}${suffix}`);
       if (!asset) continue;
-      browserExtensions.push({ browser, url: asset.url, version: release.tag_name.replace(/^v/, '') });
-      break;
+      seen.add(key);
+      const installer = { browser, url: asset.url, version };
+      if (!latest.has(browser)) {
+        latest.set(browser, installer);
+        continue;
+      }
+      const group = past.get(tag);
+      if (group) {
+        group.installers.push(installer);
+      } else {
+        past.set(tag, {
+          tag, version, publishedAt: release.published_at,
+          notesUrl: `${LINKS.releases}/tag/${encodedTag}`, installers: [installer],
+        });
+      }
     }
   }
   return {
@@ -67,6 +99,10 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
       const installers = desktopInstallersForTag(r.tag_name, r.desktop_installers);
       return version && installers.length ? [{ version, publishedAt: r.published_at, notesUrl: r.html_url, installers }] : [];
     }),
-    browserExtensions,
+    browserExtensions: browsers.flatMap((browser) => {
+      const installer = latest.get(browser);
+      return installer ? [installer] : [];
+    }),
+    pastBrowserExtensionReleases: [...past.values()],
   };
 }
