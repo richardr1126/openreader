@@ -28,6 +28,19 @@ export class ProviderCredentialDecryptionError extends Error {
   }
 }
 
+type TtsProviderSelection = { providerHeader: string | null; fallbackProvider?: string };
+
+/** The enabled provider a request resolves to, without decrypting its key. */
+export async function resolveTtsProvider(opts: TtsProviderSelection): Promise<AdminProviderRecord | null> {
+  const requestedProvider = opts.providerHeader || opts.fallbackProvider || 'openai';
+  return isBuiltInTtsProviderId(requestedProvider)
+    ? resolvePreferredEnabledAdminProvider({
+      requestedSlug: null,
+      runtimeDefaultSlug: opts.fallbackProvider || '',
+    })
+    : getEnabledAdminProviderBySlug(requestedProvider);
+}
+
 /**
  * Resolve TTS credentials for an incoming request.
  *
@@ -38,18 +51,9 @@ export class ProviderCredentialDecryptionError extends Error {
  * Returns `null` when the request references a slug that exists but is
  * disabled — callers should reject with a 4xx.
  */
-export async function resolveTtsCredentials(opts: {
-  providerHeader: string | null;
-  fallbackProvider?: string;
-}): Promise<ResolvedTtsCredentials | { error: 'provider_disabled' | 'provider_unknown' | 'no_shared_provider_configured'; slug: string }> {
+export async function resolveTtsCredentials(opts: TtsProviderSelection): Promise<ResolvedTtsCredentials | { error: 'provider_disabled' | 'provider_unknown' | 'no_shared_provider_configured'; slug: string }> {
   const requestedProvider = opts.providerHeader || opts.fallbackProvider || 'openai';
-
-  const admin = isBuiltInTtsProviderId(requestedProvider)
-    ? await resolvePreferredEnabledAdminProvider({
-      requestedSlug: null,
-      runtimeDefaultSlug: opts.fallbackProvider || '',
-    })
-    : await getEnabledAdminProviderBySlug(requestedProvider);
+  const admin = await resolveTtsProvider(opts);
   if (!admin) {
     return { error: 'no_shared_provider_configured', slug: requestedProvider };
   }
