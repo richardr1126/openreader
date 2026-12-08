@@ -19,7 +19,10 @@ if (-not [Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq
 }
 $exePath = (Resolve-Path -LiteralPath $Exe).Path
 $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($exePath).ProductVersion
-if ($actual -ne $Version) { throw "Expected $Version executable; got $actual." }
+# Windows can expose the version resource's trailing zero revision.
+if ($actual -ne $Version -and $actual -ne "${Version}.0") {
+  throw "Expected $Version executable; got $actual."
+}
 if (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exePath)) -ErrorAction SilentlyContinue) {
   throw 'Desktop is already running. Use a new job/VM.'
 }
