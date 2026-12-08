@@ -101,7 +101,10 @@ test.each([true, false])('groups past files without repeating either current bro
   expect(past).not.toContain(currentSafari);
   expect(past).not.toContain(currentChrome);
   expect(past).not.toContain(downloadUrl(middleTag, legacyChrome));
-  expect(past).toMatch(/<strong>5\.7\.1<\/strong>.*<strong>5\.7\.0<\/strong>/s);
+  const middleHeading = '<strong>5.7.1</strong>';
+  const oldestHeading = '<strong>5.7.0</strong>';
+  expect(past).toContain(middleHeading);
+  expect(past.indexOf(middleHeading)).toBeLessThan(past.indexOf(oldestHeading));
   expect(past.split(`href="${middleChrome}"`)).toHaveLength(2);
   expect(past).toContain(oldestSafari);
   expect(past).toContain(oldestChrome);
