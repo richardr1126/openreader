@@ -45,7 +45,7 @@ is noted where it constrains the web app.
   square-bracket direction prefix after speech-text filtering. The original
   passage stays the source for rendering and alignment.
 - Fish never speaks square-bracketed text, so document playback sends brackets
-  in the passage as spaces. `/speech` sends text as written, so callers keep
+  in the passage as spaces, also for Fish models through OpenRouter. `/speech` sends text as written, so callers keep
   Fish's own inline tags. Parentheses are spoken and stay.
 - Provider checks use Fish's voice metadata endpoint. Metadata access does not
   prove generation credit or model entitlement.

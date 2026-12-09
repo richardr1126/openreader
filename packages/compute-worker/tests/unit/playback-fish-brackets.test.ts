@@ -3,6 +3,7 @@ import type { TtsPlaybackSegmentMetadata, TtsPlaybackStorage } from '../../src/p
 
 const mocks = vi.hoisted(() => ({
   providerType: 'fish-audio',
+  model: 's3-pro-free',
   generateTTSBuffer: vi.fn(async () => Buffer.from('mp3')),
 }));
 
@@ -15,13 +16,14 @@ vi.mock('../../src/inference/runtime', () => ({ runWhisperAlignmentFromAudioBuff
 vi.mock('../../src/jobs/tts-credential-broker', () => ({
   resolveTtsCredentialsFromBroker: vi.fn(async () => ({
     providerRef: 'speech', providerType: mocks.providerType, apiKey: 'test-key', baseUrl: null,
-    defaultModel: 's3-pro-free', defaultInstructions: null,
+    defaultModel: mocks.model, defaultInstructions: null,
   })),
 }));
 
 /** Generates two passages and returns the text each was spoken from and its saved audio key. */
-async function generate(providerType: string) {
+async function generate(providerType: string, model = 's3-pro-free') {
   mocks.providerType = providerType;
+  mocks.model = model;
   mocks.generateTTSBuffer.mockClear();
   const sidecars = new Map<number, TtsPlaybackSegmentMetadata>();
   const putAudioObject = vi.fn(async () => undefined);
@@ -31,7 +33,7 @@ async function generate(providerType: string) {
       sessionId: 'session-1', userId: 'user-1', storageUserId: 'user-1', documentId: 'document-1',
       documentVersion: 1, readerType: 'html', settingsHash: 'settings-1', planObjectKey: 'plan-key',
       generationExtent: 'window', planning: {},
-      settingsJson: { providerRef: 'speech', providerType, ttsModel: 's3-pro-free', voice: 'default',
+      settingsJson: { providerRef: 'speech', providerType, ttsModel: model, voice: 'default',
         nativeSpeed: 1, ttsInstructions: '', language: 'en' },
     },
     sessionInstanceId: 'instance-1', s3Prefix: 'openreader',
@@ -72,5 +74,12 @@ describe('Fish Audio playback of bracketed text', () => {
     // Same settings scope in both runs: audio stays named by the passage as written.
     expect(fish.keys).toHaveLength(2);
     expect(fish.keys).toEqual(other.keys);
+  });
+
+  test('speaks them with Fish models through OpenRouter, and only those', async () => {
+    const fish = await generate('openrouter', 'fish-audio/s2.1-pro-free:free');
+    const other = await generate('openrouter', 'openai/gpt-4o-mini-tts');
+    expect(fish.spoken).toEqual([' The captain  said dry air  12  sinks.', 'No brackets (here) at all.']);
+    expect(other.spoken).toEqual(['[The captain] said dry air [12] sinks.', 'No brackets (here) at all.']);
   });
 });
