@@ -14,6 +14,10 @@ is noted where it constrains the web app.
 - Model, voice, effective Instructions and synthesis options are part of the
   audio identity, so different output settings never reuse the wrong audio.
   Empty Instructions leave the identity unchanged.
+- For incoming storage/cache and audiobook requests with a blank model, the
+  app resolves the provider's effective model before building the audio key.
+  Explicit model keys remain unchanged. A legacy request using the old blank
+  key may generate audio again rather than reuse audio of unknown model origin.
 - Unsupported model IDs fail locally. A failed or free request never
   substitutes a paid model.
 - Requests refuse redirects, bound response size, respect `Retry-After`, keep

@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { db } from '@openreader/database';
 import { documents } from '@openreader/database/schema';
-import { buildTtsPlaybackPlanningInput, parseTtsPlaybackRequestBody, resolveBlankFishModel } from '@/lib/server/tts/playback-request';
+import { buildTtsPlaybackPlanningInput, parseTtsPlaybackRequestBody, resolveBlankPlaybackModel } from '@/lib/server/tts/playback-request';
 import { resolveSegmentDocumentScope, type ResolvedSegmentDocumentScope } from '@/lib/server/tts/segments-auth';
 
 export type DocumentStorageScope = {
@@ -25,7 +25,7 @@ export async function resolveDocumentStorageScope(
   if (!parsed) return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 });
   const scope = await resolveSegmentDocumentScope(request, parsed.documentId);
   if (scope instanceof Response) return scope;
-  const { settingsHash } = await buildTtsPlaybackPlanningInput(await resolveBlankFishModel(parsed), scope);
+  const { settingsHash } = await buildTtsPlaybackPlanningInput(await resolveBlankPlaybackModel(parsed), scope);
   return { documentId: parsed.documentId, scope, settingsHash };
 }
 

@@ -4,7 +4,7 @@ import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
 import { isTtsProviderType } from '@openreader/tts/provider-catalog';
 import { normalizeLanguageTag } from '@openreader/tts/language';
 import { normalizeTtsCredentialProviderRef } from '@openreader/tts/credential-broker';
-import { defaultModelForProviderType } from '@openreader/tts/provider-policy';
+import { resolveTtsModelForProvider } from '@openreader/tts/provider-policy';
 import { resolveTtsProvider } from '@/lib/server/admin/resolve-credentials';
 import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import { getDocumentSkipBlockKinds } from '@/lib/server/tts/document-skip-kinds';
@@ -183,14 +183,21 @@ export function parseTtsPlaybackRequestBody(value: unknown): ParsedTtsPlaybackRe
 }
 
 /**
- * Gives a Fish Audio request without a model the one the worker would use.
- * Otherwise audio made under different defaults would share one cache key.
+ * Freeze the worker's effective model before a new request is keyed or saved.
+ * Do not reinterpret stored legacy requests or re-key explicit selections.
  */
-export async function resolveBlankFishModel(parsed: ParsedTtsPlaybackRequestBody): Promise<ParsedTtsPlaybackRequestBody> {
+export async function resolveBlankPlaybackModel(parsed: ParsedTtsPlaybackRequestBody): Promise<ParsedTtsPlaybackRequestBody> {
   if (parsed.settings.ttsModel.trim()) return parsed;
-  const provider = await resolveTtsProvider({ providerHeader: normalizeTtsCredentialProviderRef(parsed.settings.providerRef) });
-  if (provider?.providerType !== 'fish-audio') return parsed;
-  const ttsModel = provider.defaultModel?.trim() || defaultModelForProviderType('fish-audio');
+  const providerRef = normalizeTtsCredentialProviderRef(parsed.settings.providerRef);
+  if (!providerRef) return parsed;
+  const provider = await resolveTtsProvider({ providerHeader: providerRef });
+  if (!provider) return parsed;
+  const ttsModel = resolveTtsModelForProvider({
+    providerRef: provider.slug,
+    providerType: provider.providerType,
+    model: parsed.settings.ttsModel,
+    sharedProviders: [{ slug: provider.slug, providerType: provider.providerType, defaultModel: provider.defaultModel }],
+  });
   return { ...parsed, settings: { ...parsed.settings, ttsModel } };
 }
 

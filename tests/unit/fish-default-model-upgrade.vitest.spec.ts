@@ -17,20 +17,20 @@ vi.mock('@/lib/server/tts/segments-auth', () => ({
 import { buildTtsPlaybackPlanningInput, parseTtsPlaybackRequestBody } from '@/lib/server/tts/playback-request';
 import { resolveDocumentStorageScope } from '@/lib/server/tts/storage-scope';
 
-const body = (ttsModel: string, providerType = 'fish-audio') => ({
+const body = (ttsModel: string, providerType = 'fish-audio', providerRef = 'My-Provider') => ({
   documentId: 'doc-1',
-  settings: { providerRef: 'My-Provider', providerType, ttsModel, voice: 'default', nativeSpeed: 1 },
+  settings: { providerRef, providerType, ttsModel, voice: 'default', nativeSpeed: 1 },
 });
-const cacheKey = async (ttsModel: string, providerType?: string) => {
+const cacheKey = async (...settings: Parameters<typeof body>) => {
   const resolved = await resolveDocumentStorageScope(new NextRequest('http://localhost', {
-    method: 'POST', body: JSON.stringify(body(ttsModel, providerType)),
+    method: 'POST', body: JSON.stringify(body(...settings)),
   }));
   if (resolved instanceof Response) throw new Error('Request was refused');
   return resolved.settingsHash;
 };
 /** The key built from the request exactly as it was sent. */
-const sentKey = async (ttsModel: string, providerType?: string) => (await buildTtsPlaybackPlanningInput(
-  parseTtsPlaybackRequestBody(body(ttsModel, providerType))!,
+const sentKey = async (...settings: Parameters<typeof body>) => (await buildTtsPlaybackPlanningInput(
+  parseTtsPlaybackRequestBody(body(...settings))!,
   { readerType: 'html', documentName: 'book.html' } as Parameters<typeof buildTtsPlaybackPlanningInput>[1],
 )).settingsHash;
 
@@ -56,20 +56,35 @@ describe('Fish Audio default model upgrade', () => {
   });
 
   test('names audio by the resolved model when a Fish request has none', async () => {
-    mocks.provider.mockResolvedValue({ providerType: 'fish-audio', defaultModel: 's2.1-pro-free' });
+    mocks.provider.mockResolvedValue({ slug: 'my-provider', providerType: 'fish-audio', defaultModel: 's2.1-pro-free' });
     expect(await cacheKey(' ')).toBe(await sentKey('s2.1-pro-free'));
     expect(mocks.provider).toHaveBeenLastCalledWith('my-provider');
-    mocks.provider.mockResolvedValue({ providerType: 'fish-audio', defaultModel: null });
+    mocks.provider.mockResolvedValue({ slug: 'my-provider', providerType: 'fish-audio', defaultModel: null });
     expect(await cacheKey('')).toBe(await sentKey('s3-pro-free'));
     expect(await cacheKey('')).not.toBe(await sentKey(''));
   });
 
-  test('leaves chosen models and other providers on their existing keys', async () => {
-    mocks.provider.mockResolvedValue({ providerType: 'fish-audio', defaultModel: 's3-pro-free' });
+  test('stops a default-model change from reusing another model’s audio key', async () => {
+    mocks.provider.mockResolvedValue({ slug: 'my-provider', providerType: 'openai', defaultModel: 'tts-1' });
+    const first = await cacheKey('', 'openai');
+    expect(first).toBe(await sentKey('tts-1', 'openai'));
+    mocks.provider.mockResolvedValue({ slug: 'my-provider', providerType: 'openai', defaultModel: 'tts-1-hd' });
+    const second = await cacheKey('', 'openai');
+    expect(second).toBe(await sentKey('tts-1-hd', 'openai'));
+    expect(second).not.toBe(first);
+    expect(await cacheKey('tts-1', 'openai')).toBe(first);
+  });
+
+  test('leaves chosen models and unresolved providers on their existing keys', async () => {
+    mocks.provider.mockClear();
     expect(await cacheKey('s2.1-pro-free')).toBe(await sentKey('s2.1-pro-free'));
-    mocks.provider.mockResolvedValue({ providerType: 'openai', defaultModel: 'tts-1' });
-    expect(await cacheKey('', 'openai')).toBe(await sentKey('', 'openai'));
+    expect(mocks.provider).not.toHaveBeenCalled();
     mocks.provider.mockResolvedValue(null);
     expect(await cacheKey('')).toBe(await sentKey(''));
+  });
+
+  test('uses a non-Fish built-in default when the provider has no saved model', async () => {
+    mocks.provider.mockResolvedValue({ slug: 'my-provider', providerType: 'openai', defaultModel: null });
+    expect(await cacheKey('', 'openai', 'fish-audio')).toBe(await sentKey('tts-1', 'openai', 'fish-audio'));
   });
 });
