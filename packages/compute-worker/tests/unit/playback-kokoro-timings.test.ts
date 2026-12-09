@@ -4,7 +4,7 @@ import type { TtsPlaybackSegmentMetadata, TtsPlaybackStorage } from '../../src/p
 
 const mocks = vi.hoisted(() => ({
   prepareKokoro: vi.fn(async () => undefined),
-  generateTTSBuffer: vi.fn(async () => Buffer.from('provider-mp3')),
+  generateTimedTTS: vi.fn(async () => ({ audio: Buffer.from('provider-mp3') })),
   synthesizeKokoro: vi.fn(async () => ({
     wav: Buffer.from('kokoro-wav'),
     words: [
@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   runAlignment: vi.fn(),
 }));
 
-vi.mock('@openreader/tts/generate', () => ({ generateTTSBuffer: mocks.generateTTSBuffer }));
+vi.mock('@openreader/tts/generate', () => ({ generateTimedTTS: mocks.generateTimedTTS }));
 vi.mock('@openreader/tts/audio-format', async (importOriginal) => ({
   ...await importOriginal<typeof import('@openreader/tts/audio-format')>(),
   normalizeToMp3: mocks.normalizeToMp3,
@@ -87,7 +87,7 @@ describe('local Kokoro segment timing', () => {
     );
     expect(mocks.prepareKokoro).toHaveBeenCalledWith(onModelDownloadProgress, 'af_heart');
     expect(mocks.prepareKokoro.mock.invocationCallOrder[0]).toBeLessThan(mocks.synthesizeKokoro.mock.invocationCallOrder[0]!);
-    expect(mocks.generateTTSBuffer).not.toHaveBeenCalled();
+    expect(mocks.generateTimedTTS).not.toHaveBeenCalled();
     expect(putAudioObject).toHaveBeenCalledWith(expect.any(String), Buffer.from('kokoro-mp3'));
     expect(mocks.runAlignment).not.toHaveBeenCalled();
 

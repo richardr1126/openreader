@@ -38,3 +38,77 @@ export function fishReferenceRequest(input: {
   let offset = 0; for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
   return body;
 }
+
+/** A word as the speech service timed it, in seconds from the audio's start. */
+export type SpokenWord = { word: string; start: number; end: number };
+
+const FISH_AUDIO_MAX_BYTES = 32 * 1024 * 1024;
+
+/**
+ * Reads Fish's `/v1/tts/stream/with-timestamp` server-sent events. Audio
+ * arrives in order across events. Each text chunk (`chunk_seq`) sends
+ * alignment snapshots that replace earlier ones, with word times relative to
+ * the chunk's `chunk_audio_offset_sec`. Words are returned only when every
+ * chunk that carried audio has a snapshot; otherwise the caller falls back to
+ * its own alignment.
+ */
+export async function readFishTimedSpeech(body: ReadableStream<Uint8Array>): Promise<{ audio: Buffer; words?: SpokenWord[] }> {
+  const audio: Buffer[] = [];
+  let bytes = 0;
+  const chunks = new Map<number, SpokenWord[] | null>();
+  const readEvent = (data: string) => {
+    // Do not surface parser errors: they may quote private input.
+    let event: Record<string, unknown>;
+    try { event = JSON.parse(data); } catch { throw new Error('Fish Audio returned invalid timing data'); }
+    if (typeof event.audio_base64 !== 'string') return;
+    const piece = Buffer.from(event.audio_base64, 'base64');
+    bytes += piece.byteLength;
+    if (bytes > FISH_AUDIO_MAX_BYTES) throw new Error('Fish Audio response exceeded the audio size limit');
+    audio.push(piece);
+    // Audio with no chunk to time it against leaves the clip untimed.
+    const seq = Number.isInteger(event.chunk_seq) ? event.chunk_seq as number : -1;
+    const offset = event.chunk_audio_offset_sec as number;
+    const segments = (event.alignment as { segments?: unknown } | null)?.segments;
+    const words = seq >= 0 && Array.isArray(segments) && Number.isFinite(offset) && segments.every((segment) =>
+      typeof segment?.text === 'string' && Number.isFinite(segment.start) && Number.isFinite(segment.end))
+      ? segments.map((segment) => ({ word: segment.text, start: segment.start + offset, end: segment.end + offset }))
+      : null;
+    if (words || !chunks.has(seq)) chunks.set(seq, words);
+  };
+  const decoder = new TextDecoder();
+  const reader = body.getReader();
+  let pending = '';
+  let data: string | null = null;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      // Only new text can end a line; a long event arrives over many reads.
+      const scanned = pending.length;
+      pending += decoder.decode(value, { stream: !done });
+      if (done) pending += '\n\n';
+      for (let newline = pending.indexOf('\n', scanned); newline >= 0; newline = pending.indexOf('\n')) {
+        const line = pending.slice(0, newline).replace(/\r$/, '');
+        pending = pending.slice(newline + 1);
+        if (line.startsWith('data:')) data = data === null ? line.slice(5).replace(/^ /, '') : `${data}\n${line.slice(5).replace(/^ /, '')}`;
+        else if (!line && data !== null) {
+          readEvent(data);
+          data = null;
+        }
+      }
+      // Base64 is a third larger than the audio it carries.
+      if (pending.length + (data?.length ?? 0) > FISH_AUDIO_MAX_BYTES * 1.5) {
+        throw new Error('Fish Audio response exceeded the audio size limit');
+      }
+      if (done) break;
+    }
+  } finally {
+    await reader.cancel();
+    reader.releaseLock();
+  }
+  if (!bytes) throw new Error('Fish Audio returned no audio');
+  const timed = [...chunks.entries()].sort(([a], [b]) => a - b).map(([, words]) => words);
+  return {
+    audio: Buffer.concat(audio, bytes),
+    ...(timed.every((words) => words) ? { words: timed.flatMap((words) => words!) } : {}),
+  };
+}
