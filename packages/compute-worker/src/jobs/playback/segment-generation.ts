@@ -252,7 +252,9 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   const normalized = input.segments.map((segment) => {
     const sourceText = normalizeSegmentText(segment.text);
     const mapping = speech.get(segment.ordinal) ?? { text: sourceText };
-    const text = mapping.text;
+    // Fish never speaks square-bracketed text. Spaces keep the words and every
+    // offset. Saved audio stays named by the passage as written.
+    const text = requestCreds.providerType === 'fish-audio' ? mapping.text.replace(/[\[\]]/g, ' ') : mapping.text;
     const locator = normalizeLocator(segment.locator as never);
     if (!sourceText || !locator) return null;
     const segmentKey = typeof segment.segmentKey === 'string' && segment.segmentKey.trim()
@@ -269,7 +271,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         settingsHash: input.request.settingsHash,
         ordinal: segment.ordinal,
         segmentKey,
-        normalizedText: text,
+        normalizedText: mapping.text,
         locatorFingerprint: locatorFingerprint(locator),
       }),
       segmentKey,

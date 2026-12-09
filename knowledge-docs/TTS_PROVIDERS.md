@@ -44,6 +44,9 @@ is noted where it constrains the web app.
 - Instructions (S3, S2.1, S2, Drama 3): each outbound piece gets one normalized
   square-bracket direction prefix after speech-text filtering. The original
   passage stays the source for rendering and alignment.
+- Fish never speaks square-bracketed text, so document playback sends brackets
+  in the passage as spaces. `/speech` sends text as written, so callers keep
+  Fish's own inline tags. Parentheses are spoken and stay.
 - Provider checks use Fish's voice metadata endpoint. Metadata access does not
   prove generation credit or model entitlement.
 - API: [Fish Audio text-to-speech](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech).
