@@ -8,8 +8,9 @@ import { extensionBuildVersion } from './version.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const version = extensionBuildVersion();
 const targets = process.argv.slice(2);
-const browsers = targets.length ? targets : ['chrome', 'safari'];
-if (browsers.some(x => !['chrome', 'safari'].includes(x))) throw new Error('Use chrome or safari.');
+const supportedBrowsers = ['chrome', 'safari', 'firefox'];
+const browsers = targets.length ? targets : supportedBrowsers;
+if (browsers.some(browser => !supportedBrowsers.includes(browser))) throw new Error('Use chrome, safari, or firefox.');
 
 const brand = await loadBrand(root);
 for (const browser of browsers) {
@@ -47,6 +48,15 @@ for (const browser of browsers) {
     optional_host_permissions: ['https://*/*', 'http://127.0.0.1/*', 'http://localhost/*', 'http://[::1]/*'],
     web_accessible_resources: [{ resources: ['article-player.html'], matches: ['https://*/*', 'http://*/*'] }],
     background: browser === 'chrome' ? { service_worker: 'background.js' } : { scripts: ['background.js'] },
+    ...(browser === 'firefox' && {
+      browser_specific_settings: {
+        gecko: {
+          id: 'browser-extension@openreader.richardr.dev',
+          strict_min_version: '140.0',
+          data_collection_permissions: { required: ['authenticationInfo', 'browsingActivity', 'websiteContent'] },
+        },
+      },
+    }),
   }, null, 2) + '\n');
   console.log('Built ' + browser + ': ' + outDir);
 }

@@ -1,7 +1,7 @@
 # Browser extension
 
-One WebExtension in `packages/browser-extension` builds the Chrome package and
-a standalone macOS Safari companion. The companion installs the extension; it
+One WebExtension in `packages/browser-extension` builds Chrome and Firefox
+packages and a standalone macOS Safari companion. The companion installs the extension; it
 does not contain a reader, server, or Electron integration. The configured
 OpenReader instance owns documents, folders, preparation, and the canonical
 playback session and timeline. The article player is another playback surface.
@@ -99,7 +99,11 @@ Fumadocs discovers the assets on release-feed revalidation;
 merging alone does not publish downloads. Before the first beta is released,
 run the protected, no-publish signing rehearsal and clean-install both
 artifacts. [Package README](../packages/browser-extension/README.md) owns the
-build commands, signing instructions, and release recovery procedure.
+build commands, signing instructions, and release recovery procedure. Firefox
+PR builds are unsigned and installed temporarily in CI with GeckoDriver.
+Publish only Mozilla-signed XPIs, after the first Firefox/Zen install rehearsal.
+The protected release workflow can sign those XPIs through AMO once the owner
+enables it. The unsigned artifact is never offered as a public download.
 
 ## Regression checks
 

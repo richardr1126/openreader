@@ -9,7 +9,7 @@ Article capture keeps image URLs, alt text, and captions in Markdown. Preview & 
 From the monorepo root, after installing the locked dependencies:
 
 - `pnpm --filter @openreader/browser-extension dev`: preview the popup with example state, without connecting to a real account.
-- `pnpm --filter @openreader/browser-extension build`: generate `dist/chrome` and `dist/safari`. Use **Load unpacked** on the Chrome output.
+- `pnpm --filter @openreader/browser-extension build`: generate `dist/chrome`, `dist/safari`, and `dist/firefox`. Use **Load unpacked** on the Chrome output. To build only Firefox, append `firefox` to the command.
 - `pnpm --filter @openreader/browser-extension safari:build`: build the standalone Safari companion in `dist/xcode/Build/Products/Debug`. For a local signed build, set `DEVELOPMENT_TEAM` and add `--sign`. Open the built app, then enable its extension in Safari Settings. The checked-in project uses the Xcode 27 project format and references generated assets rather than keeping a second copy.
 - `pnpm --filter @openreader/browser-extension test`: capture and API-boundary unit checks.
 - `pnpm --filter @openreader/browser-extension test:browser`: test the built Chromium extension against an isolated instance-shaped fixture. Pass an absolute folder path to test a ZIP you've unpacked instead, as release CI does. Install Playwright Chromium if it is not already available. The main OpenReader Playwright suite also exercises the unpacked extension against its real disposable OpenReader app.
@@ -35,6 +35,39 @@ the Desktop library; browser playback still uses the Public API, not MCP.
 
 The **Browser Extension** workflow follows Desktop's release trigger. A GitHub release builds from its exact tag and attaches `OpenReader-Chrome-<version>.zip` and `OpenReader-Safari-<version>.dmg` after verifying both packages carry that version. The docs site's cached release feed discovers those assets for the landing page, `/extension`, and the in-app banner. Existing unversioned downloads remain supported. The links may take time to appear as the caches refresh. A merge alone does not publish anything.
 
-- **Rehearse without publishing:** manually run **Browser Extension** on `main`, leave `release_tag` blank, and set `sign_safari` if you need a real notarized DMG. The workflow leaves downloads as Actions artifacts. Clean-install both before publishing the first beta.
+### Firefox build and signing
+
+The Firefox target is for desktop Firefox 140+ and has its own stable add-on
+ID. The Chrome and Safari packages are unchanged. The **Browser Extension**
+workflow produces a versioned, unsigned Firefox ZIP on PRs and on manual
+build-only runs. It never attaches that ZIP to a public release.
+
+For development, open `about:debugging#/runtime/this-firefox`, choose
+**Load Temporary Add-on**, and select `dist/firefox/manifest.json` or the ZIP.
+Firefox removes a temporary add-on when it exits. Use a disposable browser
+profile and a test instance to verify connect, capture, save, and playback.
+
+For an install that survives restart, submit the unsigned rehearsal ZIP through
+[Mozilla's Add-on Developer Hub](https://addons.mozilla.org/developers/) as
+**On your own** for unlisted distribution. The signed download is an XPI.
+Verify its version and clean-install it in Firefox and Zen before publishing
+it. Do not rename an unsigned ZIP to XPI or publish it as an installer.
+
+After the signed rehearsal, put the AMO API credentials for the same add-on
+owner in the existing GitHub **Release** environment as `AMO_JWT_ISSUER`
+and `AMO_JWT_SECRET`. Set the repository variable `FIREFOX_RELEASE_SIGNING`
+to `true` to include Firefox in subsequent releases. The existing workflow
+then builds from the exact tag, requests unlisted signing, verifies the signed
+package version, and attaches `OpenReader-Firefox-<version>.xpi` alongside
+Chrome and Safari. It does not add a listing to the Firefox store.
+
+If Mozilla needs manual review, check the submission in the Developer Hub.
+Do not try to submit the same version again if Mozilla already signed it.
+Use the already signed XPI for release recovery, after verifying that its
+manifest version matches the release tag.
+
+### Chrome and Safari release recovery
+
+- **Rehearse without publishing:** manually run **Browser Extension** on `main`, leave `release_tag` blank, and set `sign_safari` if you need a real notarized DMG. The workflow leaves downloads as Actions artifacts. Clean-install both before publishing a beta.
 - **Recover a failed release build:** rerun it or dispatch on `main` with that exact existing published tag. The workflow validates that the tag matches the tagged root package version before signing and requires both build artifacts before upload.
 - The Safari companion and embedded extension have separate bundle identifiers. Release builds use the existing Release-environment Developer ID Application certificate and notarization credentials; a local Development signature is not a release signature.
