@@ -69,34 +69,43 @@ export async function readFishTimedSpeech(body: ReadableStream<Uint8Array>): Pro
     const seq = Number.isInteger(event.chunk_seq) ? event.chunk_seq as number : -1;
     const offset = event.chunk_audio_offset_sec as number;
     const segments = (event.alignment as { segments?: unknown } | null)?.segments;
-    const words = seq >= 0 && Array.isArray(segments) && Number.isFinite(offset) && segments.every((segment) =>
+    // Fish sends no segments for text it could not time.
+    const words = seq >= 0 && Array.isArray(segments) && segments.length > 0 && Number.isFinite(offset) && segments.every((segment) =>
       typeof segment?.text === 'string' && Number.isFinite(segment.start) && Number.isFinite(segment.end))
       ? segments.map((segment) => ({ word: segment.text, start: segment.start + offset, end: segment.end + offset }))
       : null;
-    if (words || !chunks.has(seq)) chunks.set(seq, words);
+    // A newer snapshot replaces the chunk's timings; an event without one keeps them.
+    if (event.alignment != null || !chunks.has(seq)) chunks.set(seq, words);
   };
   const decoder = new TextDecoder();
   const reader = body.getReader();
-  let pending = '';
+  // A long event arrives over many reads: keep its unfinished line in pieces
+  // and join them once, when the line ends.
+  let partial: string[] = [];
+  let partialLength = 0;
   let data: string | null = null;
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      // Only new text can end a line; a long event arrives over many reads.
-      const scanned = pending.length;
-      pending += decoder.decode(value, { stream: !done });
-      if (done) pending += '\n\n';
-      for (let newline = pending.indexOf('\n', scanned); newline >= 0; newline = pending.indexOf('\n')) {
-        const line = pending.slice(0, newline).replace(/\r$/, '');
-        pending = pending.slice(newline + 1);
+      const text = decoder.decode(value, { stream: !done }) + (done ? '\n\n' : '');
+      let start = 0;
+      for (let newline = text.indexOf('\n'); newline >= 0; newline = text.indexOf('\n', start)) {
+        const line = (partial.join('') + text.slice(start, newline)).replace(/\r$/, '');
+        partial = [];
+        partialLength = 0;
+        start = newline + 1;
         if (line.startsWith('data:')) data = data === null ? line.slice(5).replace(/^ /, '') : `${data}\n${line.slice(5).replace(/^ /, '')}`;
         else if (!line && data !== null) {
           readEvent(data);
           data = null;
         }
       }
+      if (start < text.length) {
+        partial.push(text.slice(start));
+        partialLength += text.length - start;
+      }
       // Base64 is a third larger than the audio it carries.
-      if (pending.length + (data?.length ?? 0) > FISH_AUDIO_MAX_BYTES * 1.5) {
+      if (partialLength + (data?.length ?? 0) > FISH_AUDIO_MAX_BYTES * 1.5) {
         throw new Error('Fish Audio response exceeded the audio size limit');
       }
       if (done) break;

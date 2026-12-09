@@ -153,6 +153,12 @@ describe('Fish Audio', () => {
   test('keeps the audio without timings unless every chunk is timed', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => stream(event([1], 0, [{ text: 'Timed', start: 0, end: 0.2 }]), event([2], 1, null, 1))));
     await expect(generateTimedTTS({ ...request, text: 'Partly timed.' })).resolves.toEqual({ audio: Buffer.from([1, 2]) });
+    // Fish sends no segments for text it could not time.
+    vi.stubGlobal('fetch', vi.fn(async () => stream(event([1], 0, [{ text: 'Timed', start: 0, end: 0.2 }]), event([2], 1, [], 1))));
+    await expect(generateTimedTTS({ ...request, text: 'Partly timed again.' })).resolves.toEqual({ audio: Buffer.from([1, 2]) });
+    // A newer snapshot replaces an earlier one, even when it times nothing.
+    vi.stubGlobal('fetch', vi.fn(async () => stream(event([1], 0, [{ text: 'Timed', start: 0, end: 0.2 }]), event([2], 0, []))));
+    await expect(generateTimedTTS({ ...request, text: 'Timed, then not.' })).resolves.toEqual({ audio: Buffer.from([1, 2]) });
     vi.stubGlobal('fetch', vi.fn(async () => stream(event([3], 0, null))));
     await expect(generateTimedTTS({ ...request, text: 'Never timed.' })).resolves.toEqual({ audio: Buffer.from([3]) });
     vi.stubGlobal('fetch', vi.fn(async () => stream(event([4], 0, [{ text: 'Bad', start: 'soon', end: 1 } as unknown as Segment]))));
