@@ -84,6 +84,11 @@ export async function readFishTimedSpeech(body: ReadableStream<Uint8Array>): Pro
   let partial: string[] = [];
   let partialLength = 0;
   let data: string | null = null;
+  let type = 'message';
+  // Base64 is a third larger than the audio it carries.
+  const checkSize = (length: number) => {
+    if (length > FISH_AUDIO_MAX_BYTES * 1.5) throw new Error('Fish Audio response exceeded the audio size limit');
+  };
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -94,20 +99,22 @@ export async function readFishTimedSpeech(body: ReadableStream<Uint8Array>): Pro
         partial = [];
         partialLength = 0;
         start = newline + 1;
+        checkSize(line.length + (data?.length ?? 0));
         if (line.startsWith('data:')) data = data === null ? line.slice(5).replace(/^ /, '') : `${data}\n${line.slice(5).replace(/^ /, '')}`;
-        else if (!line && data !== null) {
-          readEvent(data);
+        else if (line.startsWith('event:')) type = line.slice(6).trim();
+        else if (!line) {
+          // Fish reports a failure mid-stream as an error event. Do not quote it.
+          if (type === 'error') throw new Error('Fish Audio failed while generating speech');
+          if (type === 'message' && data !== null) readEvent(data);
           data = null;
+          type = 'message';
         }
       }
       if (start < text.length) {
         partial.push(text.slice(start));
         partialLength += text.length - start;
       }
-      // Base64 is a third larger than the audio it carries.
-      if (partialLength + (data?.length ?? 0) > FISH_AUDIO_MAX_BYTES * 1.5) {
-        throw new Error('Fish Audio response exceeded the audio size limit');
-      }
+      checkSize(partialLength + (data?.length ?? 0));
       if (done) break;
     }
   } finally {

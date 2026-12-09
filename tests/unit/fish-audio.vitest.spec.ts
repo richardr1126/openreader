@@ -117,6 +117,10 @@ describe('Fish Audio', () => {
       cancel,
     }))));
     await expect(generateTTSBuffer({ ...request, text: 'unfinished event' })).rejects.toThrow('audio size limit');
+    // Nor one that arrives whole in a single read.
+    const whole = new TextEncoder().encode(`data: ${JSON.stringify({ ...event([1]), content: 'x'.repeat(49 * 1024 * 1024) })}\n\n`);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({ start(controller) { controller.enqueue(whole); } }))));
+    await expect(generateTTSBuffer({ ...request, text: 'whole oversized event' })).rejects.toThrow('audio size limit');
   });
 
   test('returns each text chunk\'s latest timings on the audio\'s timeline', async () => {
@@ -178,6 +182,16 @@ describe('Fish Audio', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('data: {"audio_base64": "test-secret\n\n')));
     await expect(generateTTSBuffer({ ...request, text: 'Broken event' })).rejects
       .toMatchObject({ message: 'Fish Audio returned invalid timing data' });
+    // A failure after some audio fails the request, and the partial audio is not cached.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      `data: ${JSON.stringify(event([1]))}\n\nevent: error\ndata: {"message": "test-secret"}\n\n`)));
+    await expect(generateTTSBuffer({ ...request, text: 'Failed stream' })).rejects
+      .toMatchObject({ message: 'Fish Audio failed while generating speech' });
+    vi.stubGlobal('fetch', vi.fn(async () => stream(event([2]))));
+    await expect(generateTTSBuffer({ ...request, text: 'Failed stream' })).resolves.toEqual(Buffer.from([2]));
+    // Other event types are skipped.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(`event: ping\ndata: ${JSON.stringify(event([9]))}\n\ndata: ${JSON.stringify(event([3]))}\n\n`)));
+    await expect(generateTTSBuffer({ ...request, text: 'Pinged stream' })).resolves.toEqual(Buffer.from([3]));
   });
 
   test('separates cached models and voice references', () => {
