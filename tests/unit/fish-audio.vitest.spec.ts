@@ -121,6 +121,12 @@ describe('Fish Audio', () => {
     const whole = new TextEncoder().encode(`data: ${JSON.stringify({ ...event([1]), content: 'x'.repeat(49 * 1024 * 1024) })}\n\n`);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({ start(controller) { controller.enqueue(whole); } }))));
     await expect(generateTTSBuffer({ ...request, text: 'whole oversized event' })).rejects.toThrow('audio size limit');
+    // Nor a stream of small events that together carry too much.
+    const small = new TextEncoder().encode(`data: ${JSON.stringify({ ...event([1]), content: 'x'.repeat(8 * 1024 * 1024) })}\n\n`);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(controller) { for (let i = 0; i < 7; i += 1) controller.enqueue(small); controller.close(); },
+    }))));
+    await expect(generateTTSBuffer({ ...request, text: 'many oversized events' })).rejects.toThrow('audio size limit');
   });
 
   test('returns each text chunk\'s latest timings on the audio\'s timeline', async () => {

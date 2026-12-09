@@ -82,24 +82,22 @@ export async function readFishTimedSpeech(body: ReadableStream<Uint8Array>): Pro
   // A long event arrives over many reads: keep its unfinished line in pieces
   // and join them once, when the line ends.
   let partial: string[] = [];
-  let partialLength = 0;
   let data: string | null = null;
   let type = 'message';
-  // Base64 is a third larger than the audio it carries.
-  const checkSize = (length: number) => {
-    if (length > FISH_AUDIO_MAX_BYTES * 1.5) throw new Error('Fish Audio response exceeded the audio size limit');
-  };
+  let received = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       const text = decoder.decode(value, { stream: !done }) + (done ? '\n\n' : '');
+      // The whole stream is bounded before it is parsed. Base64 is a third
+      // larger than the audio it carries; the timings are small beside it.
+      received += text.length;
+      if (received > FISH_AUDIO_MAX_BYTES * 1.5) throw new Error('Fish Audio response exceeded the audio size limit');
       let start = 0;
       for (let newline = text.indexOf('\n'); newline >= 0; newline = text.indexOf('\n', start)) {
         const line = (partial.join('') + text.slice(start, newline)).replace(/\r$/, '');
         partial = [];
-        partialLength = 0;
         start = newline + 1;
-        checkSize(line.length + (data?.length ?? 0));
         if (line.startsWith('data:')) data = data === null ? line.slice(5).replace(/^ /, '') : `${data}\n${line.slice(5).replace(/^ /, '')}`;
         else if (line.startsWith('event:')) type = line.slice(6).trim();
         else if (!line) {
@@ -110,11 +108,7 @@ export async function readFishTimedSpeech(body: ReadableStream<Uint8Array>): Pro
           type = 'message';
         }
       }
-      if (start < text.length) {
-        partial.push(text.slice(start));
-        partialLength += text.length - start;
-      }
-      checkSize(partialLength + (data?.length ?? 0));
+      if (start < text.length) partial.push(text.slice(start));
       if (done) break;
     }
   } finally {
