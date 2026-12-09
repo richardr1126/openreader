@@ -3,6 +3,9 @@ import { normalizeVoiceCustomization } from '@openreader/tts/voice-customization
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
 import { isTtsProviderType } from '@openreader/tts/provider-catalog';
 import { normalizeLanguageTag } from '@openreader/tts/language';
+import { normalizeTtsCredentialProviderRef } from '@openreader/tts/credential-broker';
+import { defaultModelForProviderType } from '@openreader/tts/provider-policy';
+import { resolveTtsProvider } from '@/lib/server/admin/resolve-credentials';
 import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import { getDocumentSkipBlockKinds } from '@/lib/server/tts/document-skip-kinds';
 import { normalizeSpeechText, BRACKETED_TEXT_MODES } from '@openreader/tts/speech-text';
@@ -177,6 +180,18 @@ export function parseTtsPlaybackRequestBody(value: unknown): ParsedTtsPlaybackRe
     ...(planSignature ? { planSignature } : {}),
     ...(planId ? { planId } : {}),
   };
+}
+
+/**
+ * Gives a Fish Audio request without a model the one the worker would use.
+ * Otherwise audio made under different defaults would share one cache key.
+ */
+export async function resolveBlankFishModel(parsed: ParsedTtsPlaybackRequestBody): Promise<ParsedTtsPlaybackRequestBody> {
+  if (parsed.settings.ttsModel.trim()) return parsed;
+  const provider = await resolveTtsProvider({ providerHeader: normalizeTtsCredentialProviderRef(parsed.settings.providerRef) });
+  if (provider?.providerType !== 'fish-audio') return parsed;
+  const ttsModel = provider.defaultModel?.trim() || defaultModelForProviderType('fish-audio');
+  return { ...parsed, settings: { ...parsed.settings, ttsModel } };
 }
 
 export function validateTtsPlaybackSessionStartOrdinal(

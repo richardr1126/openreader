@@ -26,9 +26,10 @@ is noted where it constrains the web app.
 
 - `POST https://api.fish.audio/v1/tts` with bearer auth and an explicit `model`
   header; MP3 output, bounded to 32 MiB per request.
-- Models: `s2.1-pro-free` (default for new setups), S2.1 Pro, S2 Pro and
-  Drama 3. S1 is retired: saved S1 selections fail locally without changing
-  saved audio identity.
+- Models: `s3-pro-free` (default for new setups), S3 Pro, S2.1 Pro, S2 Pro and
+  Drama 3. `s2.1-pro-free` stays selectable, and setups that relied on it as the
+  default keep it (migration 0032). S1 is retired: saved S1 selections fail locally
+  without changing saved audio identity.
 - Voices: five curated public references, Sarah (default), Energetic Male,
   Adrian, Delia and Sheila. Names are presentation only; selections, previews,
   synthesis and cache keys use the reference ID. Custom reference IDs remain
@@ -36,7 +37,7 @@ is noted where it constrains the web app.
   stays at the bottom of each model's list. Browsing Fish's public library is
   out of scope.
 - Native speed uses `prosody.speed`, 0.5 to 2.0.
-- Instructions (S2, S2.1, Drama 3): each outbound piece gets one normalized
+- Instructions (S3, S2.1, S2, Drama 3): each outbound piece gets one normalized
   square-bracket direction prefix after speech-text filtering. The original
   passage stays the source for rendering and alignment.
 - Provider checks use Fish's voice metadata endpoint. Metadata access does not

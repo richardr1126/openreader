@@ -225,6 +225,13 @@
       "when": 1796175051932,
       "tag": "0031_setup_check",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796759353091,
+      "tag": "0032_keep_fish_default_model",
+      "breakpoints": true
     }
   ]
 }

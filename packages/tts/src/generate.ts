@@ -359,7 +359,7 @@ function resolveTTSRequest(input: ServerTTSRequest): ResolvedServerTTSRequest {
   const providerType = isBuiltInTtsProviderId(provider) ? provider : 'openai';
   const rawModel = provider === 'google-ai-studio' && !input.model ? 'gemini-3.8-flash-tts'
     : provider === 'openrouter' && !input.model ? OPENROUTER_DEFAULT_MODEL
-    : provider === 'fish-audio' && !input.model ? 's2.1-pro-free'
+    : provider === 'fish-audio' && !input.model ? 's3-pro-free'
     : provider === 'replicate' && !input.model ? 'google/gemini-3.1-flash-tts'
     : provider === 'kokoro-local' ? KOKORO_LOCAL_MODEL
     : input.model;

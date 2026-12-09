@@ -8,7 +8,7 @@ import { ComputeWorkerClient } from '@/lib/server/compute-worker/client';
 import { resolveApiPrincipal, type ApiPrincipal, type ApiScope } from '@/lib/server/api/principal';
 import { detectParsedPdfLanguage, ensurePdfReady, storedRecord } from '@/lib/server/reader/bootstrap';
 import { resolveDefaultPlaybackRequest } from '@/lib/server/reader/playback';
-import { parseTtsPlaybackRequestBody } from '@/lib/server/tts/playback-request';
+import { parseTtsPlaybackRequestBody, resolveBlankFishModel } from '@/lib/server/tts/playback-request';
 import { readTtsPlaybackPlanArtifact } from '@/lib/server/tts/playback-plans';
 import { getS3Config } from '@/lib/server/storage/s3';
 import { resolveUserDocumentScope } from '@/lib/server/tts/segments-auth';
@@ -119,7 +119,7 @@ export async function resolveAudiobookIntent(
         return apiErrorResponse(403, 'PLAN_FORBIDDEN', 'The reading plan does not belong to this document.');
       }
     }
-    return { ...base, parsed };
+    return { ...base, parsed: await resolveBlankFishModel(parsed) };
   }
   if (record.voice !== undefined && (typeof record.voice !== 'string' || !record.voice.trim())) {
     return apiErrorResponse(400, 'REQUEST_INVALID', 'voice must be a voice ID.');

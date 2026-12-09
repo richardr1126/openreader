@@ -154,6 +154,10 @@ vi.mock('@/lib/server/admin/settings', () => ({
   getRuntimeConfig: vi.fn(async () => ({ computeLimitPolicies: {} })),
 }));
 
+vi.mock('@/lib/server/admin/resolve-credentials', () => ({
+  resolveTtsProvider: async () => ({ providerType: 'fish-audio', defaultModel: null }),
+}));
+
 vi.mock('@/lib/server/logger', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/server/logger')>(),
   createRequestLogger: vi.fn(() => ({ logger: { warn: vi.fn(), error: vi.fn() } })),
@@ -716,6 +720,15 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
     await start({ settings: { providerRef: 'provider', providerType: 'openai', ttsModel: 'tts-1',
       voice: 'alloy', nativeSpeed: 1, apiKey: 'must-not-persist', baseUrl: 'must-not-persist' } });
     expect(JSON.stringify(hoisted.rows)).not.toContain('must-not-persist');
+  });
+
+  test('stores the resolved model for a Fish request without one', async () => {
+    hoisted.resolveSession.mockResolvedValue(completeSession);
+    await start({ settings: { providerRef: 'fish', providerType: 'fish-audio', ttsModel: '', voice: 'default', nativeSpeed: 1 } });
+    expect(hoisted.settingsHash).toHaveBeenCalledWith(expect.objectContaining({
+      settings: expect.objectContaining({ ttsModel: 's3-pro-free' }),
+    }));
+    expect(JSON.stringify(hoisted.rows)).toContain('s3-pro-free');
   });
 
   test('rejects a plan for another owner before starting work', async () => {
