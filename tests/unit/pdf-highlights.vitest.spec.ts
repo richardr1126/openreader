@@ -92,6 +92,47 @@ describe('independent PDF segment and word highlights', () => {
     expect(word.style.width).toBe('20px');
   });
 
+  test.each([
+    ['a subscripted word heard as one', 'Dry CO2 rises', ['Dry CO', '2', ' ', 'rises'],
+      ['Dry', 'CO2', 'arises'], ['Dry', 'CO2', 'rises']],
+    ['a subscripted word heard as two', 'Dry CO2 rises', ['Dry CO', '2', ' ', 'rises'],
+      ['Dry', 'co', '-tune', 'rises'], ['Dry', 'CO2', 'CO2', 'rises']],
+    ['words narration joins across a space', 'oneor twoto four', ['one- or two', '-', ' ', 'to four'],
+      ['one', 'or', 'two', 'to', 'four'], ['one', 'or', 'two', 'to', 'four']],
+    ['a word split at a line end', 'new models', ['new mod-', 'els'],
+      ['knew', 'models'], ['new', 'models']],
+    ['a compound split at a line end', 'longlived gas', ['long-', 'lived gas'],
+      ['long', '-lived', 'gas'], ['long', 'lived', 'gas']],
+  ])('highlights whole words: %s', (_case, text, [first, ...parts], heard, expected) => {
+    surface.span.textContent = first;
+    for (const part of parts) {
+      const span = surface.span.cloneNode() as HTMLSpanElement;
+      span.textContent = part;
+      span.getBoundingClientRect = surface.span.getBoundingClientRect;
+      surface.span.parentElement!.appendChild(span);
+    }
+    const painted: string[] = [];
+    Object.assign(document, {
+      createRange: () => {
+        let node: Node;
+        let from = 0;
+        return {
+          setStart: (target: Node, offset: number) => { node = target; from = offset; },
+          setEnd: (_target: Node, offset: number) => { painted.push(node.textContent!.slice(from, offset)); },
+          getClientRects: () => [rect(10, 10, 10, 10)],
+        };
+      },
+    });
+    highlightPattern(text, surface.ref, { parsedDocument, locator });
+    const words = heard.map((word, index) => ({ text: word, startSec: index, endSec: index + 1 }));
+    const highlighted = words.map((_, index) => {
+      painted.length = 0;
+      highlightWordIndex({ sentenceIndex: 0, sentence: text, words }, index, text, surface.ref);
+      return painted.join('');
+    });
+    expect(highlighted).toEqual(expected);
+  });
+
   test('follows a timed word as it becomes clipped, without scrolling again while it fits', () => {
     expect(highlightPattern(sentence, surface.ref, { parsedDocument, locator, follow: false })).toBe(true);
     highlightWordIndex(alignment, 0, sentence, surface.ref, { follow: true });
