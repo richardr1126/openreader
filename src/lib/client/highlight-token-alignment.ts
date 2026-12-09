@@ -281,10 +281,15 @@ export function extendRangesToWholeWords(
   );
   if (!wordRanges) return ranges;
 
-  const heardAlone = new Set<number>();
+  // Where each word heard as its own text starts and ends, across all its tokens.
+  const heardStarts = new Set<number>();
+  const heardEnds = new Set<number>();
   ranges.forEach((range, index) => {
-    if (range && targetNorms[range.start] === normalizeHighlightToken(alignmentWords[index].text)) {
-      heardAlone.add(range.start);
+    if (!range) return;
+    const text = targetNorms.slice(range.start, range.end + 1).join('');
+    if (text === normalizeHighlightToken(alignmentWords[index].text)) {
+      heardStarts.add(range.start);
+      heardEnds.add(range.end);
     }
   });
 
@@ -296,7 +301,7 @@ export function extendRangesToWholeWords(
     for (let i = word.start + 1; i <= word.end; i += 1) {
       const { gapBefore } = targets[i];
       if (/\s/.test(gapBefore)) continue;
-      if (gapBefore.includes('-') && (heardAlone.has(i - 1) || heardAlone.has(i))) continue;
+      if (gapBefore.includes('-') && (heardEnds.has(i - 1) || heardStarts.has(i))) continue;
       continuesWord.add(i);
     }
   }

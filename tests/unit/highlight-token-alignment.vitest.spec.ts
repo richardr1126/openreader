@@ -156,6 +156,17 @@ describe('shared viewer highlight token alignment', () => {
     expect(extendRangesToWholeWords(ranges, heard, words, tokens)).toEqual(expected);
   });
 
+  test('keeps the halves of a line-end compound apart when each is drawn in pieces', () => {
+    const tokens = [
+      { text: 'lo', gapBefore: '' }, { text: 'ng', gapBefore: '' },
+      { text: 'li', gapBefore: '-' }, { text: 'ved', gapBefore: '' },
+    ];
+    const heard = alignmentWords(['long', 'lived']);
+    const ranges = buildAlignmentTokenRanges(heard, tokens.map((token) => token.text));
+    expect(ranges).toEqual([{ start: 0, end: 1 }, { start: 2, end: 3 }]);
+    expect(extendRangesToWholeWords(ranges, heard, ['longlived'], tokens)).toEqual(ranges);
+  });
+
   test('leaves ranges alone when the words and tokens spell different text', () => {
     const ranges = [{ start: 0, end: 0 }, { start: 1, end: 1 }];
     const tokens = ['CO', '2', 'https'].map((text) => ({ text, gapBefore: '' }));
