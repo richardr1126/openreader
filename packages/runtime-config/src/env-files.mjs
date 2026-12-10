@@ -28,13 +28,11 @@ export function loadEnvFiles(workspaceRoot, env = process.env) {
     }
   });
   const sources = [env, ...layers];
-  const endpointIndex = sources.findIndex(source => source.API_BASE !== undefined);
-  const endpoint = sources[endpointIndex]?.API_BASE?.trim();
-  if (endpointIndex !== -1) {
+  const endpoint = sources.find(source => source.API_BASE !== undefined)?.API_BASE?.trim();
+  if (endpoint !== undefined) {
     for (const key of ['API_KEY', 'API_MODEL_NAME']) {
-      const matchingSource = sources.find((source, index) =>
-        source[key] !== undefined &&
-        (index <= endpointIndex || source.API_BASE?.trim() === endpoint)
+      const matchingSource = sources.find(source =>
+        source[key] !== undefined && source.API_BASE?.trim() === endpoint
       );
       // Keep a later loader (including Next.js) from filling rejected values.
       env[key] = matchingSource?.[key] ?? '';
