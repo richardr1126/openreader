@@ -60,10 +60,15 @@ Rules:
   state under `tests/results/runtime`). Never start a manual stack alongside
   it, and confirm port 3003 is free afterwards.
 - Playwright keeps exported shell values first, then fills missing settings from
-  `.env.local`, then `.env`. Set `API_BASE` and its matching `API_MODEL_NAME`
-  together when overriding the speech server. Scoped test runs are useful
-  for diagnosis; finish with the full Vitest and browser suites for a changed
-  user journey.
+  `.env.local`, then `.env`. When overriding the speech server, set `API_BASE`
+  with its matching `API_MODEL_NAME` and `API_KEY`. For a server that needs no
+  authentication, export `API_KEY=''` so the env files cannot supply another
+  provider's key.
+- The full local browser suite needs a reachable speech server for the playback
+  projects. Without `API_BASE`, Playwright uses an unused local port; the
+  ordinary Chromium and WebKit projects still work without TTS. Use scoped runs
+  for diagnosis, then run the full Vitest and browser suites for a changed user
+  journey.
 - CI (`.github/workflows/playwright.yml`) sets `failOnFlakyTests` and two
   retries, so a retry that passes still fails the run. It caches the
   checksum-verified PDF layout model and prepares it before the tests, installs

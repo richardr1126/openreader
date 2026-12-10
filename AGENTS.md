@@ -8,7 +8,8 @@ Read the relevant reference below before changing an architectural boundary.
 - When creating a local worktree, copy the main checkout's development `.env`
   if it exists and the new worktree doesn't already have one. Keep it untracked.
   Otherwise use `.env.example` or supply the settings in the shell.
-- If overriding the speech server, set `API_BASE` and `API_MODEL_NAME` together.
+- For speech server overrides, set `API_BASE`, `API_MODEL_NAME`, and `API_KEY`
+  together; set the key to an empty string if the server needs no authentication.
 - Check port 3003 before starting anything. Playwright starts its own stack;
   never run a manual stack alongside it. Start manual stacks from the shell.
   Stop only what you started, leave the owner's TTS service alone, and confirm
