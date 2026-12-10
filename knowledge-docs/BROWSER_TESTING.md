@@ -59,11 +59,6 @@ Rules:
 - Playwright owns its stack (`pnpm build`, then `pnpm start` on port 3003, with
   state under `tests/results/runtime`). Never start a manual stack alongside
   it, and confirm port 3003 is free afterwards.
-- Playwright keeps exported shell values first, then fills missing settings from
-  `.env.local`, then `.env`. When overriding the speech server, set `API_BASE`
-  with its matching `API_MODEL_NAME` and `API_KEY`. For a server that needs no
-  authentication, export `API_KEY=''` so the env files cannot supply another
-  provider's key.
 - The full local browser suite needs a reachable speech server for the playback
   projects. Without `API_BASE`, Playwright uses an unused local port; the
   ordinary Chromium and WebKit projects still work without TTS. Use scoped runs
@@ -81,3 +76,16 @@ Rules:
 - For worker logs while diagnosing, temporarily set `stdout: 'pipe'` on
   `webServer`. Do not set `DEBUG=pw:webserver`, because `weed mini` parses
   `DEBUG` and exits. Traces land in `tests/results/<test>/trace.zip`.
+
+### Speech setup
+
+Playwright uses a fresh database and its own runtime seed for guest sessions.
+It leaves `providers` out of that seed, so the speech provider comes from
+`API_BASE`, `API_MODEL_NAME`, and `API_KEY`. Set all three together; export
+`API_KEY=''` for a keyless server. Shell values take precedence over
+`.env.local`, then `.env`. Leaving the key unset can pick up another provider's key.
+
+For a manual stack, a runtime seed that includes `providers` (even `[]`) disables
+the `API_*` fallback. The fallback only creates a provider when none exists; it
+never changes a saved provider or clears its key. Edit existing providers in
+**Settings → Admin → Providers**.
