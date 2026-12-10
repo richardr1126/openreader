@@ -28,8 +28,10 @@ is noted where it constrains the web app.
 
 ## Fish Audio
 
-- `POST https://api.fish.audio/v1/tts` with bearer auth and an explicit `model`
-  header; MP3 output, bounded to 32 MiB per request.
+- `POST https://api.fish.audio/v1/tts/stream/with-timestamp` with bearer auth
+  and an explicit `model` header; MP3 output, bounded to 32 MiB per request.
+  Fish's word timings align the passage; Whisper runs only when a response
+  arrives without timings for every text chunk.
 - Models: `s3-pro-free` (default for new setups), S3 Pro, S2.1 Pro, S2 Pro and
   Drama 3. `s2.1-pro-free` stays selectable, and setups that relied on it as the
   default keep it (migration 0032). S1 is retired: saved S1 selections fail locally

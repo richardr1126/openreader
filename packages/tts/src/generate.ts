@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { fishReferenceRequest } from './fish-audio';
+import { fishReferenceRequest, readFishTimedSpeech, type SpokenWord } from './fish-audio';
 import { GOOGLE_AI_STUDIO_BASE_URL, googleSpeechAudio, googleSpeechBody } from './google-ai-studio';
 import { OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_MODEL, normalizeOpenRouterOptions, openRouterCapabilities, openRouterRequestOptions, pcmToWav, splitOpenRouterInput, validateOpenRouterReferences } from './openrouter';
 import Replicate from 'replicate';
@@ -17,7 +17,7 @@ import {
   resolveReplicateVoiceInputKey,
 } from './voice-resolution';
 import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from './upstream-response';
-import { appendCbrSilence, normalizeToMp3 } from './audio-format';
+import { appendCbrSilence, MP3_ENCODER_DELAY_SEC, normalizeToMp3 } from './audio-format';
 import { effectiveVoiceCustomization, voiceCustomizationCacheKey, type VoiceCustomization } from './voice-customization';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'crypto';
@@ -82,8 +82,11 @@ export function registerLocalTtsSynthesizer(synthesize: LocalTtsSynthesizer | nu
   localSynthesizer = synthesize;
 }
 
+/** Speech audio, with the provider's own word timings when it returns them. */
+export type TimedSpeech = { audio: Buffer; words?: SpokenWord[] };
+
 type InflightEntry = {
-  promise: Promise<Buffer>;
+  promise: Promise<TimedSpeech>;
   controller: AbortController;
   consumers: number;
 };
@@ -148,10 +151,11 @@ function resolveTtsUpstreamSettings(
   };
 }
 
-function createTtsAudioCache(maxSize: number, ttlMs: number): LRUCache<string, Buffer> {
-  return new LRUCache<string, Buffer>({
+function createTtsAudioCache(maxSize: number, ttlMs: number): LRUCache<string, TimedSpeech> {
+  return new LRUCache<string, TimedSpeech>({
     maxSize,
-    sizeCalculation: (value) => value.byteLength,
+    // About 64 bytes for each timed word.
+    sizeCalculation: (value) => value.audio.byteLength + (value.words?.length ?? 0) * 64,
     ttl: ttlMs,
   });
 }
@@ -836,7 +840,7 @@ async function runFishAudioRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   settings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+): Promise<TimedSpeech> {
   if (!FISH_AUDIO_MODELS.some(({ id }) => id === request.model)) {
     throw Object.assign(new Error('Choose a supported Fish Audio model in provider settings.'), { status: 422 });
   }
@@ -857,7 +861,8 @@ async function runFishAudioRequest(
   });
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.ttsUpstreamTimeoutMs)]);
   for (let attempt = 0; ; attempt += 1) {
-    const response = await fetch('https://api.fish.audio/v1/tts', {
+    // Same request and audio as `/v1/tts`, plus Fish's own word timings.
+    const response = await fetch('https://api.fish.audio/v1/tts/stream/with-timestamp', {
       method: 'POST',
       headers: { Authorization: `Bearer ${request.apiKey}`, 'Content-Type': request.referenceAudio ? 'application/msgpack' : 'application/json', model: request.model },
       body,
@@ -866,23 +871,7 @@ async function runFishAudioRequest(
     });
     if (response.ok) {
       if (!response.body) throw new Error('Fish Audio returned no audio');
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let bytes = 0;
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          bytes += value.byteLength;
-          if (bytes > 32 * 1024 * 1024) throw new Error('Fish Audio response exceeded the audio size limit');
-          chunks.push(value);
-        }
-        if (!bytes) throw new Error('Fish Audio returned no audio');
-        return Buffer.concat(chunks, bytes);
-      } finally {
-        await reader.cancel();
-        reader.releaseLock();
-      }
+      return readFishTimedSpeech(response.body);
     }
     const error = await providerHttpError('Fish Audio', response);
     if ((response.status !== 429 && response.status < 500) || attempt >= settings.ttsUpstreamMaxRetries) throw error;
@@ -896,21 +885,21 @@ async function runProviderRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   upstreamSettings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+): Promise<TimedSpeech> {
   // Removed or stale provider IDs must never fall through to another service
   // with that provider's credential. Shared slugs are resolved before execution.
   if (!isBuiltInTtsProviderId(request.provider)) {
     throw Object.assign(new Error('This speech provider is unavailable. Choose another provider in settings.'), { status: 422 });
   }
   const providerStartedAt = Date.now();
-  const raw = request.provider === 'kokoro-local'
+  const fish = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings) : null;
+  const raw = fish ? fish.audio
+    : request.provider === 'kokoro-local'
     ? await runLocalRequest(request, signal)
     : request.provider === 'google-ai-studio'
       ? await runGoogleAiStudioRequest(request, signal, upstreamSettings)
     : request.provider === 'openrouter'
       ? await runOpenRouterRequest(request, signal, upstreamSettings)
-    : request.provider === 'fish-audio'
-      ? await runFishAudioRequest(request, signal, upstreamSettings)
       : request.provider === 'replicate'
         ? await runReplicateRequest(request, signal, upstreamSettings.ttsUpstreamMaxRetries)
         : await runOpenAiCompatibleRequest(request, signal, upstreamSettings);
@@ -924,8 +913,12 @@ async function runProviderRequest(
     textLength: request.text.length,
     providerMs,
   });
-  return request.provider === 'kokoro-local' ? normalized
-    : appendCbrSilence(normalized, request.voiceCustomization?.blockPauseMilliseconds ?? 0, signal);
+  const audio = request.provider === 'kokoro-local' ? normalized
+    : await appendCbrSilence(normalized, request.voiceCustomization?.blockPauseMilliseconds ?? 0, signal);
+  // Re-encoding delays the speech by the encoder's priming samples. The block
+  // pause follows the speech, so it moves no word.
+  return fish?.words ? { audio, words: fish.words.map((word) => ({ ...word,
+    start: word.start + MP3_ENCODER_DELAY_SEC, end: word.end + MP3_ENCODER_DELAY_SEC })) } : { audio };
 }
 
 /**
@@ -1026,6 +1019,18 @@ export async function generateTTSBuffer(
   signal?: AbortSignal,
   runtimeSettings?: TtsUpstreamRuntimeSettings,
 ): Promise<Buffer> {
+  return (await generateTimedTTS(request, signal, runtimeSettings)).audio;
+}
+
+/**
+ * Like {@link generateTTSBuffer}, with the provider's own word timings in
+ * seconds of the returned audio. Only direct Fish Audio returns timings.
+ */
+export async function generateTimedTTS(
+  request: ServerTTSRequest,
+  signal?: AbortSignal,
+  runtimeSettings?: TtsUpstreamRuntimeSettings,
+): Promise<TimedSpeech> {
   signal?.throwIfAborted();
   const upstreamSettings = resolveTtsUpstreamSettings(runtimeSettings);
   ensureTtsAudioCache(upstreamSettings);
@@ -1045,8 +1050,8 @@ export async function generateTTSBuffer(
     voiceCustomization: resolved.voiceCustomization,
   });
 
-  const cachedBuffer = ttsAudioCache.get(cacheKey);
-  if (cachedBuffer) return cachedBuffer;
+  const cached = ttsAudioCache.get(cacheKey);
+  if (cached) return cached;
 
   const existing = inflightRequests.get(cacheKey);
   if (existing) {
@@ -1075,9 +1080,9 @@ export async function generateTTSBuffer(
     consumers: 1,
     promise: (async () => {
       try {
-        const buffer = await runProviderRequest(resolved, controller.signal, upstreamSettings);
-        ttsAudioCache.set(cacheKey, buffer);
-        return buffer;
+        const speech = await runProviderRequest(resolved, controller.signal, upstreamSettings);
+        ttsAudioCache.set(cacheKey, speech);
+        return speech;
       } finally {
         inflightRequests.delete(cacheKey);
       }
