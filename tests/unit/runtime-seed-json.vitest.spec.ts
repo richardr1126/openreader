@@ -1,6 +1,8 @@
 import { eq, inArray, not } from 'drizzle-orm';
 import { describe, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { db } from '@openreader/database';
 import { adminProviders, adminSettings, scheduledTasks } from '@openreader/database/schema';
@@ -8,6 +10,7 @@ import { RUNTIME_KEYS, getWorkerRuntimeOverrides, seedRuntimeConfigFromValues } 
 import { __seedInternals } from '../../src/lib/server/admin/seed';
 import { getAccountEmailSettings } from '../../src/lib/server/admin/email-settings';
 import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
+import { loadEnvFiles } from '@openreader/runtime-config/env-files';
 import { listTasks, updateTask } from '../../src/lib/server/tasks/engine';
 import { TASK_REGISTRY } from '../../src/lib/server/tasks/registry';
 import { RUNTIME_SEED as DESKTOP_RUNTIME_SEED } from '../../desktop/src/runtime.mjs';
@@ -673,6 +676,47 @@ describe('provider seeding and fallback precedence', () => {
         .where(eq(adminProviders.slug, 'default-openai')) as Array<{ slug: string }>;
       expect(rows).toHaveLength(0);
     } finally {
+      await restoreProvidersBySlug(testSlugs, providerSnapshot);
+    }
+  });
+
+  test('uses a keyless env override with a settings-only JSON seed and preserves the saved provider on restart', async () => {
+    const providerSnapshot = await snapshotProvidersBySlug(testSlugs);
+    const directory = mkdtempSync(join(tmpdir(), 'openreader-provider-seed-'));
+    const seedPath = join(directory, 'runtime.json');
+    const matchingProviders = () =>
+      db.select().from(adminProviders).where(inArray(adminProviders.slug, testSlugs));
+
+    try {
+      await db.delete(adminProviders).where(inArray(adminProviders.slug, testSlugs));
+      expect(await hasNonTestProviderRows(testSlugs)).toBe(false);
+      writeFileSync(seedPath, JSON.stringify({ version: 1 }));
+      writeFileSync(join(directory, '.env'), 'API_BASE=https://speech.example/v1\nAPI_KEY=synthetic-test-key\nAPI_MODEL_NAME=remote\n');
+      const env = {
+        API_BASE: 'http://127.0.0.1:7788/v1',
+        API_MODEL_NAME: 'supertonic-3',
+        RUNTIME_SEED_JSON_PATH: seedPath,
+        RUNTIME_SEED_JSON: JSON.stringify({ version: 1, providers: [] }),
+        AUTH_SECRET: 'speech-seed-test-secret',
+      };
+      loadEnvFiles(directory, env);
+      await withEnv(env, () => __seedInternals.runSeed());
+
+      const rows = await matchingProviders();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        slug: 'default-openai',
+        baseUrl: env.API_BASE,
+        defaultModel: env.API_MODEL_NAME,
+        apiKeyLast4: '',
+      });
+
+      await withEnv({ ...env, API_BASE: 'http://127.0.0.1:8899/v1', API_KEY: 'synthetic-replacement-key' }, () =>
+        __seedInternals.runSeed()
+      );
+      expect(await matchingProviders()).toEqual(rows);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
       await restoreProvidersBySlug(testSlugs, providerSnapshot);
     }
   });

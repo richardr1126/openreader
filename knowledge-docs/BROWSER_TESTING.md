@@ -49,7 +49,8 @@ Rules:
 - Projects: a `bootstrap` setup project creates the admin, then `chromium` and
   `webkit` run the ordinary journeys. Firefox projects stay commented out while
   Playwright Firefox hangs at 100% CPU on macOS 27; restore them only after an
-  upstream fix is confirmed with the owner.
+  upstream fix is confirmed with the owner. Don't replace the local matrix
+  with Linux or Docker as a workaround.
 - True generation and playback is three journeys per browser, for text, EPUB,
   and PDF with DOCX (`playback-controls.spec.ts`, projects `playback-chromium`
   and `playback-webkit`). Each project has `workers: 1`, so a browser runs one
@@ -58,6 +59,11 @@ Rules:
 - Playwright owns its stack (`pnpm build`, then `pnpm start` on port 3003, with
   state under `tests/results/runtime`). Never start a manual stack alongside
   it, and confirm port 3003 is free afterwards.
+- The full local browser suite needs a reachable speech server for the playback
+  projects. Without `API_BASE`, Playwright uses an unused local port; the
+  ordinary Chromium and WebKit projects still work without TTS. Use scoped runs
+  for diagnosis, then run the full Vitest and browser suites for a changed user
+  journey.
 - CI (`.github/workflows/playwright.yml`) sets `failOnFlakyTests` and two
   retries, so a retry that passes still fails the run. It caches the
   checksum-verified PDF layout model and prepares it before the tests, installs
@@ -70,3 +76,17 @@ Rules:
 - For worker logs while diagnosing, temporarily set `stdout: 'pipe'` on
   `webServer`. Do not set `DEBUG=pw:webserver`, because `weed mini` parses
   `DEBUG` and exits. Traces land in `tests/results/<test>/trace.zip`.
+
+### Speech setup
+
+Playwright uses a fresh database and its own runtime seed for guest sessions.
+It leaves `providers` out of that seed, so the speech provider comes from
+`API_BASE`, `API_MODEL_NAME`, and `API_KEY`. Set them together when switching
+servers; use `API_KEY=''` for a keyless server. The first `API_BASE` set in the
+shell, `.env.local`, or `.env` wins. Only sources with that same URL can supply
+the key or model, even if a higher-priority source exports a bare key.
+
+For a manual stack, a runtime seed that includes `providers` (even `[]`) disables
+the `API_*` fallback. The fallback only creates a provider when none exists; it
+never changes a saved provider or clears its key. Edit existing providers in
+**Settings → Admin → Providers**.

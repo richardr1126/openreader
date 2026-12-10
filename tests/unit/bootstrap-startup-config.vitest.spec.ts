@@ -30,11 +30,42 @@ describe('startup environment precedence', () => {
   afterEach(() => { rmSync(directory, { recursive: true, force: true }); });
 
   test('keeps inherited settings, fills from .env.local, then .env', () => {
-    writeFileSync(path.join(directory, '.env'), 'API_BASE=http://base.local\nAPI_MODEL_NAME=base\nBASE_ONLY=yes\nEMPTY=base\n');
-    writeFileSync(path.join(directory, '.env.local'), 'API_BASE=http://override.local\nAPI_MODEL_NAME=local\nEMPTY=local\n');
-    const env = { API_BASE: 'http://shell.local', EMPTY: '' };
+    writeFileSync(path.join(directory, '.env'), 'BASE_URL=http://base.local\nSHARED=base\nBASE_ONLY=yes\nEMPTY=base\n');
+    writeFileSync(path.join(directory, '.env.local'), 'BASE_URL=http://override.local\nSHARED=local\nEMPTY=local\n');
+    const env = { BASE_URL: 'http://shell.local', EMPTY: '' };
     loadEnvFiles(directory, env);
-    expect(env).toEqual({ API_BASE: 'http://shell.local', EMPTY: '', API_MODEL_NAME: 'local', BASE_ONLY: 'yes' });
+    expect(env).toEqual({ BASE_URL: 'http://shell.local', EMPTY: '', SHARED: 'local', BASE_ONLY: 'yes' });
+  });
+
+  test.each(['shell', '.env.local'])('does not inherit another speech endpoint’s key or model (%s)', (source) => {
+    writeFileSync(path.join(directory, '.env'), 'API_BASE=https://speech.example/v1\nAPI_KEY=synthetic-test-key\nAPI_MODEL_NAME=remote\n');
+    const endpoint = 'http://127.0.0.1:7788/v1';
+    const env = source === 'shell' ? { API_BASE: endpoint } : {};
+    if (source === '.env.local') writeFileSync(path.join(directory, '.env.local'), `API_BASE=${endpoint}\n`);
+    loadEnvFiles(directory, env);
+    loadEnvFiles(directory, env);
+    expect(env).toEqual({ API_BASE: endpoint, API_KEY: '', API_MODEL_NAME: '' });
+  });
+
+  test('keeps matching-layer settings and respects an explicit empty key', () => {
+    writeFileSync(path.join(directory, '.env'), 'API_BASE=http://speech.local/v1\nAPI_KEY=synthetic-test-key\nAPI_MODEL_NAME=local\n');
+    const env = { API_BASE: 'http://speech.local/v1', API_KEY: '' };
+    loadEnvFiles(directory, env);
+    expect(env).toEqual({ API_BASE: 'http://speech.local/v1', API_KEY: '', API_MODEL_NAME: 'local' });
+  });
+
+  test('ignores a shell key and model without a URL when a file sets the speech endpoint', () => {
+    writeFileSync(path.join(directory, '.env.local'), 'API_BASE=http://speech.local/v1\nAPI_KEY=\nAPI_MODEL_NAME=local\n');
+    const env = { API_KEY: 'synthetic-shell-key', API_MODEL_NAME: 'remote' };
+    loadEnvFiles(directory, env);
+    expect(env).toEqual({ API_BASE: 'http://speech.local/v1', API_KEY: '', API_MODEL_NAME: 'local' });
+  });
+
+  test('retains key-only configuration when no layer sets a custom endpoint', () => {
+    writeFileSync(path.join(directory, '.env'), 'API_MODEL_NAME=legacy-model\n');
+    const env = { API_KEY: 'synthetic-shell-key' };
+    loadEnvFiles(directory, env);
+    expect(env).toEqual({ API_KEY: 'synthetic-shell-key', API_MODEL_NAME: 'legacy-model' });
   });
 
   test('leaves inherited settings alone without env files and finds the worktree root', () => {
