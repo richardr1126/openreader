@@ -49,7 +49,8 @@ Rules:
 - Projects: a `bootstrap` setup project creates the admin, then `chromium` and
   `webkit` run the ordinary journeys. Firefox projects stay commented out while
   Playwright Firefox hangs at 100% CPU on macOS 27; restore them only after an
-  upstream fix is confirmed with the owner.
+  upstream fix is confirmed with the owner. Don't replace the local matrix
+  with Linux or Docker as a workaround.
 - True generation and playback is three journeys per browser, for text, EPUB,
   and PDF with DOCX (`playback-controls.spec.ts`, projects `playback-chromium`
   and `playback-webkit`). Each project has `workers: 1`, so a browser runs one
@@ -58,6 +59,10 @@ Rules:
 - Playwright owns its stack (`pnpm build`, then `pnpm start` on port 3003, with
   state under `tests/results/runtime`). Never start a manual stack alongside
   it, and confirm port 3003 is free afterwards.
+- Local live speech uses the development env or shell overrides. If setting
+  `API_BASE`, set its matching `API_MODEL_NAME` too. Scoped test runs are useful
+  for diagnosis; finish with the full Vitest and browser suites for a changed
+  user journey.
 - CI (`.github/workflows/playwright.yml`) sets `failOnFlakyTests` and two
   retries, so a retry that passes still fails the run. It caches the
   checksum-verified PDF layout model and prepares it before the tests, installs
