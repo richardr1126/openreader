@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import * as dotenv from 'dotenv';
+import { findWorkspaceRoot, loadEnvFiles } from '@openreader/runtime-config/env-files';
 import {
   DeleteObjectsCommand,
   ListObjectsV2Command,
@@ -15,34 +14,6 @@ const LEGACY_PREFIXES = [
   'tts_segments_v2/',
   'audiobooks_v1/',
 ];
-
-function findWorkspaceRoot(startDir = process.cwd()) {
-  let dir = startDir;
-  while (true) {
-    if (fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) {
-      break;
-    }
-    dir = parent;
-  }
-  return startDir;
-}
-
-function loadEnvFiles() {
-  const workspaceRoot = findWorkspaceRoot(process.cwd());
-  const envPath = path.join(workspaceRoot, '.env');
-  const envLocalPath = path.join(workspaceRoot, '.env.local');
-
-  if (fs.existsSync(envPath)) {
-    dotenv.config({ path: envPath });
-  }
-  if (fs.existsSync(envLocalPath)) {
-    dotenv.config({ path: envLocalPath, override: true });
-  }
-}
 
 function parseBool(value, fallback = false) {
   if (value == null || String(value).trim() === '') return fallback;
@@ -171,7 +142,7 @@ export async function runV4Decommission(env = process.env) {
 }
 
 async function main() {
-  loadEnvFiles();
+  loadEnvFiles(findWorkspaceRoot());
   if (!hasV4DecommissionS3Config(process.env)) {
     throw new Error('S3 configuration is incomplete; cannot run v4 legacy storage decommission.');
   }
