@@ -90,7 +90,8 @@ try {
   const result = await request(session + '/execute/async', 'POST', {
     script: `const done = arguments[0];
       browser.runtime.sendMessage({ action: 'status' }).then(
-        status => done({ status, title: document.title, manifest: browser.runtime.getManifest() }),
+        async status => done({ status, title: document.title, manifest: browser.runtime.getManifest(),
+          privateAccess: await browser.extension.isAllowedIncognitoAccess() }),
         error => done({ error: String(error) })
       );`,
     args: [],
@@ -98,6 +99,8 @@ try {
   assert.equal(result.error, undefined);
   assert.equal(result.title, 'OpenReader');
   assert.equal(result.manifest.browser_specific_settings.gecko.id, addonId);
+  assert.equal(result.manifest.incognito, 'not_allowed');
+  assert.equal(result.privateAccess, false);
   assert.deepEqual(result.manifest.background.scripts.map(src => new URL(src, popup).pathname), ['/background.js']);
   assert.equal(result.status.value.connected, false);
   console.log('Firefox ' + capabilities.browserVersion + ': archive installed and popup reached its background script.');

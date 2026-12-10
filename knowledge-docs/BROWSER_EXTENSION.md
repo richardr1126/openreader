@@ -54,6 +54,11 @@ player’s playback-rate slider alone.
 
 ## Connection and permissions
 
+Private windows cannot use the extension. Firefox and Chromium enforce this
+in the manifest. Safari does not support that manifest value, so the popup
+shows an unavailable message when opened on a private tab, and selection and
+playback handlers refuse private tabs before reading or saving content.
+
 For a web connection, the extension uses authorization code with S256 PKCE for the Public API,
 not MCP. The official instance uses the extension's hosted HTTPS client metadata
 document (CIMD) and production return URL. Localhost and self-hosted instances

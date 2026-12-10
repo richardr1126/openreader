@@ -31,6 +31,7 @@ export default async function ExtensionPage() {
         </ol>
         <p><strong>Self-hosting?</strong> The instance admin needs to enable <strong>Open OAuth client registration</strong> in Settings → Admin → Features for new connections.</p>
         <p>The extension reads the active tab when you open the capture popup or use its selection menu. It sends the content to OpenReader only when you save. Revoke access in <strong>Settings → Connected apps</strong>.</p>
+        <p>OpenReader’s browser extension doesn’t work in private windows.</p>
         <div className="lu-actions">
           <a href="/app" className="lu-btn lu-btn-solid lu-btn-sm">Open app</a>
           <Link href="/privacy" className="lu-btn lu-btn-glass lu-btn-sm">Privacy &amp; data</Link>

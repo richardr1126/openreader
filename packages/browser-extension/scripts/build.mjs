@@ -36,12 +36,16 @@ for (const browser of browsers) {
     } });
   }
   await copyFile(resolve(root, 'src/article-highlight.css'), resolve(outDir, 'article-highlight.css'));
+  await copyFile(resolve(root, '../../LICENSE'), resolve(outDir, 'LICENSE.txt'));
+  await copyFile(resolve(root, '../../public/figtree-OFL.txt'), resolve(outDir, 'figtree-OFL.txt'));
   const icons = await writeBrowserIcons(brand, outDir);
   await writeFile(resolve(outDir, 'manifest.json'), JSON.stringify({
     manifest_version: 3,
     name: 'OpenReader',
     version,
     description: 'Save and play articles right on the page with OpenReader.',
+    // Safari does not implement not_allowed; its popup and handlers guard private tabs.
+    ...(browser !== 'safari' && { incognito: 'not_allowed' }),
     icons,
     action: { default_title: 'OpenReader', default_popup: 'index.html', default_icon: { 16: icons[16], 32: icons[32] } },
     permissions: ['activeTab', 'scripting', 'storage', 'contextMenus'],
