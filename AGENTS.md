@@ -26,6 +26,7 @@ Read the relevant reference below before changing an architectural boundary.
   Use `pnpm exec tsc --noEmit` for app types and
   `pnpm --dir packages/compute-worker exec tsc --noEmit` for worker types.
   `pnpm build` is the production build and lint/type gate.
+- When changing user-facing behavior or setup, check the relevant public guide in `docs-site/` and update it if needed.
 - For changed browser behavior, reproduce the journey through the real UI
   before writing the test. Run the full Vitest and Chromium/WebKit matrix
   before calling it verified. Keep Playwright at 50% workers, and don't
