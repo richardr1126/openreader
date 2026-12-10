@@ -206,18 +206,12 @@ export function resolveWordIndexAtTime(
 ): number | null {
   if (!alignment || !Array.isArray(alignment.words) || alignment.words.length === 0) return null;
   if (!Number.isFinite(localTimeSec)) return null;
-  let index = -1;
-  for (let i = 0; i < alignment.words.length; i += 1) {
-    const word = alignment.words[i];
-    if (localTimeSec >= word.startSec && localTimeSec < word.endSec) {
-      index = i;
-      break;
-    }
-    if (localTimeSec >= word.startSec) {
-      index = i;
-    }
+  // Follow word starts in reading order. An older overlapping span must
+  // not pull the highlight backwards after a later word has started.
+  for (let i = alignment.words.length - 1; i >= 0; i -= 1) {
+    if (localTimeSec >= alignment.words[i].startSec) return i;
   }
-  return index >= 0 ? index : null;
+  return null;
 }
 
 export function projectPlaybackGridAtTime(
@@ -237,11 +231,22 @@ export function projectPlaybackGridAtTime(
   }
 
   const localTimeSec = Math.max(0, (currentTimeMs - match.segment.startMs) / 1000);
-  const wordLocalTimeSec = Math.max(0, localTimeSec + Math.max(0, options?.wordLeadSec ?? 0));
-  return {
-    segment: match.segment,
-    gridIndex: match.index,
-    localTimeSec,
-    wordIndex: resolveWordIndexAtTime(match.segment.alignment, wordLocalTimeSec),
-  };
+  const alignment = match.segment.alignment;
+  const leadSec = Math.max(0, options?.wordLeadSec ?? 0);
+  const currentWordIndex = resolveWordIndexAtTime(alignment, localTimeSec);
+  let wordIndex = currentWordIndex;
+  if (leadSec > 0 && alignment?.words?.length) {
+    const nextIndex = (currentWordIndex ?? -1) + 1;
+    const next = alignment.words[nextIndex];
+    const current = currentWordIndex === null ? null : alignment.words[currentWordIndex];
+    // A fixed lead can jump over an entire short word. Advance only one
+    // word and never before halfway through the current audible span.
+    const earliestAdvance = current && next
+      ? current.startSec + Math.max(0, Math.min(current.endSec, next.startSec) - current.startSec) / 2
+      : 0;
+    if (next && localTimeSec >= earliestAdvance && localTimeSec + leadSec >= next.startSec) {
+      wordIndex = nextIndex;
+    }
+  }
+  return { segment: match.segment, gridIndex: match.index, localTimeSec, wordIndex };
 }

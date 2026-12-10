@@ -97,6 +97,10 @@ never converted, and cached audio is kept).
   native Fish references. Both families also offer Automatic, because they
   accept a request with no voice. Custom voice IDs are kept where accepted.
 - Unsupported synthesis speed is omitted; the player speed still applies.
+- Document playback requests word timings for Fish S2 Pro, S2.1 Pro (paid and
+  free), and S3 Pro Free on OpenRouter. Usable timings are saved with new audio; missing or
+  incomplete timings and passages split across upstream requests still use
+  Whisper. Existing saved audio, voice previews, and `/speech` are unchanged.
 - Guide: [OpenRouter TTS](https://openrouter.ai/docs/guides/overview/multimodal/tts).
 
 ## Personal voices (cloning)

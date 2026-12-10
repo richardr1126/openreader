@@ -3,6 +3,43 @@ export const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
 export const OPENROUTER_DEFAULT_MODEL = 'fish-audio/s2.1-pro-free:free';
 export const OPENROUTER_OPTIONS_LIMIT = 16_384;
 
+// Only opt in where OpenRouter documents word timing support for the model.
+export function openRouterSupportsWordTimings(model: string): boolean {
+  return model === OPENROUTER_DEFAULT_MODEL || model === 'fish-audio/s3-pro:free'
+    || model === 'fish-audio/s2-pro' || model === 'fish-audio/s2.1-pro';
+}
+
+export const OPENROUTER_TIMED_AUDIO_MAX_BYTES = 10 * 1024 * 1024;
+
+export function parseOpenRouterTimedSpeech(payload: Buffer, input: string) {
+  let result: unknown;
+  try { result = JSON.parse(payload.toString('utf8')); }
+  catch { throw new Error('OpenRouter returned invalid timed audio'); }
+  if (!record(result) || typeof result.audio !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(result.audio)) {
+    throw new Error('OpenRouter returned no audio');
+  }
+  const audio = Buffer.from(result.audio, 'base64');
+  if (!audio.length) throw new Error('OpenRouter returned no audio');
+  if (audio.length > OPENROUTER_TIMED_AUDIO_MAX_BYTES) throw new Error('OpenRouter response exceeded the audio size limit');
+
+  // A missing word would leave part of the passage unhighlighted. Only use
+  // a complete match; punctuation, case and provider token boundaries can differ.
+  const normalized = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+  const words = [];
+  let previousStart = 0;
+  if (!Array.isArray(result.words) || !result.words.length || result.words.length > input.length) return { audio };
+  for (const entry of result.words) {
+    if (!record(entry) || typeof entry.text !== 'string' || !entry.text.trim()
+      || typeof entry.start !== 'number' || typeof entry.end !== 'number'
+      || !Number.isFinite(entry.start) || !Number.isFinite(entry.end)
+      || entry.start < previousStart || entry.end <= entry.start) return { audio };
+    previousStart = entry.start;
+    words.push({ word: entry.text, start: entry.start, end: entry.end });
+  }
+  const spoken = normalized(words.map(word => word.word).join(''));
+  return spoken && spoken === normalized(input) ? { audio, words } : { audio };
+}
+
 export interface OpenRouterSpeechModel {
   id: string;
   name: string;
