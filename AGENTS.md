@@ -155,6 +155,10 @@ Current Playwright policy:
 Port 3003 belongs to one app stack at a time. Duplicate stacks have repeatedly
 caused conflicts, high CPU, misleading failures, and overheating.
 
+- When creating a local worktree, copy the main checkout’s development `.env`
+  if it exists and the new worktree doesn’t already have one. Keep it untracked.
+  If there’s no dev `.env`, start from `.env.example` or pass settings in the shell.
+- If overriding the speech server, set `API_BASE` and `API_MODEL_NAME` together.
 - Before starting a stack or E2E run, check whether port 3003 is already in use.
 - Playwright owns and tears down its own stack. Do not start a manual Compose or
   Next.js stack before `pnpm test:e2e`.

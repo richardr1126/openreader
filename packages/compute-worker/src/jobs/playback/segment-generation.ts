@@ -3,7 +3,7 @@ import { MP3_ENCODER_DELAY_SEC, normalizeToMp3, getCbrSilenceSecond, parseMp3Fra
 import { mapSpeechTextSegments, normalizeSpeechText, speechTextSection, remapSpeechAlignment } from '@openreader/tts/speech-text';
 import { voiceCustomizationCacheKey } from '@openreader/tts/voice-customization';
 import { stripId3Tag } from './ffmpeg-export';
-import { generateTTSBuffer } from '@openreader/tts/generate';
+import { generateTimedTTS } from '@openreader/tts/generate';
 import {
   buildTtsPlaybackAudioContentHash,
   buildTtsPlaybackSegmentAudioKey,
@@ -15,7 +15,7 @@ import {
 import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from '@openreader/tts/upstream-response';
 import { prepareKokoro, synthesizeKokoro } from '../../inference/kokoro/engine';
 import { runWhisperAlignmentFromAudioBuffer } from '../../inference/runtime';
-import { mapWordsToSentenceOffsets } from '../../inference/whisper/timestamps';
+import { mapWordsToSentenceOffsets, type WhisperWord } from '../../inference/whisper/timestamps';
 import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS, getComputeTimeoutConfig, withTimeout } from '../../infrastructure/config';
 import { isPreconditionFailed } from '../../infrastructure/storage';
 import type { TtsPlaybackSegmentMetadata, TtsPlaybackStorage } from '../../playback/storage';
@@ -341,10 +341,16 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   });
 
   type SegmentAlignment = NonNullable<Awaited<ReturnType<typeof computeAlignment>>>;
+  const spokenAlignment = (segment: (typeof normalized)[number], words: WhisperWord[] = []) =>
+    words.length > 0
+      ? remapSpeechAlignment(segment.sourceText, segment.mapping,
+        { ...mapWordsToSentenceOffsets(segment.text, words), sentenceIndex: segment.original.ordinal })
+      : null;
   /**
-   * Local Kokoro reports each word's timing from its own durations, so its
-   * segments arrive aligned; every other provider's audio is aligned by
-   * Whisper afterwards, in the ordered lane below.
+   * Local Kokoro and direct Fish Audio report each word's timing with the
+   * audio, so their segments arrive aligned; every other provider's audio (or
+   * Fish audio without timings) is aligned by Whisper afterwards, in the
+   * ordered lane below.
    */
   const synthesize = async (
     segment: (typeof normalized)[number],
@@ -377,13 +383,9 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         start: word.start + MP3_ENCODER_DELAY_SEC,
         end: word.end + MP3_ENCODER_DELAY_SEC,
       }));
-      const alignment = heard.length > 0
-        ? remapSpeechAlignment(segment.sourceText, segment.mapping,
-          { ...mapWordsToSentenceOffsets(segment.text, heard), sentenceIndex: segment.original.ordinal })
-        : null;
-      return { audioBuffer, alignment };
+      return { audioBuffer, alignment: spokenAlignment(segment, heard) };
     }
-    const audioBuffer = await generateTTSBuffer({
+    const { audio, words } = await generateTimedTTS({
       text: segment.text,
       ...await (resolvedVoice ??= resolveClonedVoice({ settings: effectiveSettings, userId: input.request.userId,
         prefix: input.s3Prefix, readObject: async key => {
@@ -405,7 +407,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       apiKey: requestCreds.apiKey,
       baseUrl: requestCreds.baseUrl ?? undefined,
     }, signal, { ...input.generationSettings, ttsUpstreamTimeoutMs: input.synthesisTimeoutMs });
-    return { audioBuffer, alignment: null };
+    return { audioBuffer: audio, alignment: spokenAlignment(segment, words) };
   };
 
   type PendingAlignment = {

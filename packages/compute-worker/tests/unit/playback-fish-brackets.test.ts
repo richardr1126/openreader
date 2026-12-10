@@ -4,10 +4,10 @@ import type { TtsPlaybackSegmentMetadata, TtsPlaybackStorage } from '../../src/p
 const mocks = vi.hoisted(() => ({
   providerType: 'fish-audio',
   model: 's3-pro-free',
-  generateTTSBuffer: vi.fn(async () => Buffer.from('mp3')),
+  generateTimedTTS: vi.fn(async (_request: { text: string }) => ({ audio: Buffer.from('mp3') })),
 }));
 
-vi.mock('@openreader/tts/generate', () => ({ generateTTSBuffer: mocks.generateTTSBuffer }));
+vi.mock('@openreader/tts/generate', () => ({ generateTimedTTS: mocks.generateTimedTTS }));
 vi.mock('@openreader/tts/segments', async (importOriginal) => ({
   ...await importOriginal<typeof import('@openreader/tts/segments')>(),
   probeAudioDurationMsFromBuffer: vi.fn(async () => 1_000),
@@ -24,7 +24,7 @@ vi.mock('../../src/jobs/tts-credential-broker', () => ({
 async function generate(providerType: string, model = 's3-pro-free') {
   mocks.providerType = providerType;
   mocks.model = model;
-  mocks.generateTTSBuffer.mockClear();
+  mocks.generateTimedTTS.mockClear();
   const sidecars = new Map<number, TtsPlaybackSegmentMetadata>();
   const putAudioObject = vi.fn(async () => undefined);
   const { generateExplicitTtsPlaybackSegments } = await import('../../src/jobs/playback/segment-generation');
@@ -52,7 +52,7 @@ async function generate(providerType: string, model = 's3-pro-free') {
     } } as unknown as TtsPlaybackStorage,
     synthesisTimeoutMs: 30_000,
   });
-  const spoken = (mocks.generateTTSBuffer.mock.calls as unknown as [{ text: string }][]).map(([request]) => request.text);
+  const spoken = mocks.generateTimedTTS.mock.calls.map(([request]) => request.text);
   const keys = (putAudioObject.mock.calls as unknown as [string][]).map(([key]) => key);
   return { spoken, keys };
 }
