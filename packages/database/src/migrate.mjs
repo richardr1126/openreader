@@ -12,8 +12,9 @@ export async function runMigrations({ cwd = process.cwd(), env } = {}) {
   // Bootstrap already picked its runtime environment. Do not re-read env
   // files into an explicit target, especially one intentionally using SQLite.
   if (env === undefined) {
-    env = { ...process.env };
-    loadEnvFiles(workspaceRoot, env);
+    // pg reads libpq-style defaults such as PGSSLMODE from process.env.
+    loadEnvFiles(workspaceRoot);
+    env = process.env;
   }
 
   if (env.POSTGRES_URL?.trim()) {
