@@ -225,6 +225,10 @@ These add one shared provider when there are none. They are optional: you can ad
 
 See [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
+For local startup, if you override `API_BASE` in the shell or `.env.local`,
+include its model and key in the same place. A lower-priority file supplies
+missing values only if it explicitly sets the same `API_BASE`.
+
 ## Runtime JSON Seed
 
 Seeds fill in admin settings at deploy time. Give the JSON inline in `RUNTIME_SEED_JSON`, or a file path in `RUNTIME_SEED_JSON_PATH`, which wins when both are set.

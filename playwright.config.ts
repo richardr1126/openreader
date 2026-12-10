@@ -13,6 +13,7 @@ const coreProjects = [
 ];
 const includePlaybackProjects = !process.env.CI;
 const e2eRuntimeDir = resolve('tests/results/runtime');
+const speechBase = process.env.API_BASE?.trim();
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -69,7 +70,9 @@ export default defineConfig({
       // Settings journeys need a shared provider to save against. A developer
       // API_BASE seeds the real one; without it (CI) the same provider points
       // at an unused port, since deterministic journeys never generate audio.
-      API_BASE: process.env.API_BASE || 'http://127.0.0.1:9/v1',
+      API_BASE: speechBase || 'http://127.0.0.1:9/v1',
+      API_KEY: speechBase ? process.env.API_KEY ?? '' : '',
+      API_MODEL_NAME: speechBase ? process.env.API_MODEL_NAME ?? '' : '',
     },
   },
   projects: [

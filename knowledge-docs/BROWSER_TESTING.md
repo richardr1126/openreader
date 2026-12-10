@@ -81,9 +81,10 @@ Rules:
 
 Playwright uses a fresh database and its own runtime seed for guest sessions.
 It leaves `providers` out of that seed, so the speech provider comes from
-`API_BASE`, `API_MODEL_NAME`, and `API_KEY`. Set all three together; export
-`API_KEY=''` for a keyless server. Shell values take precedence over
-`.env.local`, then `.env`. Leaving the key unset can pick up another provider's key.
+`API_BASE`, `API_MODEL_NAME`, and `API_KEY`. Set them together when switching
+servers; use `API_KEY=''` for a keyless server. Shell values take precedence over
+`.env.local`, then `.env`. A lower-priority layer can supply a missing model or
+key only if it explicitly names the same endpoint.
 
 For a manual stack, a runtime seed that includes `providers` (even `[]`) disables
 the `API_*` fallback. The fallback only creates a provider when none exists; it
