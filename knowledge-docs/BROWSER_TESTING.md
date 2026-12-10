@@ -59,8 +59,9 @@ Rules:
 - Playwright owns its stack (`pnpm build`, then `pnpm start` on port 3003, with
   state under `tests/results/runtime`). Never start a manual stack alongside
   it, and confirm port 3003 is free afterwards.
-- Local live speech uses the development env or shell overrides. If setting
-  `API_BASE`, set its matching `API_MODEL_NAME` too. Scoped test runs are useful
+- Playwright keeps exported shell values first, then fills missing settings from
+  `.env.local`, then `.env`. Set `API_BASE` and its matching `API_MODEL_NAME`
+  together when overriding the speech server. Scoped test runs are useful
   for diagnosis; finish with the full Vitest and browser suites for a changed
   user journey.
 - CI (`.github/workflows/playwright.yml`) sets `failOnFlakyTests` and two

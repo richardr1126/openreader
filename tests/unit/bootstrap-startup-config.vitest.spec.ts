@@ -1,7 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import BetterSqlite3 from 'better-sqlite3';
+import { runMigrations } from '@openreader/database/migrate';
+import { findWorkspaceRoot, loadEnvFiles } from '@openreader/runtime-config/env-files';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import {
@@ -20,6 +23,59 @@ import {
 
 const validEnv = { AUTH_SECRET: 'a-private-auth-secret', BASE_URL: 'http://localhost:3003' };
 const messages = (entries: Array<{ message: string }>) => entries.map((entry) => entry.message);
+
+describe('startup environment precedence', () => {
+  let directory: string;
+  beforeEach(() => { directory = mkdtempSync(path.join(tmpdir(), 'openreader-env-test-')); });
+  afterEach(() => { rmSync(directory, { recursive: true, force: true }); });
+
+  test('keeps inherited settings, fills from .env.local, then .env', () => {
+    writeFileSync(path.join(directory, '.env'), 'API_BASE=http://base.local\nAPI_MODEL_NAME=base\nBASE_ONLY=yes\nEMPTY=base\n');
+    writeFileSync(path.join(directory, '.env.local'), 'API_BASE=http://override.local\nAPI_MODEL_NAME=local\nEMPTY=local\n');
+    const env = { API_BASE: 'http://shell.local', EMPTY: '' };
+    loadEnvFiles(directory, env);
+    expect(env).toEqual({ API_BASE: 'http://shell.local', EMPTY: '', API_MODEL_NAME: 'local', BASE_ONLY: 'yes' });
+  });
+
+  test('leaves inherited settings alone without env files and finds the worktree root', () => {
+    const nested = path.join(directory, 'packages', 'bootstrap');
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(path.join(directory, 'pnpm-workspace.yaml'), 'packages: []\n');
+    expect(findWorkspaceRoot(nested)).toBe(directory);
+    const env = { API_MODEL_NAME: 'shell' };
+    loadEnvFiles(directory, env);
+    expect(env).toEqual({ API_MODEL_NAME: 'shell' });
+  });
+
+  test('bootstrap preflight sees the shell URL instead of .env.local', () => {
+    writeFileSync(path.join(directory, 'pnpm-workspace.yaml'), 'packages: []\n');
+    writeFileSync(path.join(directory, '.env.local'), 'BASE_URL=invalid-local-url\n');
+    const cli = path.resolve('packages/bootstrap/src/cli.mjs');
+    const args = [cli, '--', process.execPath, '-e', 'process.exit(99)'];
+    // Stop deliberately at preflight: no services or migrations can start.
+    const inherit = { NODE_ENV: 'test' as const, PATH: process.env.PATH, AUTH_SECRET: '', USE_EMBEDDED_WEED_MINI: 'false' };
+    const local = spawnSync(process.execPath, args, { cwd: directory, env: inherit, encoding: 'utf8', timeout: 10_000 });
+    expect(local.status).toBe(1);
+    expect(local.stderr).toContain('BASE_URL is not a valid http(s) URL');
+    const shell = spawnSync(process.execPath, args, {
+      cwd: directory, env: { ...inherit, BASE_URL: 'http://localhost:3003' }, encoding: 'utf8', timeout: 10_000,
+    });
+    expect(shell.status).toBe(1);
+    expect(shell.stderr).toContain('AUTH_SECRET is not set');
+    expect(shell.stderr).not.toContain('BASE_URL is not a valid http(s) URL');
+  });
+
+  test('migrations respect the explicit database selected by the caller', async () => {
+    const local = path.join(directory, 'local.sqlite3');
+    const caller = path.join(directory, 'caller.sqlite3');
+    writeFileSync(path.join(directory, '.env.local'), `SQLITE_DB_PATH=${JSON.stringify(local)}\n`);
+    const env = { SQLITE_DB_PATH: caller };
+    await runMigrations({ cwd: directory, env });
+    expect(existsSync(caller)).toBe(true);
+    expect(existsSync(local)).toBe(false);
+    expect(env).toEqual({ SQLITE_DB_PATH: caller });
+  });
+});
 
 describe('embedded playback secret', () => {
   test('is stable and domain separated from AUTH_SECRET', () => {

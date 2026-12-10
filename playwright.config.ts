@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 import { resolve } from 'node:path';
-import 'dotenv/config';
+import { findWorkspaceRoot, loadEnvFiles } from '@openreader/runtime-config/env-files';
+
+loadEnvFiles(findWorkspaceRoot());
 
 const playbackTest = /playback-controls\.spec\.ts/;
 const bootstrapSetup = /bootstrap-admin\.setup\.ts/;

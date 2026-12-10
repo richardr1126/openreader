@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { TtsPlaybackSegmentMetadata, TtsPlaybackStorage } from '../../src/playback/storage';
 
 const mocks = vi.hoisted(() => ({
+  provider: 'fish-audio' as 'fish-audio' | 'openrouter',
   generateTimedTTS: vi.fn(),
   runAlignment: vi.fn(async () => ({ alignments: [] })),
 }));
@@ -14,8 +15,8 @@ vi.mock('@openreader/tts/segments', async (importOriginal) => ({
 vi.mock('../../src/inference/runtime', () => ({ runWhisperAlignmentFromAudioBuffer: mocks.runAlignment }));
 vi.mock('../../src/jobs/tts-credential-broker', () => ({
   resolveTtsCredentialsFromBroker: vi.fn(async () => ({
-    providerRef: 'fish-audio', providerType: 'fish-audio', apiKey: 'test-key', baseUrl: null,
-    defaultModel: 's3-pro-free', defaultInstructions: null,
+    providerRef: 'fish-audio', providerType: mocks.provider, apiKey: 'test-key', baseUrl: null,
+    defaultModel: mocks.provider === 'fish-audio' ? 's3-pro-free' : 'fish-audio/s3-pro:free', defaultInstructions: null,
   })),
 }));
 
@@ -28,7 +29,8 @@ async function generate() {
       sessionId: 'session-1', userId: 'user-1', storageUserId: 'user-1', documentId: 'document-1',
       documentVersion: 1, readerType: 'html', settingsHash: 'settings-1', planObjectKey: 'plan-key',
       generationExtent: 'window', planning: {},
-      settingsJson: { providerRef: 'fish-audio', providerType: 'fish-audio', ttsModel: 's3-pro-free',
+      settingsJson: { providerRef: 'fish-audio', providerType: mocks.provider,
+        ttsModel: mocks.provider === 'fish-audio' ? 's3-pro-free' : 'fish-audio/s3-pro:free',
         voice: 'default', nativeSpeed: 1, ttsInstructions: '', language: 'en' },
     },
     sessionInstanceId: 'instance-1', s3Prefix: 'openreader',
@@ -48,13 +50,14 @@ async function generate() {
   return writes.filter((write) => write.status === 'completed');
 }
 
-describe('direct Fish Audio segment timing', () => {
+describe.each(['fish-audio', 'openrouter'] as const)('Fish segment timing via %s', (provider) => {
   beforeAll(async () => {
     await import('../../src/jobs/playback/segment-generation');
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.provider = provider;
   });
 
   test('stores Fish\'s word timings with the audio and never runs Whisper', async () => {
@@ -67,7 +70,7 @@ describe('direct Fish Audio segment timing', () => {
     ] });
     const [completed, ...rest] = await generate();
     expect(rest).toEqual([]);
-    expect(mocks.generateTimedTTS).toHaveBeenCalledWith(expect.objectContaining({ provider: 'fish-audio', text: "It's 8:26 now." }),
+    expect(mocks.generateTimedTTS).toHaveBeenCalledWith(expect.objectContaining({ provider, text: "It's 8:26 now." }),
       expect.any(AbortSignal), expect.anything());
     expect(mocks.runAlignment).not.toHaveBeenCalled();
     expect(completed?.alignment).toMatchObject({ sentenceIndex: 2, words: [

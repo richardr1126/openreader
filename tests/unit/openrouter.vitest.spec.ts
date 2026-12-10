@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { buildTTSCacheKey, generateTTSBuffer } from '@openreader/tts/generate';
+import { buildTTSCacheKey, generateTimedTTS, generateTTSBuffer } from '@openreader/tts/generate';
 import { buildTtsSegmentSettingsHash } from '@openreader/tts/segments';
 import { FISH_AUDIO_VOICES, getDefaultVoices, resolveProviderModels } from '@openreader/tts/provider-catalog';
 import { resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
@@ -8,6 +8,7 @@ import { OPENROUTER_DEFAULT_MODEL, normalizeOpenRouterOptions, openRouterCapabil
 import { parseTtsSegmentSettings } from '../../src/lib/server/tts/playback-request';
 
 vi.mock('@openreader/tts/audio-format', () => ({
+  MP3_ENCODER_DELAY_SEC: 0.025,
   normalizeToMp3: vi.fn(async (audio: Buffer) => audio), appendCbrSilence: vi.fn(async (audio: Buffer) => audio),
 }));
 afterEach(() => vi.unstubAllGlobals());
@@ -64,6 +65,76 @@ describe('OpenRouter speech', () => {
     await generateTTSBuffer({ ...request, text: 'Automatic sample', voice: 'default' });
     body = JSON.parse(String((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body)); expect(body).not.toHaveProperty('voice');
     expect(() => pcmToWav(new Uint8Array([1]))).toThrow('invalid PCM');
+  });
+
+  test.each([OPENROUTER_DEFAULT_MODEL, 'fish-audio/s3-pro:free', 'fish-audio/s2-pro', 'fish-audio/s2.1-pro'])(
+    'opts into timings for %s document audio without changing previews', async (model) => {
+      const wire: Array<Record<string, unknown>> = [];
+      const audio = Buffer.from([1, 2, 3]);
+      vi.stubGlobal('fetch', vi.fn(async (_url, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        wire.push(body);
+        return body.timestamp_granularities
+          ? Response.json({ audio: audio.toString('base64'), media_type: 'audio/mpeg',
+            words: [{ text: 'Hello', start: 0, end: 0.4 }, { text: 'reader', start: 0.4, end: 0.8 }] })
+          : new Response(audio);
+      }));
+      const input = { ...request, model, text: 'Hello, reader!' };
+      await expect(generateTTSBuffer(input)).resolves.toEqual(audio);
+      const speech = await generateTimedTTS(input);
+      expect(speech.audio).toEqual(audio);
+      expect(speech.words?.map(word => word.word)).toEqual(['Hello', 'reader']);
+      expect(speech.words?.[0].start).toBeCloseTo(0.025);
+      expect(speech.words?.[1].end).toBeCloseTo(0.825);
+      await expect(generateTimedTTS(input)).resolves.toEqual(speech);
+      expect(wire).toHaveLength(2);
+      expect(wire[0]).not.toHaveProperty('timestamp_granularities');
+      expect(wire[1].timestamp_granularities).toEqual(['word']);
+    },
+  );
+
+  test.each([
+    { kind: 'missing', words: undefined },
+    { kind: 'empty', words: [] },
+    { kind: 'partial', words: [{ text: 'Incomplete', start: 0, end: 0.5 }] },
+    { kind: 'invalid', words: [{ text: 'Incomplete timing', start: -1, end: 0.5 }] },
+  ])('keeps returned audio for $kind timings and leaves alignment to Whisper', async ({ kind, words }) => {
+    const audio = Buffer.from([8, 9]);
+    const fetchMock = vi.fn(async () => Response.json({ audio: audio.toString('base64'), words }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(generateTimedTTS({ ...request, text: 'Incomplete timing', voice: kind }))
+      .resolves.toEqual({ audio });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  test('falls back to plain audio when timing routing is rejected and keeps privacy options', async () => {
+    const wire: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      wire.push(body);
+      return body.timestamp_granularities ? new Response(null, { status: 404 }) : new Response(new Uint8Array([4, 5]));
+    }));
+    await expect(generateTimedTTS({ ...request, text: 'No timed route',
+      modelOptions: '{"provider":{"zdr":true,"data_collection":"deny"}}' }))
+      .resolves.toEqual({ audio: Buffer.from([4, 5]) });
+    expect(wire).toHaveLength(2);
+    expect(wire[0].timestamp_granularities).toEqual(['word']);
+    expect(wire[1]).not.toHaveProperty('timestamp_granularities');
+    expect(wire[1].provider).toMatchObject({ zdr: true, data_collection: 'deny' });
+    expect(wire[0].provider).toEqual(wire[1].provider);
+  });
+
+  test('keeps unknown models and multi-request passages on the original audio path', async () => {
+    const fetchMock = vi.fn(async (_url, init: RequestInit) => {
+      expect(JSON.parse(String(init.body))).not.toHaveProperty('timestamp_granularities');
+      return new Response(new Uint8Array([4, 5]));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(generateTimedTTS({ ...request, model: 'fish-audio/unknown', text: 'Unsupported model' }))
+      .resolves.toEqual({ audio: Buffer.from([4, 5]) });
+    await expect(generateTimedTTS({ ...request, text: 'longer '.repeat(148) }))
+      .resolves.toEqual({ audio: Buffer.from([4, 5, 4, 5]) });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   test('canonical options participate in playback and upstream cache identity and survive request parsing', () => {
