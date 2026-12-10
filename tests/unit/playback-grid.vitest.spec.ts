@@ -5,6 +5,7 @@ import {
   mergePlaybackGrid,
   normalizePlaybackGrid,
   projectPlaybackGridAtTime,
+  WORD_HIGHLIGHT_LEAD_SEC,
   type TtsPlaybackGrid,
 } from '@/lib/client/tts/playback-grid';
 import { isPlaybackSlotPlayable } from '@openreader/tts/playback-buffer';
@@ -128,6 +129,31 @@ describe('playback grid mapping', () => {
       ...window, status: 'canceled', segments: [{ ...held.segments[1], startMs: 0, endMs: 2000 }],
     });
     expect(canceled.segments.map((segment) => segment.generated)).toEqual([true, false, true]);
+  });
+
+  test('does not skip short words when highlighting ahead of speech', () => {
+    const segment = { ...grid.segments[1], alignment: {
+      sentenceIndex: 1,
+      sentence: 'The red fox ran',
+      words: [
+        { text: 'The', startSec: 0.025, endSec: 0.105 },
+        { text: 'red', startSec: 0.105, endSec: 0.145 },
+        { text: 'fox', startSec: 0.145, endSec: 0.4 },
+        { text: 'ran', startSec: 0.4, endSec: 0.7 },
+      ],
+    } };
+    const short = { ...grid, segments: [grid.segments[0], segment] };
+    const at = (localTime: number, wordLeadSec = WORD_HIGHLIGHT_LEAD_SEC) =>
+      projectPlaybackGridAtTime(short, 1 + localTime, { wordLeadSec }).wordIndex;
+
+    expect(at(0)).toBe(0);
+    expect(at(0.04)).toBe(0);
+    expect(at(0.08)).toBe(1);
+    expect(at(0.11)).toBe(1);
+    expect(at(0.13)).toBe(2);
+    expect(at(0.29)).toBe(3); // Preserve the normal lead after a longer word.
+    expect(at(0, 0)).toBeNull();
+    expect(at(0.29, 0)).toBe(2);
   });
 
   test('projects media time to segment and word position', () => {
