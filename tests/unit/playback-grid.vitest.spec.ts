@@ -156,6 +156,22 @@ describe('playback grid mapping', () => {
     expect(at(0.29, 0)).toBe(2);
   });
 
+  test('uses the latest started word when provider spans overlap', () => {
+    const segment = { ...grid.segments[1], alignment: {
+      sentenceIndex: 1,
+      sentence: 'One two three',
+      words: [
+        { text: 'One', startSec: 0, endSec: 0.4 },
+        { text: 'two', startSec: 0.1, endSec: 0.2 },
+        { text: 'three', startSec: 0.2, endSec: 0.6 },
+      ],
+    } };
+    const overlapping = { ...grid, segments: [grid.segments[0], segment] };
+    expect(projectPlaybackGridAtTime(overlapping, 1.05).wordIndex).toBe(0);
+    expect(projectPlaybackGridAtTime(overlapping, 1.15).wordIndex).toBe(1);
+    expect(projectPlaybackGridAtTime(overlapping, 1.30, { wordLeadSec: WORD_HIGHLIGHT_LEAD_SEC }).wordIndex).toBe(2);
+  });
+
   test('projects media time to segment and word position', () => {
     expect(projectPlaybackGridAtTime(grid, 0.25).segment?.segmentKey).toBe('a');
     const projected = projectPlaybackGridAtTime(grid, 1.75);
