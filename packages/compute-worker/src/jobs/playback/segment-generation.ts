@@ -347,10 +347,9 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         { ...mapWordsToSentenceOffsets(segment.text, words), sentenceIndex: segment.original.ordinal })
       : null;
   /**
-   * Local Kokoro and direct Fish Audio report each word's timing with the
-   * audio, so their segments arrive aligned; every other provider's audio (or
-   * Fish audio without timings) is aligned by Whisper afterwards, in the
-   * ordered lane below.
+   * Local Kokoro and providers such as Fish can supply word timings with
+   * the audio. When timings are unavailable, Whisper aligns the audio in
+   * the ordered lane below.
    */
   const synthesize = async (
     segment: (typeof normalized)[number],
