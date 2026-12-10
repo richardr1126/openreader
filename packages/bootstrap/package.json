@@ -20,7 +20,6 @@
     "@openreader/database": "workspace:*",
     "@openreader/runtime-config": "workspace:*",
     "better-sqlite3": "^12.11.1",
-    "dotenv": "^18.0.9",
     "pg": "^8.23.1"
   }
 }

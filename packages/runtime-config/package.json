@@ -9,6 +9,8 @@
   "exports": {
     "./compute-limits": "./src/compute-limits.ts",
     "./compute-limit-broker": "./src/compute-limit-broker.ts",
+    "./env-files": "./src/env-files.mjs",
     "./storage-transport": "./src/storage-transport.mjs"
-  }
+  },
+  "dependencies": { "dotenv": "^18.0.9" }
 }
