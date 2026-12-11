@@ -55,4 +55,13 @@ test('extension page separates its Safari, Chrome, and Firefox install instructi
   await expect(firstSave.getByRole('listitem')).toHaveCount(3);
   await expect(firstSave).toContainText('Save & play on this page');
   expect(await page.locator('body').evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true);
+
+  const downloads = page.getByRole('region', { name: 'Browser extension downloads' });
+  const cards = downloads.getByRole('article');
+  await expect(cards).toHaveCount(3);
+  const cardLeftEdges = () => cards.evaluateAll(items => items.map(item => item.getBoundingClientRect().left));
+  await page.setViewportSize({ width: 680, height: 900 });
+  await expect.poll(async () => new Set(await cardLeftEdges()).size).toBe(1);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect.poll(async () => new Set(await cardLeftEdges()).size).toBe(3);
 });

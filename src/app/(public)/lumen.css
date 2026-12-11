@@ -1606,4 +1606,4 @@
 .lu-extension-option ol, .lu-extension-connection :is(ol, p) { color: var(--lu-soft); line-height: 1.55; }
 .lu-extension-connection { display: grid; gap: .85rem; padding-top: clamp(2.5rem, 6vw, 4.5rem); }
 .lu-extension-connection :is(ol, p) { max-width: 46rem; }
-@media (max-width: 660px) { .lu-extension-options { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .lu-extension-options { grid-template-columns: 1fr; } }
