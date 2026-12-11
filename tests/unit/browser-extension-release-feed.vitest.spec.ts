@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, test, vi } from 'vitest';
 import ExtensionPage from '../../src/app/(public)/extension/page';
 import { getReleaseFeed } from '../../src/app/(public)/release-feed';
+import { supportedExtensionBrowser } from '../../src/lib/shared/browser-extension';
 
 const repoUrl = 'https://github.com/richardr1126/openreader';
 
@@ -12,6 +13,8 @@ const legacyChrome = 'OpenReader-Chrome.zip';
 const safari = 'OpenReader-Safari-5.7.2.dmg';
 const chrome = 'OpenReader-Chrome-5.7.2.zip';
 const mismatchedChrome = 'OpenReader-Chrome-5.7.1.zip';
+const firefox = 'OpenReader-Firefox-5.7.2.xpi';
+const browserFor = (name: string) => name.includes('-Firefox') ? 'firefox' : name.endsWith('.dmg') ? 'safari' : 'chrome';
 const tag = 'v5.7.2';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -19,6 +22,8 @@ afterEach(() => vi.unstubAllGlobals());
 test.each([
   { description: 'legacy only', assets: [legacyChrome, legacySafari], expected: [legacySafari, legacyChrome] },
   { description: 'versioned only', assets: [chrome, safari], expected: [safari, chrome] },
+  { description: 'Firefox must be a version-matched XPI', assets: [firefox, 'OpenReader-Firefox-5.7.2-unsigned.zip', 'OpenReader-Firefox.xpi'], expected: [firefox] },
+  { description: 'no Firefox fallback', assets: ['OpenReader-Firefox-5.7.1.xpi', 'OpenReader-Firefox.xpi'], expected: [] },
   { description: 'mixed, with legacy entries first', assets: [legacySafari, legacyChrome, chrome, safari], expected: [safari, chrome] },
   { description: 'mismatched version with no fallback', assets: [mismatchedChrome, safari], expected: [safari] },
   { description: 'mismatched version with a legacy fallback', assets: [mismatchedChrome, legacyChrome], expected: [legacyChrome] },
@@ -28,7 +33,7 @@ test.each([
       tag_name: tag,
       published_at: '2026-12-08T00:00:00Z',
       browser_extensions: assets.map((name) => ({
-        browser: name.endsWith('.dmg') ? 'safari' : 'chrome',
+        browser: browserFor(name),
         url: downloadUrl(tag, name),
       })),
     }],
@@ -61,7 +66,7 @@ const release = (tag: string, day: string, names: string[]) => ({
   tag_name: tag,
   published_at: `2026-12-${day}T00:00:00Z`,
   browser_extensions: names.map((name) => ({
-    browser: name.endsWith('.dmg') ? 'safari' : 'chrome',
+    browser: browserFor(name),
     url: downloadUrl(tag, name),
   })),
 });
@@ -116,4 +121,23 @@ test('the history section is absent when all shipped downloads are current', asy
   const html = renderToStaticMarkup(await ExtensionPage());
   expect(html).toContain(downloadUrl(tag, chrome));
   expect(html).not.toContain('Past versions');
+});
+
+test('shows the Firefox XPI and its past versions with Firefox labels', async () => {
+  const olderTag = 'v5.7.1';
+  const older = 'OpenReader-Firefox-5.7.1.xpi';
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    releases: [release(tag, '09', [chrome, safari, firefox]), release(olderTag, '08', [older])],
+  })));
+  const [current, past] = renderToStaticMarkup(await ExtensionPage()).split('aria-labelledby="extension-past"');
+  expect(current).toContain(downloadUrl(tag, firefox));
+  expect(current).toContain('Download for Firefox');
+  expect(past).toContain(downloadUrl(olderTag, older));
+  expect(past).toContain('Firefox · .xpi');
+  expect(past).not.toContain(downloadUrl(tag, firefox));
+});
+
+test('recognizes desktop Firefox but does not offer the extension on Android', () => {
+  expect(supportedExtensionBrowser('Mozilla/5.0 (Macintosh) Gecko/20100101 Firefox/162.0', 0)).toBe('firefox');
+  expect(supportedExtensionBrowser('Mozilla/5.0 (Android 16; Mobile) Gecko/162.0 Firefox/162.0', 5)).toBeNull();
 });

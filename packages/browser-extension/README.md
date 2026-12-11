@@ -49,22 +49,27 @@ profile and a test instance to verify connect, capture, save, and playback.
 
 For an install that survives restart, submit the unsigned rehearsal ZIP through
 [Mozilla's Add-on Developer Hub](https://addons.mozilla.org/developers/) as
-**On your own** for unlisted distribution. The signed download is an XPI.
-Verify its version and clean-install it in Firefox and Zen before publishing
-it. Do not rename an unsigned ZIP to XPI or publish it as an installer.
+**On your own** for unlisted distribution. Supply the matching reviewer source
+ZIP from the same build. The signed download is an XPI. Verify its version and
+clean-install it in desktop Firefox before publishing. Do not rename an unsigned
+ZIP to XPI or publish it as an installer.
 
 After the signed rehearsal, put the AMO API credentials for the same add-on
 owner in the existing GitHub **Release** environment as `AMO_JWT_ISSUER`
 and `AMO_JWT_SECRET`. Set the repository variable `FIREFOX_RELEASE_SIGNING`
 to `true` to include Firefox in subsequent releases. The existing workflow
-then builds from the exact tag, requests unlisted signing, verifies the signed
-package version, and attaches `OpenReader-Firefox-<version>.xpi` alongside
-Chrome and Safari. It does not add a listing to the Firefox store.
+then builds from the exact tag, requests unlisted signing with matching reviewer
+source, verifies and smoke-tests the signed package, and attaches
+`OpenReader-Firefox-<version>.xpi` to the release. Chrome and Safari do not wait
+for Firefox signing. It does not add a listing to the Firefox store.
 
 If Mozilla needs manual review, check the submission in the Developer Hub.
 Do not try to submit the same version again if Mozilla already signed it.
-Use the already signed XPI for release recovery, after verifying that its
-manifest version matches the release tag.
+For release recovery, download the signed XPI from Developer Hub. Verify the
+manifest version matches the release tag and smoke-test it as a normal Firefox
+install before uploading it to the existing GitHub release as
+`OpenReader-Firefox-<version>.xpi`. The extension page discovers that exact asset
+through the docs release feed; allow for cache refresh and check the link.
 
 ### Chrome and Safari release recovery
 

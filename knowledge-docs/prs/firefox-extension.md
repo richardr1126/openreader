@@ -5,7 +5,9 @@
 - Produce an unsigned, temporary-install ZIP in CI. Keep it out of release
   assets and download discovery.
 - Verify temporary installation and popup/background startup in Firefox.
-- Use the existing release workflow to sign and attach the XPI only after
-  the owner verifies signed installs in Firefox and Zen and enables it.
-- Signed connect, capture, save, and playback verification and public
-  download discovery are rollout gates, not part of the unsigned build.
+- The manually signed 0.1.0 passed a normal install, connect, capture, save,
+  and reader playback in desktop Firefox. A separate Zen run is not a gate.
+- Include reproducible reviewer source in automated signing. Keep release
+  attachment independent from Chrome and Safari, and discover signed,
+  version-matched XPIs in the public download feed.
+- Verify the release-tag signing and attachment on the next normal release.

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DownloadIcon } from '@/components/icons/Icons';
+import { extensionDownloads } from '@/lib/shared/browser-extension';
 import { formatReleaseDate } from '../desktop-downloads';
 import { LINKS } from '../links';
 import { getReleaseFeed } from '../release-feed';
@@ -57,7 +58,7 @@ export default async function ExtensionPage() {
                     {release.installers.map((installer) => (
                       <li key={installer.browser}>
                         <a href={installer.url} className="lu-dl-row">
-                          <span>{installer.browser === 'safari' ? 'Safari on Mac · .dmg' : 'Chrome · .zip'}</span>
+                          <span>{extensionDownloads[installer.browser].label} · {extensionDownloads[installer.browser].suffix}</span>
                           <DownloadIcon width={16} height={16} aria-hidden="true" />
                         </a>
                       </li>

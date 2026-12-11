@@ -1598,7 +1598,7 @@
 }
 .lu-extension-head { padding-bottom: clamp(1.4rem, 4vw, 2.5rem); }
 .lu-extension-head .lu-policy-title span { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: .075em; text-underline-offset: .14em; }
-.lu-extension-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.lu-extension-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .lu-extension-option { display: grid; align-content: start; justify-items: start; gap: 14px; border-radius: 18px; padding: 22px; }
 .lu-extension-option h2, .lu-extension-option p { margin: 0; }
 .lu-extension-options h2 { font-size: 1.2rem; font-weight: 700; }

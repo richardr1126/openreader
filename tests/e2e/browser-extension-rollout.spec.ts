@@ -44,12 +44,13 @@ test('a blocked URL import offers the available extension and pasting into a new
   await expect(dialog.getByPlaceholder('Document title (e.g. notes)')).toHaveValue('A chapter');
 });
 
-test('extension page separates its Safari and Chrome install instructions', async ({ page }) => {
+test('extension page separates its Safari, Chrome, and Firefox install instructions', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/extension');
   await expect(page.getByRole('heading', { name: 'Save the article. Listen right there.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Safari on Mac' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Chrome', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Firefox', exact: true })).toBeVisible();
   const firstSave = page.getByRole('region', { name: 'Your first listen' });
   await expect(firstSave.getByRole('listitem')).toHaveCount(3);
   await expect(firstSave).toContainText('Save & play on this page');

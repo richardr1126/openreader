@@ -252,11 +252,19 @@ jobs:
           unzip -tq "../$file"
       - name: Load and smoke-test the Firefox ZIP
         run: node packages/browser-extension/tests/firefox-smoke.mjs packages/browser-extension/dist/OpenReader-Firefox-*-unsigned.zip
+      - name: Package the matching Mozilla reviewer source
+        run: bash packages/browser-extension/scripts/package-firefox-source.sh "$RUNNER_TEMP/openreader-firefox-source.zip"
       - uses: actions/upload-artifact@v7
         if: env.RELEASE_TAG == ''
         with:
           path: packages/browser-extension/dist/OpenReader-Firefox-*-unsigned.zip
           name: OpenReader-Firefox-unsigned
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: env.RELEASE_TAG == ''
+        with:
+          path: ${{ runner.temp }}/openreader-firefox-source.zip
+          name: OpenReader-Firefox-reviewer-source
           if-no-files-found: error
       - name: Install Mozilla's signing client
         if: env.RELEASE_TAG != ''
@@ -275,7 +283,8 @@ jobs:
           fi
           signed="$RUNNER_TEMP/openreader-firefox-signed"
           "$RUNNER_TEMP/openreader-web-ext/node_modules/.bin/web-ext" sign --channel=unlisted \
-            --source-dir packages/browser-extension/dist/firefox --artifacts-dir "$signed" --approval-timeout 900000
+            --source-dir packages/browser-extension/dist/firefox --artifacts-dir "$signed" \
+            --upload-source-code "$RUNNER_TEMP/openreader-firefox-source.zip" --approval-timeout 900000
           packages=("$signed"/*.xpi)
           test "${#packages[@]}" -eq 1
           test -s "${packages[0]}"
@@ -298,11 +307,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Attach to release
-    needs: [chrome, safari, firefox]
+    name: Attach Chrome and Safari to release
+    needs: [chrome, safari]
     if: >-
       ${{ !cancelled() && needs.chrome.result == 'success' && needs.safari.result == 'success'
-          && (needs.firefox.result == 'success' || needs.firefox.result == 'skipped')
           && (github.event_name == 'release'
               || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')) }}
     runs-on: ubuntu-latest
@@ -318,15 +326,9 @@ jobs:
         with:
           name: OpenReader-Safari
           path: release-assets
-      - uses: actions/download-artifact@v8
-        if: needs.firefox.outputs.signed != ''
-        with:
-          name: OpenReader-Firefox
-          path: release-assets
       - name: Attach extension downloads
         env:
           GH_TOKEN: ${{ github.token }}
-          FIREFOX_FILENAME: ${{ needs.firefox.outputs.signed }}
         shell: bash
         run: |
           set -euo pipefail
@@ -339,14 +341,37 @@ jobs:
           safari="release-assets/OpenReader-Safari-${version}.dmg"
           test -s "$chrome"
           test -s "$safari"
-          assets=("$chrome" "$safari")
-          if [[ -n "$FIREFOX_FILENAME" ]]; then
-            test "$FIREFOX_FILENAME" = "OpenReader-Firefox-${version}.xpi"
-            test -s "release-assets/$FIREFOX_FILENAME"
-            assets+=("release-assets/$FIREFOX_FILENAME")
-          fi
           if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" != false ]; then
             echo "::error::The target must be an existing published release."
             exit 1
           fi
-          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$RELEASE_TAG" "$chrome" "$safari" --clobber --repo "$GITHUB_REPOSITORY"
+
+  publish-firefox:
+    name: Attach Firefox to release
+    needs: firefox
+    if: ${{ needs.firefox.outputs.signed != '' }}
+    runs-on: ubuntu-latest
+    environment: Release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OpenReader-Firefox
+          path: release-assets
+      - name: Attach signed Firefox download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIREFOX_FILENAME: ${{ needs.firefox.outputs.signed }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$FIREFOX_FILENAME" = "OpenReader-Firefox-${RELEASE_TAG#v}.xpi"
+          test -s "release-assets/$FIREFOX_FILENAME"
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" != false ]; then
+            echo "::error::The target must be an existing published release."
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" "release-assets/$FIREFOX_FILENAME" --clobber --repo "$GITHUB_REPOSITORY"

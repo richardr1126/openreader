@@ -106,7 +106,7 @@ run the protected, no-publish signing rehearsal and clean-install both
 artifacts. [Package README](../packages/browser-extension/README.md) owns the
 build commands, signing instructions, and release recovery procedure. Firefox
 PR builds are unsigned and installed temporarily in CI with GeckoDriver.
-Publish only Mozilla-signed XPIs, after the first Firefox/Zen install rehearsal.
+Publish only Mozilla-signed XPIs, after a normal install rehearsal in desktop Firefox.
 The protected release workflow can sign those XPIs through AMO once the owner
 enables it. The unsigned artifact is never offered as a public download.
 
