@@ -5,8 +5,8 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import * as dotenv from 'dotenv';
 import { runMigrations } from '@openreader/database/migrate';
+import { findWorkspaceRoot, loadEnvFiles } from '@openreader/runtime-config/env-files';
 import { resolveStorageTransport } from '@openreader/runtime-config/storage-transport';
 import { runV4Decommission } from './decommission-v4.mjs';
 import { hasNatsBinary } from './embedded-nats.mjs';
@@ -32,34 +32,7 @@ function applyStorageTransportEnv(env, options = {}) {
   env.S3_BROWSER_TRANSPORT = resolved.mode;
 }
 
-function findWorkspaceRoot(startDir = process.cwd()) {
-  let dir = startDir;
-  while (true) {
-    if (fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) {
-      break;
-    }
-    dir = parent;
-  }
-  return startDir;
-}
-
 const workspaceRoot = findWorkspaceRoot(process.cwd());
-
-function loadEnvFiles() {
-  const envPath = path.join(workspaceRoot, '.env');
-  const envLocalPath = path.join(workspaceRoot, '.env.local');
-
-  if (fs.existsSync(envPath)) {
-    dotenv.config({ path: envPath });
-  }
-  if (fs.existsSync(envLocalPath)) {
-    dotenv.config({ path: envLocalPath, override: true });
-  }
-}
 
 function isTrue(value, defaultValue) {
   if (value == null || value.trim() === '') return defaultValue;
@@ -158,7 +131,7 @@ function hasS3Config(env) {
 }
 
 async function main() {
-  loadEnvFiles();
+  loadEnvFiles(workspaceRoot);
 
   const { options, command } = parseArgs(process.argv.slice(2));
   const unknownOptions = options.filter((option) => option !== '--worker-source');

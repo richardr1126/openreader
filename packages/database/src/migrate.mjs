@@ -1,37 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as dotenv from 'dotenv';
+import { findWorkspaceRoot, loadEnvFiles } from '@openreader/runtime-config/env-files';
 import { resolveSqliteDatabasePath } from './sqlite-path.js';
 
 const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-function loadEnvFiles(cwd) {
-  const envPath = path.join(cwd, '.env');
-  const envLocalPath = path.join(cwd, '.env.local');
-
-  if (fs.existsSync(envPath)) dotenv.config({ path: envPath });
-  if (fs.existsSync(envLocalPath)) dotenv.config({ path: envLocalPath, override: true });
-}
-
-function findWorkspaceRoot(startDir = process.cwd()) {
-  let dir = startDir;
-  while (true) {
-    if (fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) {
-      break;
-    }
-    dir = parent;
-  }
-  return startDir;
-}
-
-export async function runMigrations({ cwd = process.cwd(), env = process.env } = {}) {
+/** @param {{ cwd?: string, env?: Record<string, string | undefined> }} [options] */
+export async function runMigrations({ cwd = process.cwd(), env } = {}) {
   const workspaceRoot = findWorkspaceRoot(cwd);
-  loadEnvFiles(workspaceRoot);
+  // Bootstrap already picked its runtime environment. Do not re-read env
+  // files into an explicit target, especially one intentionally using SQLite.
+  if (env === undefined) {
+    // pg reads libpq-style defaults such as PGSSLMODE from process.env.
+    loadEnvFiles(workspaceRoot);
+    env = process.env;
+  }
 
   if (env.POSTGRES_URL?.trim()) {
     const [{ drizzle }, { migrate }, { Pool }] = await Promise.all([

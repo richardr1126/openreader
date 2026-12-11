@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
-import { fishReferenceRequest } from './fish-audio';
+import { fishReferenceRequest, readFishTimedSpeech, type SpokenWord } from './fish-audio';
 import { GOOGLE_AI_STUDIO_BASE_URL, googleSpeechAudio, googleSpeechBody } from './google-ai-studio';
-import { OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_MODEL, normalizeOpenRouterOptions, openRouterCapabilities, openRouterRequestOptions, pcmToWav, splitOpenRouterInput, validateOpenRouterReferences } from './openrouter';
+import { OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_MODEL, OPENROUTER_TIMED_AUDIO_MAX_BYTES, normalizeOpenRouterOptions, openRouterCapabilities, openRouterRequestOptions, openRouterSupportsWordTimings, parseOpenRouterTimedSpeech, pcmToWav, splitOpenRouterInput, validateOpenRouterReferences } from './openrouter';
 import Replicate from 'replicate';
 import { SpeechCreateParams } from 'openai/resources/audio/speech.mjs';
 import {
@@ -17,7 +17,7 @@ import {
   resolveReplicateVoiceInputKey,
 } from './voice-resolution';
 import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from './upstream-response';
-import { appendCbrSilence, normalizeToMp3 } from './audio-format';
+import { appendCbrSilence, MP3_ENCODER_DELAY_SEC, normalizeToMp3 } from './audio-format';
 import { effectiveVoiceCustomization, voiceCustomizationCacheKey, type VoiceCustomization } from './voice-customization';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'crypto';
@@ -82,8 +82,11 @@ export function registerLocalTtsSynthesizer(synthesize: LocalTtsSynthesizer | nu
   localSynthesizer = synthesize;
 }
 
+/** Speech audio, with the provider's own word timings when it returns them. */
+export type TimedSpeech = { audio: Buffer; words?: SpokenWord[] };
+
 type InflightEntry = {
-  promise: Promise<Buffer>;
+  promise: Promise<TimedSpeech>;
   controller: AbortController;
   consumers: number;
 };
@@ -148,10 +151,11 @@ function resolveTtsUpstreamSettings(
   };
 }
 
-function createTtsAudioCache(maxSize: number, ttlMs: number): LRUCache<string, Buffer> {
-  return new LRUCache<string, Buffer>({
+function createTtsAudioCache(maxSize: number, ttlMs: number): LRUCache<string, TimedSpeech> {
+  return new LRUCache<string, TimedSpeech>({
     maxSize,
-    sizeCalculation: (value) => value.byteLength,
+    // About 64 bytes for each timed word.
+    sizeCalculation: (value) => value.audio.byteLength + (value.words?.length ?? 0) * 64,
     ttl: ttlMs,
   });
 }
@@ -771,19 +775,20 @@ async function runOpenRouterRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   settings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+  wantTimings = false,
+): Promise<TimedSpeech> {
   const pieces = splitOpenRouterInput(request.text);
   if (pieces.length > 1) {
     const chunks: Buffer[] = []; let bytes = 0;
     for (const text of pieces) {
       signal.throwIfAborted();
-      const audio = await runOpenRouterRequest({ ...request, text }, signal, settings);
+      const { audio } = await runOpenRouterRequest({ ...request, text }, signal, settings);
       const normalized = await normalizeToMp3(audio, signal);
       bytes += normalized.byteLength;
       if (bytes > 32 * 1024 * 1024) throw new Error('OpenRouter segment exceeded the audio size limit');
       chunks.push(normalized);
     }
-    return Buffer.concat(chunks, bytes);
+    return { audio: Buffer.concat(chunks, bytes) };
   }
   if (!request.apiKey) throw Object.assign(new Error('OpenRouter needs an API key.'), { status: 401 });
   const capabilities = openRouterCapabilities(request.model);
@@ -795,21 +800,25 @@ async function runOpenRouterRequest(
     ];
   }
   await validateOpenRouterReferences(request.model, options, signal);
-  const body = JSON.stringify({
+  const body = {
     ...options, model: request.model, input: request.text,
     ...(!options.input_references?.some(part => part.type === 'input_audio') && request.voice && request.voice !== 'default' ? { voice: request.voice } : {}),
     ...(request.instructions ? { instructions: request.instructions } : {}),
     ...(capabilities.nativeSpeed ? { speed: Math.max(0.5, Math.min(2, request.speed)) } : {}),
     response_format: capabilities.format,
-  });
+  };
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.ttsUpstreamTimeoutMs)]);
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(`${OPENROUTER_BASE_URL}/audio/speech`, {
       method: 'POST', headers: { Authorization: `Bearer ${request.apiKey}`, 'Content-Type': 'application/json' },
-      body, signal: deadline, redirect: 'error',
+      body: JSON.stringify(wantTimings ? { ...body, timestamp_granularities: ['word'] } : body),
+      signal: deadline, redirect: 'error',
     });
     if (response.ok) {
       if (!response.body) throw new Error('OpenRouter returned no audio');
+      const timedJson = wantTimings && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '');
+      // Budget for base64 expansion and timing metadata, not just decoded MP3.
+      const maxBytes = timedJson ? OPENROUTER_TIMED_AUDIO_MAX_BYTES * 1.5 : 32 * 1024 * 1024;
       const reader = response.body.getReader();
       const chunks: Uint8Array[] = [];
       let bytes = 0;
@@ -818,15 +827,23 @@ async function runOpenRouterRequest(
           const { value, done } = await reader.read();
           if (done) break;
           bytes += value.byteLength;
-          if (bytes > 32 * 1024 * 1024) throw new Error('OpenRouter response exceeded the audio size limit');
+          if (bytes > maxBytes) throw new Error('OpenRouter response exceeded the audio size limit');
           chunks.push(value);
         }
       } finally { await reader.cancel(); reader.releaseLock(); }
       if (!bytes) throw new Error('OpenRouter returned no audio');
       const audio = Buffer.concat(chunks, bytes);
-      return capabilities.format === 'pcm' ? Buffer.from(pcmToWav(audio, capabilities.pcmSampleRate)) : audio;
+      if (timedJson) return parseOpenRouterTimedSpeech(audio, request.text);
+      return { audio: capabilities.format === 'pcm' ? Buffer.from(pcmToWav(audio, capabilities.pcmSampleRate)) : audio };
     }
     const error = await providerHttpError('OpenRouter', response);
+    // A model can still offer speech when no endpoint accepts the timing
+    // option under the account's routing policy. Keep the same policy.
+    if (wantTimings && [400, 404, 422].includes(response.status)) {
+      wantTimings = false;
+      attempt -= 1;
+      continue;
+    }
     if ((response.status !== 429 && response.status < 500) || attempt >= settings.ttsUpstreamMaxRetries) throw error;
     await sleepWithSignal((getUpstreamRetryAfterSeconds(error) ?? Math.min(2 ** attempt, 4)) * 1000, deadline);
   }
@@ -836,7 +853,7 @@ async function runFishAudioRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   settings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+): Promise<TimedSpeech> {
   if (!FISH_AUDIO_MODELS.some(({ id }) => id === request.model)) {
     throw Object.assign(new Error('Choose a supported Fish Audio model in provider settings.'), { status: 422 });
   }
@@ -857,7 +874,8 @@ async function runFishAudioRequest(
   });
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.ttsUpstreamTimeoutMs)]);
   for (let attempt = 0; ; attempt += 1) {
-    const response = await fetch('https://api.fish.audio/v1/tts', {
+    // Same request and audio as `/v1/tts`, plus Fish's own word timings.
+    const response = await fetch('https://api.fish.audio/v1/tts/stream/with-timestamp', {
       method: 'POST',
       headers: { Authorization: `Bearer ${request.apiKey}`, 'Content-Type': request.referenceAudio ? 'application/msgpack' : 'application/json', model: request.model },
       body,
@@ -866,23 +884,7 @@ async function runFishAudioRequest(
     });
     if (response.ok) {
       if (!response.body) throw new Error('Fish Audio returned no audio');
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let bytes = 0;
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          bytes += value.byteLength;
-          if (bytes > 32 * 1024 * 1024) throw new Error('Fish Audio response exceeded the audio size limit');
-          chunks.push(value);
-        }
-        if (!bytes) throw new Error('Fish Audio returned no audio');
-        return Buffer.concat(chunks, bytes);
-      } finally {
-        await reader.cancel();
-        reader.releaseLock();
-      }
+      return readFishTimedSpeech(response.body);
     }
     const error = await providerHttpError('Fish Audio', response);
     if ((response.status !== 429 && response.status < 500) || attempt >= settings.ttsUpstreamMaxRetries) throw error;
@@ -896,22 +898,23 @@ async function runProviderRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   upstreamSettings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+  wantOpenRouterTimings: boolean,
+): Promise<TimedSpeech> {
   // Removed or stale provider IDs must never fall through to another service
   // with that provider's credential. Shared slugs are resolved before execution.
   if (!isBuiltInTtsProviderId(request.provider)) {
     throw Object.assign(new Error('This speech provider is unavailable. Choose another provider in settings.'), { status: 422 });
   }
   const providerStartedAt = Date.now();
-  const raw = request.provider === 'kokoro-local'
+  const timed = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings)
+    : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings)
+    : null;
+  const raw = timed ? timed.audio
+    : request.provider === 'kokoro-local'
     ? await runLocalRequest(request, signal)
     : request.provider === 'google-ai-studio'
       ? await runGoogleAiStudioRequest(request, signal, upstreamSettings)
-    : request.provider === 'openrouter'
-      ? await runOpenRouterRequest(request, signal, upstreamSettings)
-    : request.provider === 'fish-audio'
-      ? await runFishAudioRequest(request, signal, upstreamSettings)
-      : request.provider === 'replicate'
+    : request.provider === 'replicate'
         ? await runReplicateRequest(request, signal, upstreamSettings.ttsUpstreamMaxRetries)
         : await runOpenAiCompatibleRequest(request, signal, upstreamSettings);
   const providerMs = Date.now() - providerStartedAt;
@@ -924,8 +927,12 @@ async function runProviderRequest(
     textLength: request.text.length,
     providerMs,
   });
-  return request.provider === 'kokoro-local' ? normalized
-    : appendCbrSilence(normalized, request.voiceCustomization?.blockPauseMilliseconds ?? 0, signal);
+  const audio = request.provider === 'kokoro-local' ? normalized
+    : await appendCbrSilence(normalized, request.voiceCustomization?.blockPauseMilliseconds ?? 0, signal);
+  // Re-encoding delays the speech by the encoder's priming samples. The block
+  // pause follows the speech, so it moves no word.
+  return timed?.words ? { audio, words: timed.words.map((word) => ({ ...word,
+    start: word.start + MP3_ENCODER_DELAY_SEC, end: word.end + MP3_ENCODER_DELAY_SEC })) } : { audio };
 }
 
 /**
@@ -1026,12 +1033,33 @@ export async function generateTTSBuffer(
   signal?: AbortSignal,
   runtimeSettings?: TtsUpstreamRuntimeSettings,
 ): Promise<Buffer> {
+  return (await generateSpeech(request, signal, runtimeSettings, false)).audio;
+}
+
+/**
+ * Like {@link generateTTSBuffer}, with the provider's own word timings in
+ * seconds of the returned audio when the speech provider supports them.
+ */
+export async function generateTimedTTS(
+  request: ServerTTSRequest,
+  signal?: AbortSignal,
+  runtimeSettings?: TtsUpstreamRuntimeSettings,
+): Promise<TimedSpeech> {
+  return generateSpeech(request, signal, runtimeSettings, true);
+}
+
+async function generateSpeech(
+  request: ServerTTSRequest,
+  signal: AbortSignal | undefined,
+  runtimeSettings: TtsUpstreamRuntimeSettings | undefined,
+  requestTimings: boolean,
+): Promise<TimedSpeech> {
   signal?.throwIfAborted();
   const upstreamSettings = resolveTtsUpstreamSettings(runtimeSettings);
   ensureTtsAudioCache(upstreamSettings);
 
   const resolved = resolveTTSRequest(request);
-  const cacheKey = makeCacheKey({
+  const audioKey = makeCacheKey({
     referenceAudio: resolved.referenceAudio,
     provider: resolved.provider,
     model: resolved.model,
@@ -1044,9 +1072,14 @@ export async function generateTTSBuffer(
     language: resolved.language,
     voiceCustomization: resolved.voiceCustomization,
   });
+  const wantOpenRouterTimings = requestTimings && resolved.provider === 'openrouter'
+    && openRouterSupportsWordTimings(resolved.model) && splitOpenRouterInput(resolved.text).length === 1;
+  // An audio-only preview may not satisfy a timed request. Only the process
+  // cache distinguishes these modes; saved document audio keys are untouched.
+  const cacheKey = wantOpenRouterTimings ? `timed:${audioKey}` : audioKey;
 
-  const cachedBuffer = ttsAudioCache.get(cacheKey);
-  if (cachedBuffer) return cachedBuffer;
+  const cached = ttsAudioCache.get(cacheKey);
+  if (cached) return cached;
 
   const existing = inflightRequests.get(cacheKey);
   if (existing) {
@@ -1075,9 +1108,9 @@ export async function generateTTSBuffer(
     consumers: 1,
     promise: (async () => {
       try {
-        const buffer = await runProviderRequest(resolved, controller.signal, upstreamSettings);
-        ttsAudioCache.set(cacheKey, buffer);
-        return buffer;
+        const speech = await runProviderRequest(resolved, controller.signal, upstreamSettings, wantOpenRouterTimings);
+        ttsAudioCache.set(cacheKey, speech);
+        return speech;
       } finally {
         inflightRequests.delete(cacheKey);
       }

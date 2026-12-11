@@ -362,9 +362,6 @@ importers:
       better-sqlite3:
         specifier: ^12.11.1
         version: 12.11.1
-      dotenv:
-        specifier: ^18.0.9
-        version: 18.0.9
       pg:
         specifier: ^8.23.1
         version: 8.23.1
@@ -472,6 +469,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@openreader/runtime-config':
+        specifier: workspace:*
+        version: link:../runtime-config
       better-sqlite3:
         specifier: ^12.11.1
         version: 12.11.1
@@ -485,7 +485,11 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
 
-  packages/runtime-config: {}
+  packages/runtime-config:
+    dependencies:
+      dotenv:
+        specifier: ^18.0.9
+        version: 18.0.9
 
   packages/tts:
     dependencies:
