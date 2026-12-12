@@ -525,6 +525,22 @@ try {
   await expect(scrubber).toHaveAttribute('aria-valuetext', /of about 0:24/);
   await expect(articleControls.locator('#article-ready')).toHaveCSS('background-image', /50(?:\.0+)?%/);
   await expect(articleControls.locator('#article-ahead')).toBeVisible();
+  const shootPlayer = async name => {
+    if (!process.env.OPENREADER_PLAYER_SCREENSHOTS) return;
+    for (const scheme of ['light', 'dark']) {
+      await approval.emulateMedia({ colorScheme: scheme });
+      await approval.waitForTimeout(400);
+      // The frame grows and shrinks with its panels, so crop a fixed band
+      // around where the bar docks rather than the frame's current box.
+      const { width, height } = approval.viewportSize();
+      await approval.screenshot({
+        path: resolve(process.env.OPENREADER_PLAYER_SCREENSHOTS, `${name}-${scheme}.png`),
+        clip: { x: width / 2 - 340, y: height - 240, width: 680, height: 240 },
+      });
+    }
+    await approval.emulateMedia({ colorScheme: null });
+  };
+  await shootPlayer('player');
   const details = articleControls.getByRole('button', { name: 'Playback details' });
   const detailPanel = articleControls.getByRole('region', { name: 'Playback details' });
   const reads = overviewReads;
@@ -534,6 +550,7 @@ try {
   await expect(detailPanel).toContainText('alloy');
   await expect.poll(() => overviewReads).toBe(reads + 1);
   await expect(scrubber).toHaveAttribute('aria-valuetext', /of 0:24/);
+  await shootPlayer('player-details');
   await details.press('Escape');
   await expect(detailPanel).toBeHidden();
   const speedButton = articleControls.getByRole('button', { name: 'Playback speed 1x' });
@@ -541,6 +558,7 @@ try {
   const speedRange = articleControls.getByRole('slider', { name: 'Audio player speed' });
   await expect(speedRange).toBeVisible();
   await expect(speedRange).toHaveAttribute('max', '3');
+  await shootPlayer('player-speed');
   await speedRange.press('ArrowRight');
   await expect(articleControls.getByRole('button', { name: 'Playback speed 1.1x' })).toBeVisible();
   await speedRange.press('ArrowLeft');
