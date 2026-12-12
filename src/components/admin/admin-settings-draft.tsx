@@ -118,7 +118,7 @@ export function useAdminSettingsDraft(savedMessage: string) {
     // Reset shows only on keys without an edit, so any edit here was made while it ran.
     onSuccess: async (result, key) => {
       if (result.failed.length) toast.error('Reset failed');
-      else toast.success('Reset to env default');
+      else toast.success(WORKER_NUMBER_KEYS.has(key) ? 'Worker override cleared' : 'Reset to env default');
       await settle(result, (key) => result.failed.includes(key));
       if (!result.failed.includes(key)) refreshWorker([key]);
     },
@@ -220,33 +220,37 @@ export function useAdminSettingsDraft(savedMessage: string) {
     const waiting = live !== undefined && worker?.overrides[workerKey] !== saved;
     const value = inherited && !dirty.has(key) ? live : draft[key];
     return (
-    <SettingRow key={key} label={label} icon={icon} info={info} description={description} meta={(
-      <>
-        {source(key)}
-        {waiting && <span className="block text-xs text-muted">Pending · In use: {live / divisor}{unit ? ` ${unit}` : ''}</span>}
-      </>
-    )} controlClassName="w-40">
-      <div className="flex items-center gap-1.5">
-        <Input
-          type="number"
-          min={1 / divisor}
-          step={1 / divisor}
-          inputMode={divisor === 1 ? 'numeric' : 'decimal'}
-          aria-label={ariaLabel ?? label}
-          className="text-right"
-          value={typeof value === 'number' ? String(value / divisor) : String(value ?? '')}
-          onChange={(event) => {
-            if (inherited && (event.target.value === '' || Number(event.target.value) * divisor === live)) {
-              setEdits((current) => without(current, key));
-              return;
-            }
-            const parsed = Number(event.target.value);
-            if (Number.isFinite(parsed)) update(key, Math.max(1, divisor === 1 ? Math.floor(parsed) : Math.round(parsed * divisor)));
-          }}
-        />
-        {unit ? <span className="w-9 shrink-0 text-xs text-soft">{unit}</span> : null}
-      </div>
-    </SettingRow>
+      <SettingRow key={key} label={label} icon={icon} info={info} description={description} meta={(
+        <>
+          {source(key)}
+          {waiting && <span className="block text-xs text-muted">Pending · In use: {live / divisor}{unit ? ` ${unit}` : ''}</span>}
+        </>
+      )} controlClassName="w-40">
+        <div className="flex items-center gap-1.5">
+          <Input
+            type="number"
+            min={1 / divisor}
+            step={1 / divisor}
+            inputMode={divisor === 1 ? 'numeric' : 'decimal'}
+            aria-label={ariaLabel ?? label}
+            className="text-right"
+            value={typeof value === 'number' ? String(value / divisor) : String(value ?? '')}
+            onChange={(event) => {
+              const raw = event.target.value;
+              const parsed = Number(raw);
+              if (!Number.isFinite(parsed)) return;
+              const next = Math.max(1, divisor === 1 ? Math.floor(parsed) : Math.round(parsed * divisor));
+              const hasWrite = key in pending.current || key in unconfirmed.current;
+              if (inherited && (raw === '' || (!hasWrite && next === live))) {
+                setEdits((current) => without(current, key));
+                return;
+              }
+              update(key, next);
+            }}
+          />
+          {unit ? <span className="w-9 shrink-0 text-xs text-soft">{unit}</span> : null}
+        </div>
+      </SettingRow>
     );
   };
 

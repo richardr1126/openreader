@@ -11,7 +11,7 @@ import {
 import {
   getComputeTimeoutConfig,
   getComputeOpStaleMs,
-  resolvePlaybackSynthesisTimeout,
+  livePlaybackSynthesisFallbackMs,
   getAvailableCpuCores,
   getOnnxThreadsPerJob,
   configureComputeJobConcurrency,
@@ -481,7 +481,8 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     getWorkerSettings: () => ({
       values: {
         ...resolveTtsUpstreamSettings({
-          ...generation, ttsUpstreamTimeoutMs: resolvePlaybackSynthesisTimeout(ttsPlaybackSegmentTimeoutMs, generation.ttsUpstreamTimeoutMs),
+          ...generation,
+          ttsUpstreamTimeoutMs: generation.ttsUpstreamTimeoutMs ?? livePlaybackSynthesisFallbackMs(ttsPlaybackSegmentTimeoutMs),
         }),
         computeWhisperTimeoutMs: whisperTimeoutMs(),
         computePdfTimeoutMs: pdfTimeoutMs(),

@@ -1,4 +1,4 @@
-import { resolvePlaybackSynthesisTimeout } from '../../infrastructure/config';
+import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS, livePlaybackSynthesisFallbackMs } from '../../infrastructure/config';
 import type { TtsPlaybackJobRequest, TtsPlaybackJobResult, TtsPlaybackProgress } from '../../operations/contracts';
 import type { JobExecution } from '../../operations/types';
 import {
@@ -375,7 +375,9 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           readAudioObject: async (key) => Buffer.from(await input.storage.readObject(key)),
           cacheEpoch,
           getCurrentCacheEpoch: readCurrentCacheEpoch,
-          synthesisTimeoutMs: resolvePlaybackSynthesisTimeout(input.ttsPlaybackSegmentTimeoutMs, generation?.ttsUpstreamTimeoutMs, forceDocumentExtent),
+          synthesisTimeoutMs: generation?.ttsUpstreamTimeoutMs ?? (forceDocumentExtent
+            ? Math.max(input.ttsPlaybackSegmentTimeoutMs, DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS)
+            : livePlaybackSynthesisFallbackMs(input.ttsPlaybackSegmentTimeoutMs)),
           generationSettings: generation,
           whisperTimeoutMs: input.whisperTimeoutMs,
           signal: generationSignal,

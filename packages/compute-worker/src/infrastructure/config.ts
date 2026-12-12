@@ -1,7 +1,7 @@
 export const DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS = 120_000;
 
-export function resolvePlaybackSynthesisTimeout(fallbackMs: number, overrideMs?: number, wholeDocument = false): number {
-  return overrideMs ?? Math.max(fallbackMs, wholeDocument ? DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS : 1_000);
+export function livePlaybackSynthesisFallbackMs(fallbackMs: number): number {
+  return Math.max(fallbackMs, 1_000);
 }
 
 const DEFAULT_COMPUTE_WHISPER_TIMEOUT_MS = 30_000;

@@ -107,10 +107,10 @@ export function AdminGenerationPanel() {
             {number({ key: 'ttsUpstreamTimeoutMs', worker, label: 'Upstream timeout', icon: <ClockIcon />, unit: 's', divisor: 1000, info: 'Synthesis timeout for live playback. Exports and previews can have different limits.' })}
           </Section>
           <Section title="Audio cache" variant="group">
-            {number({ key: 'ttsCacheMaxSizeBytes', worker, label: 'Audio cache size', icon: <DatabaseIcon />, info: 'In-memory cache of recently generated audio on the worker.', unit: 'MB', divisor: 1_000_000 })}
+            {number({ key: 'ttsCacheMaxSizeBytes', worker, label: 'Audio cache size', icon: <DatabaseIcon />, info: 'In-memory cache of recently generated audio on the worker.', unit: 'MiB', divisor: 1024 ** 2 })}
             {number({ key: 'ttsCacheTtlMs', worker, label: 'Audio cache TTL', icon: <HourglassIcon />, unit: 's', divisor: 1000 })}
           </Section>
-          <Section title="Worker jobs" variant="group" footer="Saved changes apply on the worker’s next policy refresh.">
+          <Section title="Worker jobs" variant="group" footer="Saved changes apply after a successful policy refresh.">
             {number({ key: 'computeWhisperTimeoutMs', worker, label: 'Whisper alignment timeout', icon: <ClockIcon />, unit: 's', divisor: 1000 })}
             {number({ key: 'computePdfTimeoutMs', worker, label: 'PDF idle timeout', icon: <ClockIcon />, unit: 's', divisor: 1000, info: 'Time a PDF layout can go without progress before timing out.' })}
             {number({ key: 'computePdfJobAttempts', worker, label: 'PDF layout attempts', icon: <RefreshIcon />, info: 'Total delivery attempts for a PDF layout job, including its first attempt.' })}
