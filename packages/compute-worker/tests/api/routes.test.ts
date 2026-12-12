@@ -48,6 +48,26 @@ describe('compute worker API routes', () => {
     expect(protectedRoute.statusCode).toBe(401);
   });
 
+  test('reports resolved numeric worker settings only to bearer-authenticated callers', async () => {
+    expect((await runtime.app.inject('/v1/worker-settings')).statusCode).toBe(401);
+    const reply = await runtime.app.inject({ url: '/v1/worker-settings', headers: AUTH });
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers['cache-control']).toBe('no-store');
+    expect(reply.json()).toEqual({
+      overrides: {},
+      values: {
+        ttsUpstreamTimeoutMs: 30_000,
+        ttsUpstreamMaxRetries: 2,
+        ttsCacheMaxSizeBytes: 256 * 1024 * 1024,
+        ttsCacheTtlMs: 1_800_000,
+        computeWhisperTimeoutMs: 30_000,
+        computePdfTimeoutMs: 300_000,
+        computePdfJobAttempts: 3,
+        computeOpStaleMs: 1_800_000,
+      },
+    });
+  });
+
   test('allows public playback audio route through bearer auth but requires a signed playback token', async () => {
     const missing = await runtime.app.inject({
       method: 'GET',

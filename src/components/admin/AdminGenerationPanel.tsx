@@ -1,9 +1,14 @@
 'use client';
 
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { WorkerSettingsSnapshot } from '@openreader/runtime-config/compute-limit-broker';
 import {
   AudioWaveIcon, ClockIcon, CubeIcon, DatabaseIcon, HourglassIcon, MicrophoneIcon, RefreshIcon,
 } from '@/components/icons/Icons';
-import { Section, Select, SelectOptionDetail, SettingRow } from '@/components/ui';
+import { InlineButton, Section, Select, SelectOptionDetail, SettingRow } from '@/components/ui';
+import { useAuthSession } from '@/hooks/useAuthSession';
+import { queryKeys } from '@/lib/client/query-keys';
 import { AdminSettingsSkeleton, useAdminSettingsDraft } from './admin-settings-draft';
 
 type PlaybackBackgroundExtent = 'section' | 'document';
@@ -24,6 +29,19 @@ const BACKGROUND_EXTENT_OPTIONS: Array<{ value: PlaybackBackgroundExtent; label:
 /** Below the provider list: what readers may choose, and how the worker calls providers. */
 export function AdminGenerationPanel() {
   const { loaded, draft, update, source, toggle, number, saveBar } = useAdminSettingsDraft('Generation settings saved');
+  const { data: session } = useAuthSession();
+  const [advanced, setAdvanced] = useState(false);
+  const readback = useQuery({
+    queryKey: queryKeys.admin(session?.user?.id ?? 'no-session', 'worker-settings'),
+    enabled: advanced && Boolean(session?.user?.id),
+    retry: false,
+    queryFn: async ({ signal }): Promise<WorkerSettingsSnapshot | null> => {
+      const response = await fetch('/api/admin/worker-settings', { signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    },
+  });
+  const worker = readback.isError ? null : readback.data;
 
   if (!loaded) return <AdminSettingsSkeleton titles={['Reader choices', 'Generation']} label="Loading generation settings" />;
 
@@ -71,21 +89,35 @@ export function AdminGenerationPanel() {
             chevronClassName="h-4 w-4 text-muted"
           />
         </SettingRow>
-        {number({ key: 'ttsUpstreamMaxRetries', label: 'Retry attempts', icon: <RefreshIcon />, info: 'Times a failed provider request is retried before the segment fails.' })}
-        {number({ key: 'ttsUpstreamTimeoutMs', label: 'Upstream timeout', icon: <ClockIcon />, unit: 'ms', info: 'Caps synthesis for a playback segment. The worker keeps its deployment fallback until a value is saved.' })}
       </Section>
 
-      <Section title="Worker audio cache" variant="group">
-        {number({ key: 'ttsCacheMaxSizeBytes', label: 'Audio cache size', icon: <DatabaseIcon />, info: 'In-memory cache of recently generated audio on the worker.', unit: 'bytes' })}
-        {number({ key: 'ttsCacheTtlMs', label: 'Audio cache TTL', icon: <HourglassIcon />, unit: 'ms' })}
-      </Section>
-
-      <Section title="Worker jobs" variant="group" footer="Saved overrides take effect on the worker’s next policy refresh. Existing env overrides still apply when no setting is saved.">
-        {number({ key: 'computeWhisperTimeoutMs', label: 'Whisper alignment timeout', icon: <ClockIcon />, unit: 'ms' })}
-        {number({ key: 'computePdfTimeoutMs', label: 'PDF idle timeout', icon: <ClockIcon />, unit: 'ms', info: 'Time a PDF layout can go without progress before timing out.' })}
-        {number({ key: 'computePdfJobAttempts', label: 'PDF layout attempts', icon: <RefreshIcon />, info: 'Total delivery attempts for a PDF layout job, including its first attempt.' })}
-        {number({ key: 'computeOpStaleMs', label: 'Stale operation age', icon: <HourglassIcon />, unit: 'ms' })}
-      </Section>
+      <details onToggle={event => setAdvanced(event.currentTarget.open)} className="group rounded-lg border border-line-soft bg-surface-solid">
+        <summary className="cursor-pointer select-none rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent">
+          Advanced
+        </summary>
+        <div className="space-y-4 border-t border-line-soft px-3 py-3">
+          <div className="flex items-center justify-between gap-3 text-xs text-muted">
+            <span role="status">{readback.isFetching ? 'Checking worker…' : worker ? 'Current values from the connected worker.' : 'Live worker values unavailable.'}</span>
+            <InlineButton disabled={readback.isFetching} onClick={() => { void readback.refetch(); }}>
+              Refresh values
+            </InlineButton>
+          </div>
+          <Section title="Synthesis" variant="group">
+            {number({ key: 'ttsUpstreamMaxRetries', worker, label: 'Retry attempts', icon: <RefreshIcon />, info: 'Times a failed provider request is retried before the segment fails.' })}
+            {number({ key: 'ttsUpstreamTimeoutMs', worker, label: 'Upstream timeout', icon: <ClockIcon />, unit: 's', divisor: 1000, info: 'Synthesis timeout for live playback. Exports and previews can have different limits.' })}
+          </Section>
+          <Section title="Audio cache" variant="group">
+            {number({ key: 'ttsCacheMaxSizeBytes', worker, label: 'Audio cache size', icon: <DatabaseIcon />, info: 'In-memory cache of recently generated audio on the worker.', unit: 'MB', divisor: 1_000_000 })}
+            {number({ key: 'ttsCacheTtlMs', worker, label: 'Audio cache TTL', icon: <HourglassIcon />, unit: 's', divisor: 1000 })}
+          </Section>
+          <Section title="Worker jobs" variant="group" footer="Saved changes apply on the worker’s next policy refresh.">
+            {number({ key: 'computeWhisperTimeoutMs', worker, label: 'Whisper alignment timeout', icon: <ClockIcon />, unit: 's', divisor: 1000 })}
+            {number({ key: 'computePdfTimeoutMs', worker, label: 'PDF idle timeout', icon: <ClockIcon />, unit: 's', divisor: 1000, info: 'Time a PDF layout can go without progress before timing out.' })}
+            {number({ key: 'computePdfJobAttempts', worker, label: 'PDF layout attempts', icon: <RefreshIcon />, info: 'Total delivery attempts for a PDF layout job, including its first attempt.' })}
+            {number({ key: 'computeOpStaleMs', worker, label: 'Stale operation age', icon: <HourglassIcon />, unit: 's', divisor: 1000 })}
+          </Section>
+        </div>
+      </details>
 
       {saveBar}
     </div>

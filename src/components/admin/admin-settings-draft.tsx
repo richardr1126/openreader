@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { WORKER_GENERATION_SETTING_KEYS, WORKER_JOB_SETTING_KEYS } from '@openreader/runtime-config/compute-limit-broker';
+import { WORKER_SETTING_KEYS, type WorkerSettingsSnapshot, type WorkerSettingKey } from '@openreader/runtime-config/compute-limit-broker';
 import { InlineButton, Input, SaveBar, Section, SettingRow, ToggleRow } from '@/components/ui';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';
@@ -53,6 +53,11 @@ export function useAdminSettingsDraft(savedMessage: string) {
   const queryClient = useQueryClient();
   const { data: session } = useAuthSession();
   const queryKey = queryKeys.admin(session?.user?.id ?? 'no-session', 'settings');
+  const refreshWorker = (keys: string[]) => {
+    if (keys.some(key => WORKER_NUMBER_KEYS.has(key))) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin(session?.user?.id ?? 'no-session', 'worker-settings') });
+    }
+  };
   const { data, error, dataUpdatedAt } = useQuery({
     queryKey,
     queryFn: fetchAdminSettings,
@@ -111,10 +116,11 @@ export function useAdminSettingsDraft(savedMessage: string) {
     mutationFn: (key: string) => patchAdminSettings({ updates: {}, reset: [key] }),
     onMutate: (key) => { pending.current = { [key]: RESETTING }; },
     // Reset shows only on keys without an edit, so any edit here was made while it ran.
-    onSuccess: async (result) => {
+    onSuccess: async (result, key) => {
       if (result.failed.length) toast.error('Reset failed');
       else toast.success('Reset to env default');
       await settle(result, (key) => result.failed.includes(key));
+      if (!result.failed.includes(key)) refreshWorker([key]);
     },
     onError: (mutationError) => {
       pending.current = {};
@@ -137,6 +143,7 @@ export function useAdminSettingsDraft(savedMessage: string) {
       if (failed.length) toast.error(`Not saved: ${failed.join(', ')}`);
       else toast.success(savedMessage);
       await settle(result, (key) => failed.includes(key));
+      refreshWorker(Object.keys(updates).filter(key => !failed.includes(key)));
     },
     onError: (mutationError, updates) => {
       pending.current = {};
@@ -195,7 +202,7 @@ export function useAdminSettingsDraft(savedMessage: string) {
 
   const inheritedNumericSetting = (key: string) => WORKER_NUMBER_KEYS.has(key) && data?.sources?.[key] === 'default';
 
-  const number = ({ key, label, icon, info, description, ariaLabel, unit }: {
+  const number = ({ key, label, icon, info, description, ariaLabel, unit, divisor = 1, worker }: {
     key: string;
     label: string;
     icon: ReactNode;
@@ -203,31 +210,45 @@ export function useAdminSettingsDraft(savedMessage: string) {
     description?: ReactNode;
     ariaLabel?: string;
     unit?: string;
-  }) => (
-    <SettingRow key={key} label={label} icon={icon} info={info} description={description} meta={source(key)} controlClassName="w-40">
+    divisor?: number;
+    worker?: WorkerSettingsSnapshot | null;
+  }) => {
+    const inherited = inheritedNumericSetting(key);
+    const workerKey = key as WorkerSettingKey;
+    const live = worker?.values[workerKey];
+    const saved = inherited ? undefined : data?.values[key];
+    const waiting = live !== undefined && worker?.overrides[workerKey] !== saved;
+    const value = inherited && !dirty.has(key) ? live : draft[key];
+    return (
+    <SettingRow key={key} label={label} icon={icon} info={info} description={description} meta={(
+      <>
+        {source(key)}
+        {waiting && <span className="block text-xs text-muted">Pending · In use: {live / divisor}{unit ? ` ${unit}` : ''}</span>}
+      </>
+    )} controlClassName="w-40">
       <div className="flex items-center gap-1.5">
         <Input
           type="number"
-          min={1}
-          step={1}
-          inputMode="numeric"
+          min={1 / divisor}
+          step={1 / divisor}
+          inputMode={divisor === 1 ? 'numeric' : 'decimal'}
           aria-label={ariaLabel ?? label}
           className="text-right"
-          placeholder={inheritedNumericSetting(key) ? 'Worker default' : undefined}
-          value={inheritedNumericSetting(key) && !dirty.has(key) ? '' : String(draft[key] ?? '')}
+          value={typeof value === 'number' ? String(value / divisor) : String(value ?? '')}
           onChange={(event) => {
-            if (event.target.value === '' && inheritedNumericSetting(key)) {
+            if (inherited && (event.target.value === '' || Number(event.target.value) * divisor === live)) {
               setEdits((current) => without(current, key));
               return;
             }
             const parsed = Number(event.target.value);
-            if (Number.isFinite(parsed)) update(key, Math.max(1, Math.floor(parsed)));
+            if (Number.isFinite(parsed)) update(key, Math.max(1, divisor === 1 ? Math.floor(parsed) : Math.round(parsed * divisor)));
           }}
         />
         {unit ? <span className="w-9 shrink-0 text-xs text-soft">{unit}</span> : null}
       </div>
     </SettingRow>
-  );
+    );
+  };
 
   const saveBar = dirty.size > 0 || saving
     ? <SaveBar count={dirty.size} saving={saving} onDiscard={discard} onSave={save} />
@@ -236,7 +257,7 @@ export function useAdminSettingsDraft(savedMessage: string) {
   return { loaded: Boolean(data), draft, update, source, toggle, number, saveBar };
 }
 
-const WORKER_NUMBER_KEYS = new Set<string>([...WORKER_GENERATION_SETTING_KEYS, ...WORKER_JOB_SETTING_KEYS]);
+const WORKER_NUMBER_KEYS = new Set<string>(WORKER_SETTING_KEYS);
 
 const RESETTING = Symbol('resetting');
 

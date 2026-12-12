@@ -76,6 +76,7 @@ export interface ComputeWorkerRouteContext {
   opStaleMs: number;
   getOpState: (opId: string) => Promise<StreamedOperationState | null>;
   getNatsConnected: () => boolean;
+  getWorkerSettings: () => import('@openreader/runtime-config/compute-limit-broker').WorkerSettingsSnapshot;
   releaseHttp: (request: FastifyRequest) => void;
   hasWorkerBearer: (request: FastifyRequest) => boolean;
   markActivity: (reason: string) => void;

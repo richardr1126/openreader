@@ -402,6 +402,14 @@ apply without a restart. ONNX thread counts fixed at model-session creation
 apply on the next model load, and the worker derives its ONNX thread budget
 from `maxExecutingPerWorker`. There is no `COMPUTE_JOB_CONCURRENCY` variable.
 
+Admin → Providers → Advanced reads the connected worker’s effective numeric
+generation and job settings through the app-to-worker bearer boundary. The
+report is read-only and scoped to the worker reached by the app; it never
+includes environment variables or credentials. Settings readback does not
+refresh the policy. A saved override remains pending until the worker reports it
+as applied, and an unavailable worker does not cause the app's schema defaults
+to be displayed as live values.
+
 ## SQL data model
 
 SQLite and PostgreSQL express the same constraints and indexes

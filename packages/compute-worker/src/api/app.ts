@@ -11,6 +11,7 @@ import {
 import {
   getComputeTimeoutConfig,
   getComputeOpStaleMs,
+  resolvePlaybackSynthesisTimeout,
   getAvailableCpuCores,
   getOnnxThreadsPerJob,
   configureComputeJobConcurrency,
@@ -69,7 +70,7 @@ import { notifyComputeAdmissionTerminal } from '../jobs/compute-limit-broker';
 import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
 import { ProviderCapacityCoordinator } from '../jobs/provider-capacity';
 import { resolveTtsCredentialsFromBroker } from '../jobs/tts-credential-broker';
-import { generateTTSBuffer, registerLocalTtsSynthesizer } from '@openreader/tts/generate';
+import { generateTTSBuffer, registerLocalTtsSynthesizer, resolveTtsUpstreamSettings } from '@openreader/tts/generate';
 import { synthesizeKokoro } from '../inference/kokoro/engine';
 import { createNatsSessionManager } from '../infrastructure/nats-session';
 import { drainExhaustedJobs } from '../infrastructure/exhausted-jobs';
@@ -477,6 +478,18 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     get opStaleMs() { return opStaleMs(); },
     getOpState,
     getNatsConnected: () => sessionManager.isConnected(),
+    getWorkerSettings: () => ({
+      values: {
+        ...resolveTtsUpstreamSettings({
+          ...generation, ttsUpstreamTimeoutMs: resolvePlaybackSynthesisTimeout(ttsPlaybackSegmentTimeoutMs, generation.ttsUpstreamTimeoutMs),
+        }),
+        computeWhisperTimeoutMs: whisperTimeoutMs(),
+        computePdfTimeoutMs: pdfTimeoutMs(),
+        computePdfJobAttempts: pdfAttempts(),
+        computeOpStaleMs: opStaleMs(),
+      },
+      overrides: { ...generation, ...jobSettings },
+    }),
     releaseHttp,
     hasWorkerBearer,
     markActivity,

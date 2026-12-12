@@ -131,7 +131,7 @@ function clampPositiveInteger(value: unknown, fallback: number): number {
   return Math.floor(parsed);
 }
 
-function resolveTtsUpstreamSettings(
+export function resolveTtsUpstreamSettings(
   settings?: TtsUpstreamRuntimeSettings,
 ): ResolvedTtsUpstreamRuntimeSettings {
   return {

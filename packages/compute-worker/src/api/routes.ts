@@ -1,4 +1,5 @@
 import type { ServerResponse } from 'node:http';
+import { WORKER_SETTING_KEYS } from '@openreader/runtime-config/compute-limit-broker';
 import type { ComputeWorkerRouteContext } from './route-context';
 import { createPlaybackSessionController } from './playback/session-controller';
 import { createPlaybackSessionReadModel } from './playback/session-read-model';
@@ -40,6 +41,22 @@ export function registerComputeWorkerRoutes(context: ComputeWorkerRouteContext) 
   const playbackController = createPlaybackSessionController(context, playbackReadModel);
 
   registerHealthRoutes(context);
+  const settingsFields = Object.fromEntries(WORKER_SETTING_KEYS.map(key => [key, { type: 'integer', minimum: 1 }]));
+  context.app.get('/v1/worker-settings', {
+    schema: {
+      security: [{ bearerAuth: [] }],
+      response: {
+        200: {
+          type: 'object',
+          required: ['values', 'overrides'],
+          properties: {
+            values: { type: 'object', required: WORKER_SETTING_KEYS, properties: settingsFields },
+            overrides: { type: 'object', properties: settingsFields },
+          },
+        },
+      },
+    },
+  }, async (_, reply) => reply.header('Cache-Control', 'no-store').send(context.getWorkerSettings()));
   registerPlaybackExportRoutes(context);
   registerPlaybackSessionRoutes(context, playbackReadModel, playbackController);
   registerPlaybackExportSessionRoutes(context, playbackReadModel);
