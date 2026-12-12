@@ -217,7 +217,10 @@ export function useAdminSettingsDraft(savedMessage: string) {
     const workerKey = key as WorkerSettingKey;
     const live = worker?.current ? worker.snapshot?.values[workerKey] : undefined;
     const saved = inherited ? undefined : data?.values[key];
-    const waiting = Boolean(worker && worker.snapshot?.overrides[workerKey] !== saved);
+    const waiting = Boolean(worker && (
+      worker.snapshot?.overrides[workerKey] !== saved
+      || (saved !== undefined && worker.snapshot?.values[workerKey] !== saved)
+    ));
     const value = inherited && !dirty.has(key) ? live : draft[key];
     return (
       <SettingRow key={key} label={label} icon={icon} info={info} description={description} meta={(
@@ -245,7 +248,7 @@ export function useAdminSettingsDraft(savedMessage: string) {
               if (!Number.isFinite(parsed)) return;
               const next = Math.max(1, divisor === 1 ? Math.floor(parsed) : Math.round(parsed * divisor));
               const hasWrite = key in pending.current || key in unconfirmed.current;
-              if (inherited && (raw === '' || (!hasWrite && next === live))) {
+              if (inherited && (raw === '' || (!waiting && !hasWrite && next === live))) {
                 setEdits((current) => without(current, key));
                 return;
               }

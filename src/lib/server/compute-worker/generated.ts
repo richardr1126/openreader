@@ -109,7 +109,7 @@ export interface paths {
                                 ttsCacheTtlMs: number;
                                 computeWhisperTimeoutMs: number;
                                 computePdfTimeoutMs: number;
-                                computePdfJobAttempts: number;
+                                computePdfJobAttempts?: number;
                                 computeOpStaleMs: number;
                             };
                             overrides: {

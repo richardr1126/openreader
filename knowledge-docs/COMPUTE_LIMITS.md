@@ -408,7 +408,8 @@ report is read-only and scoped to the worker reached by the app; it never
 includes environment variables or credentials. Settings readback does not
 refresh the policy. A saved override remains pending until the worker reports it
 as applied, and an unavailable worker does not cause the app's schema defaults
-to be displayed as live values.
+to be displayed as live values. PDF layout attempts are only reported after
+JetStream confirms the consumer setting, together with the override used.
 
 ## SQL data model
 

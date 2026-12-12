@@ -67,7 +67,7 @@ export interface NatsActivitySnapshot {
 export function createNatsSessionManager(input: {
   connectOptions: ConnectionOptions;
   logger: NatsSessionLogger;
-  pdfAttempts: number;
+  pdfAttempts: { value: number; override?: number };
   jobsStreamMaxBytes: number;
   eventsStreamMaxBytes: number;
   jobStatesMaxBytes: number;
@@ -92,16 +92,16 @@ export function createNatsSessionManager(input: {
   let reconciling = false;
   let hasPendingRecovery = false;
   let desiredPdfAttempts = input.pdfAttempts;
-  let reconciledPdfAttempts = desiredPdfAttempts;
+  let reconciledPdfAttempts: typeof desiredPdfAttempts | undefined;
   let pdfReconciliation: Promise<void> = Promise.resolve();
   const reconcilePdfAttempts = (current: NatsSession): Promise<void> => {
     const result = pdfReconciliation.then(async () => {
-      let attempts: number;
+      let attempts: typeof desiredPdfAttempts;
       do {
         attempts = desiredPdfAttempts;
         const { config } = await current.jsm.consumers.info(JOBS_STREAM_NAME, LAYOUT_CONSUMER_NAME);
-        if (config.max_deliver !== attempts) {
-          await current.jsm.consumers.update(JOBS_STREAM_NAME, LAYOUT_CONSUMER_NAME, { max_deliver: attempts });
+        if (config.max_deliver !== attempts.value) {
+          await current.jsm.consumers.update(JOBS_STREAM_NAME, LAYOUT_CONSUMER_NAME, { max_deliver: attempts.value });
         }
         reconciledPdfAttempts = attempts;
       } while (attempts !== desiredPdfAttempts);
@@ -198,7 +198,7 @@ export function createNatsSessionManager(input: {
       try {
         const js = jetstream(nc, { timeout: NATS_API_TIMEOUT_MS });
         const jsm = await jetstreamManager(nc, { timeout: NATS_API_TIMEOUT_MS });
-        const pdfAttempts = desiredPdfAttempts;
+        const pdfAttempts = desiredPdfAttempts.value;
         await ensureJetStreamResources({
           jsm,
           pdfAttempts,
@@ -272,7 +272,7 @@ export function createNatsSessionManager(input: {
     isOwnerActive: (owner: object) => session === owner,
     getGeneration: () => generation,
     getReconciledPdfAttempts: () => reconciledPdfAttempts,
-    async applyPdfAttempts(attempts: number): Promise<void> {
+    async applyPdfAttempts(attempts: typeof desiredPdfAttempts): Promise<void> {
       desiredPdfAttempts = attempts;
       const current = session;
       if (current) await reconcilePdfAttempts(current);

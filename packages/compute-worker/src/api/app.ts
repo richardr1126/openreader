@@ -478,19 +478,22 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     get opStaleMs() { return opStaleMs(); },
     getOpState,
     getNatsConnected: () => sessionManager.isConnected(),
-    getWorkerSettings: () => ({
-      values: {
-        ...resolveTtsUpstreamSettings({
-          ...generation,
-          ttsUpstreamTimeoutMs: generation.ttsUpstreamTimeoutMs ?? livePlaybackSynthesisFallbackMs(ttsPlaybackSegmentTimeoutMs),
-        }),
-        computeWhisperTimeoutMs: whisperTimeoutMs(),
-        computePdfTimeoutMs: pdfTimeoutMs(),
-        computePdfJobAttempts: sessionManager.getReconciledPdfAttempts(),
-        computeOpStaleMs: opStaleMs(),
-      },
-      overrides: { ...generation, ...jobSettings },
-    }),
+    getWorkerSettings: () => {
+      const pdfAttempts = sessionManager.getReconciledPdfAttempts();
+      return {
+        values: {
+          ...resolveTtsUpstreamSettings({
+            ...generation,
+            ttsUpstreamTimeoutMs: generation.ttsUpstreamTimeoutMs ?? livePlaybackSynthesisFallbackMs(ttsPlaybackSegmentTimeoutMs),
+          }),
+          computeWhisperTimeoutMs: whisperTimeoutMs(),
+          computePdfTimeoutMs: pdfTimeoutMs(),
+          computePdfJobAttempts: pdfAttempts?.value,
+          computeOpStaleMs: opStaleMs(),
+        },
+        overrides: { ...generation, ...jobSettings, computePdfJobAttempts: pdfAttempts?.override },
+      };
+    },
     releaseHttp,
     hasWorkerBearer,
     markActivity,
@@ -556,7 +559,10 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const refreshComputePolicy = (): Promise<void> => {
     if (computePolicyRefresh) return computePolicyRefresh;
     computePolicyRefresh = fetchComputeLimitPolicy().then(async ({ policy: nextPolicy, generation: nextGeneration, jobs: nextJobs }) => {
-      await sessionManager.applyPdfAttempts(nextJobs.computePdfJobAttempts ?? defaultPdfAttempts);
+      await sessionManager.applyPdfAttempts({
+        value: nextJobs.computePdfJobAttempts ?? defaultPdfAttempts,
+        override: nextJobs.computePdfJobAttempts,
+      });
       jobSettings = nextJobs;
       computePolicy = nextPolicy;
       generation = nextGeneration;
@@ -595,7 +601,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   sessionManager = createNatsSessionManager({
     connectOptions: connectOpts,
     logger: app.log,
-    get pdfAttempts() { return pdfAttempts(); },
+    pdfAttempts: { value: pdfAttempts(), override: jobSettings.computePdfJobAttempts },
     jobsStreamMaxBytes,
     eventsStreamMaxBytes,
     jobStatesMaxBytes,

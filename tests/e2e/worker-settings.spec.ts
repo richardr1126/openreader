@@ -43,3 +43,22 @@ test('a failed readback does not clear a pending override', async ({ page, playw
   await expect(page.getByText('Pending confirmation', { exact: true })).toBeVisible();
   await expect(page.getByRole('spinbutton', { name: 'PDF idle timeout' })).toHaveValue('315');
 });
+
+test('the in-use value can be saved again while a reset is pending', async ({ page, playwright }) => {
+  const admin = await signInAdmin(playwright);
+  await page.context().addCookies(admin.cookies);
+  await page.route('**/api/admin/worker-settings', async route => {
+    const response = await route.fetch();
+    const report: WorkerSettingsSnapshot = await response.json();
+    report.overrides.computePdfTimeoutMs = 315_000;
+    report.values.computePdfTimeoutMs = 315_000;
+    await route.fulfill({ status: response.status(), json: report });
+  });
+  await page.goto('/app/settings?section=providers');
+  await page.getByText('Advanced', { exact: true }).click();
+  await expect(page.getByText('Pending · In use: 315 s', { exact: true })).toBeVisible();
+  const timeout = page.getByRole('spinbutton', { name: 'PDF idle timeout' });
+  await timeout.fill('316');
+  await timeout.fill('315');
+  await expect(page.getByRole('button', { name: 'Save (1)', exact: true })).toBeVisible();
+});

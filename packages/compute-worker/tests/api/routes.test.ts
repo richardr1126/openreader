@@ -66,7 +66,6 @@ describe('compute worker API routes', () => {
         ttsCacheTtlMs: 1_800_000,
         computeWhisperTimeoutMs: 30_000,
         computePdfTimeoutMs: 300_000,
-        computePdfJobAttempts: 3,
         computeOpStaleMs: 1_800_000,
       },
     });

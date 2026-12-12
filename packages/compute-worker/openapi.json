@@ -5399,7 +5399,6 @@
                         "ttsCacheTtlMs",
                         "computeWhisperTimeoutMs",
                         "computePdfTimeoutMs",
-                        "computePdfJobAttempts",
                         "computeOpStaleMs"
                       ],
                       "properties": {

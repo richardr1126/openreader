@@ -45,8 +45,9 @@ export type WorkerJobSettings = Partial<Record<typeof WORKER_JOB_SETTING_KEYS[nu
 
 export const WORKER_SETTING_KEYS = [...WORKER_GENERATION_SETTING_KEYS, ...WORKER_JOB_SETTING_KEYS] as const;
 export type WorkerSettingKey = typeof WORKER_SETTING_KEYS[number];
+export const REQUIRED_WORKER_READBACK_KEYS = WORKER_SETTING_KEYS.filter(key => key !== 'computePdfJobAttempts');
 export interface WorkerSettingsSnapshot {
-  values: Record<WorkerSettingKey, number>;
+  values: Record<typeof REQUIRED_WORKER_READBACK_KEYS[number], number> & { computePdfJobAttempts?: number };
   overrides: Partial<Record<WorkerSettingKey, number>>;
 }
 
@@ -77,7 +78,7 @@ export function parseWorkerSettingsSnapshot(value: unknown): WorkerSettingsSnaps
   const raw = value as Record<string, unknown>;
   const values = parseWorkerSettings(raw.values, WORKER_SETTING_KEYS);
   const overrides = parseWorkerSettings(raw.overrides, WORKER_SETTING_KEYS);
-  return values && overrides && WORKER_SETTING_KEYS.every(key => values[key] !== undefined)
+  return values && overrides && REQUIRED_WORKER_READBACK_KEYS.every(key => values[key] !== undefined)
     ? { values: values as WorkerSettingsSnapshot['values'], overrides }
     : null;
 }
