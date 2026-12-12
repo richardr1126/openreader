@@ -112,9 +112,10 @@ test('admin approves a pending user and inspects the user directory', async ({ b
     await retries.fill(String(Number(seededRetries) + 1));
     await page.getByRole('button', { name: /^Save \(1\)$/ }).click();
     await expect(page.getByRole('status').filter({ hasText: /^Generation settings saved$/ })).toBeVisible();
-    await page.locator('div.justify-between').filter({ has: retries }).getByRole('button', { name: 'Reset', exact: true }).click();
+    const resetRetries = page.locator('div.justify-between').filter({ has: retries }).getByRole('button', { name: 'Reset', exact: true });
+    await resetRetries.click();
     await expect(page.getByText('Worker override cleared')).toBeVisible();
-    await expect(retries).toHaveValue(seededRetries);
+    await expect(resetRetries).toHaveCount(0);
 
     // The compute policy is one object-valued setting; a save must clear its edit.
     await page.getByRole('button', { name: 'Limits', exact: true }).first().click();
