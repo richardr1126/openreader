@@ -134,6 +134,12 @@ compile-time `satisfies` check.
   tokens, motion and the `glass-pane`/`glass-bar`/`glass-fill` surfaces); each
   consumer runs Tailwind, imports it and adds `@source` for `packages/ui/src`.
   Glass belongs to floating or framing surfaces, not to every control.
+  The public pages (`src/app/(public)/lumen.css`) use the same tokens and
+  utilities: `.lu-glass` applies `glass-pane` with the specular `glass-rim`,
+  and the layout's aurora is the kit's `.aurora` with `aurora-drift`.
+  `.lumen` only retunes the variables (thinner glass, brighter aurora) and
+  keeps the page's own storytelling effects; it imports no client code, so
+  the pages stay cached.
   Popups inside a native `<dialog>` portal into it through
   `PopupContainerContext`, so they stay interactive while the page is inert.
   Enter and exit animations use Base UI's `data-starting-style` and

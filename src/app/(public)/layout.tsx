@@ -20,7 +20,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
   return (
     <div className="lumen">
       <a href="#main" className="lu-skip">Skip to content</a>
-      <div className="lu-aurora" aria-hidden="true">
+      <div className="aurora aurora-drift" aria-hidden="true">
         <i />
         <i />
         <i />

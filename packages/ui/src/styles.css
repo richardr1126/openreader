@@ -173,6 +173,32 @@
   }
 }
 
+/* A specular rim for a pane: bright where light meets the top-left edge,
+   tinted with the accent at the far corner. It draws on ::before, so the
+   element must be positioned; it sets relative unless page CSS says otherwise. */
+@utility glass-rim {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      150deg,
+      var(--glass-rim),
+      transparent 38%,
+      transparent 62%,
+      color-mix(in oklab, var(--accent) 45%, transparent)
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+}
+
 /* A tinted control or card that sits on glass. No blur: controls are many,
    and blurring each one would re-blur the page behind it on every frame. */
 @utility glass-fill {
@@ -185,8 +211,8 @@
 }
 
 /* The page's light: soft blooms of the theme's accents behind the glass.
-   It is still on purpose; a drifting aurora would keep the GPU busy for as
-   long as a book plays. */
+   The app's aurora is still, since a drifting one would keep the GPU busy for
+   as long as a book plays; `aurora-drift` moves it on public pages. */
 .aurora {
   position: fixed;
   inset: 0;
@@ -203,19 +229,30 @@
   filter: blur(60px);
   background: radial-gradient(circle, var(--c) 0%, transparent 62%);
 }
-.aurora i:nth-child(1) { --c: var(--accent); top: -30vmax; left: -18vmax; }
-.aurora i:nth-child(2) { --c: var(--secondary-accent); top: -22vmax; right: -28vmax; }
+.aurora i:nth-child(1) { --c: var(--accent); top: -28vmax; left: -14vmax; }
+.aurora i:nth-child(2) { --c: var(--secondary-accent); top: -18vmax; right: -24vmax; }
 .aurora i:nth-child(3) {
   --c: color-mix(in oklab, var(--accent) 60%, var(--foreground));
-  bottom: -44vmax;
-  left: 18vmax;
+  bottom: -40vmax;
+  left: 20vmax;
   opacity: calc(var(--aurora-alpha) * 0.55);
 }
 .aurora::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, transparent 0%, color-mix(in oklab, var(--background) 60%, transparent) 70%);
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in oklab, var(--background) 55%, transparent) 70%);
+}
+.aurora-drift i {
+  animation: aurora-drift 28s ease-in-out infinite alternate;
+  transition: opacity 1.6s var(--ease);
+}
+.aurora-drift i:nth-child(2) { animation-duration: 34s; animation-direction: alternate-reverse; }
+.aurora-drift i:nth-child(3) { animation-duration: 40s; }
+@keyframes aurora-drift {
+  0% { translate: 0 0; scale: 1; }
+  50% { translate: 8vmax 5vmax; scale: 1.12; }
+  100% { translate: -6vmax 9vmax; scale: 0.94; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .aurora { display: none; }

@@ -275,6 +275,7 @@ html.custom {
   --glass-hi: color-mix(in oklab, var(--base) 66%, transparent);
   --glass-lo: color-mix(in oklab, var(--base) 44%, transparent);
   --glass-glint: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --glass-rim: color-mix(in oklab, var(--foreground) 28%, transparent);
   --aurora-alpha: 0.34;
 }
 
