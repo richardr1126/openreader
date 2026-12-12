@@ -35,13 +35,16 @@ export function AdminGenerationPanel() {
     queryKey: queryKeys.admin(session?.user?.id ?? 'no-session', 'worker-settings'),
     enabled: advanced && Boolean(session?.user?.id),
     retry: false,
-    queryFn: async ({ signal }): Promise<WorkerSettingsSnapshot | null> => {
+    queryFn: async ({ signal }): Promise<WorkerSettingsSnapshot> => {
       const response = await fetch('/api/admin/worker-settings', { signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
+      const report: WorkerSettingsSnapshot | null = await response.json();
+      // A refetch error retains the last applied set of overrides for comparison.
+      if (!report) throw new Error('Worker settings unavailable');
+      return report;
     },
   });
-  const worker = readback.isError ? null : readback.data;
+  const worker = { snapshot: readback.data, current: readback.isSuccess };
 
   if (!loaded) return <AdminSettingsSkeleton titles={['Reader choices', 'Generation']} label="Loading generation settings" />;
 
@@ -97,7 +100,7 @@ export function AdminGenerationPanel() {
         </summary>
         <div className="space-y-4 border-t border-line-soft px-3 py-3">
           <div className="flex items-center justify-between gap-3 text-xs text-muted">
-            <span role="status">{readback.isFetching ? 'Checking worker…' : worker ? 'Current values from the connected worker.' : 'Live worker values unavailable.'}</span>
+            <span role="status">{readback.isFetching ? 'Checking worker…' : worker.current ? 'Current values from the connected worker.' : 'Live worker values unavailable.'}</span>
             <InlineButton disabled={readback.isFetching} onClick={() => { void readback.refetch(); }}>
               Refresh values
             </InlineButton>

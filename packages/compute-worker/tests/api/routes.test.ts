@@ -27,6 +27,10 @@ describe('compute worker API routes', () => {
   let runtime: Awaited<ReturnType<typeof createComputeWorkerApp>>;
 
   beforeEach(async () => {
+    vi.stubEnv('COMPUTE_PDF_JOB_ATTEMPTS', '3');
+    vi.stubEnv('COMPUTE_PDF_TIMEOUT_MS', '300000');
+    vi.stubEnv('COMPUTE_WHISPER_TIMEOUT_MS', '30000');
+    vi.stubEnv('COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS', '30000');
     fake = new FakeControlPlane();
     runtime = await createComputeWorkerApp({
       workerToken: 'test-token',

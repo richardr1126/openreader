@@ -211,19 +211,23 @@ export function useAdminSettingsDraft(savedMessage: string) {
     ariaLabel?: string;
     unit?: string;
     divisor?: number;
-    worker?: WorkerSettingsSnapshot | null;
+    worker?: { snapshot?: WorkerSettingsSnapshot; current: boolean };
   }) => {
     const inherited = inheritedNumericSetting(key);
     const workerKey = key as WorkerSettingKey;
-    const live = worker?.values[workerKey];
+    const live = worker?.current ? worker.snapshot?.values[workerKey] : undefined;
     const saved = inherited ? undefined : data?.values[key];
-    const waiting = live !== undefined && worker?.overrides[workerKey] !== saved;
+    const waiting = Boolean(worker && worker.snapshot?.overrides[workerKey] !== saved);
     const value = inherited && !dirty.has(key) ? live : draft[key];
     return (
       <SettingRow key={key} label={label} icon={icon} info={info} description={description} meta={(
         <>
           {source(key)}
-          {waiting && <span className="block text-xs text-muted">Pending · In use: {live / divisor}{unit ? ` ${unit}` : ''}</span>}
+          {waiting && (
+            <span className="block text-xs text-muted">
+              {live === undefined ? 'Pending confirmation' : `Pending · In use: ${live / divisor}${unit ? ` ${unit}` : ''}`}
+            </span>
+          )}
         </>
       )} controlClassName="w-40">
         <div className="flex items-center gap-1.5">

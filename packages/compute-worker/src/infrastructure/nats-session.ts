@@ -92,6 +92,7 @@ export function createNatsSessionManager(input: {
   let reconciling = false;
   let hasPendingRecovery = false;
   let desiredPdfAttempts = input.pdfAttempts;
+  let reconciledPdfAttempts = desiredPdfAttempts;
   let pdfReconciliation: Promise<void> = Promise.resolve();
   const reconcilePdfAttempts = (current: NatsSession): Promise<void> => {
     const result = pdfReconciliation.then(async () => {
@@ -102,6 +103,7 @@ export function createNatsSessionManager(input: {
         if (config.max_deliver !== attempts) {
           await current.jsm.consumers.update(JOBS_STREAM_NAME, LAYOUT_CONSUMER_NAME, { max_deliver: attempts });
         }
+        reconciledPdfAttempts = attempts;
       } while (attempts !== desiredPdfAttempts);
     });
     pdfReconciliation = result.catch(() => undefined);
@@ -269,6 +271,7 @@ export function createNatsSessionManager(input: {
     isConnected: () => session !== null,
     isOwnerActive: (owner: object) => session === owner,
     getGeneration: () => generation,
+    getReconciledPdfAttempts: () => reconciledPdfAttempts,
     async applyPdfAttempts(attempts: number): Promise<void> {
       desiredPdfAttempts = attempts;
       const current = session;

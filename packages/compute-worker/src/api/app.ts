@@ -486,7 +486,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
         }),
         computeWhisperTimeoutMs: whisperTimeoutMs(),
         computePdfTimeoutMs: pdfTimeoutMs(),
-        computePdfJobAttempts: pdfAttempts(),
+        computePdfJobAttempts: sessionManager.getReconciledPdfAttempts(),
         computeOpStaleMs: opStaleMs(),
       },
       overrides: { ...generation, ...jobSettings },

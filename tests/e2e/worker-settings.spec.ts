@@ -23,3 +23,23 @@ test('Advanced shows the running worker’s values without making overrides', as
   await timeout.fill(String(seconds));
   await expect(save).toBeHidden();
 });
+
+test('a failed readback does not clear a pending override', async ({ page, playwright }) => {
+  const admin = await signInAdmin(playwright);
+  await page.context().addCookies(admin.cookies);
+  await page.route('**/api/admin/settings', async route => {
+    const response = await route.fetch();
+    const settings = await response.json();
+    settings.values.computePdfTimeoutMs = 315_000;
+    settings.sources.computePdfTimeoutMs = 'admin';
+    await route.fulfill({ status: response.status(), json: settings });
+  });
+  await page.goto('/app/settings?section=providers');
+  await page.getByText('Advanced', { exact: true }).click();
+  await expect(page.getByText(/Pending · In use:/)).toBeVisible();
+  await page.route('**/api/admin/worker-settings', route => route.fulfill({ json: null }));
+  await page.getByRole('button', { name: 'Refresh values' }).click();
+  await expect(page.getByText('Live worker values unavailable.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pending confirmation', { exact: true })).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: 'PDF idle timeout' })).toHaveValue('315');
+});
