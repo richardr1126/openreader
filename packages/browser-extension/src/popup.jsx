@@ -5,7 +5,7 @@ import { DEFAULT_ORIGIN, desktopOpenUrl, readerControls } from './api.js';
 import { createImport } from './capture-model.js';
 import { finishImport } from './import-progress.js';
 import { subscribeOperationEvents } from '../../../src/lib/client/api/operation-events';
-import { activeCapture, activePlaybackArticle, connect, isPreview, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, startPagePlayback, uploadPdf, watchConnection } from './browser.js';
+import { activeCapture, activePlaybackArticle, connect, isPreview, isPrivateWindow, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, startPagePlayback, uploadPdf, watchConnection } from './browser.js';
 import { watchReaderState } from './reader-state-stream.js';
 import { ChevronUpDownIcon, PlayIcon, PauseIcon } from '../../../src/components/icons/Icons';
 import './popup.css';
@@ -533,4 +533,22 @@ class PopupBoundary extends React.Component {
   }
 }
 
-createRoot(document.getElementById('root')).render(<PopupBoundary><Popup /></PopupBoundary>);
+function PopupEntry() {
+  const [status, setStatus] = useState(isPreview ? 'regular' : 'checking');
+  useEffect(() => {
+    if (isPreview) return;
+    let alive = true;
+    isPrivateWindow().then(
+      value => { if (alive) setStatus(value ? 'private' : 'regular'); },
+      () => { if (alive) setStatus('unavailable'); },
+    );
+    return () => { alive = false; };
+  }, []);
+  if (status === 'regular') return <Popup />;
+  if (status === 'checking') return null;
+  return <main className="shell"><h1>OpenReader</h1>
+    <p>{status === 'private' ? 'OpenReader is unavailable in private windows.' : 'Open the extension again from a regular browser window.'}</p>
+  </main>;
+}
+
+createRoot(document.getElementById('root')).render(<PopupBoundary><PopupEntry /></PopupBoundary>);

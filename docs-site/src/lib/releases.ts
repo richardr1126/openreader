@@ -60,10 +60,14 @@ function desktopInstallers(assets: GitHubRelease['assets'], tag: string) {
 
 function browserExtensions(assets: GitHubRelease['assets'], tag: string) {
   const version = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(tag)?.[1];
-  return (['safari', 'chrome'] as const).flatMap((browser) => {
-    const [stem, suffix] = browser === 'safari' ? ['OpenReader-Safari', '.dmg'] : ['OpenReader-Chrome', '.zip'];
+  return ([
+    ['safari', 'OpenReader-Safari', '.dmg'],
+    ['chrome', 'OpenReader-Chrome', '.zip'],
+    ['firefox', 'OpenReader-Firefox', '.xpi'],
+  ] as const).flatMap(([browser, stem, suffix]) => {
     const find = (name: string) => assets.find((asset) => asset.name === name && asset.browser_download_url);
-    const asset = (version ? find(`${stem}-${version}${suffix}`) : undefined) ?? find(`${stem}${suffix}`);
+    const asset = (version ? find(`${stem}-${version}${suffix}`) : undefined)
+      ?? (browser === 'firefox' ? undefined : find(`${stem}${suffix}`));
     return asset ? [{ browser, url: asset.browser_download_url }] : [];
   });
 }

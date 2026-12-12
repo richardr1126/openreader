@@ -409,6 +409,10 @@ const handlers = {
 browser.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== browser.runtime.id || sender.tab && !sender.url?.startsWith(browser.runtime.getURL('')) ||
       !message || !Object.hasOwn(handlers, message.action)) return;
+  if (sender.tab?.incognito) {
+    reply({ error: { message: 'OpenReader is unavailable in private windows.' } });
+    return;
+  }
   Promise.resolve().then(() => handlers[message.action](message, sender)).then(
     value => reply({ value }),
     error => reply({ error: { message: error.message, status: error.status, code: error.code } }),
@@ -433,7 +437,7 @@ browser.runtime.onInstalled.addListener(() => {
   })().catch(() => {});
 });
 menus?.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== 'openreader-selection' || !info.selectionText?.trim()) return;
+  if (tab?.incognito || info.menuItemId !== 'openreader-selection' || !info.selectionText?.trim()) return;
   await browser.storage.local.set({ openreaderDraft: { selection: info.selectionText, url: info.pageUrl, title: tab?.title, expires: Date.now() + 600000 } });
   try { await browser.action.openPopup(); } catch { await browser.tabs.create({ url: browser.runtime.getURL('index.html?selection=1') }); }
 });

@@ -1,5 +1,6 @@
 import type { BrowserExtensionInstaller, ChangelogManifestEntry, DesktopInstaller } from '@/lib/shared/changelog';
 import { desktopInstallersForTag, desktopVersionFromTag, sortManifestEntries } from '@/lib/shared/changelog';
+import { extensionBrowsers, extensionDownloads } from '@/lib/shared/browser-extension';
 import { LINKS } from './links';
 
 /**
@@ -55,7 +56,6 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
 
   const stars = doc?.repo?.stars;
   const releases = Array.isArray(doc?.releases) ? sortManifestEntries(doc.releases) : [];
-  const browsers = ['safari', 'chrome'] as const;
   const latest = new Map<BrowserExtensionInstaller['browser'], BrowserExtensionInstaller>();
   const past = new Map<string, BrowserExtensionRelease>();
   const seen = new Set<string>();
@@ -66,13 +66,14 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
     const encodedTag = encodeURIComponent(tag);
     const version = tag.replace(/^v/, '');
     const fileVersion = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(tag)?.[1];
-    for (const browser of browsers) {
+    for (const browser of extensionBrowsers) {
       const key = `${browser}:${tag}`;
       if (seen.has(key)) continue;
-      const [stem, suffix] = browser === 'safari' ? ['OpenReader-Safari', '.dmg'] : ['OpenReader-Chrome', '.zip'];
+      const { stem, suffix } = extensionDownloads[browser];
       const prefix = `${LINKS.releases}/download/${encodedTag}/`;
       const find = (file: string) => entries.find((entry) => entry?.browser === browser && entry.url === prefix + file);
-      const asset = (fileVersion ? find(`${stem}-${fileVersion}${suffix}`) : undefined) ?? find(`${stem}${suffix}`);
+      const asset = (fileVersion ? find(`${stem}-${fileVersion}${suffix}`) : undefined)
+        ?? (browser === 'firefox' ? undefined : find(`${stem}${suffix}`));
       if (!asset) continue;
       seen.add(key);
       const installer = { browser, url: asset.url, version };
@@ -99,7 +100,7 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
       const installers = desktopInstallersForTag(r.tag_name, r.desktop_installers);
       return version && installers.length ? [{ version, publishedAt: r.published_at, notesUrl: r.html_url, installers }] : [];
     }),
-    browserExtensions: browsers.flatMap((browser) => {
+    browserExtensions: extensionBrowsers.flatMap((browser) => {
       const installer = latest.get(browser);
       return installer ? [installer] : [];
     }),

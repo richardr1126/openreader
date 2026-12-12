@@ -1,7 +1,7 @@
 name: Browser Extension
 
 # Like Desktop: PRs build without signing or publishing. Published releases
-# attach both browser assets. The docs site's cached release feed discovers them.
+# attach the Chrome and Safari assets, plus Firefox once AMO signing is enabled.
 on:
   pull_request:
     branches: [main]
@@ -217,10 +217,102 @@ jobs:
           name: OpenReader-Safari
           if-no-files-found: error
 
+  firefox:
+    if: >-
+      ${{ github.event_name == 'pull_request'
+          || (github.event_name == 'workflow_dispatch' && !inputs.release_tag && !inputs.sign_safari)
+          || (vars.FIREFOX_RELEASE_SIGNING == 'true'
+              && (github.event.release.tag_name || inputs.release_tag) != 'v5.7.0'
+              && (github.event_name == 'release'
+                  || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ (github.event.release.tag_name || inputs.release_tag) && 'Release' || '' }}
+    outputs:
+      signed: ${{ steps.sign.outputs.filename }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26.12.1
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      - run: node packages/browser-extension/scripts/build.mjs firefox
+      - name: Package the unsigned Firefox build
+        working-directory: packages/browser-extension/dist/firefox
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./manifest.json').version")
+          file="OpenReader-Firefox-${version}-unsigned.zip"
+          zip -q -r "../$file" .
+          unzip -tq "../$file"
+      - name: Load and smoke-test the Firefox ZIP
+        run: node packages/browser-extension/tests/firefox-smoke.mjs packages/browser-extension/dist/OpenReader-Firefox-*-unsigned.zip
+      - name: Package the matching Mozilla reviewer source
+        run: bash packages/browser-extension/scripts/package-firefox-source.sh "$RUNNER_TEMP/openreader-firefox-source.zip"
+      - uses: actions/upload-artifact@v7
+        if: env.RELEASE_TAG == ''
+        with:
+          path: packages/browser-extension/dist/OpenReader-Firefox-*-unsigned.zip
+          name: OpenReader-Firefox-unsigned
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: env.RELEASE_TAG == ''
+        with:
+          path: ${{ runner.temp }}/openreader-firefox-source.zip
+          name: OpenReader-Firefox-reviewer-source
+          if-no-files-found: error
+      - name: Install Mozilla's signing client
+        if: env.RELEASE_TAG != ''
+        run: npm install --prefix "$RUNNER_TEMP/openreader-web-ext" --no-save --no-package-lock --ignore-scripts web-ext@10.8.0
+      - name: Sign the tagged Firefox build with Mozilla
+        if: env.RELEASE_TAG != ''
+        id: sign
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$WEB_EXT_API_KEY" || -z "$WEB_EXT_API_SECRET" ]]; then
+            echo "::error::Configure AMO_JWT_ISSUER and AMO_JWT_SECRET in the Release environment."
+            exit 1
+          fi
+          signed="$RUNNER_TEMP/openreader-firefox-signed"
+          "$RUNNER_TEMP/openreader-web-ext/node_modules/.bin/web-ext" sign --channel=unlisted \
+            --source-dir packages/browser-extension/dist/firefox --artifacts-dir "$signed" \
+            --upload-source-code "$RUNNER_TEMP/openreader-firefox-source.zip" --approval-timeout 900000
+          packages=("$signed"/*.xpi)
+          test "${#packages[@]}" -eq 1
+          test -s "${packages[0]}"
+          unzip -tq "${packages[0]}"
+          version=$(unzip -p "${packages[0]}" manifest.json | jq -er '.version')
+          test "v$version" = "$RELEASE_TAG"
+          file="OpenReader-Firefox-${version}.xpi"
+          cp "${packages[0]}" "packages/browser-extension/dist/$file"
+          echo "filename=$file" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test the signed XPI as a normal install
+        if: steps.sign.outputs.filename != ''
+        env:
+          PACKAGE_FILE: ${{ steps.sign.outputs.filename }}
+        run: node packages/browser-extension/tests/firefox-smoke.mjs "packages/browser-extension/dist/$PACKAGE_FILE"
+      - uses: actions/upload-artifact@v7
+        if: steps.sign.outputs.filename != ''
+        with:
+          path: packages/browser-extension/dist/${{ steps.sign.outputs.filename }}
+          name: OpenReader-Firefox
+          if-no-files-found: error
+
   publish:
-    name: Attach to release
+    name: Attach Chrome and Safari to release
     needs: [chrome, safari]
-    if: ${{ (github.event.release.tag_name || inputs.release_tag) != 'v5.7.0' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')) }}
+    if: >-
+      ${{ !cancelled() && needs.chrome.result == 'success' && needs.safari.result == 'success'
+          && (github.event_name == 'release'
+              || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')) }}
     runs-on: ubuntu-latest
     environment: Release
     permissions:
@@ -234,7 +326,7 @@ jobs:
         with:
           name: OpenReader-Safari
           path: release-assets
-      - name: Attach both extension downloads
+      - name: Attach extension downloads
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -254,3 +346,32 @@ jobs:
             exit 1
           fi
           gh release upload "$RELEASE_TAG" "$chrome" "$safari" --clobber --repo "$GITHUB_REPOSITORY"
+
+  publish-firefox:
+    name: Attach Firefox to release
+    needs: firefox
+    if: ${{ needs.firefox.outputs.signed != '' }}
+    runs-on: ubuntu-latest
+    environment: Release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OpenReader-Firefox
+          path: release-assets
+      - name: Attach signed Firefox download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIREFOX_FILENAME: ${{ needs.firefox.outputs.signed }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$FIREFOX_FILENAME" = "OpenReader-Firefox-${RELEASE_TAG#v}.xpi"
+          test -s "release-assets/$FIREFOX_FILENAME"
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" != false ]; then
+            echo "::error::The target must be an existing published release."
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" "release-assets/$FIREFOX_FILENAME" --clobber --repo "$GITHUB_REPOSITORY"

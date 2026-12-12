@@ -1,7 +1,7 @@
 # Browser extension
 
-One WebExtension in `packages/browser-extension` builds the Chrome package and
-a standalone macOS Safari companion. The companion installs the extension; it
+One WebExtension in `packages/browser-extension` builds Chrome and Firefox
+packages and a standalone macOS Safari companion. The companion installs the extension; it
 does not contain a reader, server, or Electron integration. The configured
 OpenReader instance owns documents, folders, preparation, and the canonical
 playback session and timeline. The article player is another playback surface.
@@ -54,6 +54,11 @@ player’s playback-rate slider alone.
 
 ## Connection and permissions
 
+Private windows cannot use the extension. Firefox and Chromium enforce this
+in the manifest. Safari does not support that manifest value, so the popup
+shows an unavailable message when opened on a private tab, and selection and
+playback handlers refuse private tabs before reading or saving content.
+
 For a web connection, the extension uses authorization code with S256 PKCE for the Public API,
 not MCP. The official instance uses the extension's hosted HTTPS client metadata
 document (CIMD) and production return URL. Localhost and self-hosted instances
@@ -99,7 +104,13 @@ Fumadocs discovers the assets on release-feed revalidation;
 merging alone does not publish downloads. Before the first beta is released,
 run the protected, no-publish signing rehearsal and clean-install both
 artifacts. [Package README](../packages/browser-extension/README.md) owns the
-build commands, signing instructions, and release recovery procedure.
+build commands, signing instructions, and release recovery procedure. Firefox
+PR builds are unsigned and installed temporarily in CI with GeckoDriver.
+Publish only Mozilla-signed XPIs, after a normal install rehearsal in desktop
+Firefox. The protected release workflow submits the tag-matched build and
+reviewer source to AMO, smoke-tests the signed XPI, and attaches it independently
+of Chrome and Safari. The downloads page picks up the signed, version-matched
+XPI from the same feed; unsigned packages are never public installers.
 
 ## Regression checks
 
