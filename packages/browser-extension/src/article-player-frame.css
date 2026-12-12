@@ -63,10 +63,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   margin-top: -5px; border-radius: 9px; background: var(--accent);
 }
 .article-scrub input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; border-radius: 5px; }
-.playback-summary { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 1px 5px; }
+/* Two fixed lines: the time and ready-ahead pill, then the voice. The time
+   shrinks before the pill would wrap onto a third line out of the bar. */
+.playback-summary { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, max-content) max-content; justify-content: start; align-items: center; gap: 1px 5px; }
 .time-control { min-width: 0; min-height: 18px; justify-content: start; padding: 0 3px; font: 10px/1.25 ui-monospace, monospace; }
 .time-control span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.playback-summary .status { flex: 0 0 100%; font-size: 10px; line-height: 1.12; color: var(--soft); }
+/* The voice spans both columns without sizing them: it fills the row the
+   time and pill set rather than widening the pill's column. */
+.playback-summary .status { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: 10px; line-height: 1.12; color: var(--soft); }
 .ahead-pill { white-space: nowrap; border-radius: 99px; background: var(--accent-wash); color: var(--accent); font-size: 10px; padding: 1px 5px; font-variant-numeric: tabular-nums; }
 .ahead-pill strong { font-weight: inherit; }
 .ahead-pill[hidden], .player-panel[hidden] { display: none; }
@@ -84,4 +88,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .timeline-legend { display: flex; align-items: center; gap: 5px; color: var(--soft); font-size: 11px; }
 .timeline-legend i { width: 15px; height: 4px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 34%, transparent); }
 #article-undo-scrub { position: absolute; top: 5px; right: 6px; min-height: 23px; font-size: 10px; background: var(--accent-wash); color: var(--accent); }
-@media (max-width: 340px) { .ahead-pill > span { display: none; } }
+@media (max-width: 340px) {
+  .ahead-pill > span, .speed [data-icon="speedChevron"] { display: none; }
+  .speed { min-width: 0; }
+}
+/* The elapsed time matters more than the pill and the speed icon: Playback
+   details still says how much is ready ahead, and the speed keeps its value. */
+@media (max-width: 300px) { .ahead-pill, .speed [data-icon="speed"] { display: none; } }

@@ -312,6 +312,43 @@ try {
   assert.equal(errorBar.height, initialBar.height);
   assert.ok(errorLabel.height < 20, 'the visible status stays on a single line');
   assert.ok(closePlayer.x + closePlayer.width <= errorBar.x + errorBar.width, 'all controls fit at a narrow width');
+  // While playing, the time stays readable and the time, ready-ahead pill and
+  // voice keep to the bar's two lines, down to the 273px a page under 300px
+  // wide gives the player, where the pill gives way to the time.
+  await player.evaluate(() => {
+    document.querySelector('#reader').hidden = true;
+    document.querySelector('#status-label').textContent = 'alloy';
+    document.querySelector('#article-time').textContent = '0:02 / 0:24';
+    const ahead = document.querySelector('#article-ahead');
+    ahead.querySelector('strong').textContent = '21s';
+    ahead.hidden = false;
+  });
+  for (const width of [320, 273]) {
+    await player.setViewportSize({ width, height: 68 });
+    const bar = await playerBar.boundingBox();
+    const time = await player.locator('#article-details-toggle').boundingBox();
+    // 48px shows "0:02 /" in the bar's 10px monospace.
+    assert.ok(time.width >= 48, `the elapsed time stays readable at ${width}px`);
+    if (process.env.OPENREADER_PLAYER_SCREENSHOTS) {
+      for (const scheme of ['light', 'dark']) {
+        await player.emulateMedia({ colorScheme: scheme });
+        await player.screenshot({ path: resolve(process.env.OPENREADER_PLAYER_SCREENSHOTS, `player-${width}px-${scheme}.png`) });
+      }
+      await player.emulateMedia({ colorScheme: null });
+    }
+    const ahead = player.locator('#article-ahead');
+    if (width > 300) {
+      const pill = await ahead.boundingBox();
+      assert.ok(Math.abs((time.y + time.height / 2) - (pill.y + pill.height / 2)) < 2, 'the time and ready-ahead pill share one line');
+    } else {
+      await expect(ahead).toBeHidden();
+    }
+    for (const part of ['#article-details-toggle', '#status-label', '#close']) {
+      const box = await player.locator(part).boundingBox();
+      assert.ok(box.y >= bar.y && box.y + box.height <= bar.y + bar.height
+        && box.x + box.width <= bar.x + bar.width, `${part} stays inside the bar at ${width}px`);
+    }
+  }
   await player.close();
   popup = await context.newPage();
   await popup.goto(popupUrl);
