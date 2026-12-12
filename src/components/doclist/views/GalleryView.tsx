@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import type { DocumentListDocument } from '@/types/documents';
-import { PDFIcon, EPUBIcon, FileIcon } from '@/components/icons/Icons';
+import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import { DocumentPreview } from '@/components/doclist/DocumentPreview';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
-import { ButtonLink } from '@/components/ui';
+import { ButtonLink } from '@/components/ButtonLink';
 import { DocumentActionsMenu } from '../DocumentActionsMenu';
 import { readingPercent } from '../ReadingProgressBar';
 import type { DocumentActions } from '../document-actions';

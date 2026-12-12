@@ -320,11 +320,13 @@ caused conflicts, high CPU, misleading failures, and overheating.
 - Admin settings are the Users, Access, Providers, Features, Limits and
   Maintenance sections (#215); desktop shows Providers under General and
   Features and Maintenance under Advanced.
+- UI primitives live in `@openreader/ui` (`packages/ui`, on Base UI), shared by
+  the app and the browser extension; see `knowledge-docs/CODEBASE_CONVENTIONS.md`.
 - Modals are native `<dialog>` elements through `ModalFrame` and `DrawerFrame` in
-  `src/components/ui/dialog.tsx`; do not reintroduce Headless UI `Dialog`, z-index
+  `packages/ui/src/dialog.tsx`; do not reintroduce a library dialog, z-index
   stacking or `afterLeave` sequencing. An open modal makes the page inert, so
   errors a user must act on show inside the dialog. Toasts stay visible above
-  modals through `AboveModals` (`src/components/ui/top-layer.tsx`).
+  modals through `AboveModals` (`packages/ui/src/top-layer.tsx`).
 - Each reader is pinned to the PDF parser version it first opened a document
   with, until it chooses Update or redoes the layout, and the layout revision is
   part of plan identity (`knowledge-docs/PDF_LAYOUT.md`). Text in tables and

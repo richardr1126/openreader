@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cn } from '@/components/ui/cn';
+import { cn } from '@openreader/ui';
 
 export function AppShell({ children, className }: { children: ReactNode; className?: string }) {
   return (

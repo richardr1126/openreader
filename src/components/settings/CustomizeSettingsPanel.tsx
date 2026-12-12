@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfig } from '@/contexts/ConfigContext';
 import { getCustomThemeColors, type CustomThemeColors, useTheme } from '@/contexts/ThemeContext';
-import { ImageIcon, KeyboardIcon } from '@/components/icons/Icons';
-import { SaveBar, Section, SegmentedControl, SettingRow, Switch } from '@/components/ui';
+import { ImageIcon, KeyboardIcon } from '@openreader/ui/icons';
+import { SaveBar, Section, SegmentedControl, SettingRow, Switch } from '@openreader/ui';
 import { normalizeHighlightAppearance, normalizeTypography } from '@/lib/shared/reader-appearance';
 import { getHighlightVisibility, resolveReaderPresentation, type ReaderPresentation } from '@/lib/shared/reader-presentation';
 import type { AppConfigValues } from '@/types/config';

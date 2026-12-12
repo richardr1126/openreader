@@ -1,7 +1,7 @@
 'use client';
 
 import type { SyntheticEvent } from 'react';
-import { RangeInput } from '../ui/range';
+import { RangeInput } from '@openreader/ui';
 import styles from './playback-speed-panel.module.css';
 
 export const MIN_SPEED = 0.5;

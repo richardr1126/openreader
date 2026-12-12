@@ -11,7 +11,7 @@ import {
   type KeyboardEventHandler,
   type ReactNode,
 } from 'react';
-import { Portal } from '@headlessui/react';
+import { POPUP_PORTAL_ATTRIBUTE, PopupContainerContext } from './portal';
 import { raiseAboveModals } from './top-layer';
 import { variants } from './variants';
 import { cn } from './cn';
@@ -19,7 +19,7 @@ import { cn } from './cn';
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
 export const dialogPanelStyles = variants({
-  base: 'w-full rounded-lg border border-line bg-surface text-left align-middle shadow-elev-3 animate-scale-in',
+  base: 'glass-pane w-full rounded-xl text-left align-middle animate-glass-in',
   variants: {
     size: {
       sm: 'max-w-md p-5',
@@ -154,7 +154,7 @@ function NativeModal({
       return false;
     }
     // A press outside an open listbox or menu only closes that popup.
-    return !dialog.querySelector(':scope > [data-headlessui-portal]');
+    return !dialog.querySelector(`:scope > [${POPUP_PORTAL_ATTRIBUTE}]`);
   };
 
   return (
@@ -188,15 +188,14 @@ function NativeModal({
       }}
       onKeyDown={onKeyDown}
     >
-      {/* Always present: Headless UI portals (listboxes, menus) mount into the
-          dialog, and remove their container once it has no children left. */}
-      <div data-modal-backdrop className={cn('fixed inset-0 overlay-dim backdrop-blur-xs', shown && 'animate-fade-in')} />
+      <div data-modal-backdrop className={cn('fixed inset-0 overlay-dim backdrop-blur-sm', shown && 'animate-fade-in')} />
       {shown ? (
-        <Portal.Group target={ref}>
+        // Menus, popovers and selects opened inside the modal mount into it.
+        <PopupContainerContext.Provider value={ref}>
           <div data-modal-backdrop className={overlayClassName}>
             {children}
           </div>
-        </Portal.Group>
+        </PopupContainerContext.Provider>
       ) : null}
     </dialog>
   );
@@ -272,7 +271,7 @@ export function DrawerFrame({
     >
       <div
         className={cn(
-          'h-full bg-surface shadow-elev-3',
+          'glass-pane h-full rounded-none',
           side === 'left' ? 'animate-slide-in-left' : 'animate-slide-in-right',
           className,
         )}

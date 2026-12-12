@@ -8,7 +8,7 @@ import type {
   SortBy,
   SortDirection,
 } from '@/types/documents';
-import { PDFIcon, EPUBIcon, FileIcon } from '@/components/icons/Icons';
+import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 import { DocumentActionsMenu } from '../DocumentActionsMenu';
 import type { DocumentActions } from '../document-actions';

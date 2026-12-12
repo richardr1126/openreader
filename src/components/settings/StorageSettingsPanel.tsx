@@ -3,8 +3,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { Button, Tooltip } from '@/components/ui';
+import { ConfirmDialog, Button, Tooltip } from '@openreader/ui';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useDesktopBridge } from '@/hooks/useDesktopBridge';
 import {

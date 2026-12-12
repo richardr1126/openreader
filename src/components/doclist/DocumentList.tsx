@@ -1,13 +1,11 @@
 'use client';
 
 import type { KeyboardEvent, ReactNode } from 'react';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ConfirmDialog, QueryError, RefreshIndicator, Button } from '@openreader/ui';
 import { CreateFolderDialog } from '@/components/doclist/CreateFolderDialog';
 import { DocumentListSkeleton } from '@/components/doclist/DocumentListSkeleton';
 import { DocumentUploader } from '@/components/documents/DocumentUploader';
 import { UploadMenuDialog } from '@/components/documents/UploadMenuDialog';
-import { QueryError, RefreshIndicator } from '@/components/ui/query-states';
-import { Button } from '@/components/ui';
 import { DocumentDndProvider } from './dnd/DocumentDndProvider';
 import { DocumentSelectionProvider } from './dnd/DocumentSelectionContext';
 import { IosBetaBanner } from './IosBetaBanner';

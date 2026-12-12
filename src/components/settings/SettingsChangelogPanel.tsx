@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ChevronRightIcon } from '@/components/icons/Icons';
-import { IconButton } from '@/components/ui';
+import { ChevronRightIcon } from '@openreader/ui/icons';
+import { IconButton } from '@openreader/ui';
 import { useChangelogManifest, useChangelogReleaseBodies } from '@/hooks/useChangelog';
 import { findCurrentVersionIndex, normalizeVersion } from '@/lib/shared/changelog';
 

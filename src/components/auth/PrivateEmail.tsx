@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { EyeIcon } from '@/components/icons/Icons';
-import { IconButton } from '@/components/ui';
+import { EyeIcon } from '@openreader/ui/icons';
+import { IconButton } from '@openreader/ui';
 
 /**
  * Hidden until asked for. The blur covers a mask rather than the address, so a

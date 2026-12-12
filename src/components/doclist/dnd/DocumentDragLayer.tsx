@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useDragLayer, type XYCoord } from 'react-dnd';
-import { PDFIcon, EPUBIcon, FileIcon } from '@/components/icons/Icons';
+import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import type { DocumentListDocument } from '@/types/documents';
 import { DND_DOCUMENT, type DocumentDragItem } from './dndTypes';
 

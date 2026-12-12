@@ -3,8 +3,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { Button, Section, ToggleRow } from '@/components/ui';
+import { ConfirmDialog, Button, Section, ToggleRow } from '@openreader/ui';
 import { useTTS } from '@/contexts/TTSContext';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import {

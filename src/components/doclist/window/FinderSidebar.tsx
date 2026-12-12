@@ -3,10 +3,10 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { useDrop } from 'react-dnd';
 import type { Folder, SidebarFilter } from '@/types/documents';
-import { PDFIcon, EPUBIcon, FileIcon, DotsHorizontalIcon } from '@/components/icons/Icons';
+import { PDFIcon, EPUBIcon, FileIcon, DotsHorizontalIcon } from '@openreader/ui/icons';
 import { FolderIcon, HomeIcon, ClockIcon, FolderPlusIcon } from './finderIcons';
 import { DND_DOCUMENT, type DocumentDragItem } from '../dnd/dndTypes';
-import { IconButton, MenuActionItem, MenuItemsSurface, MenuRoot, MenuTransition, MenuTrigger, Sidebar as SidebarShell, SidebarNav, SidebarNavGroup, SidebarNavItem } from '@/components/ui';
+import { IconButton, MenuActionItem, MenuItemsSurface, MenuRoot, MenuTrigger, Sidebar as SidebarShell, SidebarNav, SidebarNavGroup, SidebarNavItem } from '@openreader/ui';
 
 interface FinderSidebarProps {
   filter: SidebarFilter;
@@ -200,20 +200,18 @@ export function FinderSidebar({
 
           <SidebarNavGroup
             action={(
-              <MenuRoot as="div" className="relative inline-flex items-center leading-none text-left shrink-0 normal-case tracking-normal font-normal">
+              <MenuRoot>
                 <MenuTrigger
-                  as={IconButton}
-                  size="xs"
-                  className="h-3.5 w-5"
+                  render={<IconButton size="xs" className="h-3.5 w-5" />}
                   title="Folder actions"
                   aria-label="Folder actions"
                 >
                   <DotsHorizontalIcon className="w-4 h-2.5" />
                 </MenuTrigger>
-                <MenuTransition>
                   <MenuItemsSurface
-                    anchor="bottom start"
-                    className="z-50 mt-2 min-w-[180px] focus:outline-hidden normal-case tracking-normal font-normal"
+                    placement="bottom start"
+                    gap={8}
+                    className="min-w-[180px] normal-case tracking-normal font-normal"
                   >
                     <MenuActionItem
                       onClick={() => {
@@ -237,7 +235,6 @@ export function FinderSidebar({
                       Remove All Folders
                     </MenuActionItem>
                   </MenuItemsSurface>
-                </MenuTransition>
               </MenuRoot>
             )}
           >

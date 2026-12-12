@@ -1,10 +1,9 @@
 'use client';
 
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Transition } from '@headlessui/react';
-import { XCircleIcon } from '@/components/icons/Icons';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { XCircleIcon } from '@openreader/ui/icons';
 import { useReaderSidebarBounds } from '@/hooks/useReaderSidebarBounds';
-import { IconButton, Tooltip } from '@/components/ui';
+import { IconButton, Tooltip, cn, usePresence } from '@openreader/ui';
 
 interface ReaderSidebarShellProps {
   isOpen: boolean;
@@ -34,7 +33,7 @@ export function ReaderSidebarShell({
   const bounds = useReaderSidebarBounds(isOpen);
   const closeRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const [interactive, setInteractive] = useState(isOpen);
+  const { mounted, closing, settled: interactive, presenceProps } = usePresence(isOpen);
   const panelId = useId();
 
   useEffect(() => {
@@ -63,42 +62,21 @@ export function ReaderSidebarShell({
   }, [isOpen, interactive]);
 
   return (
-    <Transition show={isOpen} as={Fragment}>
+    mounted ? (
       <div
         className="fixed inset-x-0 z-50 pointer-events-none"
         style={{ top: bounds.top, bottom: bounds.bottom }}
       >
-        <Transition.Child
-          as={Fragment}
-          enter="transition-opacity ease-standard duration-base"
-          enterFrom="opacity-0"
-          enterTo="opacity-100"
-          leave="transition-opacity ease-standard duration-fast"
-          leaveFrom="opacity-100"
-          leaveTo="opacity-0"
-        >
-          <button
+        <button
             type="button"
             tabIndex={-1}
             aria-label="Close"
             onClick={onClose}
-            className="sm:hidden absolute inset-0 overlay-dim backdrop-blur-xs pointer-events-auto"
+            className={cn('sm:hidden absolute inset-0 overlay-dim backdrop-blur-xs pointer-events-auto transition-opacity duration-base ease-standard starting:opacity-0', closing && 'opacity-0 duration-fast')}
           />
-        </Transition.Child>
 
-        <Transition.Child
-          as={Fragment}
-          enter="transition ease-standard duration-base"
-          enterFrom="translate-x-full"
-          enterTo="translate-x-0"
-          leave="transition ease-standard duration-base"
-          leaveFrom="translate-x-0"
-          leaveTo="translate-x-full"
-          beforeEnter={() => setInteractive(false)}
-          afterEnter={() => setInteractive(true)}
-          beforeLeave={() => setInteractive(false)}
-        >
           <aside
+            {...presenceProps}
             data-reader-sidebar-panel={panelId}
             role="dialog"
             aria-label={ariaLabel}
@@ -108,7 +86,7 @@ export function ReaderSidebarShell({
               event.stopPropagation();
               onClose();
             }}
-            className={`reader-sidebar-panel absolute inset-y-0 right-0 sm:right-3 sm:top-3 sm:bottom-3 pointer-events-auto bg-surface border-l sm:border border-line shadow-elev-3 sm:rounded-lg flex flex-col ${panelClassName}`}
+            className={`reader-sidebar-panel glass-pane absolute inset-y-0 right-0 sm:right-3 sm:top-3 sm:bottom-3 pointer-events-auto sm:rounded-xl flex flex-col transition-[translate,opacity] duration-slow ease-standard starting:translate-x-full data-[closing]:translate-x-full data-[closing]:duration-base sm:starting:translate-x-8 sm:starting:opacity-0 sm:data-[closing]:translate-x-8 sm:data-[closing]:opacity-0 ${panelClassName}`}
           >
             {/* A delayed animation can look stationary before it starts. Keep the
                 controls inert until it settles so a press cannot lose its release
@@ -143,8 +121,7 @@ export function ReaderSidebarShell({
               {footer}
             </div>
           </aside>
-        </Transition.Child>
       </div>
-    </Transition>
+    ) : null
   );
 }

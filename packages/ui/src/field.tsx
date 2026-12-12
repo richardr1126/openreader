@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
-import { InfoCircleIcon, RefreshIcon } from '@/components/icons/Icons';
+import { InfoCircleIcon, RefreshIcon } from './icons';
 import { cn } from './cn';
 import { RangeInput } from './range';
 import { Switch } from './switch';
@@ -180,7 +180,7 @@ export function ToggleRow({
       ? ''
       : variant === 'flat'
         ? 'px-0.5 pt-1 pb-2 border-b border-line-soft last:border-b-0 transition-colors duration-fast ease-standard'
-        : 'rounded-md border border-line bg-surface px-2.5 py-1.5 transition-colors duration-fast ease-standard';
+        : 'glass-fill rounded-md px-2.5 py-1.5 transition-colors duration-fast ease-standard';
   const handleTextToggle = () => {
     if (!disabled) onChange(!checked);
   };

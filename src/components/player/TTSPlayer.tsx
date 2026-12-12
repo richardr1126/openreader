@@ -11,11 +11,11 @@ import {
   PauseIcon,
   SkipForwardIcon,
   SkipBackwardIcon,
-} from '@/components/icons/Icons';
+} from '@openreader/ui/icons';
 import { ProgressPopup } from '@/components/ProgressPopup';
 import { VoicesControl } from '@/components/player/VoicesControl';
 import { MAX_SPEED, MIN_SPEED, SpeedControl } from '@/components/player/SpeedControl';
-import { IconButton, Tooltip, cn, focusRing, motionColors } from '@/components/ui';
+import { IconButton, Tooltip, cn, focusRing, motionColors } from '@openreader/ui';
 import { formatPlaybackTime } from '@/lib/client/format-playback-time';
 import { resolvePlaybackControlPresentation } from '@/lib/client/tts/playback-control';
 import {

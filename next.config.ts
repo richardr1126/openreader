@@ -68,7 +68,7 @@ const nextConfig: NextConfig = {
       canvas: '@napi-rs/canvas',
     },
   },
-  transpilePackages: ['@openreader/database'],
+  transpilePackages: ['@openreader/database', '@openreader/ui'],
   serverExternalPackages,
   outputFileTracingIncludes: {
     '/api/documents/blob/preview/ensure': [

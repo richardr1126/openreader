@@ -17,7 +17,7 @@ test('Kokoro warnings follow the document across the player, settings, export, a
   try {
     await enterAnonymousLibrary(page);
     await page.goto('/app/settings?section=api');
-    await page.getByRole('button', { name: 'Provider', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Provider', exact: true }).click();
     await page.getByRole('option', { name: providerName, exact: true }).click();
     await page.getByRole('button', { name: 'af_heart', exact: true }).click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -59,7 +59,7 @@ test('Kokoro warnings follow the document across the player, settings, export, a
     await voices.getByRole('button', { name: 'Close', exact: true }).click();
 
     await page.getByRole('button', { name: 'Open settings', exact: true }).click();
-    await settings.getByRole('button', { name: 'Automatic (voice or metadata)', exact: true }).click();
+    await settings.getByRole('combobox', { name: 'Document language', exact: true }).click();
     await page.getByRole('option', { name: 'Turkish', exact: true }).click();
     await page.getByRole('dialog', { name: 'Change the document language?', exact: true })
       .getByRole('button', { name: 'Change and regenerate', exact: true }).click();
@@ -78,17 +78,17 @@ test('detected Turkish and manual German/Turkish survive reader preparation and 
   await page.getByRole('button', { name: 'Open settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(settings.getByText('Detected: Turkish', { exact: true })).toBeVisible();
-  await settings.getByRole('button', { name: 'Automatic (voice or metadata)', exact: true }).click();
+  await settings.getByRole('combobox', { name: 'Document language', exact: true }).click();
   await page.getByRole('option', { name: 'German', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: 'Change the document language?', exact: true });
   // The reader confirms that changing language changes its audio cache scope.
   await confirmation.getByRole('button', { name: 'Change and regenerate', exact: true }).click();
-  await expect(settings.getByRole('button', { name: 'German', exact: true })).toBeVisible();
+  await expect(settings.getByRole('combobox', { name: 'Document language', exact: true })).toHaveText('German');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'turkish-sample.txt', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Open settings', exact: true }).click();
-  await settings.getByRole('button', { name: 'German', exact: true }).click();
+  await settings.getByRole('combobox', { name: 'Document language', exact: true }).click();
   await page.getByRole('option', { name: 'Turkish', exact: true }).click();
   await confirmation.getByRole('button', { name: 'Change and regenerate', exact: true }).click();
-  await expect(settings.getByRole('button', { name: 'Turkish', exact: true })).toBeVisible();
+  await expect(settings.getByRole('combobox', { name: 'Document language', exact: true })).toHaveText('Turkish');
 });

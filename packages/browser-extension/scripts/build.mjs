@@ -1,6 +1,7 @@
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import tailwindcss from '@tailwindcss/postcss';
 import { build } from 'vite';
 import { loadBrand, writeBrowserIcons, writeMacIcons } from './icons.mjs';
 import { extensionBuildVersion } from './version.mjs';
@@ -18,8 +19,10 @@ for (const browser of browsers) {
   await mkdir(outDir, { recursive: true });
   const common = { root, configFile: false, base: './', logLevel: 'warn' };
   common.resolve = { alias: { '@': resolve(root, '../../src') } };
-  // All extension entry points are already client-rendered. Next and
-  // Headless UI's RSC boundary markers don't apply to these browser bundles.
+  // The popup and on-page player compile the kit's Tailwind classes.
+  common.css = { postcss: { plugins: [tailwindcss()] } };
+  // All extension entry points are already client-rendered. The kit's
+  // "use client" markers don't apply to these browser bundles.
   function onwarn(warning, warn) {
     if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && warning.message.includes('"use client"')) return;
     warn(warning);

@@ -11,8 +11,8 @@ import { VOICE_CUSTOMIZATION_FIELDS } from '@openreader/tts/voice-customization'
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChatBubbleIcon, CubeIcon, ServerStackIcon, SpeedometerIcon } from '@/components/icons/Icons';
-import { Button, InlineButton, Input, RangeInput, RowIcon, SaveBar, Section, Select, SelectOptionDetail, SettingRow, Textarea } from '@/components/ui';
+import { ChatBubbleIcon, CubeIcon, ServerStackIcon, SpeedometerIcon } from '@openreader/ui/icons';
+import { Button, InlineButton, Input, RangeInput, RowIcon, SaveBar, Section, Select, SelectOptionDetail, SettingRow, Textarea } from '@openreader/ui';
 import { ProviderSelect } from '@/components/providers/ProviderSelect';
 import { SELECTION_PREVIEW_KEY, VoicePicker, VoicePreviewButton, type VoicePickerPreview } from '@/components/player/VoicePicker';
 import { useConfig } from '@/contexts/ConfigContext';

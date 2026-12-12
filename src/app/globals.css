@@ -1,121 +1,8 @@
 @import 'tailwindcss' source('../');
-@import './theme-colors.css';
+@import '@openreader/ui/styles.css';
+@source '../../packages/ui/src';
 
 @plugin "@tailwindcss/typography";
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-base: var(--base);
-  --color-offbase: var(--offbase);
-  --color-accent: var(--accent);
-  --color-secondary-accent: var(--secondary-accent);
-  --color-muted: var(--muted);
-  --color-surface: var(--surface);
-  --color-surface-solid: var(--surface-solid);
-  --color-surface-sunken: var(--surface-sunken);
-  --color-line: var(--line);
-  --color-line-soft: var(--line-soft);
-  --color-line-strong: var(--line-strong);
-  --color-soft: var(--soft);
-  --color-faint: var(--faint);
-  --color-accent-wash: var(--accent-wash);
-  --color-accent-line: var(--accent-line);
-  --color-accent-strong: var(--accent-strong);
-  --color-danger: var(--danger);
-  --color-danger-strong: var(--danger-strong);
-  --color-danger-wash: var(--danger-wash);
-
-  --shadow-elev-1: var(--elev-1);
-  --shadow-elev-2: var(--elev-2);
-  --shadow-elev-3: var(--elev-3);
-
-  --ease-standard: var(--ease);
-}
-
-@theme {
-  --breakpoint-xs: 410px;
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-pill: 999px;
-
-  --animate-spin-slow: spin 2s linear infinite;
-  --animate-fade-in: fadeIn 200ms ease-in;
-  --animate-fade-out: fadeOut 200ms ease-out;
-  --animate-scale-in: scaleIn 200ms ease-in;
-  --animate-scale-out: scaleOut 200ms ease-out;
-  --animate-slide-in-left: slideInLeft var(--dur-base) var(--ease);
-  --animate-slide-in-right: slideInRight var(--dur-base) var(--ease);
-  --animate-rise-in: riseIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-nudge-down: nudgeDown 1.6s ease-in-out infinite;
-
-  @keyframes fadeIn {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
-  }
-  @keyframes fadeOut {
-    0% { opacity: 1; }
-    100% { opacity: 0; }
-  }
-  @keyframes scaleIn {
-    0% { transform: scale(0.95); opacity: 0; }
-    100% { transform: scale(1); opacity: 1; }
-  }
-  @keyframes scaleOut {
-    0% { transform: scale(1); opacity: 1; }
-    100% { transform: scale(0.95); opacity: 0; }
-  }
-  @keyframes slideInLeft {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(0); }
-  }
-  @keyframes slideInRight {
-    0% { transform: translateX(100%); }
-    100% { transform: translateX(0); }
-  }
-  @keyframes riseIn {
-    0% { transform: translateY(8px); opacity: 0; filter: blur(2px); }
-    100% { transform: translateY(0); opacity: 1; filter: blur(0); }
-  }
-  @keyframes nudgeDown {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(2px); }
-  }
-}
-
-/* Tailwind has no theme namespace for durations. Set --tw-duration too so
-   transition utilities pick the value up regardless of class order. */
-@utility duration-fast {
-  --tw-duration: var(--dur-fast);
-  transition-duration: var(--dur-fast);
-}
-@utility duration-base {
-  --tw-duration: var(--dur-base);
-  transition-duration: var(--dur-base);
-}
-@utility duration-slow {
-  --tw-duration: var(--dur-slow);
-  transition-duration: var(--dur-slow);
-}
-
-@layer base {
-  /* Tailwind 4 defaults borders to currentcolor; keep the v3 default. */
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
-  }
-
-  /* Tailwind 4 preflight dropped the pointer cursor on buttons. */
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
-    cursor: pointer;
-  }
-}
 
 /* Typography colors follow the active theme. Unlayered, so it wins over the
    plugin's own .prose variables. */
@@ -136,14 +23,6 @@
   --tw-prose-pre-bg: var(--base);
   --tw-prose-th-borders: var(--offbase);
   --tw-prose-td-borders: var(--offbase);
-}
-
-/* Cover native links and controls as well as the shared UI components. Text
-   entry is exempt: it matches :focus-visible on every focus, and the shared
-   Input/Textarea/SearchField already draw their own focus ring. */
-:focus-visible:not(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"])) {
-  outline: 2px solid var(--foreground) !important;
-  outline-offset: 2px;
 }
 
 .skip-link {
@@ -346,19 +225,6 @@ html.custom {
   );
 }
 
-:root {
-  --shadow-rgb: 15 23 42;
-
-  --elev-1: 0 1px 2px rgb(var(--shadow-rgb) / 0.10);
-  --elev-2: 0 6px 16px rgb(var(--shadow-rgb) / 0.16);
-  --elev-3: 0 18px 45px rgb(var(--shadow-rgb) / 0.22);
-
-  --dur-fast: 120ms;
-  --dur-base: 180ms;
-  --dur-slow: 260ms;
-  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
 /* Desktop app: the top bar is the window's title bar. The shell's Window
    Controls Overlay defines the titlebar-area variables and draws the native
    controls inside the bar; the bar keeps clear of them and drags the window.
@@ -398,7 +264,7 @@ html.slate {
   --shadow-rgb: 15 23 42;
 }
 
-html.dark,
+/* The kit styles html.dark's glass; the app's other dark themes match it. */
 html.ocean,
 html.forest,
 html.sunset,
@@ -406,6 +272,10 @@ html.sea,
 html.mint,
 html.custom {
   --shadow-rgb: 0 0 0;
+  --glass-hi: color-mix(in oklab, var(--base) 66%, transparent);
+  --glass-lo: color-mix(in oklab, var(--base) 44%, transparent);
+  --glass-glint: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --aurora-alpha: 0.34;
 }
 
 body {
@@ -455,17 +325,6 @@ h1, h2, h3, h4, h5, h6 {
   to { opacity: 1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: 1ms !important;
-  }
-}
-
 /* Hide react-pdf's default tiny "Loading page..." placeholder to avoid jarring layout shifts. */
 .pdf-viewer .react-pdf__message {
   display: none !important;
@@ -481,11 +340,6 @@ h1, h2, h3, h4, h5, h6 {
 /* An open modal dialog holds the page still behind it. */
 html:has(dialog[open]) {
   overflow: hidden;
-}
-
-/* Modal scrim: always darkens, using the theme's shadow tone */
-.overlay-dim {
-  background-color: rgb(var(--shadow-rgb) / 0.4);
 }
 
 /* Shared floating reader-sidebar sizing (Segments/Settings/Audiobook) */

@@ -24,7 +24,7 @@ export function Section({
           {action ? <div className="shrink-0 text-xs text-faint">{action}</div> : null}
         </div>
         {subtitle ? <p className="px-1 text-xs text-soft">{subtitle}</p> : null}
-        <div className="divide-y divide-line-soft rounded-lg border border-line-soft bg-surface-solid *:px-3 *:py-2.5">
+        <div className="divide-y divide-line-soft rounded-xl glass-fill *:px-3 *:py-2.5">
           {children}
         </div>
         {footer ? <p className="px-1 text-xs leading-5 text-faint">{footer}</p> : null}
@@ -42,8 +42,8 @@ export function Section({
   }
 
   return (
-    <section className="rounded-lg border border-line bg-surface overflow-hidden">
-      <div className="px-3 py-2 bg-surface-solid border-b border-line-soft">
+    <section className="glass-fill overflow-hidden rounded-xl">
+      <div className="border-b border-line-soft px-3 py-2">
         <SectionHeading title={title} subtitle={subtitle} action={action} />
       </div>
       <div className="px-3 py-2 space-y-2">{children}</div>

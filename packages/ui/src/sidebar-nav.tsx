@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { forwardRef, type ButtonHTMLAttributes, type ComponentPropsWithoutRef, type HTMLAttributes, type ReactNode } from 'react';
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 import { cn } from './cn';
 import { focusRing, motionColors } from './tokens';
 
@@ -90,7 +89,7 @@ export function sidebarNavIconClass({
   );
 }
 
-function SidebarNavItemContent({
+export function SidebarNavItemContent({
   active = false,
   icon,
   label,
@@ -171,49 +170,3 @@ export function SidebarNavItem({
     </button>
   );
 }
-
-type SidebarNavLinkProps = ComponentPropsWithoutRef<typeof Link> & {
-  active?: boolean;
-  icon?: ReactNode;
-  label?: ReactNode;
-  count?: number;
-  countClassName?: string;
-  trailing?: ReactNode;
-  isDropTarget?: boolean;
-  compact?: boolean;
-};
-
-export const SidebarNavLink = forwardRef<HTMLAnchorElement, SidebarNavLinkProps>(function SidebarNavLink({
-  active = false,
-  icon,
-  label,
-  count,
-  countClassName,
-  trailing,
-  isDropTarget = false,
-  className,
-  compact = false,
-  children,
-  ...props
-}, ref) {
-  return (
-    <Link
-      ref={ref}
-      aria-current={active ? 'page' : undefined}
-      className={sidebarNavItemClass({ active, compact, isDropTarget, className })}
-      {...props}
-    >
-      <SidebarNavItemContent
-        active={active}
-        compact={compact}
-        icon={icon}
-        label={label}
-        count={count}
-        countClassName={countClassName}
-        trailing={trailing}
-      >
-        {children}
-      </SidebarNavItemContent>
-    </Link>
-  );
-});

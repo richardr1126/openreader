@@ -176,7 +176,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
       const [reader] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Save & Listen' }).click()]);
       await expect(reader).toHaveURL(/\/html\/[a-f0-9]{64}$/);
       await expect(reader.getByRole('heading', { name: 'Harbor field notes.md', exact: true })).toBeVisible({ timeout: 20000 });
-      const recents = popup.locator('section.recent-library');
+      const recents = popup.getByRole('region', { name: 'Recently added', exact: true });
       await expect(recents.getByRole('button', { name: 'Harbor field notes.md', exact: true })).toBeVisible();
       await expect(reader.getByText('The lighthouse blinked twice as the ships turned toward the harbor.').first()).toBeVisible();
       await expect(reader.getByText('Fixture navigation')).toHaveCount(0);

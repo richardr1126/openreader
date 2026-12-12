@@ -1,4 +1,4 @@
-import { Button } from '@/components/ui';
+import { Button } from '@openreader/ui';
 
 interface ProgressCardProps {
   progress: number | null;

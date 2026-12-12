@@ -4,10 +4,10 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { releasePointerClickFocus, usePageTurnKeyboardControls } from '@/hooks/audio/usePlaybackKeyboardControls';
-import { ChevronLeftIcon, ChevronRightIcon, CrosshairIcon, ReturnIcon } from '@/components/icons/Icons';
+import { ChevronLeftIcon, ChevronRightIcon, CrosshairIcon, ReturnIcon } from '@openreader/ui/icons';
 import {
   IconButton, Input, PopoverRoot, PopoverSurface, PopoverTrigger, Tooltip, cn,
-} from '@/components/ui';
+} from '@openreader/ui';
 
 const pillStepButton = 'h-6 w-6 rounded-full';
 
@@ -130,7 +130,7 @@ export function PageJumpControl({
   };
 
   return (
-    <PopoverRoot key={popoverKey} className="relative">
+    <PopoverRoot key={popoverKey}>
       {({ close }) => (
         <>
           <Tooltip label="Go to page" side="top">
@@ -148,7 +148,7 @@ export function PageJumpControl({
               {currentPage} / {numPages}
             </PopoverTrigger>
           </Tooltip>
-          <PopoverSurface anchor={{ to: 'top', gap: 8 }}>
+          <PopoverSurface placement="top" gap={8}>
             <div className="flex flex-col space-y-2">
               <div className="text-xs font-medium text-foreground">Go to page</div>
               <Input

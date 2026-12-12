@@ -1,7 +1,7 @@
 'use client';
 
 import { resolveProviderDefaults } from '@openreader/tts/provider-policy';
-import { ChoiceTile, Section } from '@/components/ui';
+import { ChoiceTile, Section } from '@openreader/ui';
 import { useSharedProviders } from '@/hooks/useSharedProviders';
 import { formatModelSpeed } from '@/lib/client/tts/voice-draft';
 import type { BookVoiceChange } from '@/hooks/audio/useTtsPlaybackSettings';

@@ -1,5 +1,5 @@
 import { KeyboardEvent } from 'react';
-import { Input, ModalFrame, ModalTitle } from '@/components/ui';
+import { Input, ModalFrame, ModalTitle } from '@openreader/ui';
 
 interface CreateFolderDialogProps {
   isOpen: boolean;

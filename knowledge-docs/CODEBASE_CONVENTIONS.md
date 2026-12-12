@@ -126,3 +126,21 @@ compile-time `satisfies` check.
   chapters listing and audiobook chapter names. It lives in `@openreader/tts`
   because the worker image only contains `packages/`; worker code must never
   import from the app's `src/`.
+- **UI primitives:** `@openreader/ui` (`packages/ui`) is the one UI kit for the
+  app and the browser extension. It is source-only, built on Base UI, and may
+  not import `next/*` or `@/` (ESLint enforces both); Next-bound pieces such as
+  `ButtonLink` stay in the app. Feature code imports the kit, never
+  `@base-ui/react` directly. The kit owns `styles.css` (theme colors, Tailwind
+  tokens, motion and the `glass-pane`/`glass-bar`/`glass-fill` surfaces); each
+  consumer runs Tailwind, imports it and adds `@source` for `packages/ui/src`.
+  Glass belongs to floating or framing surfaces, not to every control.
+  Popups inside a native `<dialog>` portal into it through
+  `PopupContainerContext`, so they stay interactive while the page is inert.
+  Enter and exit animations use Base UI's `data-starting-style` and
+  `data-ending-style`, CSS `@starting-style`, or `usePresence` for elements the
+  kit does not own. `Select` passes option keys, not option objects, to Base
+  UI: callers rebuild options each render, and new item values reset keyboard
+  navigation. Base UI renders a hidden input after a Select's trigger, so
+  stack a Select with `grid gap-*`, not `space-y-*`, which would add margin to
+  the trigger. Every Select needs an `aria-label`: a combobox takes no name
+  from its value text.

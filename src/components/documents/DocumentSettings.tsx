@@ -10,10 +10,10 @@ import {
   Section,
   Select,
   ToggleRow,
-} from '@/components/ui';
+} from '@openreader/ui';
 import {
   EyeIcon,
-} from '@/components/icons/Icons';
+} from '@openreader/ui/icons';
 import { usePlanChangeConfirm } from '@/components/PlanChangeConfirm';
 import { DocumentStorageSection } from '@/components/documents/DocumentStorageSection';
 import type { PdfParseStatus } from '@/types/parsed-pdf';
@@ -82,8 +82,9 @@ export function DocumentSettings({ isOpen, setIsOpen, documentId, epub, html, la
       <div className="space-y-5">
         {language && onLanguageChange ? (
           <Section title="Language" variant="group">
-            <div className="space-y-1.5">
+            <div className="grid gap-1.5">
               <Select
+                aria-label="Document language"
                 value={selectedLanguage}
                 onChange={(option) => {
                   if (option.value === selectedLanguage.value) return;

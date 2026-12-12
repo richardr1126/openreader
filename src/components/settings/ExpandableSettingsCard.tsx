@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { DisclosureIcon } from '@/components/icons/Icons';
+import { DisclosureIcon } from '@openreader/ui/icons';
 
 /** Measures the contents so both disclosure and subsequent content changes animate. */
 export function AnimatedCollapse({ open, children, id }: { open: boolean; children: ReactNode; id?: string }) {

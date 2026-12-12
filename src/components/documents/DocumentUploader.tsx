@@ -2,10 +2,10 @@
 
 import { useState, useCallback, type ReactNode } from 'react';
 import { useDropzone, type FileRejection } from 'react-dropzone';
-import { PlusIcon, UploadIcon } from '@/components/icons/Icons';
+import { PlusIcon, UploadIcon } from '@openreader/ui/icons';
 import { useDocuments } from '@/contexts/DocumentContext';
 import { useFeatureFlag } from '@/contexts/RuntimeConfigContext';
-import { dropzoneSurfaceClass } from '@/components/ui';
+import { dropzoneSurfaceClass } from '@openreader/ui';
 
 interface DocumentUploaderProps {
   className?: string;

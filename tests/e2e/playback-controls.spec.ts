@@ -436,7 +436,7 @@ async function returnToLibrary(page: Page) {
 async function addSilenceBetweenSegments(page: Page) {
   await page.goto('/app/settings?section=api');
   await page.getByRole('button', { name: 'Advanced', exact: true }).click();
-  await page.getByRole('button', { name: 'Between segments', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Between segments', exact: true }).click();
   await page.getByRole('option', { name: '150 ms', exact: true }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('link', { name: 'Close settings', exact: true }).click();
@@ -535,7 +535,7 @@ test('anonymous user controls playback and voices in text documents', async ({ p
   await page.getByRole('button', { name: 'Open settings', exact: true }).click();
   const readerSettings = page.getByLabel('Document settings');
   await readerSettings.getByRole('button', { name: 'Advanced', exact: true }).click();
-  const segmentLength = readerSettings.getByRole('button', { name: 'Max segment length', exact: true });
+  const segmentLength = readerSettings.getByRole('combobox', { name: 'Max segment length', exact: true });
   // textContent is what toHaveText compares. WebKit's innerText omits text
   // while the card is still clipped at the start of its opening transition.
   await expect(segmentLength).toHaveText(/^\d+ characters$/);

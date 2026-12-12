@@ -2,8 +2,7 @@
 
 import { Button } from './button';
 import { cn } from './cn';
-import { LoadingSpinner } from '@/components/Spinner';
-import { ApiError } from '@/lib/client/api/http';
+import { LoadingSpinner } from './spinner';
 
 /**
  * Reusable loading / error / empty / refresh UI for the data-storage refactor's
@@ -12,7 +11,6 @@ import { ApiError } from '@/lib/client/api/http';
  */
 
 export function errorMessage(error: unknown, fallback = 'Something went wrong.'): string {
-  if (error instanceof ApiError) return error.message;
   if (error instanceof Error) return error.message;
   if (typeof error === 'string' && error.trim()) return error;
   return fallback;

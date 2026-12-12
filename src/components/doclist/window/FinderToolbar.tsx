@@ -1,6 +1,5 @@
 'use client';
 
-import { Listbox } from '@headlessui/react';
 import type {
   IconSize,
   ReadingStatusFilter,
@@ -15,16 +14,14 @@ import {
   SearchIcon,
   HamburgerIcon,
 } from './finderIcons';
-import { ChevronUpDownIcon } from '@/components/icons/Icons';
+import { ChevronUpDownIcon } from '@openreader/ui/icons';
 import {
   PopoverRoot,
   PopoverSurface,
   PopoverTrigger,
   SearchField,
   SegmentedControl,
-  SharedListboxButton,
-  SharedListboxOption,
-  SharedListboxOptions,
+  Select,
   Toolbar,
   ToolbarButton,
   ToolbarGroup,
@@ -32,7 +29,7 @@ import {
   Tooltip,
   cn,
   toolbarButtonStyles,
-} from '@/components/ui';
+} from '@openreader/ui';
 import { useState, type ReactNode } from 'react';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 
@@ -221,51 +218,39 @@ export function FinderToolbar({
                 {directionLabel}
               </ToolbarButton>
             </Tooltip>
-            <Listbox value={sortBy} onChange={onSortByChange}>
-              <Tooltip label="Sort by">
-                <SharedListboxButton tone="toolbar" className="gap-1 min-w-[86px] justify-between">
-                  <span>{currentSort.label}</span>
-                  <ChevronUpDownIcon className="h-3 w-3 opacity-60" />
-                </SharedListboxButton>
-              </Tooltip>
-              <SharedListboxOptions anchor="bottom end" tone="compact">
-                {SORT_OPTIONS.map((opt) => (
-                  <SharedListboxOption
-                    key={opt.value}
-                    value={opt.value}
-                    tone="compact"
-                  >
-                    {opt.label}
-                  </SharedListboxOption>
-                ))}
-              </SharedListboxOptions>
-            </Listbox>
+            <Tooltip label="Sort by">
+              <Select
+                tone="toolbar"
+                placement="bottom end"
+                value={currentSort}
+                options={SORT_OPTIONS}
+                onChange={(opt) => onSortByChange(opt.value)}
+                aria-label={`Sort by ${currentSort.label}`}
+                buttonClassName="min-w-[86px] justify-between"
+              />
+            </Tooltip>
           </div>
         )}
-        <Listbox value={statusFilter} onChange={onStatusFilterChange}>
-          <Tooltip label="Filter by reading status">
-            <SharedListboxButton
-              tone="toolbar"
-              aria-label={`Reading status: ${currentStatus.label}`}
-              className="shrink-0 gap-1 min-w-[96px] justify-between"
-            >
+        <Tooltip label="Filter by reading status">
+          <Select
+            tone="toolbar"
+            placement="bottom end"
+            value={currentStatus}
+            options={STATUS_OPTIONS}
+            onChange={(opt) => onStatusFilterChange(opt.value)}
+            aria-label={`Reading status: ${currentStatus.label}`}
+            buttonClassName="shrink-0 min-w-[96px] justify-between"
+            renderValue={(opt) => (
               <span className="flex items-center gap-1.5">
-                {statusFilter !== 'any' && (
+                {opt.value !== 'any' && (
                   <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
                 )}
-                {currentStatus.label}
-              </span>
-              <ChevronUpDownIcon className="h-3 w-3 opacity-60" />
-            </SharedListboxButton>
-          </Tooltip>
-          <SharedListboxOptions anchor="bottom end" tone="compact">
-            {STATUS_OPTIONS.map((opt) => (
-              <SharedListboxOption key={opt.value} value={opt.value} tone="compact">
                 {opt.label}
-              </SharedListboxOption>
-            ))}
-          </SharedListboxOptions>
-        </Listbox>
+              </span>
+            )}
+            renderOption={(opt) => opt.label}
+          />
+        </Tooltip>
         </div>
 
         <div className="flex-1 min-w-0" />
@@ -296,12 +281,12 @@ export function FinderToolbar({
           <ToolbarButton onClick={() => setSearchOpen(true)} aria-label="Search">
             <SearchIcon className="w-4 h-4" />
           </ToolbarButton>
-          <PopoverRoot className="relative">
+          <PopoverRoot>
             <PopoverTrigger className={toolbarButtonStyles()} aria-label="View, sort, and filter options">
               <CurrentViewIcon className="w-4 h-4" />
               <ChevronUpDownIcon className="ml-1 h-3 w-3 opacity-60" />
             </PopoverTrigger>
-            <PopoverSurface anchor="bottom end" className="w-[min(20rem,calc(100vw-1rem))] space-y-3">
+            <PopoverSurface placement="bottom end" className="w-[min(20rem,calc(100vw-1rem))] space-y-3">
               <MobileOption label="View">
                 <SegmentedControl
                   ariaLabel="View mode"

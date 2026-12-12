@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
-import { GithubIcon } from '@/components/icons/Icons';
+import { GithubIcon } from '@openreader/ui/icons';
 import { getLandingConfig } from './landing';
 import { LINKS } from './links';
 import { getReleaseFeed } from './release-feed';

@@ -24,12 +24,12 @@ test('anonymous user narrows the library by search words and reading status', as
   await expect(markdownLink).toBeVisible();
 
   // Freshly uploaded documents are unread.
-  await page.getByRole('button', { name: /^Reading status/ }).click();
+  await page.getByRole('combobox', { name: /^Reading status/ }).click();
   await page.getByRole('option', { name: 'In progress', exact: true }).click();
   await expect(pdfLink).toBeHidden();
   await expect(markdownLink).toBeHidden();
 
-  await page.getByRole('button', { name: /^Reading status/ }).click();
+  await page.getByRole('combobox', { name: /^Reading status/ }).click();
   await page.getByRole('option', { name: 'Not started', exact: true }).click();
   await expect(pdfLink).toBeVisible();
   await expect(markdownLink).toBeVisible();

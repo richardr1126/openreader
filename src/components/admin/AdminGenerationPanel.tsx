@@ -2,8 +2,8 @@
 
 import {
   AudioWaveIcon, ClockIcon, CubeIcon, DatabaseIcon, HourglassIcon, MicrophoneIcon, RefreshIcon,
-} from '@/components/icons/Icons';
-import { Section, Select, SelectOptionDetail, SettingRow } from '@/components/ui';
+} from '@openreader/ui/icons';
+import { Section, Select, SelectOptionDetail, SettingRow } from '@openreader/ui';
 import { AdminSettingsSkeleton, useAdminSettingsDraft } from './admin-settings-draft';
 
 type PlaybackBackgroundExtent = 'section' | 'document';

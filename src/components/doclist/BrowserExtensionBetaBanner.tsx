@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { BrowserIcon, ExternalLinkIcon, XIcon } from '@/components/icons/Icons';
-import { IconButton } from '@/components/ui';
+import { BrowserIcon, ExternalLinkIcon, XIcon } from '@openreader/ui/icons';
+import { IconButton } from '@openreader/ui';
 
 export function BrowserExtensionBetaBanner({ onDismiss }: { onDismiss: () => void }) {
   return (

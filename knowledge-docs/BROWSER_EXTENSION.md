@@ -6,6 +6,13 @@ does not contain a reader, server, or Electron integration. The configured
 OpenReader instance owns documents, folders, preparation, and the canonical
 playback session and timeline. The article player is another playback surface.
 
+The popup and the on-page player render from `@openreader/ui`: the build
+compiles Tailwind with the kit's stylesheet, and `popup.css` and
+`article-player-frame.css` hold only fonts, sizing and the frame's surfaces.
+The player frame is an iframe, so it cannot blur the article behind it; it
+keeps the glass rim, glint and shadow on a solid fill. The kit uses rem, so the
+popup keeps a 16px root and sets its 14px text size on `body`.
+
 ## Capture and library
 
 - Capture runs on demand in the selected tab. Article capture reads the rendered

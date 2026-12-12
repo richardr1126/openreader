@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState, type ReactNode } from 'react';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ConfirmDialog } from '@openreader/ui';
 
 type PlanChangeRequest = {
   /** Lowercase noun phrase completing "Change ...?", e.g. "the voice". */

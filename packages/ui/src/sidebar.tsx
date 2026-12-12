@@ -8,7 +8,7 @@ export function Sidebar({
 }: HTMLAttributes<HTMLElement> & { children: ReactNode }) {
   return (
     <aside
-      className={cn('rounded-lg border border-line bg-surface text-foreground shadow-elev-2', className)}
+      className={cn('glass-pane rounded-xl text-foreground', className)}
       {...props}
     >
       {children}

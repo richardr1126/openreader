@@ -3,7 +3,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Header } from '@/components/Header';
-import { ButtonLink } from '@/components/ui';
+import { ButtonLink } from '@/components/ButtonLink';
 
 /** The reader's top bar. The way back to the library works in every reader state. */
 export function ReaderHeader({

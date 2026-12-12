@@ -62,7 +62,7 @@ export function Switch({
       <span
         aria-hidden="true"
         className={cn(
-          'pointer-events-none inline-block rounded-full bg-surface shadow-elev-1 ring-0 transition-transform duration-fast ease-standard',
+          'pointer-events-none inline-block rounded-full bg-surface shadow-elev-1 ring-0 transition-transform duration-base ease-spring',
           checked ? s.on : s.off,
           s.thumb,
         )}

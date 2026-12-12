@@ -1,8 +1,7 @@
 'use client';
 
-import { Transition } from '@headlessui/react';
-import { ExternalLinkIcon, XIcon } from '@/components/icons/Icons';
-import { IconButton } from '@/components/ui';
+import { ExternalLinkIcon, XIcon } from '@openreader/ui/icons';
+import { IconButton, usePresence } from '@openreader/ui';
 
 const TESTFLIGHT_URL = 'https://testflight.apple.com/join/eJTYjDwV';
 
@@ -11,16 +10,12 @@ const TESTFLIGHT_URL = 'https://testflight.apple.com/join/eJTYjDwV';
  * the pointer when the library remounts.
  */
 export function IosBetaBanner({ show, onDismiss }: { show: boolean; onDismiss: () => void }) {
+  const { mounted, presenceProps } = usePresence(show);
+  if (!mounted) return null;
   return (
-    <Transition
-      show={show}
-      appear
-      as="div"
-      className="shrink-0 transition-opacity duration-slow ease-standard"
-      enterFrom="opacity-0"
-      enterTo="opacity-100"
-      leaveFrom="opacity-100"
-      leaveTo="opacity-0"
+    <div
+      {...presenceProps}
+      className="shrink-0 transition-opacity duration-slow ease-standard starting:opacity-0 data-[closing]:opacity-0"
     >
       <div className="min-h-0 overflow-hidden">
         <aside
@@ -55,6 +50,6 @@ export function IosBetaBanner({ show, onDismiss }: { show: boolean; onDismiss: (
           </IconButton>
         </aside>
       </div>
-    </Transition>
+    </div>
   );
 }

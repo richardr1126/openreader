@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { CpuChipIcon, ServerStackIcon } from '@/components/icons/Icons';
-import { cn } from '@/components/ui';
+import { CpuChipIcon, ServerStackIcon } from '@openreader/ui/icons';
+import { cn } from '@openreader/ui';
 import type { TtsProviderId } from '@openreader/tts/provider-catalog';
 
 /**

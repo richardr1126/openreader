@@ -1,4 +1,4 @@
-import { IconButton, Tooltip } from '@/components/ui';
+import { IconButton, Tooltip } from '@openreader/ui';
 
 /** A reader's page scale, or its column width when the text reflows. */
 export interface ZoomSetting {

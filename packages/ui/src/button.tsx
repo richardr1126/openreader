@@ -1,8 +1,7 @@
-import Link, { type LinkProps } from 'next/link';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
 import { cn } from './cn';
 import { variants } from './variants';
-import { focusRing, motionColors } from './tokens';
+import { focusRing, motionColors, motionPress } from './tokens';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'icon';
@@ -11,12 +10,12 @@ const buttonStyles = variants({
   base: cn(
     'inline-flex items-center justify-center font-medium disabled:cursor-not-allowed disabled:opacity-50',
     focusRing,
-    motionColors,
+    motionPress,
   ),
   variants: {
     variant: {
-      primary: 'bg-accent text-background hover:bg-secondary-accent',
-      secondary: 'border border-line bg-surface text-foreground hover:bg-accent-wash',
+      primary: 'bg-accent text-background shadow-elev-1 hover:bg-secondary-accent',
+      secondary: 'glass-fill text-foreground hover:bg-accent-wash',
       outline: 'border border-line bg-surface-sunken text-foreground hover:bg-accent-wash hover:text-accent',
       danger: 'border border-danger bg-danger text-background hover:bg-danger-strong hover:border-danger-strong',
       ghost: 'bg-transparent text-foreground hover:bg-accent-wash hover:text-accent',
@@ -35,7 +34,7 @@ const buttonStyles = variants({
   },
 });
 
-function buttonClass({
+export function buttonClass({
   variant = 'secondary',
   size = 'md',
   className = '',
@@ -57,30 +56,12 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <button type={type} className={buttonClass({ variant, size, className })} {...props}>
       {children}
     </button>
-  );
-}
-
-export function ButtonLink({
-  variant = 'secondary',
-  size = 'md',
-  className,
-  children,
-  ...props
-}: LinkProps & AnchorHTMLAttributes<HTMLAnchorElement> & {
-  variant?: ButtonVariant;
-  size?: ButtonSize;
-  children: ReactNode;
-}) {
-  return (
-    <Link className={buttonClass({ variant, size, className })} {...props}>
-      {children}
-    </Link>
   );
 }
 

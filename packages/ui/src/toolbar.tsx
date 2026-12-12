@@ -1,14 +1,14 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 import { cn } from './cn';
 import { variants } from './variants';
-import { motionColors } from './tokens';
+import { motionPress } from './tokens';
 
 export const toolbarButtonStyles = variants({
-  base: cn('inline-flex items-center rounded-md border px-2 py-1 text-xs disabled:pointer-events-none disabled:opacity-50', motionColors),
+  base: cn('inline-flex items-center rounded-md border px-2 py-1 text-xs disabled:pointer-events-none disabled:opacity-50', motionPress),
   variants: {
     active: {
       true: 'border-accent-line bg-surface-sunken text-accent',
-      false: 'border-line bg-surface text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent',
+      false: 'border-transparent glass-fill text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent',
     },
   },
   defaults: {
@@ -22,7 +22,7 @@ export function Toolbar({
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
   return (
-    <div className={cn('titlebar sticky top-0 z-40 w-full border-b border-line-soft bg-surface', className)} {...props}>
+    <div className={cn('titlebar glass-bar sticky top-0 z-40 w-full border-b border-line-soft', className)} {...props}>
       <div className="px-2 sm:px-3 py-1 min-h-10 flex items-center gap-1.5 sm:gap-2">{children}</div>
     </div>
   );
@@ -51,7 +51,7 @@ export function ToolbarGroup({
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
   return (
-    <div className={cn('inline-flex shrink-0 items-center gap-0.5 rounded-md border border-line bg-surface p-0.5', className)} {...props}>
+    <div className={cn('inline-flex shrink-0 items-center gap-0.5 rounded-md glass-fill p-0.5', className)} {...props}>
       {children}
     </div>
   );
@@ -71,7 +71,7 @@ export function ToolbarSegment({
     <button
       type={type}
       className={cn(
-        'inline-flex h-6 items-center justify-center rounded-sm text-xs transition-colors duration-base ease-standard',
+        'inline-flex h-6 items-center justify-center rounded-sm text-xs transition-colors duration-fast ease-standard',
         active ? 'bg-surface-sunken text-accent' : 'text-soft hover:bg-accent-wash hover:text-accent',
         className,
       )}

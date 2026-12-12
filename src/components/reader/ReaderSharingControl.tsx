@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useId } from 'react';
-import { EyeIcon } from '@/components/icons/Icons';
-import { PopoverRoot, PopoverSurface, PopoverTrigger, Switch, Tooltip, toolbarButtonStyles } from '@/components/ui';
+import { EyeIcon } from '@openreader/ui/icons';
+import { PopoverRoot, PopoverSurface, PopoverTrigger, Switch, Tooltip, toolbarButtonStyles } from '@openreader/ui';
 import type { ReaderSharingApp } from '@/contexts/ReaderAppsContext';
 
 /** Which connected apps can see this reader, and a switch that keeps this document from them. */
@@ -15,7 +15,7 @@ export function ReaderSharingControl({ apps, sharing, onSharingChange }: {
   const labelId = useId();
   const label = sharing ? 'Shared with connected apps' : 'Not shared with connected apps';
   return (
-    <PopoverRoot className="relative">
+    <PopoverRoot>
       {({ open }) => (
         <>
           <Tooltip label={label}>
@@ -23,7 +23,7 @@ export function ReaderSharingControl({ apps, sharing, onSharingChange }: {
               <EyeIcon aria-hidden="true" className="h-4 w-4" />
             </PopoverTrigger>
           </Tooltip>
-          <PopoverSurface anchor={{ to: 'bottom end', gap: 6 }} className="w-64 space-y-3 text-sm">
+          <PopoverSurface placement="bottom end" className="w-64 space-y-3 text-sm">
             <div className="flex items-center justify-between gap-3">
               <span id={labelId} className="font-medium text-foreground">Share this document</span>
               <Switch checked={sharing} onChange={onSharingChange} ariaLabelledBy={labelId} size="sm" />

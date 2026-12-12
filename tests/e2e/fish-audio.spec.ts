@@ -11,7 +11,7 @@ test('Fish Audio offers named voices for every model and preserves voice referen
   await page.getByRole('button', { name: 'Add provider', exact: true }).click();
   await page.getByRole('button', { name: /Fish Audio S2/ }).click();
   const editor = page.getByRole('dialog', { name: 'Add Fish Audio', exact: true });
-  await expect(editor.getByRole('button', { name: 'Default model', exact: true })).toContainText('S2.1 Pro Free');
+  await expect(editor.getByRole('combobox', { name: 'Default model', exact: true })).toContainText('S2.1 Pro Free');
   await expect(editor.getByRole('textbox', { name: 'TTS instructions', exact: true })).toBeVisible();
   await editor.getByText('Advanced', { exact: true }).click();
   await expect(editor.getByRole('textbox', { name: 'Slug', exact: true })).toHaveValue('fish-audio-2');
@@ -25,17 +25,17 @@ test('Fish Audio offers named voices for every model and preserves voice referen
   });
   try {
     await page.goto('/app/settings?section=api');
-    await page.getByRole('button', { name: 'Provider', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Provider', exact: true }).click();
     await page.getByRole('option', { name, exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Model', exact: true })).toContainText('S2.1 Pro Free');
+    await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toContainText('S2.1 Pro Free');
     await expect(page.getByRole('slider', { name: 'Model speed', exact: true })).toHaveAttribute('max', '2');
-    await page.getByRole('button', { name: 'Model', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Model', exact: true }).click();
     await expect(page.getByRole('option', { name: 'S2.1 Pro', exact: true })).toBeVisible();
     await expect(page.getByRole('option', { name: 'Other', exact: true })).toHaveCount(0);
     await expect(page.getByRole('option', { name: 'S1', exact: true })).toHaveCount(0);
     await page.getByRole('option', { name: 'S2.1 Pro Free', exact: true }).click();
     for (const model of ['S2.1 Pro', 'S2 Pro', 'Drama 3', 'S2.1 Pro Free']) {
-      await page.getByRole('button', { name: 'Model', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Model', exact: true }).click();
       await page.getByRole('option', { name: model, exact: true }).click();
       for (const voice of ['Sarah', 'Energetic Male', 'Adrian', 'Delia', 'Sheila', 'default']) {
         await expect(page.getByRole('button', { name: voice, exact: true })).toBeVisible();
@@ -62,7 +62,7 @@ test('Fish Audio offers named voices for every model and preserves voice referen
     await expect(unsaved).toBeHidden();
     await page.reload();
     await expect(page.getByRole('button', { name: 'fish-reference-check', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'Model', exact: true })).toContainText('S2.1 Pro Free');
+    await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toContainText('S2.1 Pro Free');
     await expect(page.getByRole('textbox', { name: 'Voice instructions', exact: true })).toHaveValue('Warm, calm narration');
     await page.screenshot({ path: test.info().outputPath('fish-audio.png') });
   } finally {

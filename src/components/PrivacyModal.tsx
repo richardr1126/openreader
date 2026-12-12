@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import { useOnboardingState } from '@/hooks/useOnboardingState';
-import { Button, Checkbox, ModalFrame, ModalTitle } from '@/components/ui';
+import { Button, Checkbox, ModalFrame, ModalTitle } from '@openreader/ui';
 
 interface PrivacyModalProps {
   isOpen: boolean;

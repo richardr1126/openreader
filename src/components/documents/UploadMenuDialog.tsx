@@ -12,7 +12,7 @@ import {
   Input,
   Textarea,
   Button,
-} from '@/components/ui';
+} from '@openreader/ui';
 import {
   UploadIcon,
   DownloadIcon,
@@ -20,7 +20,7 @@ import {
   RefreshIcon,
   BrowserIcon,
   EPUBIcon,
-} from '@/components/icons/Icons';
+} from '@openreader/ui/icons';
 import { ProgressPopup } from '@/components/ProgressPopup';
 import { DocumentSelectionModal } from './DocumentSelectionModal';
 import { DocumentUploader } from './DocumentUploader';

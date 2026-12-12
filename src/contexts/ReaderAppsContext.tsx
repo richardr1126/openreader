@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, ModalFrame, ModalTitle } from '@/components/ui';
+import { Button, ModalFrame, ModalTitle } from '@openreader/ui';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useLatestRef } from '@/hooks/useLatestRef';

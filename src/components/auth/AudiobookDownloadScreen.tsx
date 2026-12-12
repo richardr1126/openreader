@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Button, ButtonLink } from '@/components/ui';
+import { Button } from '@openreader/ui';
+import { ButtonLink } from '@/components/ButtonLink';
 import { AccessRequiredCard } from '@/components/auth/AccessRequiredCard';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { triggerDownload } from '@/hooks/audio/useAudiobookExport';

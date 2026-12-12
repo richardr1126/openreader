@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { cn } from './cn';
-import { focusRing, motionColors } from './tokens';
+import { focusRing } from './tokens';
 
 export function ChoiceTile({
   selected = false,
@@ -18,10 +18,9 @@ export function ChoiceTile({
       aria-pressed={selected}
       className={cn(
         'flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left',
-        'transition duration-base ease-standard',
+        'glass-fill transition-[color,background-color,box-shadow,scale] duration-fast ease-spring enabled:active:scale-98',
         focusRing,
-        motionColors,
-        selected ? 'border-accent-line' : 'border-line hover:border-accent-line',
+        selected ? 'border-accent-line bg-accent-wash' : 'border-transparent hover:border-accent-line',
         className,
       )}
       {...props}

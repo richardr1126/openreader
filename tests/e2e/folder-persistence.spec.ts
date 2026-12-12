@@ -5,6 +5,8 @@ import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
 
 test('anonymous user creates a folder by dragging documents together and keeps it after reload', async ({ page }) => {
+  // With no extension download published, the library offers the iOS beta.
+  await page.route('**/extension/releases.json', route => route.fulfill({ json: { browsers: [] } }));
   await enterAnonymousLibrary(page);
 
   await uploadLibraryFiles(page, [

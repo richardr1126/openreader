@@ -95,7 +95,7 @@ export function SidebarDialog<T extends string = string>({
         {/* Main Body (Split layout on desktop) */}
         <div className="flex flex-row min-h-0 flex-1">
           {/* Desktop Navigation (Left sidebar) */}
-          <nav className="hidden sm:block w-fit shrink-0 border-r border-line-soft bg-background p-2">
+          <nav className="hidden sm:block w-fit shrink-0 border-r border-line-soft p-2">
             <SidebarNav>
               {sections.map((section) => {
                 const Icon = section.icon;
@@ -115,7 +115,7 @@ export function SidebarDialog<T extends string = string>({
           </nav>
 
           {/* Tab Panel Content (Right detail view) */}
-          <div className={cn('flex-1 min-w-0 p-4 overflow-y-auto bg-surface', contentClassName)}>
+          <div className={cn('flex-1 min-w-0 p-4 overflow-y-auto', contentClassName)}>
             {children}
           </div>
         </div>

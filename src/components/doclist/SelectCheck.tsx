@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@/components/ui';
+import { cn } from '@openreader/ui';
 import { CheckMarkIcon } from './window/finderIcons';
 
 /**

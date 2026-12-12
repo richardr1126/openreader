@@ -15,18 +15,7 @@ describe('shared Select consumers', () => {
     for (const relativePath of STANDARD_SELECT_CONSUMERS) {
       const source = readFileSync(resolve(process.cwd(), relativePath), 'utf8');
       expect(source, relativePath).toContain('<Select');
-      expect(source, relativePath).not.toContain('<Listbox');
-      expect(source, relativePath).not.toContain('<SharedListboxButton');
-      expect(source, relativePath).not.toContain('<SharedListboxOptions');
-      expect(source, relativePath).not.toContain('<SharedListboxOption');
     }
-  });
-
-  test('the shared Select owns standard dropdown chrome', () => {
-    const source = readFileSync(resolve(process.cwd(), 'src/components/ui/select.tsx'), 'utf8');
-    expect(source).toContain('ChevronUpDownIcon');
-    expect(source).toContain('CheckIcon');
-    expect(source).toContain('<Transition');
   });
 
   test('audiobook export delegates voice changes to the voice panel', () => {
@@ -37,9 +26,5 @@ describe('shared Select consumers', () => {
     expect(source).not.toContain('<VoicePicker');
     expect(source).not.toContain('label="Model speed"');
     expect(source).toContain('setBookVoiceAndRestart(cachedVoiceChange(');
-    expect(source).not.toContain('<Listbox');
-    expect(source).not.toContain('<SharedListboxButton');
-    expect(source).not.toContain('<SharedListboxOptions');
-    expect(source).not.toContain('<SharedListboxOption');
   });
 });

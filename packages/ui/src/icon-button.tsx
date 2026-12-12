@@ -1,17 +1,17 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { cn } from './cn';
 import { variants } from './variants';
-import { focusRing, motionColors } from './tokens';
+import { focusRing, motionPress } from './tokens';
 
 export type IconButtonTone = 'ghost' | 'surface' | 'danger';
 export type IconButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export const iconButtonStyles = variants({
-  base: cn('inline-flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-50', focusRing, motionColors),
+  base: cn('inline-flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-50', focusRing, motionPress),
   variants: {
     tone: {
       ghost: 'text-soft hover:bg-accent-wash hover:text-accent',
-      surface: 'border border-line bg-surface text-foreground hover:bg-accent-wash hover:text-accent',
+      surface: 'glass-fill text-foreground hover:bg-accent-wash hover:text-accent',
       danger: 'text-danger hover:bg-danger-wash',
     },
     size: {
@@ -28,7 +28,7 @@ export const iconButtonStyles = variants({
 });
 
 export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & {
-  children: ReactNode;
+  children?: ReactNode;
   tone?: IconButtonTone;
   size?: IconButtonSize;
 }>(function IconButton({

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Button } from '@/components/ui';
+import { Button } from '@openreader/ui';
 import { useTTS } from '@/contexts/TTSContext';
 import { clearDocumentCache, dismissPdfLayoutUpdate } from '@/lib/client/api/storage';
 import type { ReaderBootstrapRestart } from '@/types/reader-bootstrap';

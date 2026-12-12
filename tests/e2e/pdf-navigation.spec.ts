@@ -80,7 +80,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
     await expect(readerSettings).toBeInViewport({ ratio: 1 });
   };
   await openReaderSettings();
-  const pageMode = readerSettings.getByRole('button', { name: 'Page mode', exact: true });
+  const pageMode = readerSettings.getByRole('combobox', { name: 'Page mode', exact: true });
   await expect(pageMode).toHaveText('Single page');
   const documentStorage = readerSettings.getByLabel('Document storage usage', { exact: true });
   await expect(documentStorage).toContainText('Audio for current settings');
@@ -130,7 +130,7 @@ test('PDF narration reveals the highlight on the right of a zoomed mixed-size sp
   await page.getByRole('button', { name: 'Open settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(settings).toBeInViewport({ ratio: 1 });
-  await settings.getByRole('button', { name: 'Page mode', exact: true }).click();
+  await settings.getByRole('combobox', { name: 'Page mode', exact: true }).click();
   await page.getByRole('option', { name: 'Two pages', exact: true }).click();
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();

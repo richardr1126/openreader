@@ -1,7 +1,7 @@
 'use client';
 
 import type { DocumentListDocument, Folder } from '@/types/documents';
-import { MenuActionItem } from '@/components/ui';
+import { MenuActionItem } from '@openreader/ui';
 import { FolderIcon, FolderPlusIcon } from './window/finderIcons';
 
 /**

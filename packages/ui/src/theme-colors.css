@@ -1,5 +1,5 @@
-/* Shared by /app and the extension popup. The app can override its theme;
-   the popup uses the system appearance. */
+/* Shared by the app and the extension. The app can override its theme;
+   the extension uses the system appearance. */
 :root {
   --openreader-dark-background: #111111;
   --openreader-dark-foreground: #ededed;
@@ -28,6 +28,22 @@
   --danger-strong: #b91c1c;
   --danger-wash: color-mix(in srgb, var(--danger) 12%, transparent);
 
+  /* Glass, mixed from the active theme. Dark themes raise the rim and glint. */
+  --glass-hi: color-mix(in oklab, var(--base) 72%, transparent);
+  --glass-lo: color-mix(in oklab, var(--base) 52%, transparent);
+  --glass-line: color-mix(in oklab, var(--offbase) 80%, transparent);
+  --glass-glint: color-mix(in oklab, white 65%, transparent);
+  --glass-shadow: 0 24px 48px -24px rgb(var(--shadow-rgb) / 0.35), 0 8px 20px -12px rgb(var(--shadow-rgb) / 0.22);
+  --aurora-alpha: 0.28;
+}
+
+/* Dark glass. The app repeats these for its other dark themes. */
+html.dark {
+  --shadow-rgb: 0 0 0;
+  --glass-hi: color-mix(in oklab, var(--base) 66%, transparent);
+  --glass-lo: color-mix(in oklab, var(--base) 44%, transparent);
+  --glass-glint: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --aurora-alpha: 0.34;
 }
 
 :root,
@@ -60,5 +76,10 @@ html.dark {
     --accent: var(--openreader-dark-accent);
     --secondary-accent: var(--openreader-dark-secondary-accent);
     --muted: var(--openreader-dark-muted);
+    --shadow-rgb: 0 0 0;
+    --glass-hi: color-mix(in oklab, var(--base) 66%, transparent);
+    --glass-lo: color-mix(in oklab, var(--base) 44%, transparent);
+    --glass-glint: color-mix(in oklab, var(--foreground) 14%, transparent);
+    --aurora-alpha: 0.34;
   }
 }

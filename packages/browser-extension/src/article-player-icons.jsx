@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { PlaybackSpeedPanel } from '../../../src/components/player/PlaybackSpeedPanel';
 import {
   ChevronUpDownIcon, CrosshairIcon, ExternalLinkIcon, PauseIcon, PlayIcon, ReturnIcon, SkipBackwardIcon, SkipForwardIcon, SpeedometerIcon, XIcon,
-} from '../../../src/components/icons/Icons';
+} from '@openreader/ui/icons';
 
 export function mountArticlePlayerIcons() {
   const icons = {

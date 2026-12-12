@@ -1,6 +1,6 @@
 import type { ComponentType, SVGProps } from 'react';
 import { DatabaseIcon, InfoIcon, LinkIcon, LockIcon, MicrophoneIcon, PaletteIcon, ServerStackIcon, SlidersIcon,
-  SparkleIcon, UserIcon, UsersIcon, WrenchIcon } from '@/components/icons/Icons';
+  SparkleIcon, UserIcon, UsersIcon, WrenchIcon } from '@openreader/ui/icons';
 import type { InstallProfile } from '@/lib/shared/install-profile';
 
 export type SettingsSectionId = 'api' | 'customize' | 'account' | 'connected-apps' | 'storage' | 'about' | 'users' | 'access' | 'providers' | 'features' | 'limits' | 'maintenance';

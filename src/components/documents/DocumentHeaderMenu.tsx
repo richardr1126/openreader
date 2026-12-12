@@ -12,7 +12,7 @@ import {
   ListIcon,
   SearchIcon,
   ZoomIcon,
-} from '@/components/icons/Icons';
+} from '@openreader/ui/icons';
 import { UserMenu } from '@/components/auth/UserMenu';
 import { useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { ZoomControl, type ZoomSetting } from '@/components/documents/ZoomControl';
@@ -24,7 +24,7 @@ import {
   Tooltip,
   cn,
   toolbarButtonStyles,
-} from '@/components/ui';
+} from '@openreader/ui';
 
 export interface SentenceBookmarkControl {
   isBookmarked: boolean;
@@ -120,7 +120,7 @@ export function DocumentHeaderMenu({
         </ToolbarButton>
       </Tooltip>
 
-      <PopoverRoot className="relative">
+      <PopoverRoot>
         {({ open, close }) => (
           <>
             <Tooltip label="More" icons={moreTooltipIcons}>
@@ -132,7 +132,7 @@ export function DocumentHeaderMenu({
                 <DotsHorizontalIcon aria-hidden="true" className="h-4 w-4" />
               </PopoverTrigger>
             </Tooltip>
-            <PopoverSurface flush anchor={{ to: 'bottom end', gap: 6 }} className="w-56">
+            <PopoverSurface flush placement="bottom end" className="w-56">
               <div className="p-1 sm:hidden">
                 {showExport ? (
                   <PanelRow

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useDragLayer } from 'react-dnd';
-import { Button, IconButton, MenuItemsSurface, Tooltip, MenuRoot, MenuTransition, MenuTrigger } from '@/components/ui';
+import { Button, IconButton, MenuItemsSurface, Tooltip, MenuRoot, MenuTrigger } from '@openreader/ui';
 import { useDocumentSelection } from './dnd/DocumentSelectionContext';
 import type { DocumentActions } from './document-actions';
 import { MoveToFolderItems } from './MoveToFolderItems';
@@ -62,13 +62,12 @@ export function SelectionActionBar({ actions }: { actions: DocumentActions }) {
           </Button>
         )}
         <span className="mx-0.5 h-5 w-px bg-line" aria-hidden="true" />
-        <MenuRoot as="div" className="relative inline-flex">
-          <MenuTrigger as={Button} variant="ghost" size="sm" className="gap-1.5">
+        <MenuRoot>
+          <MenuTrigger render={<Button variant="ghost" size="sm" className="gap-1.5" />}>
             <FolderIcon className="h-4 w-4" />
             Move
           </MenuTrigger>
-          <MenuTransition>
-            <MenuItemsSurface anchor="top" className="z-50 mb-2 min-w-[200px] max-w-[260px] focus:outline-hidden">
+            <MenuItemsSurface placement="top" gap={8} className="min-w-[200px] max-w-[260px]">
               <MoveToFolderItems
                 docs={docs}
                 folders={actions.folders}
@@ -76,7 +75,6 @@ export function SelectionActionBar({ actions }: { actions: DocumentActions }) {
                 onNewFolder={actions.onNewFolder}
               />
             </MenuItemsSurface>
-          </MenuTransition>
         </MenuRoot>
         <Button
           variant="ghost"

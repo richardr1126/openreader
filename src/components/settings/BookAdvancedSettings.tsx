@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { usePlanChangeConfirm } from '@/components/PlanChangeConfirm';
-import { SaveBar } from '@/components/ui';
+import { SaveBar } from '@openreader/ui';
 import { VoiceCustomizationControls } from './VoiceCustomizationControls';
 import { AdvancedSettings } from './AdvancedSettings';
 import { MaxSegmentLengthControl } from './MaxSegmentLengthControl';

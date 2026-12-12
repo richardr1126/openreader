@@ -1,15 +1,15 @@
 'use client';
 
-import { DotsHorizontalIcon } from '@/components/icons/Icons';
+import { DotsHorizontalIcon } from '@openreader/ui/icons';
 import type { DocumentListDocument } from '@/types/documents';
 import {
   IconButton,
   MenuActionItem,
   MenuItemsSurface,
   MenuRoot,
-  MenuTransition,
+ 
   MenuTrigger,
-} from '@/components/ui';
+} from '@openreader/ui';
 import { useDocumentSelection } from './dnd/DocumentSelectionContext';
 import type { DocumentActions } from './document-actions';
 import { MoveToFolderItems } from './MoveToFolderItems';
@@ -38,19 +38,16 @@ export function DocumentActionsMenu({
   const multi = targets.length > 1;
 
   return (
-    <MenuRoot as="div" className="relative inline-flex shrink-0 items-center text-left">
+    <MenuRoot>
       <MenuTrigger
-        as={IconButton}
-        size={size}
-        className={className}
+        render={<IconButton size={size} className={className} />}
         aria-label={`Actions for ${doc.name}`}
         title="Actions"
         onClick={(event: React.MouseEvent) => event.stopPropagation()}
       >
         <DotsHorizontalIcon className={iconClassName} />
       </MenuTrigger>
-      <MenuTransition>
-        <MenuItemsSurface anchor="bottom end" className="z-50 mt-1 min-w-[200px] max-w-[260px] focus:outline-hidden">
+        <MenuItemsSurface placement="bottom end" className="min-w-[200px] max-w-[260px]">
           <MoveToFolderItems
             docs={targets}
             folders={actions.folders}
@@ -63,7 +60,6 @@ export function DocumentActionsMenu({
             {multi ? `Delete ${targets.length} items` : 'Delete'}
           </MenuActionItem>
         </MenuItemsSurface>
-      </MenuTransition>
     </MenuRoot>
   );
 }

@@ -3,7 +3,7 @@
 import { Fragment, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { DocumentIcon, InfoIcon } from '@/components/icons/Icons';
+import { DocumentIcon, InfoIcon } from '@openreader/ui/icons';
 import { AdminAccessPanel } from '@/components/admin/AdminAccessPanel';
 import { AdminEmailPanel } from '@/components/admin/AdminEmailPanel';
 import { AdminFeaturesPanel } from '@/components/admin/AdminFeaturesPanel';
@@ -13,7 +13,7 @@ import { AdminProvidersPanel } from '@/components/admin/AdminProvidersPanel';
 import { AdminSystemPanel } from '@/components/admin/AdminSystemPanel';
 import { AdminTasksPanel } from '@/components/admin/AdminTasksPanel';
 import { AdminUsersPanel } from '@/components/admin/AdminUsersPanel';
-import { Sidebar, SidebarNav, SidebarNavGroup, SidebarNavItem, Toolbar, Tooltip } from '@/components/ui';
+import { Sidebar, SidebarNav, SidebarNavGroup, SidebarNavItem, Toolbar, Tooltip } from '@openreader/ui';
 import { showPrivacyModal } from '@/components/PrivacyModal';
 import { DesktopUpdateNavItem, DesktopUpdateToolbarButton } from '@/components/layout/DesktopUpdateItems';
 import { useOnboardingFlow } from '@/contexts/OnboardingFlowContext';

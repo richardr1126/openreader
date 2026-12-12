@@ -4,14 +4,14 @@ import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from './cn';
 import { focusRing, motionColors } from './tokens';
 
-export const segmentedGroupClass = 'grid gap-1 rounded-full border border-line bg-surface-sunken p-1';
+export const segmentedGroupClass = 'grid gap-1 rounded-full glass-fill p-1';
 
 export const segmentedButtonClass = (active: boolean) =>
   cn(
     'rounded-full px-2.5 py-1.5 text-xs font-medium',
     focusRing,
     motionColors,
-    active ? 'bg-accent text-background' : 'text-soft hover:bg-accent-wash hover:text-foreground',
+    active ? 'bg-accent text-background shadow-elev-1' : 'text-soft hover:bg-accent-wash hover:text-foreground',
   );
 
 export function SegmentedControl<T extends string>({

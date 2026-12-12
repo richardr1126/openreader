@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { cn } from '@/components/ui/cn';
-import { DrawerFrame } from '@/components/ui';
+import { cn, DrawerFrame } from '@openreader/ui';
 
 const NARROW_QUERY = '(max-width: 767px)';
 

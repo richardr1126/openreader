@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { ColorPicker } from '@/components/ColorPicker';
-import { CheckIcon, MoonIcon, SunIcon } from '@/components/icons/Icons';
+import { CheckIcon, MoonIcon, SunIcon } from '@openreader/ui/icons';
 import { AnimatedCollapse } from './ExpandableSettingsCard';
 import { THEMES, type CustomThemeColors } from '@/contexts/ThemeContext';
 

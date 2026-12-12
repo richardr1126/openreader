@@ -3,20 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { DotsHorizontalIcon, PlusIcon } from '@/components/icons/Icons';
+import { DotsHorizontalIcon, PlusIcon } from '@openreader/ui/icons';
 import { isLocalTtsProviderType, KOKORO_LOCAL_MODEL } from '@openreader/tts/provider-catalog';
 import { defaultModelForProviderType } from '@openreader/tts/provider-policy';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import {
-  Badge,
-  IconButton,
-  MenuActionItem,
-  MenuItemsSurface,
-  MenuRoot,
-  MenuTransition,
-  MenuTrigger,
-  Section,
-} from '@/components/ui';
+import { ConfirmDialog, Badge, IconButton, MenuActionItem, MenuItemsSurface, MenuRoot, MenuTrigger, Section } from '@openreader/ui';
 import { ProviderLogo } from '@/components/providers/provider-brands';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';
@@ -279,21 +269,19 @@ export function AdminProvidersPanel() {
                   {p.baseUrl ? ` · ${baseUrlHost(p.baseUrl)}` : ''}
                 </div>
               </div>
-              <MenuRoot as="div" className="relative shrink-0">
+              <MenuRoot>
                 <MenuTrigger
-                  as={IconButton}
-                  tone="surface"
-                  size="sm"
+                  render={<IconButton tone="surface" size="sm" />}
                   title="Provider actions"
                   aria-label={`Actions for ${p.displayName}`}
                   disabled={rowActionsDisabled}
                 >
                   <DotsHorizontalIcon className="h-3 w-4" />
                 </MenuTrigger>
-                <MenuTransition>
                   <MenuItemsSurface
-                    anchor="bottom end"
-                    className="z-50 mt-2 min-w-[170px] bg-base focus:outline-hidden"
+                    placement="bottom end"
+                    gap={8}
+                    className="min-w-[170px]"
                   >
                     <MenuActionItem onClick={() => setEditorTarget({ kind: 'edit', provider: p })}>
                       Edit
@@ -311,7 +299,6 @@ export function AdminProvidersPanel() {
                       Delete
                     </MenuActionItem>
                   </MenuItemsSurface>
-                </MenuTransition>
               </MenuRoot>
             </div>
           ))

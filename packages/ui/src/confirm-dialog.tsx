@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Button, ModalFrame, ModalTitle } from '@/components/ui';
+import { Button } from './button';
+import { ModalFrame, ModalTitle } from './dialog';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
