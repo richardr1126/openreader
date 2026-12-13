@@ -36,6 +36,9 @@ const themeInitScript = `
   const glassLevel = glass === 'off' ? 0 : Number(glass || 50);
   if (glassLevel === 0) root.setAttribute('data-glass', 'off');
   else if (glassLevel > 0 && glassLevel <= 100 && glassLevel !== 50) root.style.setProperty('--liquid', String(glassLevel / 100));
+  // Whether focus is moving by Tab, for panes that ring only then (styles.css).
+  addEventListener('keydown', (event) => { if (event.key === 'Tab') root.setAttribute('data-tabbing', ''); }, true);
+  addEventListener('pointerdown', () => root.removeAttribute('data-tabbing'), true);
 })();
 `;
 

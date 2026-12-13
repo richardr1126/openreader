@@ -77,6 +77,8 @@ html {
   --liquid-lip: color-mix(in oklab, white calc(36% * var(--liquid, 0.5)), transparent);
   --liquid-glow: color-mix(in oklab, white calc(16% * var(--liquid, 0.5)), transparent);
   --liquid-glow-size: calc(28px * var(--liquid, 0.5));
+  /* A pane's outline: soft, so the rim and lip draw the edge rather than a line. */
+  --glass-edge: color-mix(in oklab, var(--glass-line) 40%, transparent);
 }
 
 @theme {
@@ -178,7 +180,7 @@ html {
   -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
   backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
   box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--glass-line) 40%, transparent),
+    inset 0 0 0 1px var(--glass-edge),
     inset 0 1px 0 var(--glass-glint),
     inset 0 -1px 0 var(--liquid-lip),
     inset 0 0 var(--liquid-glow-size) 0 var(--liquid-glow),
@@ -365,6 +367,13 @@ html {
 :focus-visible:not(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"])) {
   outline: 2px solid var(--foreground) !important;
   outline-offset: 2px;
+}
+
+/* A pane that takes focus (a skip-link target, a scrolling reader) rings only
+   when Tab brought focus there: after a click, any key, such as the reader's
+   arrows, would otherwise outline the whole pane. The app sets data-tabbing. */
+html:not([data-tabbing]) :is(div, section, main)[tabindex]:focus-visible {
+  outline: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

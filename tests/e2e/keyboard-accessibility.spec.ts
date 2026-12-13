@@ -78,3 +78,44 @@ test('keyboard user controls reader panels and playback shortcuts', async ({ pag
   await expect(follow).toHaveAttribute('aria-pressed', 'false');
   await expect(playButton).toBeVisible();
 });
+
+test('a pane a click focused rings only when Tab brings focus to it', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, [resolve('tests/files/sample.md')]);
+  const outline = (element: HTMLElement) => getComputedStyle(element).outlineStyle;
+
+  // The sidebar's edge resizes it, above the library it borders.
+  const library = page.locator('#main-content');
+  const libraryLeft = async () => (await library.boundingBox())!.x;
+  const before = await libraryLeft();
+  const edge = (await page.getByRole('separator', { name: 'Resize sidebar', exact: true }).boundingBox())!;
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 + 40, edge.y + 100, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(libraryLeft).toBeGreaterThan(before + 30);
+
+  // A click on the library's empty space, then a key, leaves no outline round it.
+  const libraryBox = (await library.boundingBox())!;
+  await page.mouse.click(libraryBox.x + libraryBox.width - 40, libraryBox.y + libraryBox.height - 40);
+  await expect(library).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  expect(await library.evaluate(outline)).toBe('none');
+
+  await page.getByRole('link', { name: 'sample.md', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sample Markdown', level: 1 })).toBeVisible({
+    timeout: 30_000,
+  });
+  const text = page.getByRole('region', { name: 'Document text', exact: true });
+  await page.getByRole('heading', { name: 'Sample Markdown', level: 1 }).click();
+  await expect(text).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  expect(await text.evaluate(outline)).toBe('none');
+  // Tab away and on round the page, as a keyboard user would, until the text has focus again.
+  await page.keyboard.press('Tab');
+  for (let presses = 0; presses < 60 && !(await text.evaluate((element) => element === document.activeElement)); presses++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(text).toBeFocused();
+  expect(await text.evaluate(outline)).toBe('solid');
+});

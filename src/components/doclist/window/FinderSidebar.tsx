@@ -294,7 +294,7 @@ export function FinderSidebar({
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
         onPointerCancel={onResizeEnd}
-        className="hidden md:block absolute inset-y-3 -right-1 w-1 rounded-full cursor-col-resize hover:bg-accent-wash active:bg-accent transition-colors duration-base ease-standard"
+        className="hidden md:block absolute inset-y-3 -right-1 z-10 w-1 rounded-full cursor-col-resize hover:bg-accent-wash active:bg-accent transition-colors duration-base ease-standard"
       />
     </SidebarShell>
   );
