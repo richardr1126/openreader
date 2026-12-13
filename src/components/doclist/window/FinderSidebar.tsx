@@ -131,7 +131,7 @@ export function FinderSidebar({
   return (
     <SidebarShell
       style={{ '--sidebar-width': `${width}px` } as CSSProperties}
-      className="relative h-full w-full md:w-(--sidebar-width) rounded-none border-y-0 border-l-0 border-r border-line-soft shadow-none shrink-0 flex flex-col"
+      className="relative h-full w-full md:w-(--sidebar-width) max-md:rounded-none max-md:shadow-none shrink-0 flex flex-col"
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SidebarNav className="p-2">
@@ -294,7 +294,7 @@ export function FinderSidebar({
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
         onPointerCancel={onResizeEnd}
-        className="hidden md:block absolute top-0 right-0 h-full w-1 cursor-col-resize hover:bg-accent-wash active:bg-accent transition-colors duration-base ease-standard"
+        className="hidden md:block absolute inset-y-3 -right-1 w-1 rounded-full cursor-col-resize hover:bg-accent-wash active:bg-accent transition-colors duration-base ease-standard"
       />
     </SidebarShell>
   );

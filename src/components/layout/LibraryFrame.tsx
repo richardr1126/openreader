@@ -28,7 +28,7 @@ export function LibraryFrame({
   className,
 }: {
   toolbar: ReactNode;
-  /** Full-width strip between the toolbar and the sidebar/content panes. */
+  /** Strip above the content, beside the floating sidebar. */
   banner?: ReactNode;
   sidebar: ReactNode;
   children: ReactNode;
@@ -41,10 +41,14 @@ export function LibraryFrame({
   return (
     <div className={cn('flex h-full w-full flex-col overflow-hidden bg-surface-sunken', className)}>
       {toolbar}
-      {banner}
       <div className="flex flex-1 min-h-0">
-        {!isNarrow && sidebarOpen && <div className="h-full">{sidebar}</div>}
-        <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">{children}</div>
+        {/* On wide screens the sidebar floats as a glass pane inset from the
+            window; on narrow ones it opens as a drawer instead. */}
+        {!isNarrow && sidebarOpen && <div className="h-full p-2 pr-0">{sidebar}</div>}
+        <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+          {banner}
+          {children}
+        </div>
       </div>
       {isNarrow && (
         <LibrarySidebarDrawer open={sidebarOpen} onClose={onRequestSidebarClose}>

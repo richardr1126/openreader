@@ -20,7 +20,7 @@ export function IosBetaBanner({ show, onDismiss }: { show: boolean; onDismiss: (
       <div className="min-h-0 overflow-hidden">
         <aside
           aria-label="OpenReader for iPhone, iPad, and Mac beta"
-          className="flex items-center gap-2.5 border-b border-line-soft bg-accent-wash px-3 py-1.5 sm:gap-3"
+          className="m-2 mb-0 flex items-center gap-2.5 rounded-lg border border-accent-line bg-accent-wash px-3 py-1.5 sm:gap-3"
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-accent-line bg-surface text-accent" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
