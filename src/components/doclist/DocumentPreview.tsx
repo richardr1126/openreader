@@ -305,9 +305,11 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
 
   const Icon = isPDF ? PDFIcon : isEPUB ? EPUBIcon : FileIcon;
 
+  // A picture of the document: its link or card names it, so its headings and text stay out of the page's outline.
   return (
     <div
       ref={containerRef}
+      aria-hidden
       className="relative w-full aspect-3/4 overflow-hidden bg-surface"
     >
       {imagePreview ? (
