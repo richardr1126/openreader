@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { deriveDocumentListModel, suggestFolderName } from '../../src/components/doclist/document-list-model';
+import { deriveDocumentListModel, documentKindLabel, suggestFolderName } from '../../src/components/doclist/document-list-model';
 import type { BaseDocument } from '../../src/types/documents';
 
 const document = (name: string): BaseDocument => ({ id: name, name, type: 'html', size: 10, lastModified: 100 });
@@ -20,4 +20,10 @@ test('preserves server order and uses summary totals for even a partial page', (
 test('suggests a shared significant word or a deterministic dated fallback', () => {
   expect(suggestFolderName(document('Project Notes.pdf'), document('Project Brief.pdf'))).toBe('Project');
   expect(suggestFolderName(document('One.pdf'), document('Two.epub'), new Date('2026-07-18T12:00:00Z'))).toBe('Folder 2026-07-18');
+});
+
+test('names text documents Text, as the sidebar does, rather than their stored html type', () => {
+  expect(documentKindLabel('html')).toBe('Text');
+  expect(documentKindLabel('pdf')).toBe('PDF');
+  expect(documentKindLabel('epub')).toBe('EPUB');
 });

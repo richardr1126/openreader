@@ -11,6 +11,7 @@ import type {
 import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 import { DocumentActionsMenu } from '../DocumentActionsMenu';
+import { documentKindLabel } from '../document-list-model';
 import type { DocumentActions } from '../document-actions';
 import { SelectCheck } from '../SelectCheck';
 import { useDocumentSelection } from '../dnd/DocumentSelectionContext';
@@ -183,7 +184,7 @@ function DocRow({
           </span>
         )}
       </span>
-      <span className="px-2 text-[11px] text-soft uppercase tracking-wide">{doc.type}</span>
+      <span className="px-2 text-[11px] text-soft uppercase tracking-wide">{documentKindLabel(doc.type)}</span>
       <span className="px-2 text-[11px] text-soft text-right tabular-nums">
         {formatDocumentSize(doc.size)}
       </span>

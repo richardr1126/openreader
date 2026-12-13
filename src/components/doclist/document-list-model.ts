@@ -4,6 +4,11 @@ import type { DocumentListSummary } from '@/types/document-list-api';
 
 export type DocumentListCounts = { all: number; pdf: number; epub: number; html: number };
 
+/** The kind a reader sees: text documents are stored as `html` but shown as Text, as in the sidebar. */
+export function documentKindLabel(type: DocumentListDocument['type']): string {
+  return type === 'html' ? 'Text' : type.toUpperCase();
+}
+
 export function suggestFolderName(
   doc1: DocumentListDocument,
   doc2: DocumentListDocument,
