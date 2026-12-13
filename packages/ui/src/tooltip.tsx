@@ -22,7 +22,6 @@ const OPEN_DELAY_MS = 450;
 /** Moving between controls soon after a tooltip closes shows the next one at once. */
 const WARM_WINDOW_MS = 400;
 const GAP_PX = 8;
-const ARROW_INSET_PX = 12;
 const VIEWPORT_MARGIN_PX = 8;
 
 let lastClosedAt = 0;
@@ -89,8 +88,6 @@ export function Tooltip({
     left: number;
     top: number;
     below: boolean;
-    /** The arrow's offset inside the card, so it points at a clamped anchor. */
-    arrowLeft: number;
   } | null>(null);
 
   const clearTimer = () => {
@@ -173,7 +170,6 @@ export function Tooltip({
       left,
       top: placeBelow ? a.bottom + GAP_PX : a.top - GAP_PX - t.height,
       below: placeBelow,
-      arrowLeft: Math.max(ARROW_INSET_PX, Math.min(anchorCentre - left, t.width - ARROW_INSET_PX)),
     });
   }, [side, hide]);
 
@@ -229,17 +225,6 @@ export function Tooltip({
             position ? 'scale-100 opacity-100' : 'scale-95 opacity-0',
           )}
         >
-          {/* A rotated square sharing the card's border, pointing at the control. */}
-          {position ? (
-            <span
-              aria-hidden
-              className={cn(
-                'absolute h-2 w-2 -translate-x-1/2 rotate-45 border-line bg-surface-solid',
-                position.below ? 'top-[-5px] border-l border-t' : 'bottom-[-5px] border-b border-r',
-              )}
-              style={{ left: position.arrowLeft }}
-            />
-          ) : null}
           <div className={cn('relative flex items-center gap-2 px-2.5 py-1.5', pressToggles ? 'w-max max-w-72 font-normal leading-4' : 'whitespace-nowrap font-medium')}>
             <span>{label}</span>
             {icons?.length ? (

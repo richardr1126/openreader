@@ -7,7 +7,7 @@ export const toolbarButtonStyles = variants({
   base: cn('inline-flex items-center rounded-md border px-2 py-1 text-xs disabled:pointer-events-none disabled:opacity-50', motionPress),
   variants: {
     active: {
-      true: 'border-accent-line bg-surface-sunken text-accent',
+      true: 'border-accent-line bg-accent-wash text-accent',
       false: 'border-transparent glass-fill text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent',
     },
   },
