@@ -383,6 +383,17 @@ html:not([data-tabbing]) :is(div, section, main)[tabindex]:focus-visible {
   outline: none !important;
 }
 
+/* Only what floats over content is glass. The top bar and the player bar
+   are solid, like the sidebar, until a reader's text or page scrolls under
+   them; the reader sets data-under-top and data-under-bottom. Unlayered, so
+   it wins over the panes' utilities. */
+html:not([data-under-top]) [data-bar='top'],
+html:not([data-under-bottom]) [data-bar='bottom'] {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

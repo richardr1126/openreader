@@ -29,6 +29,7 @@ import { bindSelectionReporting, useReaderHighlights } from '@/components/reader
 import { bindTapToSeek } from '@/lib/client/reader/tap-to-seek';
 import { buildPlanTextBlocks } from '@/lib/client/reader/plan-text-blocks';
 import { useLatestRef } from '@/hooks/useLatestRef';
+import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import type { ReaderType } from '@/types/user-state';
 
 /**
@@ -106,6 +107,7 @@ export function HTMLViewer({
   onError,
 }: HTMLViewerProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  useRunsUnderBars(scrollRef);
   const contentRef = useRef<HTMLDivElement>(null);
 
   const {

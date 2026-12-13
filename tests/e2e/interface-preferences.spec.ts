@@ -70,6 +70,27 @@ test('the top bar floats over the library, which runs under it, and docks to the
   expect((await page.locator('#main-content').boundingBox())!.y).toBe(0);
 });
 
+test('the bars are solid, and glass only in a reader while its text is under them', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 380 });
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  const topBar = page.locator('[data-app-header] > .titlebar');
+  const glass = (element: HTMLElement) => getComputedStyle(element).backdropFilter !== 'none';
+  expect(await topBar.evaluate(glass)).toBe(false);
+
+  await page.getByRole('link', { name: 'Open sample.md', exact: true }).click();
+  const text = page.getByRole('region', { name: 'Document text', exact: true });
+  await expect(text.getByRole('heading', { name: 'Sample Markdown', level: 1 })).toBeVisible();
+  const player = page.getByRole('region', { name: 'Playback controls', exact: true });
+  // At the start, text runs on under the player bar but nothing is above it.
+  await expect.poll(() => topBar.evaluate(glass)).toBe(false);
+  await expect.poll(() => player.evaluate(glass)).toBe(true);
+
+  await text.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => topBar.evaluate(glass)).toBe(true);
+  await expect.poll(() => player.evaluate(glass)).toBe(false);
+});
+
 test('the reader player bar floats by default and docks to the window edge when chosen', async ({ page }) => {
   await enterAnonymousLibrary(page);
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));

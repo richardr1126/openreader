@@ -56,6 +56,11 @@ beforeEach(() => {
   vi.stubGlobal('HTMLElement', dom.window.HTMLElement);
   vi.stubGlobal('NodeFilter', { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 });
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '#ef4444' }));
+  // The reader watches its size to tell its bars whether text is under them.
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('MutationObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   dom.window.HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 200 }) as DOMRect;
   dom.window.HTMLElement.prototype.scrollIntoView = vi.fn();
