@@ -15,7 +15,7 @@ const buttonStyles = variants({
   variants: {
     variant: {
       primary: 'bg-accent text-background shadow-elev-1 hover:bg-secondary-accent',
-      secondary: 'glass-fill text-foreground hover:bg-accent-wash',
+      secondary: 'glass-fill text-foreground hover:accent-fill',
       outline: 'border border-line bg-surface-sunken text-foreground hover:bg-accent-wash hover:text-accent',
       danger: 'border border-danger bg-danger text-background hover:bg-danger-strong hover:border-danger-strong',
       ghost: 'bg-transparent text-foreground hover:bg-accent-wash hover:text-accent',

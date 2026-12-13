@@ -291,6 +291,13 @@ html {
   }
 }
 
+/* A glass control that is hovered or on: the accent's wash under one accent
+   rim, in place of glass-fill's, so the edge never doubles. */
+@utility accent-fill {
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 1px var(--accent-line), inset 0 1px 0 var(--glass-glint);
+}
+
 /* The page's light: soft blooms of the theme's accents behind the glass.
    The app's aurora is still, since a drifting one would keep the GPU busy for
    as long as a book plays; `aurora-drift` moves it on public pages. */

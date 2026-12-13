@@ -11,7 +11,7 @@ export const iconButtonStyles = variants({
   variants: {
     tone: {
       ghost: 'text-soft hover:bg-accent-wash hover:text-accent',
-      surface: 'glass-fill text-foreground hover:bg-accent-wash hover:text-accent',
+      surface: 'glass-fill text-foreground hover:accent-fill hover:text-accent',
       danger: 'text-danger hover:bg-danger-wash',
     },
     size: {
