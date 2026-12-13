@@ -37,7 +37,7 @@ function TtsUsageCard() {
     : 0;
 
   return (
-    <section className="overflow-hidden rounded-lg glass-fill" aria-labelledby="tts-usage-heading">
+    <section className="overflow-hidden rounded-lg border border-line bg-background" aria-labelledby="tts-usage-heading">
       <div className="flex items-start gap-3 p-4">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-wash text-accent">
           <SpeedometerIcon className="h-5 w-5" />

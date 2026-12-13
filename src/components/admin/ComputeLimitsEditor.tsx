@@ -137,7 +137,7 @@ function ProviderLimits({
   onRemove?: () => void;
 }) {
   return (
-    <div className="rounded-lg glass-fill p-3">
+    <div className="rounded-lg border border-line-soft bg-background p-3">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-foreground">{title}</p>
         {onRemove ? (

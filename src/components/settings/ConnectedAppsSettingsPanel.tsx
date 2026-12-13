@@ -55,7 +55,7 @@ function BrowserExtensionAddress({ baseUrl }: { baseUrl: string }) {
   const local = new URL(baseUrl);
   if (!LOOPBACK_HOSTS.has(local.hostname)) return null;
   const address = local.origin;
-  return <section aria-labelledby="extension-address-heading" className="rounded-lg glass-fill p-4 sm:p-5">
+  return <section aria-labelledby="extension-address-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
     <h3 id="extension-address-heading" className="text-sm font-semibold">Browser extension</h3>
     <p className="mt-1 text-xs text-soft">Choose Use OpenReader Desktop in the browser extension and paste this address.</p>
     <div className="mt-3 flex items-center gap-2">
@@ -75,7 +75,7 @@ function McpAddress({ baseUrl, canApprove }: { baseUrl: string; canApprove: bool
   const loopback = LOOPBACK_HOSTS.has(new URL(address).hostname);
   const json = JSON.stringify({ mcpServers: { openreader: { url: address } } }, null, 2);
   return <>
-    <section aria-labelledby="mcp-address-heading" className="rounded-lg glass-fill p-4 sm:p-5">
+    <section aria-labelledby="mcp-address-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
       <h3 id="mcp-address-heading" className="text-sm font-semibold">MCP address</h3>
       <div className="mt-3 flex items-center gap-2">
         <code className="min-w-0 flex-1 break-all rounded-md bg-surface-sunken px-2.5 py-1.5 text-sm">{address}</code>
@@ -84,7 +84,7 @@ function McpAddress({ baseUrl, canApprove }: { baseUrl: string; canApprove: bool
       {loopback && <p className="mt-2 text-xs text-soft">Only apps on this computer can reach this address. Hosted connectors need a public HTTPS address.</p>}
       {!canApprove && <p className="mt-2 text-xs text-soft">Approving an app needs a registered account.</p>}
     </section>
-    {canApprove && <section aria-labelledby="mcp-setup-heading" className="rounded-lg glass-fill p-4 sm:p-5">
+    {canApprove && <section aria-labelledby="mcp-setup-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <h3 id="mcp-setup-heading" className="text-sm font-semibold">Quick setup</h3>
         <a href={MCP_DOCS_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-accent underline-offset-2 hover:underline">
@@ -106,7 +106,7 @@ function McpAddress({ baseUrl, canApprove }: { baseUrl: string; canApprove: bool
 /** The default for books the user has not set one by one with the reader's eye switch. */
 function ReaderSharingDefaultRow() {
   const { readerSharing, updateConfigKey } = useConfig();
-  return <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg glass-fill p-4 sm:p-5">
+  return <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-background p-4 sm:p-5">
     <div className="min-w-0">
       <div className="text-sm font-medium">Share books with apps</div>
       <p className="text-xs text-soft">Each book&apos;s eye switch in the reader overrides this.</p>
@@ -125,7 +125,7 @@ function ApprovedApps() {
     queryFn: ({ signal }) => requestJson<{ data: App[] }>('/api/user/connected-apps', { signal }, 'Unable to load connected apps') });
   const disconnect = useMutation({ mutationFn: (id: string) => requestJson(`/api/user/connected-apps/${encodeURIComponent(id)}`, { method: 'DELETE' }, 'Unable to disconnect app'),
     onSuccess: () => client.invalidateQueries({ queryKey: key }) });
-  return <><section aria-labelledby="approved-apps-heading" className="rounded-lg glass-fill p-4 sm:p-5">
+  return <><section aria-labelledby="approved-apps-heading" className="rounded-lg border border-line bg-background p-4 sm:p-5">
     <h3 id="approved-apps-heading" className="text-sm font-semibold">Approved apps</h3>
     <p className="mt-1 text-xs text-soft">Apps you approved share your compute limits. Disconnecting stops their access immediately.</p>
     {query.isPending ? <p role="status" className="mt-4 text-sm text-soft">Loading connected apps…</p>

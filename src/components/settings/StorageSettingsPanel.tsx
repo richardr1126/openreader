@@ -14,7 +14,7 @@ import {
 import { queryKeys } from '@/lib/client/query-keys';
 import { formatBytes } from '@/lib/shared/format-bytes';
 
-const CARD_CLASS = 'divide-y divide-line-soft rounded-lg glass-fill';
+const CARD_CLASS = 'divide-y divide-line-soft rounded-lg border border-line-soft bg-surface-solid';
 
 type StorageCategory = 'documents' | 'audio' | 'orphaned';
 

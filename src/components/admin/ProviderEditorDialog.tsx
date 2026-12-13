@@ -448,7 +448,7 @@ function ProviderForm({
         )}
       </div>
 
-      <details className="group rounded-lg glass-fill">
+      <details className="group rounded-lg border border-line-soft bg-surface-solid">
         <summary className="cursor-pointer select-none rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent">
           Advanced
         </summary>
@@ -485,7 +485,7 @@ function ProviderForm({
 
       {visibleChecks && (
         <ul
-          className="divide-y divide-line-soft rounded-lg glass-fill"
+          className="divide-y divide-line-soft rounded-lg border border-line-soft bg-surface-solid"
           aria-label="Provider check results"
         >
           {visibleChecks.map((item) => {

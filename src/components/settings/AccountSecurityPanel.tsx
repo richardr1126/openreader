@@ -187,7 +187,7 @@ export function AccountSecurityPanel({ nameOnly = false }: { nameOnly?: boolean 
       ) : null}
       {error ? <p role="alert" className="rounded-md border border-danger bg-danger-wash px-3 py-2 text-xs text-danger">{error}</p> : null}
 
-      <section className="divide-y divide-line-soft rounded-lg glass-fill" aria-label={nameOnly ? 'Profile' : 'Account and security'}>
+      <section className="divide-y divide-line-soft rounded-lg border border-line bg-background" aria-label={nameOnly ? 'Profile' : 'Account and security'}>
         <SettingRow
           icon={UserIcon}
           title="Display name"
