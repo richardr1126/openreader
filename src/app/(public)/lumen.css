@@ -1410,6 +1410,12 @@
 
 /* ── Download ─────────────────────────────────────────────────────── */
 .lu-dl .lu-policy-title { max-width: 16ch; }
+.lu-dl-cutover {
+  width: min(44rem, calc(100% - 2.5rem)); margin: 1.5rem auto 0; padding: 0.9rem 1.4rem;
+  border-radius: 1.2rem; text-align: center; font-size: 0.92rem; line-height: 1.6; color: var(--soft);
+}
+.lu-dl-cutover strong { color: var(--foreground); }
+.lu-dl-cutover a { color: var(--foreground); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
 .lu-dl-cta { display: grid; justify-items: center; gap: 0.9rem; margin-top: 2.25rem; text-align: center; }
 .lu-dl-cta .lu-actions { justify-content: center; }
 .lu-dl-btn-size { padding-left: 0.6rem; margin-left: 0.15rem; border-left: 1px solid color-mix(in oklab, var(--background) 35%, transparent); font-weight: 500; opacity: 0.75; font-variant-numeric: tabular-nums; }
