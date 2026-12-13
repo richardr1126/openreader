@@ -81,13 +81,10 @@ function EpubReader({
     onError(error);
   }, [failPlacement, onError, rendererReady]);
 
-  // Available height = viewport - header; the player bar lies over the reader
+  // The reader takes the whole viewport; the top bar and player lie over it
   useLayoutEffect(() => {
     const compute = () => {
-      const header = document.querySelector('[data-app-header]') as HTMLElement | null;
-      const headerH = header ? header.getBoundingClientRect().height : 0;
-      const vh = window.innerHeight;
-      const h = Math.max(0, vh - headerH);
+      const h = window.innerHeight;
       if (h > 0) {
         setContainerHeight(`${h}px`);
       }

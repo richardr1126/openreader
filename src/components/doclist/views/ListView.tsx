@@ -217,8 +217,8 @@ export function ListView({
   };
 
   return (
-    <div onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto">
-      <div className="sticky top-0 z-10 bg-surface border-b border-line-soft grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]">
+    <div onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--library-top) scroll-pt-(--library-top)">
+      <div className="sticky top-(--library-top) z-10 bg-surface border-b border-line-soft grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]">
         <span className="flex items-center justify-center">
           <SelectCheck
             checked={allSelected}

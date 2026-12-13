@@ -2,7 +2,7 @@
 
 import { ReaderFollowControls } from '@/components/reader/ReaderNavigator';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import { useTTS, useTTSPlaybackProgress } from '@/contexts/TTSContext';
 import scrubberStyles from './playback-scrubber.module.css';
@@ -29,6 +29,7 @@ import {
 import { useDocumentArtworkUrl, useMediaSession } from '@/hooks/audio/useMediaSession';
 import { releasePointerClickFocus, usePlaybackKeyboardControls } from '@/hooks/audio/usePlaybackKeyboardControls';
 import { useConfig } from '@/contexts/ConfigContext';
+import { usePublishedHeight } from '@/hooks/usePublishedHeight';
 
 /** How long the Undo chip stays after a committed scrub. */
 const SCRUB_UNDO_MS = 10_000;
@@ -137,24 +138,8 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
   // playback advancing under a held thumb does not move it.
   const scrubOriginSecRef = useRef<number | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  // The bar lies over the reader, which scrolls under it: publish how much of
-  // the reader's bottom it covers, so the reader's text can still end above it.
-  useLayoutEffect(() => {
-    const bar = barRef.current;
-    if (!bar) return;
-    // On <body>: the EPUB theme watches <html>'s style.
-    const root = document.body;
-    const publish = () => root.style.setProperty('--reader-player-inset', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
-    publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(bar);
-    window.addEventListener('resize', publish);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', publish);
-      root.style.removeProperty('--reader-player-inset');
-    };
-  }, []);
+  // The bar lies over the reader, which scrolls under it and ends above it.
+  usePublishedHeight(barRef, '--reader-player-inset');
   const [scrubUndo, setScrubUndo] = useState<{ targetSec: number; id: number } | null>(null);
   useEffect(() => {
     if (!scrubUndo) return undefined;
@@ -207,8 +192,8 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
     {/* The bar lies over the reader's bottom edge, positioned against the reader.
         Floating or docked sets its shape (phones are always flush); the Glass
         setting decides whether the page shows through. */}
-    <div ref={barRef} className="absolute inset-x-0 bottom-0 z-30 sm:px-2 sm:pb-2 sm:docked-player:p-0" data-app-ttsbar>
-    <section aria-label="Playback controls" className="relative w-full border-t border-line-soft glass-bar glass-dense sm:glass-pane sm:rounded-lg sm:border-t-0 sm:docked-player:glass-bar sm:docked-player:rounded-none sm:docked-player:border-t">
+    <div ref={barRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-30 sm:px-2 sm:pb-2 sm:docked-player:p-0" data-app-ttsbar>
+    <section aria-label="Playback controls" className="pointer-events-auto relative w-full border-t border-line-soft glass-bar glass-dense sm:glass-pane sm:rounded-lg sm:border-t-0 sm:docked-player:glass-bar sm:docked-player:rounded-none sm:docked-player:border-t">
       {/* Top Edge Scrubber bar */}
       <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 sm:left-4 sm:right-4 sm:docked-player:left-0 sm:docked-player:right-0 h-5 hover:[--playback-rail-height:4px] active:[--playback-rail-height:4px] sm:top-[-5px] sm:h-2.5">
         {/* Rail: the whole document. Foreground-mixed so it stays visible in dark themes. */}

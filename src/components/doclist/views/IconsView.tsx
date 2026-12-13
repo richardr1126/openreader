@@ -54,7 +54,7 @@ export function IconsView({
   return (
     <div
       onClick={handleBackgroundClick}
-      className="flex-1 min-h-0 overflow-y-auto p-3"
+      className="flex-1 min-h-0 overflow-y-auto p-3 pt-[calc(var(--library-top,0px)+0.75rem)] scroll-pt-(--library-top)"
     >
       <div
         ref={gridRef}

@@ -283,7 +283,7 @@ export function ReaderShell<T extends ReaderType>({
   }
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="relative flex h-dvh flex-col">
       <ReaderHeader
         title={payload?.document.name}
         right={result.status === 'error' && result.notFound ? null : (

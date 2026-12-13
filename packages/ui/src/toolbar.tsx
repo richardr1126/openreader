@@ -16,13 +16,14 @@ export const toolbarButtonStyles = variants({
   },
 });
 
+/** A top bar's row of controls. The app places it and draws the bar around it. */
 export function Toolbar({
   children,
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
   return (
-    <div className={cn('titlebar glass-bar sticky top-0 z-40 w-full border-b border-line-soft', className)} {...props}>
+    <div className={cn('w-full', className)} {...props}>
       <div className="px-2 sm:px-3 py-1 min-h-10 flex items-center gap-1.5 sm:gap-2">{children}</div>
     </div>
   );

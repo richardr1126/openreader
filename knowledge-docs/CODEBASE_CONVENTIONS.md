@@ -167,6 +167,11 @@ compile-time `satisfies` check.
   - Library and Settings sidebar (Floating, Docked) sets `data-sidebar="docked"`
     on `<html>`, which the kit's `docked:` variant reads to put those sidebars
     flush against the window edge.
+  - Top bar (Floating, Docked) sets `data-header="docked"`, read by the
+    `docked-header:` variant, for a full-width bar flush with the top. The
+    desktop app's native window controls sit at a fixed height, so there a
+    floating top bar meets the window's top edge (`--top-bar-gap` in
+    `globals.css` reads the title bar area).
   - Reader player bar (Floating, Docked) sets `data-player="docked"`, read by
     the `docked-player:` variant, for a full-width bar flush with the bottom.
   - Grid and gallery names (Over cover, Under cover) is read from the theme context by
@@ -174,6 +179,13 @@ compile-time `satisfies` check.
     a solid row with the kind icon under a whole cover.
   The pre-paint script in the root layout applies the `<html>` attributes,
   so neither shifts the page after load.
+  Docked or floating, the top bar (`TopBar`, for the library, Settings and the
+  reader) and the player bar lie over their screen, and its content scrolls
+  under them: each publishes its height on `<body>` through
+  `usePublishedHeight`, as `--header-inset` and `--reader-player-inset`, and
+  scroll areas pad by it so their ends stay clear. The library pads by
+  `--library-top`, which a banner (`data-library-banner`) zeroes because it
+  starts below the bar itself. The Glass setting decides how much shows through.
   The public pages (`src/app/(public)/lumen.css`) use the same tokens and
   utilities: `.lu-glass` applies `glass-pane` with the specular `glass-rim`,
   and the layout's aurora is the kit's `.aurora` with `aurora-drift`.

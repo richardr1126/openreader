@@ -65,13 +65,10 @@ function HtmlReader({
   const [padPct, setPadPct] = useState<number>(50); // 0..100 (50 = 50% default width)
   const [maxPadPx, setMaxPadPx] = useState<number>(0);
 
-  // Available height = viewport - header; the player bar lies over the reader
+  // The reader takes the whole viewport; the top bar and player lie over it
   useEffect(() => {
     const compute = () => {
-      const header = document.querySelector('[data-app-header]') as HTMLElement | null;
-      const headerH = header ? header.getBoundingClientRect().height : 0;
-      const vh = window.innerHeight;
-      const h = Math.max(0, vh - headerH);
+      const h = window.innerHeight;
       if (h > 0) {
         setContainerHeight(`${h}px`);
       }

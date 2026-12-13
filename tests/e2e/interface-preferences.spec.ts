@@ -54,6 +54,22 @@ test('the library sidebar floats by default and docks to the window edge when ch
   await expect.poll(left).toBe(0);
 });
 
+test('the top bar floats over the library, which runs under it, and docks to the window edge when chosen', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  const bar = page.locator('[data-app-header] > .titlebar');
+  const gapAbove = async () => (await bar.boundingBox())!.y;
+  await expect.poll(gapAbove).toBeGreaterThan(0);
+  // The library's content starts at the window's top edge, under the bar.
+  expect((await page.locator('#main-content').boundingBox())!.y).toBe(0);
+
+  await page.goto('/app/settings?section=customize');
+  await page.getByRole('radiogroup', { name: 'Top bar', exact: true }).getByRole('radio', { name: 'Docked', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.goto('/app');
+  await expect.poll(gapAbove).toBe(0);
+  expect((await page.locator('#main-content').boundingBox())!.y).toBe(0);
+});
+
 test('the reader player bar floats by default and docks to the window edge when chosen', async ({ page }) => {
   await enterAnonymousLibrary(page);
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));

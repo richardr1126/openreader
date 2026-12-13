@@ -13,6 +13,7 @@ import { AdminProvidersPanel } from '@/components/admin/AdminProvidersPanel';
 import { AdminSystemPanel } from '@/components/admin/AdminSystemPanel';
 import { AdminTasksPanel } from '@/components/admin/AdminTasksPanel';
 import { AdminUsersPanel } from '@/components/admin/AdminUsersPanel';
+import { TopBar } from '@/components/layout/TopBar';
 import { Sidebar, SidebarNav, SidebarNavGroup, SidebarNavItem, Toolbar, Tooltip } from '@openreader/ui';
 import { showPrivacyModal } from '@/components/PrivacyModal';
 import { DesktopUpdateNavItem, DesktopUpdateToolbarButton } from '@/components/layout/DesktopUpdateItems';
@@ -69,8 +70,9 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
   };
 
   return (
-    <div data-testid="settings-page" className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface-sunken">
-      <Toolbar className="shrink-0">
+    <div data-testid="settings-page" className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface-sunken">
+      <TopBar>
+      <Toolbar>
         <div className="flex min-w-0 items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon.svg" alt="" className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -88,9 +90,10 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
         <DesktopUpdateToolbarButton className="md:hidden" />
         <CloseSettingsLink />
       </Toolbar>
+      </TopBar>
 
       <div className="flex min-h-0 flex-1">
-        <Sidebar className="m-2 mr-0 docked:m-0 hidden w-[220px] shrink-0 flex-col md:flex">
+        <Sidebar className="m-2 mr-0 mt-[calc(var(--header-inset,0px)+0.5rem)] docked:m-0 docked:mt-(--header-inset) hidden w-[220px] shrink-0 flex-col md:flex">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <SidebarNav className="p-2">
               {navGroups.map((group, index) => (
@@ -142,7 +145,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
         <div className="flex min-w-0 flex-1 flex-col">
           <nav
             aria-label="Settings sections"
-            className="shrink-0 overflow-x-auto border-b border-line-soft bg-surface px-2 py-1.5 md:hidden scrollbar-none [&::-webkit-scrollbar]:hidden"
+            className="mt-(--header-inset) shrink-0 overflow-x-auto border-b border-line-soft bg-surface px-2 py-1.5 md:hidden scrollbar-none [&::-webkit-scrollbar]:hidden"
           >
             <div className="flex min-w-max gap-1">
               {navGroups.map((group, index) => [
@@ -172,7 +175,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
             </div>
           </nav>
 
-          <section id="main-content" tabIndex={-1} aria-label={currentSection?.label ?? 'Settings'} className="relative min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
+          <section id="main-content" tabIndex={-1} aria-label={currentSection?.label ?? 'Settings'} className="relative min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both md:pt-(--header-inset) md:scroll-pt-(--header-inset)">
             {currentSection ? (
               <div className={`mx-auto w-full p-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-5 lg:p-8 ${currentSection.group === 'admin' ? 'max-w-6xl' : 'max-w-4xl'}`}>
                 <h2 className="mb-4 text-lg font-semibold tracking-tight text-foreground sm:mb-5">

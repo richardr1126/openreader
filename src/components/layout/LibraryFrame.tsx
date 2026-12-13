@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn, DrawerFrame } from '@openreader/ui';
+import { TopBar } from './TopBar';
 
 const NARROW_QUERY = '(max-width: 767px)';
 
@@ -39,13 +40,15 @@ export function LibraryFrame({
   const isNarrow = useIsNarrow();
 
   return (
-    <div className={cn('flex h-full w-full flex-col overflow-hidden bg-surface-sunken', className)}>
-      {toolbar}
+    <div className={cn('relative flex h-full w-full flex-col overflow-hidden bg-surface-sunken', className)}>
+      <TopBar>{toolbar}</TopBar>
       <div className="flex flex-1 min-h-0">
         {/* On wide screens the sidebar floats inset from the window, or docks to
             its edge; on narrow ones it opens as a drawer instead. */}
-        {!isNarrow && sidebarOpen && <div className="h-full p-2 pr-0 docked:p-0">{sidebar}</div>}
-        <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+        {!isNarrow && sidebarOpen && <div className="h-full p-2 pr-0 pt-[calc(var(--header-inset,0px)+0.5rem)] docked:p-0 docked:pt-(--header-inset)">{sidebar}</div>}
+        {/* The views scroll under the top bar and start below it, unless a
+            banner already does. */}
+        <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden [--library-top:var(--header-inset,0px)] has-data-library-banner:[--library-top:0px]">
           {banner}
           {children}
         </div>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfig } from '@/contexts/ConfigContext';
 import { getCustomThemeColors, type Corners, type CustomThemeColors, type PaneStyle, type TileNames, useTheme } from '@/contexts/ThemeContext';
-import { CornerIcon, CoverNameIcon, GlassIcon, ImageIcon, KeyboardIcon, PlayerBarIcon, SidebarIcon } from '@openreader/ui/icons';
+import { CornerIcon, CoverNameIcon, GlassIcon, ImageIcon, KeyboardIcon, PlayerBarIcon, SidebarIcon, TopBarIcon } from '@openreader/ui/icons';
 import { RangeInput, SaveBar, Section, SegmentedControl, SettingRow, Switch } from '@openreader/ui';
 import { normalizeHighlightAppearance, normalizeTypography } from '@/lib/shared/reader-appearance';
 import { getHighlightVisibility, resolveReaderPresentation, type ReaderPresentation } from '@/lib/shared/reader-presentation';
@@ -22,12 +22,12 @@ const playbackKeys = [
   ['⇧← ⇧→', 'Previous or next page or section'], ['< >', 'Slower or faster'],
 ];
 
-type ThemeBaseline = { theme: ThemeId; colors: CustomThemeColors; corners: Corners; sidebarStyle: PaneStyle; playerStyle: PaneStyle; glass: number; tileNames: TileNames };
+type ThemeBaseline = { theme: ThemeId; colors: CustomThemeColors; corners: Corners; sidebarStyle: PaneStyle; headerStyle: PaneStyle; playerStyle: PaneStyle; glass: number; tileNames: TileNames };
 
 /** Theme, display, typography, highlights and shortcuts: every look-and-feel default, saved together. */
 export function CustomizeSettingsPanel() {
   const config = useConfig();
-  const { theme, setTheme: applyTheme, applyCustomColors, corners, setCorners: applyCorners, tileNames, setTileNames: applyTileNames, sidebarStyle, setSidebarStyle: applySidebarStyle, playerStyle, setPlayerStyle: applyPlayerStyle, glass, setGlass: applyGlass } = useTheme();
+  const { theme, setTheme: applyTheme, applyCustomColors, corners, setCorners: applyCorners, tileNames, setTileNames: applyTileNames, sidebarStyle, setSidebarStyle: applySidebarStyle, headerStyle, setHeaderStyle: applyHeaderStyle, playerStyle, setPlayerStyle: applyPlayerStyle, glass, setGlass: applyGlass } = useTheme();
   const [customColors, setCustomColors] = useState<CustomThemeColors>(getCustomThemeColors);
   // Theme and interface choices preview live on the page; this holds what Discard (or leaving unapplied) restores.
   const [themeBaseline, setThemeBaseline] = useState<ThemeBaseline | null>(null);
@@ -42,14 +42,15 @@ export function CustomizeSettingsPanel() {
   const appearanceDirty = JSON.stringify(appearance) !== JSON.stringify(savedAppearance);
   const readerDirty = Object.entries(readerDraft).some(([key, entry]) => entry !== config[key as keyof typeof config]);
   const themeDirty = themeBaseline !== null
-    && (themeBaseline.theme !== theme || themeBaseline.corners !== corners || themeBaseline.tileNames !== tileNames || themeBaseline.sidebarStyle !== sidebarStyle || themeBaseline.playerStyle !== playerStyle || themeBaseline.glass !== glass || JSON.stringify(themeBaseline.colors) !== JSON.stringify(customColors));
+    && (themeBaseline.theme !== theme || themeBaseline.corners !== corners || themeBaseline.tileNames !== tileNames || themeBaseline.sidebarStyle !== sidebarStyle || themeBaseline.headerStyle !== headerStyle || themeBaseline.playerStyle !== playerStyle || themeBaseline.glass !== glass || JSON.stringify(themeBaseline.colors) !== JSON.stringify(customColors));
   const dirty = appearanceDirty || readerDirty || themeDirty;
 
-  const holdBaseline = () => setThemeBaseline((current) => current ?? { theme, colors: customColors, corners, sidebarStyle, playerStyle, glass, tileNames });
+  const holdBaseline = () => setThemeBaseline((current) => current ?? { theme, colors: customColors, corners, sidebarStyle, headerStyle, playerStyle, glass, tileNames });
   const selectTheme = (next: ThemeId) => { holdBaseline(); applyTheme(next); };
   const changeCustomColors = (next: CustomThemeColors) => { holdBaseline(); setCustomColors(next); applyCustomColors(next); };
   const selectCorners = (next: Corners) => { holdBaseline(); applyCorners(next); };
   const selectSidebarStyle = (next: PaneStyle) => { holdBaseline(); applySidebarStyle(next); };
+  const selectHeaderStyle = (next: PaneStyle) => { holdBaseline(); applyHeaderStyle(next); };
   const selectGlass = (next: number) => { holdBaseline(); applyGlass(next); };
   const selectPlayerStyle = (next: PaneStyle) => { holdBaseline(); applyPlayerStyle(next); };
   const selectTileNames = (next: TileNames) => { holdBaseline(); applyTileNames(next); };
@@ -60,9 +61,10 @@ export function CustomizeSettingsPanel() {
     applyCorners(baseline.corners);
     applyTileNames(baseline.tileNames);
     applySidebarStyle(baseline.sidebarStyle);
+    applyHeaderStyle(baseline.headerStyle);
     applyPlayerStyle(baseline.playerStyle);
     applyGlass(baseline.glass);
-  }, [applyCustomColors, applyTheme, applyCorners, applyTileNames, applySidebarStyle, applyPlayerStyle, applyGlass]);
+  }, [applyCustomColors, applyTheme, applyCorners, applyTileNames, applySidebarStyle, applyHeaderStyle, applyPlayerStyle, applyGlass]);
   const changePresentation = (change: Partial<ReaderPresentation>) => {
     const patch: Partial<AppConfigValues> = {};
     if (change.showsLayout !== undefined && format !== 'html') patch[format === 'pdf' ? 'pdfShowsLayout' : 'epubShowsLayout'] = change.showsLayout;
@@ -121,6 +123,9 @@ export function CustomizeSettingsPanel() {
       </SettingRow>
       <SettingRow label="Library and Settings sidebar" icon={<SidebarIcon />}>
         <SegmentedControl ariaLabel="Library and Settings sidebar" value={sidebarStyle} onChange={selectSidebarStyle} options={paneOptions} className="grid-cols-2" />
+      </SettingRow>
+      <SettingRow label="Top bar" icon={<TopBarIcon />}>
+        <SegmentedControl ariaLabel="Top bar" value={headerStyle} onChange={selectHeaderStyle} options={paneOptions} className="grid-cols-2" />
       </SettingRow>
       <SettingRow label="Reader player bar" icon={<PlayerBarIcon />}>
         <SegmentedControl ariaLabel="Reader player bar" value={playerStyle} onChange={selectPlayerStyle} options={paneOptions} className="grid-cols-2" />

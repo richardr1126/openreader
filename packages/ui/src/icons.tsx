@@ -1106,6 +1106,17 @@ export function PlayerBarIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
+/** A window with a bar along its top. */
+export function TopBarIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <OutlineIcon {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <rect x="5.5" y="6.75" width="13" height="3" rx="1.5" />
+      <path d="M7 13h10M7 15.5h6" />
+    </OutlineIcon>
+  );
+}
+
 /** A book cover with a name label near its bottom. */
 export function CoverNameIcon(props: React.SVGProps<SVGSVGElement>) {
   return (

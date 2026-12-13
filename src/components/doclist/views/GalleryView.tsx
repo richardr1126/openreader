@@ -243,7 +243,7 @@ export function GalleryView({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="flex-1 min-h-0 overflow-y-auto bg-surface-sunken">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-surface-sunken pt-(--library-top)">
         <div className="min-h-full flex items-center justify-center p-3 sm:p-6">
         {activeDoc ? (
           <div className="w-full max-w-[920px] flex flex-col md:flex-row items-center md:items-start justify-center gap-4 md:gap-6">

@@ -56,10 +56,11 @@
 html[data-corners='sharp'] { --corner-scale: 0.6; }
 html[data-corners='round'] { --corner-scale: 1.4; }
 
-/* A reader can dock the app's sidebars, and the reader's player bar, to the
-   window edge instead of floating them. */
+/* A reader can dock the app's sidebars, the top bar and the reader's player
+   bar to the window edge instead of floating them. */
 @custom-variant docked (&:where(html[data-sidebar='docked'] *));
 @custom-variant docked-player (&:where(html[data-player='docked'] *));
+@custom-variant docked-header (&:where(html[data-header='docked'] *));
 /* A reader sets how liquid the glass is: `--liquid` on <html>, from 0 to 1
    (0.5 when unset). Higher is clearer and more liquid: less tint and blur,
    more colour, brighter specular edges. At 0 the app sets `data-glass="off"`

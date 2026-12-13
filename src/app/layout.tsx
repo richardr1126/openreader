@@ -30,6 +30,7 @@ const themeInitScript = `
   const corners = localStorage.getItem('corners');
   if (corners === 'sharp' || corners === 'round') root.setAttribute('data-corners', corners);
   if (localStorage.getItem('sidebar') === 'docked') root.setAttribute('data-sidebar', 'docked');
+  if (localStorage.getItem('header') === 'docked') root.setAttribute('data-header', 'docked');
   if (localStorage.getItem('player') === 'docked') root.setAttribute('data-player', 'docked');
   const glass = localStorage.getItem('glass');
   const glassLevel = glass === 'off' ? 0 : Number(glass || 50);

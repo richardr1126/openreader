@@ -39,9 +39,9 @@ function readTileNames(): TileNames {
 const PANE_STYLES = ['floating', 'docked'] as const;
 /** Whether a pane floats inset from the window or docks to its edge. */
 export type PaneStyle = (typeof PANE_STYLES)[number];
-/** The library and Settings sidebars, and the reader's player bar; each key is
- *  both the local storage key and the `data-*` attribute set on <html>. */
-type DockablePane = 'sidebar' | 'player';
+/** The library and Settings sidebars, the top bar, and the reader's player bar;
+ *  each key is both the local storage key and the `data-*` attribute set on <html>. */
+type DockablePane = 'sidebar' | 'header' | 'player';
 
 function readPaneStyle(pane: DockablePane): PaneStyle {
   const stored = localStorage.getItem(pane) as PaneStyle | null;
@@ -141,6 +141,8 @@ interface ThemeContextType {
   setCorners: (corners: Corners) => void;
   sidebarStyle: PaneStyle;
   setSidebarStyle: (style: PaneStyle) => void;
+  headerStyle: PaneStyle;
+  setHeaderStyle: (style: PaneStyle) => void;
   playerStyle: PaneStyle;
   setPlayerStyle: (style: PaneStyle) => void;
   glass: number;
@@ -176,6 +178,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>('system');
   const [corners, setCornersState] = useState<Corners>('default');
   const [sidebarStyle, setSidebarStyleState] = useState<PaneStyle>('floating');
+  const [headerStyle, setHeaderStyleState] = useState<PaneStyle>('floating');
   const [playerStyle, setPlayerStyleState] = useState<PaneStyle>('floating');
   const [glass, setGlassState] = useState(DEFAULT_GLASS);
   const [tileNames, setTileNamesState] = useState<TileNames>('over');
@@ -204,6 +207,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const initialSidebar = readPaneStyle('sidebar');
     setSidebarStyleState(initialSidebar);
     applyPaneStyle('sidebar', initialSidebar);
+    const initialHeader = readPaneStyle('header');
+    setHeaderStyleState(initialHeader);
+    applyPaneStyle('header', initialHeader);
     const initialPlayer = readPaneStyle('player');
     setPlayerStyleState(initialPlayer);
     applyPaneStyle('player', initialPlayer);
@@ -255,6 +261,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setGlassState(next);
   };
 
+  const handleHeaderStyleChange = (next: PaneStyle) => {
+    applyPaneStyle('header', next);
+    localStorage.setItem('header', next);
+    setHeaderStyleState(next);
+  };
+
   const handlePlayerStyleChange = (next: PaneStyle) => {
     applyPaneStyle('player', next);
     localStorage.setItem('player', next);
@@ -295,7 +307,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, sidebarStyle, setSidebarStyle: handleSidebarStyleChange, playerStyle, setPlayerStyle: handlePlayerStyleChange, glass, setGlass: handleGlassChange, tileNames, setTileNames: handleTileNamesChange }}>
+    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, sidebarStyle, setSidebarStyle: handleSidebarStyleChange, headerStyle, setHeaderStyle: handleHeaderStyleChange, playerStyle, setPlayerStyle: handlePlayerStyleChange, glass, setGlass: handleGlassChange, tileNames, setTileNames: handleTileNamesChange }}>
       {children}
     </ThemeContext.Provider>
   );

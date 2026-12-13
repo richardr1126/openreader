@@ -255,8 +255,8 @@ export function EPUBViewer({ className = '', epubState, onReady, onError }: EPUB
 
   return (
     <div
-      // The book keeps clear of a floating player, and the space under it takes the page's colour.
-      className={`h-full flex flex-col relative z-0 pb-(--reader-player-inset) ${className}`}
+      // The book keeps clear of the top bar and player, and the space under them takes the page's colour.
+      className={`h-full flex flex-col relative z-0 pt-(--header-inset) pb-(--reader-player-inset) ${className}`}
       data-placement-status={placementLifecycle.status}
       ref={containerRef}
       style={{ background: pageColor ?? undefined }}

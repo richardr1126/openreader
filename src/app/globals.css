@@ -242,6 +242,14 @@ html.custom {
   app-region: no-drag;
 }
 
+/* A floating top bar keeps a gap from the window's edges, except in the
+   desktop app, where the native window controls sit at a fixed height in it:
+   there it meets the window's top edge, square, like a docked one. */
+:root {
+  --top-bar-gap: max(0px, calc(0.5rem - env(titlebar-area-height, 0px) * 100));
+  --top-bar-radius: min(calc(14px * var(--corner-scale, 1)), calc(var(--top-bar-gap) * 100));
+}
+
 /* Screens without a top bar (loading and error states) keep a strip to drag
    the window by. It comes first in the document, so the top bars' controls
    still take their clicks. */
