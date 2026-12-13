@@ -25,16 +25,20 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   const pageTwo = page.getByRole('region', { name: 'PDF page 2', exact: true });
   const reader = page.locator('.pdf-viewer');
   const pager = page.getByRole('group', { name: 'Reading position', exact: true });
-  const expectPagerBelowReader = async () => {
+  // The reader runs under the player bar, and pads its end so the last page
+  // scrolls clear of the pager.
+  const expectPageClearOfPager = async () => {
     await expect(pager).toBeVisible();
     await expect.poll(async () => {
       const [readerBox, pagerBox] = await Promise.all([reader.boundingBox(), pager.boundingBox()]);
-      return readerBox && pagerBox ? pagerBox.y - (readerBox.y + readerBox.height) : -Infinity;
+      if (!readerBox || !pagerBox) return -Infinity;
+      const endPadding = await reader.evaluate((element) => parseFloat(getComputedStyle(element).paddingBottom));
+      return endPadding - (readerBox.y + readerBox.height - pagerBox.y);
     }).toBeGreaterThanOrEqual(0);
   };
 
   await expect(pageOne).toBeInViewport();
-  await expectPagerBelowReader();
+  await expectPageClearOfPager();
   await expect(previousPage).toBeDisabled();
   const playbackPosition = page.getByRole('slider', { name: 'Playback position', exact: true });
   const originalPosition = await playbackPosition.inputValue();
@@ -67,7 +71,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   const zoomControls = page.getByLabel('Zoom controls', { exact: true });
   await zoomControls.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await expect(zoomControls).toContainText('110%');
-  await expectPagerBelowReader();
+  await expectPageClearOfPager();
   await zoomControls.getByRole('button', { name: 'Zoom out', exact: true }).click();
   await expect(zoomControls).toContainText('100%');
   await page.keyboard.press('Escape');
@@ -93,7 +97,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   await readerSettings.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(pageOne).toBeInViewport();
   await expect(pageTwo).toBeInViewport();
-  await expectPagerBelowReader();
+  await expectPageClearOfPager();
 
   await openReaderSettings();
   await pageMode.click();
@@ -103,7 +107,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   await readerSettings.getByRole('button', { name: 'Close', exact: true }).click();
 
   await expect(pageOne).toBeInViewport();
-  await expectPagerBelowReader();
+  await expectPageClearOfPager();
   await nextPage.click();
   await expect(page.getByRole('button', { name: '2 / 2', exact: true })).toBeVisible();
   await expect(pageTwo).toBeInViewport();

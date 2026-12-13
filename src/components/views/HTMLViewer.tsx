@@ -327,8 +327,9 @@ export function HTMLViewer({
 
   return (
     <div className={`flex flex-col h-full ${className}`}>
+      {/* The images bar sits below the top bar, so the text under it needs no inset of its own. */}
       {hasHiddenImages && (
-        <div role="group" aria-label="Remote images" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft bg-surface-sunken px-4 py-2 text-xs text-soft">
+        <div role="group" aria-label="Remote images" className="mt-(--header-inset) flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft bg-surface-sunken px-4 py-2 text-xs text-soft">
           <ImageIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
           <p className="m-0 min-w-0 flex-1">
             <span className="font-medium text-foreground">Images hidden.</span>{' '}
@@ -345,7 +346,7 @@ export function HTMLViewer({
           </div>
         </div>
       )}
-      <div ref={scrollRef} tabIndex={0} role="region" aria-label="Document text" className="flex-1 overflow-auto pt-(--header-inset) pb-(--reader-player-inset) scroll-pt-(--header-inset) scroll-pb-(--reader-player-inset)" data-testid="text-reader"
+      <div ref={scrollRef} tabIndex={0} role="region" aria-label="Document text" className={`flex-1 overflow-auto pb-(--reader-player-inset) scroll-pb-(--reader-player-inset) ${hasHiddenImages ? '' : 'pt-(--header-inset) scroll-pt-(--header-inset)'}`} data-testid="text-reader"
         onWheel={() => setFollowingNarration(false)}
         onTouchMove={() => setFollowingNarration(false)}
         onKeyDown={(event) => {
