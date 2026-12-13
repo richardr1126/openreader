@@ -346,7 +346,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
                 .catch(() => { });
             }}
           />
-          {isImageReady ? <div className="absolute inset-0 bg-linear-to-t from-black/35 via-black/0 to-black/15" /> : null}
         </>
       ) : textPreview ? (
         <>
@@ -355,7 +354,7 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
           <div className="relative z-10 h-full w-full flex flex-col">
             <div className="h-full overflow-hidden px-3 pt-3 [mask-image:linear-gradient(#000_55%,transparent_85%)]">
               {isTxtFile ? (
-                <pre className="text-[10px] sm:text-[11px] leading-snug text-foreground whitespace-pre-wrap font-mono">
+                <pre className="text-[10px] sm:text-[11px] leading-snug text-foreground whitespace-pre-wrap wrap-break-word font-sans">
                   {textPreview}
                 </pre>
               ) : (
