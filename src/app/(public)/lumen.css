@@ -96,11 +96,10 @@
 .lu-glass {
   @apply glass-pane glass-rim;
   /* The rim draws the edge, so the pane drops the kit's outline but keeps
-     its liquid lip and glow. */
+     its liquid lip. */
   box-shadow:
     inset 0 1px 0 var(--glass-glint),
     inset 0 -1px 0 var(--liquid-lip),
-    inset 0 0 var(--liquid-glow-size) 0 var(--liquid-glow),
     var(--glass-shadow);
 }
 

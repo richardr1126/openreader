@@ -72,11 +72,8 @@ html {
   --liquid-tint: min(100%, calc(100% - (var(--liquid, 0.5) - 0.5) * 100% * var(--pane-clear, 1)));
   --liquid-blur: calc(30px - 22px * var(--liquid, 0.5));
   --liquid-saturate: calc(1.25 + 0.9 * var(--liquid, 0.5));
-  /* Light caught in the glass: a lip along the bottom edge, and a glow just
-     inside every edge where thick glass bends it. */
+  /* Light caught in the glass: a lip along the bottom edge. */
   --liquid-lip: color-mix(in oklab, white calc(36% * var(--liquid, 0.5)), transparent);
-  --liquid-glow: color-mix(in oklab, white calc(16% * var(--liquid, 0.5)), transparent);
-  --liquid-glow-size: calc(28px * var(--liquid, 0.5));
   /* A pane's outline: soft, so the rim and lip draw the edge rather than a line. */
   --glass-edge: color-mix(in oklab, var(--glass-line) 40%, transparent);
 }
@@ -183,7 +180,6 @@ html {
     inset 0 0 0 1px var(--glass-edge),
     inset 0 1px 0 var(--glass-glint),
     inset 0 -1px 0 var(--liquid-lip),
-    inset 0 0 var(--liquid-glow-size) 0 var(--liquid-glow),
     var(--glass-shadow);
   color: var(--foreground);
 
