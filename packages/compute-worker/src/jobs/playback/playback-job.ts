@@ -1,4 +1,4 @@
-import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS } from '../../infrastructure/config';
+import { DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS, livePlaybackSynthesisFallbackMs } from '../../infrastructure/config';
 import type { TtsPlaybackJobRequest, TtsPlaybackJobResult, TtsPlaybackProgress } from '../../operations/contracts';
 import type { JobExecution } from '../../operations/types';
 import {
@@ -377,7 +377,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           getCurrentCacheEpoch: readCurrentCacheEpoch,
           synthesisTimeoutMs: generation?.ttsUpstreamTimeoutMs ?? (forceDocumentExtent
             ? Math.max(input.ttsPlaybackSegmentTimeoutMs, DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS)
-            : Math.max(input.ttsPlaybackSegmentTimeoutMs, 1_000)),
+            : livePlaybackSynthesisFallbackMs(input.ttsPlaybackSegmentTimeoutMs)),
           generationSettings: generation,
           whisperTimeoutMs: input.whisperTimeoutMs,
           signal: generationSignal,

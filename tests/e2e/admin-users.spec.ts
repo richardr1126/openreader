@@ -101,18 +101,21 @@ test('admin approves a pending user and inspects the user directory', async ({ b
   await expect(catalogSave).toBeEnabled();
   await catalogSwitch.click();
   await expect(catalogSave).toBeDisabled();
-  // A saved setting resets to its seeded value from its own row. The setting is
+  // A saved setting resets to the worker value from its own row. The setting is
   // instance-wide and every test shares one server, so only one run changes it.
   if (testInfo.project.name === 'chromium' && testInfo.repeatEachIndex === 0) {
     await page.getByRole('button', { name: 'Providers', exact: true }).first().click();
+    await page.getByText('Advanced', { exact: true }).click();
     const retries = page.getByRole('spinbutton', { name: 'Retry attempts', exact: true });
+    await expect(retries).toHaveValue(/^\d+$/);
     const seededRetries = await retries.inputValue();
     await retries.fill(String(Number(seededRetries) + 1));
     await page.getByRole('button', { name: /^Save \(1\)$/ }).click();
     await expect(page.getByRole('status').filter({ hasText: /^Generation settings saved$/ })).toBeVisible();
-    await page.locator('div.justify-between').filter({ has: retries }).getByRole('button', { name: 'Reset', exact: true }).click();
-    await expect(page.getByText('Reset to env default')).toBeVisible();
-    await expect(retries).toHaveValue(seededRetries);
+    const resetRetries = page.locator('div.justify-between').filter({ has: retries }).getByRole('button', { name: 'Reset', exact: true });
+    await resetRetries.click();
+    await expect(page.getByText('Worker override cleared')).toBeVisible();
+    await expect(resetRetries).toHaveCount(0);
 
     // The compute policy is one object-valued setting; a save must clear its edit.
     await page.getByRole('button', { name: 'Limits', exact: true }).first().click();

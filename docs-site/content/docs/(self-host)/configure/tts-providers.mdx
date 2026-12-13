@@ -112,7 +112,7 @@ These tune how the worker calls providers. The defaults suit most installs.
 | **Audio cache size** | `ttsCacheMaxSizeBytes` | 256 MB | The worker's in-memory cache of recently generated audio. |
 | **Audio cache TTL** | `ttsCacheTtlMs` | 30 minutes | How long audio stays in that cache. |
 
-The cache is in memory and only affects speed. Generated document audio is kept in object storage either way. The worker loads saved generation settings on its next policy refresh. **Worker jobs** below the cache controls sets alignment and PDF timeouts, PDF attempts and the stale-operation age.
+Open **Advanced** to see synthesis, audio cache, and worker job values reported by the connected worker. The cache is in memory and only affects speed; generated document audio stays in object storage. Saved changes apply after a successful policy refresh. Use **Refresh values** to check progress. If the worker cannot report its settings, the app won't substitute a guessed value.
 
 ## Self-hosted provider addresses
 

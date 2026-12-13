@@ -187,6 +187,10 @@ export class ComputeWorkerClient {
     return this.requestJson('GET', `/v1/models/${model}`);
   }
 
+  getWorkerSettings(): Promise<unknown> {
+    return this.requestJson('GET', '/v1/worker-settings', undefined, { signal: AbortSignal.timeout(5_000) });
+  }
+
   createModelDownloadOperation(model: DownloadableModel): Promise<ComputeOperation> {
     return this.requestJson('POST', `/v1/models/${model}/download`);
   }

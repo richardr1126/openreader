@@ -27,6 +27,10 @@ describe('compute worker API routes', () => {
   let runtime: Awaited<ReturnType<typeof createComputeWorkerApp>>;
 
   beforeEach(async () => {
+    vi.stubEnv('COMPUTE_PDF_JOB_ATTEMPTS', '3');
+    vi.stubEnv('COMPUTE_PDF_TIMEOUT_MS', '300000');
+    vi.stubEnv('COMPUTE_WHISPER_TIMEOUT_MS', '30000');
+    vi.stubEnv('COMPUTE_TTS_PLAYBACK_SEGMENT_TIMEOUT_MS', '30000');
     fake = new FakeControlPlane();
     runtime = await createComputeWorkerApp({
       workerToken: 'test-token',
@@ -46,6 +50,25 @@ describe('compute worker API routes', () => {
 
     const protectedRoute = await runtime.app.inject({ method: 'GET', url: '/v1/operations/op-1' });
     expect(protectedRoute.statusCode).toBe(401);
+  });
+
+  test('reports resolved numeric worker settings only to bearer-authenticated callers', async () => {
+    expect((await runtime.app.inject('/v1/worker-settings')).statusCode).toBe(401);
+    const reply = await runtime.app.inject({ url: '/v1/worker-settings', headers: AUTH });
+    expect(reply.statusCode).toBe(200);
+    expect(reply.headers['cache-control']).toBe('no-store');
+    expect(reply.json()).toEqual({
+      overrides: {},
+      values: {
+        ttsUpstreamTimeoutMs: 30_000,
+        ttsUpstreamMaxRetries: 2,
+        ttsCacheMaxSizeBytes: 256 * 1024 * 1024,
+        ttsCacheTtlMs: 1_800_000,
+        computeWhisperTimeoutMs: 30_000,
+        computePdfTimeoutMs: 300_000,
+        computeOpStaleMs: 1_800_000,
+      },
+    });
   });
 
   test('allows public playback audio route through bearer auth but requires a signed playback token', async () => {
