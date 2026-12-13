@@ -3,9 +3,9 @@
  *  Import it after `@import 'tailwindcss'` and add
  *  `@source '<path to>/packages/ui/src'` so Tailwind sees the kit's classes.
  *
- *  Look: light through glass, as on the landing page. Floating surfaces
- *  are frosted panes mixed from the active theme over a soft aurora;
- *  controls are lighter tinted fills. Motion eases out like the landing
+ *  Look: quiet solid surfaces in the app; frosted glass only for what
+ *  floats over the page (menus, toasts, dialogs, the player and other
+ *  bars), with no colour of its own. Controls are lighter tinted fills. Motion eases out like the landing
  *  page and presses settle on a gentle spring. Everything stops for
  *  reduced motion and turns solid for reduced transparency.
  * =================================================================== */
@@ -147,9 +147,7 @@ html[data-corners='round'] { --corner-scale: 1.4; }
 /* A floating frosted pane: menus, popovers, dialogs, drawers, cards that
    float over content. Its far corner picks up a little of the accent. */
 @utility glass-pane {
-  background:
-    radial-gradient(120% 90% at 100% 100%, color-mix(in oklab, var(--accent) 7%, transparent), transparent 60%),
-    linear-gradient(150deg, var(--glass-hi), var(--glass-lo));
+  background: linear-gradient(150deg, var(--glass-hi), var(--glass-lo));
   -webkit-backdrop-filter: blur(22px) saturate(1.7);
   backdrop-filter: blur(22px) saturate(1.7);
   box-shadow:
@@ -185,8 +183,8 @@ html[data-corners='round'] { --corner-scale: 1.4; }
   }
 }
 
-/* A specular rim for a pane: bright where light meets the top-left edge,
-   tinted with the accent at the far corner. It draws on ::before, so the
+/* A specular rim for a pane: a faint highlight where light meets the
+   top-left edge. It draws on ::before, so the
    element must be positioned; it sets relative unless page CSS says otherwise. */
 @utility glass-rim {
   position: relative;
@@ -201,9 +199,7 @@ html[data-corners='round'] { --corner-scale: 1.4; }
     background: linear-gradient(
       150deg,
       color-mix(in oklab, var(--glass-rim) 55%, transparent),
-      transparent 30%,
-      transparent 70%,
-      color-mix(in oklab, var(--accent) 16%, transparent)
+      transparent 30%
     );
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
