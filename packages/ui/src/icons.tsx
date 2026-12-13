@@ -1074,3 +1074,55 @@ export function ReturnIcon(props: React.SVGProps<SVGSVGElement>) {
     </OutlineIcon>
   );
 }
+
+/** A rounded corner with its radius marked, for corner style choices. */
+export function CornerIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <OutlineIcon {...props}>
+      <path d="M4 20V12a8 8 0 0 1 8-8h8" />
+      <path d="M12 12h.01M4 4h.01M8 4h.01M4 8h.01" />
+    </OutlineIcon>
+  );
+}
+
+/** A window with a sidebar down its left side. */
+export function SidebarIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <OutlineIcon {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <path d="M9 4.5v15M5.5 8h1.5M5.5 11h1.5" />
+    </OutlineIcon>
+  );
+}
+
+/** A window with a playback bar along its bottom. */
+export function PlayerBarIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <OutlineIcon {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <path d="M3 15h18M7 17.25h5" />
+      <path d="M15.5 16.5v1.5l1.25-.75z" />
+    </OutlineIcon>
+  );
+}
+
+/** A cover with its name on a label near the bottom. */
+export function CoverNameIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <OutlineIcon {...props}>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <rect x="7.5" y="15" width="9" height="3" rx="1" />
+    </OutlineIcon>
+  );
+}
+
+/** Two overlapping panes, the front one frosted, for glass effects. */
+export function GlassIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <OutlineIcon {...props}>
+      <rect x="3" y="3" width="12" height="12" rx="2" />
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M12 18l3-3M15 18l3-3M12 15l1-1" />
+    </OutlineIcon>
+  );
+}

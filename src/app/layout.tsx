@@ -31,6 +31,7 @@ const themeInitScript = `
   if (corners === 'sharp' || corners === 'round') root.setAttribute('data-corners', corners);
   if (localStorage.getItem('sidebar') === 'docked') root.setAttribute('data-sidebar', 'docked');
   if (localStorage.getItem('player') === 'docked') root.setAttribute('data-player', 'docked');
+  if (localStorage.getItem('glass') === 'off') root.setAttribute('data-glass', 'off');
 })();
 `;
 

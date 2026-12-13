@@ -60,6 +60,8 @@ html[data-corners='round'] { --corner-scale: 1.4; }
    window edge instead of floating them. */
 @custom-variant docked (&:where(html[data-sidebar='docked'] *));
 @custom-variant docked-player (&:where(html[data-player='docked'] *));
+/* A reader can also turn glass off (`data-glass="off"`); the glass utilities
+   below then draw solid surfaces. The public pages keep their glass. */
 
 @theme {
   --breakpoint-xs: 410px;
@@ -161,6 +163,14 @@ html[data-corners='round'] { --corner-scale: 1.4; }
     var(--glass-shadow);
   color: var(--foreground);
 
+  /* Glass turned off: a solid pane that still lifts off the page. */
+  &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
+    background: var(--surface-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: inset 0 0 0 1px var(--line), var(--elev-3);
+  }
+
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     background: var(--surface-solid);
   }
@@ -177,6 +187,13 @@ html[data-corners='round'] { --corner-scale: 1.4; }
   -webkit-backdrop-filter: blur(18px) saturate(1.6);
   backdrop-filter: blur(18px) saturate(1.6);
   box-shadow: inset 0 1px 0 var(--glass-glint);
+
+  &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
+    background: var(--surface-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     background: var(--surface-solid);
@@ -210,6 +227,10 @@ html[data-corners='round'] { --corner-scale: 1.4; }
     -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   }
+
+  &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *))::before {
+    content: none;
+  }
 }
 
 /* A tinted control or card that sits on glass. No blur: controls are many,
@@ -217,6 +238,11 @@ html[data-corners='round'] { --corner-scale: 1.4; }
 @utility glass-fill {
   background: var(--glass-hi);
   box-shadow: inset 0 0 0 1px var(--glass-line), inset 0 1px 0 var(--glass-glint);
+
+  &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
+    background: var(--surface-solid);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+  }
 
   @media (prefers-reduced-transparency: reduce) {
     background: var(--surface-solid);

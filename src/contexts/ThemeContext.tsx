@@ -48,6 +48,19 @@ function readPaneStyle(pane: DockablePane): PaneStyle {
   return stored && PANE_STYLES.includes(stored) ? stored : 'floating';
 }
 
+const GLASS_STORAGE_KEY = 'glass';
+/** Whether floating panes are frosted glass or solid. */
+export type Glass = 'on' | 'off';
+
+function readGlass(): Glass {
+  return localStorage.getItem(GLASS_STORAGE_KEY) === 'off' ? 'off' : 'on';
+}
+
+function applyGlass(glass: Glass): void {
+  if (glass === 'on') document.documentElement.removeAttribute('data-glass');
+  else document.documentElement.setAttribute('data-glass', 'off');
+}
+
 /** Docks a pane through an attribute on <html>, so the pre-paint script can set it too. */
 function applyPaneStyle(pane: DockablePane, style: PaneStyle): void {
   if (style === 'floating') document.documentElement.removeAttribute(`data-${pane}`);
@@ -122,6 +135,8 @@ interface ThemeContextType {
   setSidebarStyle: (style: PaneStyle) => void;
   playerStyle: PaneStyle;
   setPlayerStyle: (style: PaneStyle) => void;
+  glass: Glass;
+  setGlass: (glass: Glass) => void;
   tileNames: TileNames;
   setTileNames: (tileNames: TileNames) => void;
 }
@@ -154,6 +169,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [corners, setCornersState] = useState<Corners>('default');
   const [sidebarStyle, setSidebarStyleState] = useState<PaneStyle>('floating');
   const [playerStyle, setPlayerStyleState] = useState<PaneStyle>('floating');
+  const [glass, setGlassState] = useState<Glass>('on');
   const [tileNames, setTileNamesState] = useState<TileNames>('over');
   const [mounted, setMounted] = useState(false);
 
@@ -183,6 +199,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const initialPlayer = readPaneStyle('player');
     setPlayerStyleState(initialPlayer);
     applyPaneStyle('player', initialPlayer);
+    const initialGlass = readGlass();
+    setGlassState(initialGlass);
+    applyGlass(initialGlass);
     setTileNamesState(readTileNames());
     setMounted(true);
   }, []);
@@ -220,6 +239,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyPaneStyle('sidebar', next);
     localStorage.setItem('sidebar', next);
     setSidebarStyleState(next);
+  };
+
+  const handleGlassChange = (next: Glass) => {
+    applyGlass(next);
+    localStorage.setItem(GLASS_STORAGE_KEY, next);
+    setGlassState(next);
   };
 
   const handlePlayerStyleChange = (next: PaneStyle) => {
@@ -262,7 +287,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, sidebarStyle, setSidebarStyle: handleSidebarStyleChange, playerStyle, setPlayerStyle: handlePlayerStyleChange, tileNames, setTileNames: handleTileNamesChange }}>
+    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, sidebarStyle, setSidebarStyle: handleSidebarStyleChange, playerStyle, setPlayerStyle: handlePlayerStyleChange, glass, setGlass: handleGlassChange, tileNames, setTileNames: handleTileNamesChange }}>
       {children}
     </ThemeContext.Provider>
   );

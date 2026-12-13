@@ -151,10 +151,12 @@ compile-time `satisfies` check.
   Corners come only from the kit's radius tokens, each a base size times
   `--corner-scale`. The sidebars are `rounded-lg`, a step under other
   floating panes (`floatingPane`, `rounded-xl`), and banners `rounded-md`.
-  Customize → Interface holds per-device look choices, saved in local storage
+  Customize → Interface holds per-device look choices, each row with its own icon, saved in local storage
   like the theme and previewed live under the same Save/Discard bar:
   - Corners (Sharp, Default, Round) sets `data-corners` on `<html>`; `.lumen`
     pins the scale to 1.
+  - Floating panels (Glass, Solid) sets `data-glass="off"` for Solid, which
+    turns the kit's glass utilities into solid surfaces; `.lumen` keeps glass.
   - Library and Settings sidebar (Floating, Docked) sets `data-sidebar="docked"`
     on `<html>`, which the kit's `docked:` variant reads to put those sidebars
     flush against the window edge.
