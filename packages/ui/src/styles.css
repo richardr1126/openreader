@@ -181,8 +181,9 @@ html[data-corners='round'] { --corner-scale: 1.4; }
   }
 }
 
-/* A denser tint for panes that hold long text (modals), so colour and shape
-   still show through but the page's own text never reads behind theirs. */
+/* A denser tint for panes and bars that hold text over a page (modals, the
+   player bar), so colour and shape still show through but the page's own text
+   never reads behind theirs. */
 @utility glass-dense {
   --pane-hi: color-mix(in oklab, var(--base) 82%, transparent);
   --pane-lo: color-mix(in oklab, var(--base) 68%, transparent);
@@ -190,7 +191,7 @@ html[data-corners='round'] { --corner-scale: 1.4; }
 
 /* A bar that content scrolls under: headers, toolbars, the player. */
 @utility glass-bar {
-  background: linear-gradient(180deg, var(--glass-hi), var(--glass-lo));
+  background: linear-gradient(180deg, var(--pane-hi, var(--glass-hi)), var(--pane-lo, var(--glass-lo)));
   -webkit-backdrop-filter: blur(18px) saturate(1.6);
   backdrop-filter: blur(18px) saturate(1.6);
   box-shadow: inset 0 1px 0 var(--glass-glint);
