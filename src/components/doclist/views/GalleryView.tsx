@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import type { DocumentListDocument } from '@/types/documents';
-import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import { DocumentPreview } from '@/components/doclist/DocumentPreview';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 import { ButtonLink } from '@/components/ButtonLink';
@@ -36,12 +35,6 @@ function formatProgress(doc: DocumentListDocument): string {
   if (!doc.readingProgress) return 'Not started';
   const percent = readingPercent(doc);
   return percent === null ? 'In progress' : `${percent}%`;
-}
-
-function KindIcon({ doc, className }: { doc: DocumentListDocument; className?: string }) {
-  if (doc.type === 'pdf') return <PDFIcon className={className ?? 'w-4 h-4 text-danger'} />;
-  if (doc.type === 'epub') return <EPUBIcon className={className ?? 'w-4 h-4 text-accent'} />;
-  return <FileIcon className={className ?? 'w-4 h-4 text-soft'} />;
 }
 
 function GalleryThumb({
@@ -113,15 +106,16 @@ function GalleryThumb({
       aria-current={active ? 'true' : undefined}
       aria-selected={isSelected}
       className={
-        'group relative w-[98px] sm:w-[110px] shrink-0 cursor-pointer rounded-lg overflow-hidden border bg-surface snap-start transition duration-base ease-standard ' +
+        'group relative w-[98px] sm:w-[110px] shrink-0 cursor-pointer overflow-hidden rounded-sm bg-surface snap-start ' +
+        'shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,box-shadow,opacity] duration-base ease-standard ' +
         // iOS: suppress the long-press link preview/callout and selection magnifier so the
         // long-press is handed to the touch DnD backend instead of the native preview.
         'select-none [-webkit-touch-callout:none] ' +
         (active
-          ? 'border-accent-line shadow-elev-2 -translate-y-px'
-          : 'border-line hover:border-accent-line hover:-translate-y-px hover:shadow-elev-2') +
-        (isSelected ? ' ring-2 ring-accent' : '') +
-        (isOver && canDrop ? ' border-accent-line' : '') +
+          ? '-translate-y-0.5 shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] '
+          : 'hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] ') +
+        // Outlines, since the card's own shadow would hide a ring.
+        (isSelected ? 'outline-2 outline-accent' : active || (isOver && canDrop) ? 'outline-2 outline-accent-line' : '') +
         (isDragging ? ' opacity-50' : '')
       }
       title={doc.name}
@@ -137,23 +131,12 @@ function GalleryThumb({
         overCover
         className="absolute left-1.5 top-1.5 z-10"
       />
-      <div
-        className={
-          'px-2 py-1.5 flex items-center gap-1.5 border-t transition-colors duration-base ' +
-          (active ? 'bg-surface-sunken border-accent-line' : 'bg-surface border-line')
-        }
-      >
-        <KindIcon
-          doc={doc}
-          className={
-            'w-3 h-3 shrink-0 transition-colors duration-base ' +
-            (active ? 'text-accent' : 'text-soft')
-          }
-        />
+      {/* The name floats over the cover as glass, as on the grid's tiles. */}
+      <div className="glass-pane absolute! inset-x-1 bottom-1 z-10 rounded-sm px-1.5 py-1">
         <span
           className={
-            'truncate text-[10px] leading-none transition-colors duration-base ' +
-            (active ? 'text-accent font-medium' : 'text-foreground')
+            'block truncate text-[10px] leading-tight ' +
+            (active || isSelected ? 'font-semibold text-foreground' : 'text-foreground')
           }
         >
           {doc.name}
