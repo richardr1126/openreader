@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRef } from 'react';
 import { useDrag, useDrop, type DragSourceMonitor } from 'react-dnd';
+import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import type { DocumentListDocument, IconSize } from '@/types/documents';
 import { DocumentPreview } from '@/components/doclist/DocumentPreview';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
@@ -36,6 +37,20 @@ const BOTTOM_PADDING_CLASSES: Record<IconSize, string> = {
 };
 
 const LINK_PADDING_CLASS = 'px-[2px] py-[2px]';
+
+const GAP_CLASSES: Record<IconSize, string> = {
+  sm: 'gap-1',
+  md: 'gap-1.5',
+  lg: 'gap-2',
+  xl: 'gap-2',
+};
+
+const FILE_ICON_CLASSES: Record<IconSize, string> = {
+  sm: 'w-3 h-3',
+  md: 'w-3.5 h-3.5',
+  lg: 'w-3.5 h-3.5',
+  xl: 'w-4 h-4',
+};
 
 const MENU_BTN_CLASSES: Record<IconSize, string> = {
   sm: 'ml-0.5 h-[18px] w-[18px] rounded-sm',
@@ -142,14 +157,14 @@ export function DocumentTile({
       data-drop-target={isDropTarget ? 'true' : 'false'}
       aria-selected={isSelected}
       className={
-        'group relative overflow-hidden rounded-md bg-surface ' +
-        'shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,box-shadow,opacity] duration-base ease-standard ' +
-        'hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] ' +
+        'group relative flex flex-col rounded-md overflow-hidden border transition duration-base ease-standard ' +
         // iOS: suppress the long-press link preview/callout and selection magnifier so the
         // long-press is handed to the touch DnD backend instead of the native preview.
         'select-none [-webkit-touch-callout:none] ' +
-        // An outline, since the card's own shadow would hide a ring.
-        (isSelected ? 'outline-2 outline-accent' : isDropTarget ? 'outline-2 outline-accent-line' : '') +
+        (isSelected
+          ? 'border-accent-line bg-surface-sunken'
+          : 'border-line bg-surface hover:bg-accent-wash hover:border-accent-line') +
+        (isDropTarget ? ' ring-1 ring-accent-line' : '') +
         (isDragging ? ' opacity-50' : '')
       }
     >
@@ -161,10 +176,9 @@ export function DocumentTile({
         aria-label={`Open ${doc.name}`}
         onClick={handleClick}
       >
-        <div className="transition-transform duration-slow ease-standard group-hover:scale-[1.03] motion-reduce:group-hover:scale-100">
-          <DocumentPreview doc={doc} />
-        </div>
+        <DocumentPreview doc={doc} />
       </Link>
+      <ReadingProgressBar doc={doc} />
       <SelectCheck
         checked={isSelected}
         selectionActive={selection.selectionSize > 0}
@@ -173,28 +187,36 @@ export function DocumentTile({
         overCover
         className="absolute left-2 top-2 z-10"
       />
-      <span className="glass-pane pointer-events-none absolute right-2 top-2 z-10 rounded-sm px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-0 -translate-y-1 transition duration-base ease-standard group-hover:opacity-100 group-hover:translate-y-0 group-has-focus-visible:opacity-100 group-has-focus-visible:translate-y-0">
+      <span className="pointer-events-none absolute right-2 top-2 z-10 rounded-sm border border-line bg-surface-solid px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-0 -translate-y-1 transition duration-base ease-standard group-hover:opacity-100 group-hover:translate-y-0 group-has-focus-visible:opacity-100 group-has-focus-visible:translate-y-0">
         {formatDocumentSize(doc.size)}
       </span>
-      {/* The name and actions float over the cover as glass. */}
-      <div className={`glass-pane absolute! inset-x-1.5 bottom-1.5 z-10 flex items-center overflow-hidden rounded-sm ${BOTTOM_PADDING_CLASSES[iconSize]}`}>
+      <div className={`relative flex items-center w-full ${BOTTOM_PADDING_CLASSES[iconSize]}`}>
         <Link
           href={href}
           prefetch={false}
           draggable={false}
-          className={`flex items-center flex-1 min-w-0 rounded-sm ${LINK_PADDING_CLASS}`}
+          className={`flex items-center flex-1 min-w-0 rounded-sm ${LINK_PADDING_CLASS} ${GAP_CLASSES[iconSize]}`}
           onClick={handleClick}
         >
+          <span className="shrink-0 flex items-center">
+            {doc.type === 'pdf' ? (
+              <PDFIcon className={`${FILE_ICON_CLASSES[iconSize]} text-danger`} />
+            ) : doc.type === 'epub' ? (
+              <EPUBIcon className={`${FILE_ICON_CLASSES[iconSize]} text-accent`} />
+            ) : (
+              <FileIcon className={`${FILE_ICON_CLASSES[iconSize]} text-soft`} />
+            )}
+          </span>
           <span
             className={
               'leading-tight font-medium truncate flex-1 min-w-0 ' +
               // One line, cut off like the gallery. With a mouse the actions button floats over the end, so the name has the
-              // bar's full width and only fades out under the button while it shows.
+              // row's full width and only fades out under the button while it shows.
               'transition-[mask-position] duration-base [mask-image:linear-gradient(to_left,transparent_1.5rem,#000_2.75rem)] [mask-size:calc(100%+2.75rem)_100%] [mask-position:right_-2.75rem_top_0] [mask-repeat:no-repeat] ' +
               'group-hover:[mask-position:right_0_top_0] group-has-focus-visible:[mask-position:right_0_top_0] group-has-data-[popup-open]:[mask-position:right_0_top_0] [@media(hover:none)]:[mask-image:none] ' +
               NAME_SIZE_CLASSES[iconSize] +
               ' ' +
-              (isSelected ? 'font-semibold text-foreground' : 'text-foreground')
+              (isSelected ? 'text-accent' : 'text-foreground group-hover:text-accent')
             }
           >
             {doc.name}
@@ -208,9 +230,6 @@ export function DocumentTile({
           className={`${MENU_BTN_CLASSES[iconSize]} opacity-0 transition-opacity duration-base group-hover:opacity-100 group-has-focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:hover)]:absolute [@media(hover:hover)]:right-1 [@media(hover:hover)]:top-1/2 [@media(hover:hover)]:-translate-y-1/2 [@media(hover:none)]:opacity-100`}
           iconClassName={MENU_ICON_CLASSES[iconSize]}
         />
-        <div className="absolute inset-x-0 bottom-0">
-          <ReadingProgressBar doc={doc} />
-        </div>
       </div>
     </div>
   );
