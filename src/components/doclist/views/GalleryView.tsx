@@ -134,6 +134,7 @@ function GalleryThumb({
         selectionActive={selection.selectionSize > 0}
         label={`Select ${doc.name}`}
         onToggle={() => selection.toggle(doc)}
+        overCover
         className="absolute left-1.5 top-1.5 z-10"
       />
       <div

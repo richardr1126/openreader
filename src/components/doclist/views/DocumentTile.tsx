@@ -6,6 +6,7 @@ import { useDrag, useDrop, type DragSourceMonitor } from 'react-dnd';
 import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import type { DocumentListDocument, IconSize } from '@/types/documents';
 import { DocumentPreview } from '@/components/doclist/DocumentPreview';
+import { formatDocumentSize } from '@/components/doclist/formatSize';
 import { DocumentActionsMenu } from '../DocumentActionsMenu';
 import { ReadingProgressBar } from '../ReadingProgressBar';
 import type { DocumentActions } from '../document-actions';
@@ -156,14 +157,14 @@ export function DocumentTile({
       data-drop-target={isDropTarget ? 'true' : 'false'}
       aria-selected={isSelected}
       className={
-        'group relative flex flex-col rounded-md overflow-hidden border transition duration-base ease-standard ' +
+        'group relative flex flex-col rounded-md glass-fill ' +
+        'transition-[translate,box-shadow,opacity] duration-base ease-standard ' +
+        'hover:-translate-y-0.5 hover:shadow-[inset_0_0_0_1px_var(--glass-line),inset_0_1px_0_var(--glass-glint),var(--glass-shadow)] ' +
         // iOS: suppress the long-press link preview/callout and selection magnifier so the
         // long-press is handed to the touch DnD backend instead of the native preview.
         'select-none [-webkit-touch-callout:none] ' +
-        (isSelected
-          ? 'border-accent-line bg-surface-sunken'
-          : 'border-line bg-surface hover:bg-accent-wash hover:border-accent-line') +
-        (isDropTarget ? ' ring-1 ring-accent-line' : '') +
+        // An outline, since the glass fill's own shadow would hide a ring.
+        (isSelected ? 'outline-2 outline-accent' : isDropTarget ? 'outline-2 outline-accent-line' : '') +
         (isDragging ? ' opacity-50' : '')
       }
     >
@@ -171,11 +172,16 @@ export function DocumentTile({
         href={href}
         prefetch={false}
         draggable={false}
-        className="block"
+        className="relative block overflow-hidden rounded-t-md"
         aria-label={`Open ${doc.name}`}
         onClick={handleClick}
       >
-        <DocumentPreview doc={doc} />
+        <div className="transition-transform duration-slow ease-standard group-hover:scale-[1.03] motion-reduce:group-hover:scale-100">
+          <DocumentPreview doc={doc} />
+        </div>
+        <span className="glass-pane pointer-events-none absolute bottom-1.5 right-1.5 rounded-sm px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-0 translate-y-1 transition duration-base ease-standard group-hover:opacity-100 group-hover:translate-y-0 group-has-focus-visible:opacity-100 group-has-focus-visible:translate-y-0">
+          {formatDocumentSize(doc.size)}
+        </span>
       </Link>
       <ReadingProgressBar doc={doc} />
       <SelectCheck
@@ -183,6 +189,7 @@ export function DocumentTile({
         selectionActive={selection.selectionSize > 0}
         label={`Select ${doc.name}`}
         onToggle={() => selection.toggle(doc)}
+        overCover
         className="absolute left-2 top-2 z-10"
       />
       <div className={`flex items-center w-full ${BOTTOM_PADDING_CLASSES[iconSize]}`}>
@@ -207,7 +214,7 @@ export function DocumentTile({
               'leading-none font-medium truncate flex-1 min-w-0 ' +
               NAME_SIZE_CLASSES[iconSize] +
               ' ' +
-              (isSelected ? 'text-accent' : 'text-foreground group-hover:text-accent')
+              (isSelected ? 'text-accent' : 'text-foreground')
             }
           >
             {doc.name}

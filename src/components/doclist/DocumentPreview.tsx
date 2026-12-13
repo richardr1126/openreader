@@ -14,7 +14,6 @@ import {
   primeDocumentPreviewCache,
   setInMemoryDocumentPreviewUrl,
 } from '@/lib/client/cache/previews';
-import { formatDocumentSize } from './formatSize';
 import { queryKeys } from '@/lib/client/query-keys';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -66,12 +65,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
   const isHTML = doc.type === 'html';
   const lowerName = doc.name.toLowerCase();
   const isTxtFile = isHTML && lowerName.endsWith('.txt');
-  const isMarkdownFile =
-    isHTML &&
-    (lowerName.endsWith('.md') ||
-      lowerName.endsWith('.markdown') ||
-      lowerName.endsWith('.mdown') ||
-      lowerName.endsWith('.mkd'));
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
@@ -110,7 +103,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
   // The image that finished decoding; a new source is not ready until it loads.
   const [loadedImage, setLoadedImage] = useState<string | null>(null);
   const isImageReady = Boolean(imagePreview) && loadedImage === imagePreview;
-  const [isGenerating, setIsGenerating] = useState(false);
 
   if (previewState.key !== previewKey) {
     const cached = queryClient.getQueryData<CachedPreview>(previewQueryKey);
@@ -119,7 +111,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
       imagePreview: cached?.imagePreview ?? getInMemoryDocumentPreviewUrl(previewKey),
       textPreview: cached?.textPreview ?? textPreviewCacheGet(previewKey) ?? null,
     });
-    setIsGenerating(false);
   }
 
   useEffect(() => {
@@ -207,8 +198,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
     };
 
     const run = async () => {
-      setIsGenerating(true);
-      let keepGeneratingForEvents = false;
       try {
         if (doc.type === 'pdf' || doc.type === 'epub') {
           // Warm-cache fast path only — never fetches, so a cold preview in
@@ -240,19 +229,15 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
             if (cancelled) return;
             closePreviewEvents?.();
             closePreviewEvents = null;
-            let reconnected = false;
             try {
               const refreshed = await getDocumentPreviewStatus(doc.id, { signal: controller.signal });
               if (cancelled) return;
               if (refreshed.kind === 'ready') await applyReadyPreview(refreshed);
               else if (canReconnect && refreshed.status !== 'failed' && refreshed.opId) {
                 watchPreview(refreshed.opId, false);
-                reconnected = true;
               }
             } catch {
               // Fall back to the file icon.
-            } finally {
-              if (!cancelled && !reconnected) setIsGenerating(false);
             }
           };
 
@@ -263,7 +248,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
                 if (snapshot.status === 'failed') {
                   closePreviewEvents?.();
                   closePreviewEvents = null;
-                  setIsGenerating(false);
                 } else if (snapshot.status === 'ready') {
                   void finishPreview(false);
                 }
@@ -272,7 +256,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
             });
           };
           watchPreview(status.opId, true);
-          keepGeneratingForEvents = true;
           return;
         }
 
@@ -290,10 +273,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
         }
       } catch {
         // fall back to icon
-      } finally {
-        if (!cancelled && !keepGeneratingForEvents) {
-          setIsGenerating(false);
-        }
       }
     };
 
@@ -326,22 +305,10 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
 
   const Icon = isPDF ? PDFIcon : isEPUB ? EPUBIcon : FileIcon;
 
-  const typeLabel = isPDF
-    ? 'PDF'
-    : isEPUB
-      ? 'EPUB'
-      : isHTML
-        ? isTxtFile
-          ? 'TXT'
-          : isMarkdownFile
-            ? 'MD'
-            : 'TEXT'
-        : 'FILE';
-
   return (
     <div
       ref={containerRef}
-      className="relative w-full aspect-3/4 overflow-hidden rounded-t-md bg-surface"
+      className="relative w-full aspect-3/4 overflow-hidden bg-surface"
     >
       {imagePreview ? (
         <>
@@ -349,9 +316,6 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
           {!isImageReady ? (
             <div className="relative z-10 flex flex-col items-center justify-center h-full gap-2 px-2 text-white">
               <Icon className="w-10 h-10 sm:w-12 sm:h-12 drop-shadow-md" />
-              <span className="text-[10px] sm:text-[11px] tracking-wide uppercase font-semibold opacity-90">
-                {typeLabel}
-              </span>
             </div>
           ) : null}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -448,18 +412,10 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
           <div className={`absolute inset-0 bg-linear-to-br ${gradientClass}`} />
           <div className="relative z-10 flex flex-col items-center justify-center h-full gap-2 px-2 text-white">
             <Icon className="w-10 h-10 sm:w-12 sm:h-12 drop-shadow-md" />
-            <span className="text-[10px] sm:text-[11px] tracking-wide uppercase font-semibold opacity-90">
-              {typeLabel}
-            </span>
           </div>
         </>
       )}
 
-      <div className="absolute left-1 bottom-1 z-20 rounded bg-black/45 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-white/90">
-        {isGenerating
-          ? '…'
-          : `${typeLabel} • ${formatDocumentSize(doc.size)}`}
-      </div>
     </div>
   );
 }
