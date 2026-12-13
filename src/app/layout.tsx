@@ -29,6 +29,7 @@ const themeInitScript = `
   root.style.colorScheme = lightThemes.has(effective) ? 'light' : 'dark';
   const corners = localStorage.getItem('corners');
   if (corners === 'sharp' || corners === 'round') root.setAttribute('data-corners', corners);
+  if (localStorage.getItem('sidebar') === 'docked') root.setAttribute('data-sidebar', 'docked');
 })();
 `;
 

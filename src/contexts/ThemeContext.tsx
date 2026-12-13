@@ -36,6 +36,22 @@ function readTileNames(): TileNames {
   return stored && TILE_NAMES.includes(stored) ? stored : 'over';
 }
 
+const SIDEBAR_STYLES = ['floating', 'docked'] as const;
+/** Whether the library and settings sidebars float inset from the window or dock to its edge. */
+export type SidebarStyle = (typeof SIDEBAR_STYLES)[number];
+const SIDEBAR_STORAGE_KEY = 'sidebar';
+
+function readSidebarStyle(): SidebarStyle {
+  const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY) as SidebarStyle | null;
+  return stored && SIDEBAR_STYLES.includes(stored) ? stored : 'floating';
+}
+
+/** Docks the sidebars through an attribute on <html>, so the pre-paint script can set it too. */
+function applySidebarStyle(style: SidebarStyle): void {
+  if (style === 'floating') document.documentElement.removeAttribute('data-sidebar');
+  else document.documentElement.setAttribute('data-sidebar', style);
+}
+
 /** Sets the corner scale on <html>; Default leaves the attribute off. */
 function applyCorners(corners: Corners): void {
   if (corners === 'default') document.documentElement.removeAttribute('data-corners');
@@ -100,6 +116,8 @@ interface ThemeContextType {
   applyCustomColors: (colors: CustomThemeColors) => void;
   corners: Corners;
   setCorners: (corners: Corners) => void;
+  sidebarStyle: SidebarStyle;
+  setSidebarStyle: (style: SidebarStyle) => void;
   tileNames: TileNames;
   setTileNames: (tileNames: TileNames) => void;
 }
@@ -130,6 +148,7 @@ const getColorScheme = (theme: Theme): string => {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>('system');
   const [corners, setCornersState] = useState<Corners>('default');
+  const [sidebarStyle, setSidebarStyleState] = useState<SidebarStyle>('floating');
   const [tileNames, setTileNamesState] = useState<TileNames>('over');
   const [mounted, setMounted] = useState(false);
 
@@ -153,6 +172,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const initialCorners = readCorners();
     setCornersState(initialCorners);
     applyCorners(initialCorners);
+    const initialSidebar = readSidebarStyle();
+    setSidebarStyleState(initialSidebar);
+    applySidebarStyle(initialSidebar);
     setTileNamesState(readTileNames());
     setMounted(true);
   }, []);
@@ -184,6 +206,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       applyCustomThemeVariables(colors);
       document.documentElement.style.colorScheme = isLightColor(colors.background) ? 'light' : 'dark';
     }
+  };
+
+  const handleSidebarStyleChange = (next: SidebarStyle) => {
+    applySidebarStyle(next);
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, next);
+    setSidebarStyleState(next);
   };
 
   const handleCornersChange = (next: Corners) => {
@@ -220,7 +248,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, tileNames, setTileNames: handleTileNamesChange }}>
+    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, sidebarStyle, setSidebarStyle: handleSidebarStyleChange, tileNames, setTileNames: handleTileNamesChange }}>
       {children}
     </ThemeContext.Provider>
   );

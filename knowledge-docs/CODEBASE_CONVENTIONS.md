@@ -133,26 +133,36 @@ compile-time `satisfies` check.
   `@base-ui/react` directly. The kit owns `styles.css` (theme colors, Tailwind
   tokens, motion and the `glass-pane`/`glass-bar`/`glass-fill` surfaces); each
   consumer runs Tailwind, imports it and adds `@source` for `packages/ui/src`.
-  Glass belongs to floating or framing surfaces, not to every control.
-  Anything that floats over the page to tell the user something (dialogs,
-  toasts, progress popups, notices, the refresh pill) uses the kit's
-  `floatingPane`, so they all look alike. `AppToaster` keeps
-  react-hot-toast's bar transparent and draws each toast in that pane, because
-  the library's unlayered styles would otherwise beat the kit's layered glass.
+  Glass belongs to things that float over the page, not to surfaces in the
+  page's flow, and in the app it carries no accent glow. Anything that floats
+  over the page to tell the user something (dialogs, toasts, progress popups,
+  notices, the refresh pill) uses the kit's `floatingPane`, so they all look
+  alike; menus, tooltips, the player, the selection bar and the drag layer are
+  glass too. `AppToaster` keeps react-hot-toast's bar transparent and draws
+  each toast in that pane, because the library's unlayered styles would
+  otherwise beat the kit's layered glass. The sidebars, banners, settings
+  cards and the kit's `Section` are solid bordered surfaces.
   On wide screens the library and Settings sidebars, the library banners and
-  the reader's player bar float inset from the window with all corners
+  the reader's player bar sit inset from the window with all corners
   rounded; phones keep the drawer and a flush bottom bar. Top bars stay
   full width: they are the desktop title bar, which draws the native window
   controls and drags the window. The player's inset lives on the
   `data-app-ttsbar` wrapper readers measure, so it counts as reserved height.
   Corners come only from the kit's radius tokens, each a base size times
-  `--corner-scale`. Customize → Theme → Corners (Sharp, Default, Round) sets
-  `data-corners` on `<html>`, saved per device in local storage like the theme
-  and applied by the same pre-paint script; `.lumen` pins the scale to 1. The floating sidebars,
-  the reader panel and the player bar are `rounded-lg`, a step under other
+  `--corner-scale`. The sidebars are `rounded-lg`, a step under other
   floating panes (`floatingPane`, `rounded-xl`), and banners `rounded-md`.
-  Settings cards use `glass-fill`, like the kit's `Section`, rather than a
-  solid bordered box.
+  Customize → Interface holds per-device look choices, saved in local storage
+  like the theme and previewed live under the same Save/Discard bar:
+  - Corners (Sharp, Default, Round) sets `data-corners` on `<html>`; `.lumen`
+    pins the scale to 1.
+  - Sidebar (Floating, Docked) sets `data-sidebar="docked"` on `<html>`, which
+    the kit's `docked:` variant reads to put the library and Settings sidebars
+    flush against the window edge.
+  - Library names (Over cover, Under cover) is read from the theme context by
+    the grid tiles and gallery thumbnails: a glass name bar over the cover, or
+    a solid row with the kind icon under a whole cover.
+  The pre-paint script in the root layout applies the two `<html>` attributes,
+  so neither shifts the page after load.
   The public pages (`src/app/(public)/lumen.css`) use the same tokens and
   utilities: `.lu-glass` applies `glass-pane` with the specular `glass-rim`,
   and the layout's aurora is the kit's `.aurora` with `aurora-drift`.

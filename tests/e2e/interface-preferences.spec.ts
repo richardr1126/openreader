@@ -40,3 +40,16 @@ test('library names sit over the cover by default and move under it when chosen'
   await page.goto('/app');
   await expect.poll(async () => (await nameTop()) >= (await coverBottom())).toBe(true);
 });
+
+test('the library sidebar floats by default and docks to the window edge when chosen', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  const sidebar = page.getByRole('complementary').filter({ has: page.getByText('All Documents', { exact: true }) });
+  const left = async () => (await sidebar.boundingBox())!.x;
+  await expect.poll(left).toBeGreaterThan(0);
+
+  await page.goto('/app/settings?section=customize');
+  await page.getByRole('radiogroup', { name: 'Sidebar', exact: true }).getByRole('radio', { name: 'Docked', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.goto('/app');
+  await expect.poll(left).toBe(0);
+});

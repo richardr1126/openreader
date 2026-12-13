@@ -90,7 +90,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
       </Toolbar>
 
       <div className="flex min-h-0 flex-1">
-        <Sidebar className="m-2 mr-0 hidden w-[220px] shrink-0 flex-col md:flex">
+        <Sidebar className="m-2 mr-0 docked:m-0 hidden w-[220px] shrink-0 flex-col md:flex">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <SidebarNav className="p-2">
               {navGroups.map((group, index) => (
