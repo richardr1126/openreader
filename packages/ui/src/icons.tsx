@@ -1075,12 +1075,12 @@ export function ReturnIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-/** A rounded corner with its radius marked, for corner style choices. */
+/** A square with one corner drawn round, for corner style choices. */
 export function CornerIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <OutlineIcon {...props}>
-      <path d="M4 20V12a8 8 0 0 1 8-8h8" />
-      <path d="M12 12h.01M4 4h.01M8 4h.01M4 8h.01" />
+      <path d="M20 11a7 7 0 0 0-7-7" />
+      <path d="M20 15v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4" />
     </OutlineIcon>
   );
 }
@@ -1090,39 +1090,40 @@ export function SidebarIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <OutlineIcon {...props}>
       <rect x="3" y="4.5" width="18" height="15" rx="2" />
-      <path d="M9 4.5v15M5.5 8h1.5M5.5 11h1.5" />
+      <path d="M9.5 4.5v15M5.5 8.5h1.75M5.5 11.5h1.75" />
     </OutlineIcon>
   );
 }
 
-/** A window with a playback bar along its bottom. */
+/** A window of text with a player bar floating near its bottom. */
 export function PlayerBarIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <OutlineIcon {...props}>
       <rect x="3" y="4.5" width="18" height="15" rx="2" />
-      <path d="M3 15h18M7 17.25h5" />
-      <path d="M15.5 16.5v1.5l1.25-.75z" />
+      <path d="M7 8.5h10M7 11h6" />
+      <rect x="5.5" y="14.25" width="13" height="3" rx="1.5" />
     </OutlineIcon>
   );
 }
 
-/** A cover with its name on a label near the bottom. */
+/** A book cover with a name label near its bottom. */
 export function CoverNameIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <OutlineIcon {...props}>
       <rect x="5" y="3" width="14" height="18" rx="2" />
-      <rect x="7.5" y="15" width="9" height="3" rx="1" />
+      <path d="M8.5 3v18" />
+      <rect x="10.5" y="14.5" width="6" height="3.5" rx="1.25" />
     </OutlineIcon>
   );
 }
 
-/** Two overlapping panes, the front one frosted, for glass effects. */
+/** A frosted pane over another, for glass effects. */
 export function GlassIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <OutlineIcon {...props}>
-      <rect x="3" y="3" width="12" height="12" rx="2" />
-      <rect x="9" y="9" width="12" height="12" rx="2" />
-      <path d="M12 18l3-3M15 18l3-3M12 15l1-1" />
+      <path d="M9 15H5.5a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2H13a2 2 0 0 1 2 2V9" />
+      <rect x="9" y="9" width="11.5" height="11.5" rx="2" />
+      <path d="M12 16l3-3M12.5 18.5l5.5-5.5" />
     </OutlineIcon>
   );
 }
