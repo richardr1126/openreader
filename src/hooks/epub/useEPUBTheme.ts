@@ -52,10 +52,13 @@ export const useEPUBTheme = (epubTheme: boolean, rendition: Rendition | undefine
   const [pageColor, setPageColor] = useState<string | null>(null);
   const updateTheme = useCallback(() => {
     if (!rendition?.book?.isOpen) return;
-    const sections = rendition.getContents() as unknown as Contents[];
-    for (const contents of sections) applyToDocument(contents.document);
-    if (sections[0]) setPageColor(sectionPageColor(sections[0].document));
+    for (const contents of rendition.getContents() as unknown as Contents[]) applyToDocument(contents.document);
   }, [rendition, applyToDocument]);
+  const readPageColor = useCallback(() => {
+    if (!rendition?.book?.isOpen) return;
+    const [first] = rendition.getContents() as unknown as Contents[];
+    if (first) setPageColor(sectionPageColor(first.document));
+  }, [rendition]);
 
   useEffect(() => {
     if (!rendition) return;
@@ -63,16 +66,19 @@ export const useEPUBTheme = (epubTheme: boolean, rendition: Rendition | undefine
     // after a page turn. Rendered is retained for already mounted contents.
     const prepare = (contents: Contents) => applyToDocument(contents.document);
     rendition.hooks.content.register(prepare);
-    rendition.on('rendered', updateTheme);
+    const refresh = () => { updateTheme(); readPageColor(); };
+    rendition.on('rendered', refresh);
     updateTheme();
-    const observer = new MutationObserver(updateTheme);
+    const frame = requestAnimationFrame(readPageColor);
+    const observer = new MutationObserver(refresh);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
     return () => {
       rendition.hooks.content.deregister(prepare);
-      rendition.off('rendered', updateTheme);
+      rendition.off('rendered', refresh);
+      cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [rendition, applyToDocument, updateTheme]);
+  }, [rendition, applyToDocument, updateTheme, readPageColor]);
 
   const previous = useRef<string | undefined>(undefined);
   useEffect(() => {

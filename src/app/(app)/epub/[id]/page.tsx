@@ -66,10 +66,6 @@ function EpubReader({
     setActiveSidebar((prev) => prev === panel ? null : panel);
   }, []);
   const [containerHeight, setContainerHeight] = useState<string | null>(null);
-  // A floating player overlays the reader, which runs to the bottom and keeps
-  // its text above the bar; a docked player sits below it.
-  const playerRef = useRef<HTMLDivElement>(null);
-  const [playerInset, setPlayerInset] = useState(0);
   const { typography, book } = useReaderAppearance();
   const padPct = typography.readingWidth;
   const [widthError, setWidthError] = useState<string | null>(null);
@@ -85,20 +81,16 @@ function EpubReader({
     onError(error);
   }, [failPlacement, onError, rendererReady]);
 
-  // Compute available height = viewport - header, less a docked player bar
+  // Available height = viewport - header; the player bar lies over the reader
   useLayoutEffect(() => {
     const compute = () => {
       const header = document.querySelector('[data-app-header]') as HTMLElement | null;
-      const ttsbar = document.querySelector('[data-app-ttsbar]') as HTMLElement | null;
       const headerH = header ? header.getBoundingClientRect().height : 0;
-      const ttsH = ttsbar ? ttsbar.getBoundingClientRect().height : 0;
-      const overlaid = playerRef.current !== null && getComputedStyle(playerRef.current).position === 'absolute';
       const vh = window.innerHeight;
-      const h = Math.max(0, vh - headerH - (overlaid ? 0 : ttsH));
+      const h = Math.max(0, vh - headerH);
       if (h > 0) {
         setContainerHeight(`${h}px`);
       }
-      setPlayerInset(overlaid ? Math.ceil(ttsH) : 0);
 
       // compute max horizontal padding while preserving a minimum readable width,
       // but still allow some padding on small screens
@@ -168,14 +160,11 @@ function EpubReader({
             tabIndex={-1}
             className={rendererReady ? 'min-h-0 w-full flex-1' : 'min-h-0 w-full flex-1 opacity-0 pointer-events-none'}
             aria-hidden={!rendererReady}
-            style={readerShowsLayout
-              ? { paddingLeft: `${Math.round(maxPadPx * ((100 - padPct) / 60))}px`, paddingRight: `${Math.round(maxPadPx * ((100 - padPct) / 60))}px` }
-              : { paddingBottom: playerInset }}
+            style={readerShowsLayout ? { paddingLeft: `${Math.round(maxPadPx * ((100 - padPct) / 60))}px`, paddingRight: `${Math.round(maxPadPx * ((100 - padPct) / 60))}px` } : undefined}
           >
             {readerShowsLayout ? (
               <EPUBViewer
                 className="h-full"
-                bottomInset={playerInset}
                 epubState={epubState}
                 onError={handleRendererError}
                 onReady={onReady}
@@ -195,7 +184,6 @@ function EpubReader({
           documentId={routeDocumentId || ''}
         />
       )}
-      <div ref={playerRef} className="z-30 sm:absolute sm:inset-x-0 sm:bottom-0 sm:docked-player:static">
       <TTSPlayer isPlaybackReady={isPlaybackReady} hasReadableContent={sentences.length > 0} documentTitle={currDocName || payload.document.name} onOpenVoicePanel={() => setActiveSidebar('voice')}
         navigator={readerShowsLayout ? (
           <ReaderPager
@@ -208,7 +196,6 @@ function EpubReader({
           />
         ) : <ReadingProgress />}
       />
-      </div>
       <VoiceSidebar
         isOpen={activeSidebar === 'voice'}
         onClose={() => setActiveSidebar((prev) => (prev === 'voice' ? null : prev))}

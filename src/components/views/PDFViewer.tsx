@@ -791,7 +791,7 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
       onScroll={handleScroll}
       onWheel={() => setFollowingNarration(false)}
       onTouchMove={() => setFollowingNarration(false)}
-      className="flex flex-col items-center-safe overflow-auto w-full px-6 h-full pdf-viewer"
+      className="flex flex-col items-center-safe overflow-auto w-full px-6 pb-(--reader-player-inset) scroll-pb-(--reader-player-inset) h-full pdf-viewer"
     >
       <Document
         key={currDocId || 'pdf'}

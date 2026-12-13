@@ -65,15 +65,13 @@ function HtmlReader({
   const [padPct, setPadPct] = useState<number>(50); // 0..100 (50 = 50% default width)
   const [maxPadPx, setMaxPadPx] = useState<number>(0);
 
-  // Compute available height = viewport - (header height + tts bar height)
+  // Available height = viewport - header; the player bar lies over the reader
   useEffect(() => {
     const compute = () => {
       const header = document.querySelector('[data-app-header]') as HTMLElement | null;
-      const ttsbar = document.querySelector('[data-app-ttsbar]') as HTMLElement | null;
       const headerH = header ? header.getBoundingClientRect().height : 0;
-      const ttsH = ttsbar ? ttsbar.getBoundingClientRect().height : 0;
       const vh = window.innerHeight;
-      const h = Math.max(0, vh - headerH - ttsH);
+      const h = Math.max(0, vh - headerH);
       if (h > 0) {
         setContainerHeight(`${h}px`);
       }

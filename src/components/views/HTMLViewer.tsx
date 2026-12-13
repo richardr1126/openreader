@@ -345,7 +345,7 @@ export function HTMLViewer({
           </div>
         </div>
       )}
-      <div ref={scrollRef} tabIndex={0} role="region" aria-label="Document text" className="flex-1 overflow-auto" data-testid="text-reader"
+      <div ref={scrollRef} tabIndex={0} role="region" aria-label="Document text" className="flex-1 overflow-auto pb-(--reader-player-inset) scroll-pb-(--reader-player-inset)" data-testid="text-reader"
         onWheel={() => setFollowingNarration(false)}
         onTouchMove={() => setFollowingNarration(false)}
         onKeyDown={(event) => {
