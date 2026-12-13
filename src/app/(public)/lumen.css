@@ -1553,14 +1553,24 @@
   .lu-nav-inner::after { opacity: 1; }
   .lu-phone-pill i { background-size: 40% 100%, auto; }
 }
-.lu-extension-head { padding-bottom: clamp(1.4rem, 4vw, 2.5rem); }
-.lu-extension-head .lu-policy-title span { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: .075em; text-underline-offset: .14em; }
-.lu-extension-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .lu-extension-option { display: grid; align-content: start; justify-items: start; gap: 14px; border-radius: 18px; padding: 22px; }
 .lu-extension-option h2, .lu-extension-option p { margin: 0; }
-.lu-extension-options h2 { font-size: 1.2rem; font-weight: 700; }
-.lu-extension-option ol, .lu-extension-connection ol { margin: 0; padding-inline-start: 1.4rem; display: grid; gap: .45rem; list-style: decimal; }
-.lu-extension-option ol, .lu-extension-connection :is(ol, p) { color: var(--soft); line-height: 1.55; }
-.lu-extension-connection { display: grid; gap: .85rem; padding-top: clamp(2.5rem, 6vw, 4.5rem); }
-.lu-extension-connection :is(ol, p) { max-width: 46rem; }
-@media (max-width: 660px) { .lu-extension-options { grid-template-columns: 1fr; } }
+
+/* ── Browser extension page: the download page's cards, two browsers wide ── */
+.lu-ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; max-width: 56rem; margin-top: clamp(3rem, 7vw, 5rem); }
+/* Detail a reader opens only when they need it. */
+.lu-ext-more { margin-top: 0.35rem; font-size: 0.9rem; color: var(--soft); }
+.lu-ext-more summary { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; list-style: none; font-weight: 600; color: var(--foreground); }
+.lu-ext-more summary::-webkit-details-marker { display: none; }
+.lu-ext-more summary::after { content: ''; width: 0.45rem; height: 0.45rem; border: solid var(--soft); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -25%; transition: rotate 0.3s var(--ease); }
+.lu-ext-more[open] summary::after { rotate: 225deg; translate: 0 25%; }
+.lu-ext-more ol { margin: 0.7rem 0 0; padding-inline-start: 1.3rem; display: grid; gap: 0.45rem; list-style: decimal; line-height: 1.55; }
+.lu-ext-more p { margin: 0.7rem 0 0; max-width: 46rem; line-height: 1.55; }
+.lu-ext-past { max-width: 56rem; }
+.lu-ext-first { display: grid; gap: 1rem; padding-top: clamp(3.5rem, 8vw, 6rem); max-width: 56rem; }
+.lu-ext-first ol { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.lu-ext-first li { counter-increment: step; padding: 1.1rem 1.2rem; border-radius: 1.2rem; font-size: 0.9rem; line-height: 1.5; color: var(--soft); }
+.lu-ext-first li strong { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.35rem; font-size: 1rem; color: var(--foreground); }
+.lu-ext-first li strong::before { content: counter(step); display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; font-size: 0.78rem; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); }
+.lu-ext-first li em { font-style: normal; font-weight: 600; color: var(--foreground); }
+@media (max-width: 760px) { .lu-ext-grid, .lu-ext-first ol { grid-template-columns: 1fr; } }
