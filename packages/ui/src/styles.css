@@ -299,7 +299,7 @@ html[data-corners='round'] { --corner-scale: 1.4; }
 
 /* Modal scrim: always darkens, using the theme's shadow tone. */
 .overlay-dim {
-  background-color: rgb(var(--shadow-rgb) / 0.35);
+  background-color: rgb(var(--shadow-rgb) / 0.25);
 }
 
 @layer base {

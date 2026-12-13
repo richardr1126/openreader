@@ -189,7 +189,8 @@ function NativeModal({
       }}
       onKeyDown={onKeyDown}
     >
-      <div data-modal-backdrop className={cn('fixed inset-0 overlay-dim backdrop-blur-sm', shown && 'animate-fade-in')} />
+      {/* Dimmed but not blurred, so the page shows through the modal's own frosted glass. */}
+      <div data-modal-backdrop className={cn('fixed inset-0 overlay-dim', shown && 'animate-fade-in')} />
       {shown ? (
         // Menus, popovers and selects opened inside the modal mount into it.
         <PopupContainerContext.Provider value={ref}>

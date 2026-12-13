@@ -34,7 +34,7 @@ export function SettingsChangelogPanel({
   }
 
   return (
-    <div className="flex h-[min(680px,calc(100dvh-3rem))] flex-col bg-surface sm:h-[490px]">
+    <div className="flex h-[min(680px,calc(100dvh-3rem))] flex-col sm:h-[490px]">
       <div className="flex items-center gap-3 border-b border-line-soft bg-background px-4 py-3">
         <div className="min-w-0">
           <h4 className="text-sm font-semibold text-foreground">Changelog</h4>
