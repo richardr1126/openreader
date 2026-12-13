@@ -154,7 +154,7 @@ html[data-corners='round'] { --corner-scale: 1.4; }
 /* A floating frosted pane: menus, popovers, dialogs, drawers, cards that
    float over content. Its far corner picks up a little of the accent. */
 @utility glass-pane {
-  background: linear-gradient(150deg, var(--glass-hi), var(--glass-lo));
+  background: linear-gradient(150deg, var(--pane-hi, var(--glass-hi)), var(--pane-lo, var(--glass-lo)));
   -webkit-backdrop-filter: blur(22px) saturate(1.7);
   backdrop-filter: blur(22px) saturate(1.7);
   box-shadow:
@@ -179,6 +179,13 @@ html[data-corners='round'] { --corner-scale: 1.4; }
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* A denser tint for panes that hold long text (modals), so colour and shape
+   still show through but the page's own text never reads behind theirs. */
+@utility glass-dense {
+  --pane-hi: color-mix(in oklab, var(--base) 82%, transparent);
+  --pane-lo: color-mix(in oklab, var(--base) 68%, transparent);
 }
 
 /* A bar that content scrolls under: headers, toolbars, the player. */

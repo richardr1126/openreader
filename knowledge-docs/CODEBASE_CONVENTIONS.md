@@ -138,7 +138,10 @@ compile-time `satisfies` check.
   over the page to tell the user something (dialogs, toasts, progress popups,
   notices, the refresh pill) uses the kit's `floatingPane`, so they all look
   alike; menus, tooltips, the player, the selection bar and the drag layer are
-  glass too. `AppToaster` keeps react-hot-toast's bar transparent and draws
+  glass too. Modals and drawers add `glass-dense`, a denser tint, and their
+  backdrop only dims the page without blurring it, so colour shows through
+  their frost but the page's text never reads behind theirs; content inside a
+  modal must not paint its own full-size fill over the glass. `AppToaster` keeps react-hot-toast's bar transparent and draws
   each toast in that pane, because the library's unlayered styles would
   otherwise beat the kit's layered glass. The sidebars, banners, settings
   cards and the kit's `Section` are solid bordered surfaces.
