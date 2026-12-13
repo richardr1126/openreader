@@ -187,7 +187,11 @@ export function DocumentTile({
         >
           <span
             className={
-              'leading-tight font-medium line-clamp-2 wrap-break-word flex-1 min-w-0 ' +
+              'leading-tight font-medium truncate flex-1 min-w-0 ' +
+              // One line, cut off like the gallery. With a mouse the actions button floats over the end, so the name has the
+              // bar's full width and only fades out under the button while it shows.
+              'transition-[mask-position] duration-base [mask-image:linear-gradient(to_left,transparent_1.5rem,#000_2.75rem)] [mask-size:calc(100%+2.75rem)_100%] [mask-position:right_-2.75rem_top_0] [mask-repeat:no-repeat] ' +
+              'group-hover:[mask-position:right_0_top_0] group-has-focus-visible:[mask-position:right_0_top_0] group-has-data-[popup-open]:[mask-position:right_0_top_0] [@media(hover:none)]:[mask-image:none] ' +
               NAME_SIZE_CLASSES[iconSize] +
               ' ' +
               (isSelected ? 'text-accent' : 'text-foreground')
@@ -201,7 +205,7 @@ export function DocumentTile({
           actions={actions}
           size="xs"
           // Shown on hover or focus with a mouse, so a full grid stays calm; always on touch.
-          className={`${MENU_BTN_CLASSES[iconSize]} opacity-0 transition-opacity duration-base group-hover:opacity-100 group-has-focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100`}
+          className={`${MENU_BTN_CLASSES[iconSize]} opacity-0 transition-opacity duration-base group-hover:opacity-100 group-has-focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:hover)]:absolute [@media(hover:hover)]:right-1 [@media(hover:hover)]:top-1/2 [@media(hover:hover)]:-translate-y-1/2 [@media(hover:none)]:opacity-100`}
           iconClassName={MENU_ICON_CLASSES[iconSize]}
         />
         <div className="absolute inset-x-0 bottom-0">
