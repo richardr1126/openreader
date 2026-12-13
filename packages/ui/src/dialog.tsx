@@ -15,11 +15,12 @@ import { POPUP_PORTAL_ATTRIBUTE, PopupContainerContext } from './portal';
 import { raiseAboveModals } from './top-layer';
 import { variants } from './variants';
 import { cn } from './cn';
+import { floatingPane } from './surface';
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
 export const dialogPanelStyles = variants({
-  base: 'glass-pane w-full rounded-xl text-left align-middle animate-glass-in',
+  base: `${floatingPane} w-full text-left align-middle animate-glass-in`,
   variants: {
     size: {
       sm: 'max-w-md p-5',

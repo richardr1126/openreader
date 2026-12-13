@@ -134,6 +134,11 @@ compile-time `satisfies` check.
   tokens, motion and the `glass-pane`/`glass-bar`/`glass-fill` surfaces); each
   consumer runs Tailwind, imports it and adds `@source` for `packages/ui/src`.
   Glass belongs to floating or framing surfaces, not to every control.
+  Anything that floats over the page to tell the user something (dialogs,
+  toasts, progress popups, notices, the refresh pill) uses the kit's
+  `floatingPane`, so they all look alike. `AppToaster` keeps
+  react-hot-toast's bar transparent and draws each toast in that pane, because
+  the library's unlayered styles would otherwise beat the kit's layered glass.
   On wide screens the library and Settings sidebars, the library banners and
   the reader's player bar float inset from the window with all corners
   rounded; phones keep the drawer and a flush bottom bar. Top bars stay

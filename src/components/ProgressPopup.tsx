@@ -1,4 +1,4 @@
-import { usePresence } from '@openreader/ui';
+import { floatingPane, usePresence } from '@openreader/ui';
 import { ProgressCard } from './ProgressCard';
 
 interface ProgressPopupProps {
@@ -39,7 +39,7 @@ export function ProgressPopup({
       >
         <div className="w-full max-w-md mx-auto">
           <div 
-            className={`pointer-events-auto glass-pane rounded-lg ${
+            className={`pointer-events-auto ${floatingPane} ${
               onClick ? 'cursor-pointer' : ''
             }`}
             onClick={onClick}

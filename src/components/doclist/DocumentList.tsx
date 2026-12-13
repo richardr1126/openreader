@@ -169,7 +169,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           <RefreshIndicator
             refreshing={documentsQueryState.refreshing}
             warn={Boolean(documentsQueryState.backgroundError)}
-            className="pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface-solid px-3 py-1 shadow-elev-1"
+            className="glass-pane glass-rim pointer-events-none absolute! left-1/2 top-2 z-20 -translate-x-1/2 rounded-full px-3 py-1"
           />
           {viewMode === 'icons' && (
             <IconsView
