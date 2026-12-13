@@ -350,21 +350,10 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
         </>
       ) : textPreview ? (
         <>
-          <div className="absolute inset-0 bg-linear-to-br from-surface-solid to-surface-sunken" />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundImage:
-                'radial-gradient(color-mix(in srgb, var(--foreground) 14%, transparent) 1px, transparent 1px)',
-              backgroundSize: '12px 12px',
-              opacity: 0.35,
-              WebkitMaskImage: 'radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%)',
-              maskImage: 'radial-gradient(120% 100% at 50% 40%, #000 55%, transparent 100%)',
-            }}
-          />
-          <div className="relative z-10 h-full w-full p-2 flex flex-col">
-            <div className="mb-auto rounded-md bg-surface-solid backdrop-blur-[1px] shadow-elev-1 ring-1 ring-line-soft p-2.5 max-h-[85%] overflow-hidden">
+          {/* A page: the opening text on paper, fading out toward the name bar. */}
+          <div className="absolute inset-0 bg-surface-solid" />
+          <div className="relative z-10 h-full w-full flex flex-col">
+            <div className="h-full overflow-hidden px-3 pt-3 [mask-image:linear-gradient(#000_55%,transparent_85%)]">
               {isTxtFile ? (
                 <pre className="text-[10px] sm:text-[11px] leading-snug text-foreground whitespace-pre-wrap font-mono">
                   {textPreview}
