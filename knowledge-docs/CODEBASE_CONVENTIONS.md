@@ -134,6 +134,12 @@ compile-time `satisfies` check.
   tokens, motion and the `glass-pane`/`glass-bar`/`glass-fill` surfaces); each
   consumer runs Tailwind, imports it and adds `@source` for `packages/ui/src`.
   Glass belongs to floating or framing surfaces, not to every control.
+  On wide screens the library and Settings sidebars, the library banners and
+  the reader's player bar float inset from the window with all corners
+  rounded; phones keep the drawer and a flush bottom bar. Top bars stay
+  full width: they are the desktop title bar, which draws the native window
+  controls and drags the window. The player's inset lives on the
+  `data-app-ttsbar` wrapper readers measure, so it counts as reserved height.
   The public pages (`src/app/(public)/lumen.css`) use the same tokens and
   utilities: `.lu-glass` applies `glass-pane` with the specular `glass-rim`,
   and the layout's aurora is the kit's `.aurora` with `aurora-drift`.
