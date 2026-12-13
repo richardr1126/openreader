@@ -173,16 +173,16 @@ export function DocumentTile({
         overCover
         className="absolute left-2 top-2 z-10"
       />
-      <span className="glass-pane pointer-events-none absolute right-2 top-2 z-10 rounded-xs px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-0 -translate-y-1 transition duration-base ease-standard group-hover:opacity-100 group-hover:translate-y-0 group-has-focus-visible:opacity-100 group-has-focus-visible:translate-y-0">
+      <span className="glass-pane pointer-events-none absolute right-2 top-2 z-10 rounded-sm px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-0 -translate-y-1 transition duration-base ease-standard group-hover:opacity-100 group-hover:translate-y-0 group-has-focus-visible:opacity-100 group-has-focus-visible:translate-y-0">
         {formatDocumentSize(doc.size)}
       </span>
       {/* The name and actions float over the cover as glass. */}
-      <div className={`glass-pane absolute! inset-x-1.5 bottom-1.5 z-10 flex items-center overflow-hidden rounded-xs ${BOTTOM_PADDING_CLASSES[iconSize]}`}>
+      <div className={`glass-pane absolute! inset-x-1.5 bottom-1.5 z-10 flex items-center overflow-hidden rounded-sm ${BOTTOM_PADDING_CLASSES[iconSize]}`}>
         <Link
           href={href}
           prefetch={false}
           draggable={false}
-          className={`flex items-center flex-1 min-w-0 rounded-xs ${LINK_PADDING_CLASS}`}
+          className={`flex items-center flex-1 min-w-0 rounded-sm ${LINK_PADDING_CLASS}`}
           onClick={handleClick}
         >
           <span
