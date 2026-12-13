@@ -148,7 +148,7 @@ export function GutenbergCatalogPanel({ folderId }: { folderId?: string }) {
         <Button type="submit" variant="primary" disabled={loading}>Search</Button>
       </form>
 
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-line bg-surface-sunken" aria-busy={loading}>
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-line bg-surface-sunken" aria-busy={loading}>
         {failed ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
             <p className="text-sm text-danger">{failed.message}</p>

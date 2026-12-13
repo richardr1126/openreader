@@ -27,7 +27,7 @@ export function SaveBar({
     <div
       role="region"
       aria-label="Unsaved changes"
-      className="sticky bottom-3 z-10 flex items-center justify-between gap-3 glass-pane animate-rise-in rounded-xl px-3 py-2"
+      className="sticky bottom-3 z-10 flex items-center justify-between gap-3 glass-pane animate-rise-in rounded-lg px-3 py-2"
     >
       <p className="text-xs text-soft">
         {count === undefined ? 'Unsaved changes' : `${count} unsaved change${count === 1 ? '' : 's'}`}

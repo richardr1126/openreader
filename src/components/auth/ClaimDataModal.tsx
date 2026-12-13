@@ -53,7 +53,7 @@ export default function ClaimDataModal({
         Claim it now to attach it to your account.
       </p>
 
-      <div className="mb-4 rounded-lg border border-line bg-surface-sunken p-3">
+      <div className="mb-4 rounded-md border border-line bg-surface-sunken p-3">
         <div className="text-xs font-semibold uppercase tracking-wide text-soft">Claimable data</div>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-soft">
           <li>{claimableCounts.documents} document(s)</li>

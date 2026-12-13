@@ -223,7 +223,7 @@ export function Tooltip({
           role="tooltip"
           style={position ? { left: position.left, top: position.top } : { left: 0, top: 0 }}
           className={cn(
-            'pointer-events-none fixed z-100 max-w-72 rounded-md border border-line bg-surface-solid text-[11px] leading-tight text-foreground shadow-elev-3',
+            'glass-pane pointer-events-none fixed! z-100 max-w-72 rounded-sm text-[11px] leading-tight',
             'transition-[opacity,transform] duration-base ease-standard motion-reduce:transition-none',
             position?.below ? 'origin-top' : 'origin-bottom',
             position ? 'scale-100 opacity-100' : 'scale-95 opacity-0',

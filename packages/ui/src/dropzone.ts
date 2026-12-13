@@ -7,8 +7,8 @@ export const dropzoneStyles = variants({
   base: 'group w-full cursor-pointer border-dashed text-foreground transition-colors duration-base ease-standard disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
   variants: {
     variant: {
-      default: 'rounded-lg border-2 px-3 py-5',
-      compact: 'rounded-md border px-2 py-1',
+      default: 'rounded-md border-2 px-3 py-5',
+      compact: 'rounded-sm border px-2 py-1',
     },
     active: {
       true: 'border-accent bg-surface text-accent',

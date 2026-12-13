@@ -226,7 +226,7 @@ function TasksSkeleton() {
         <div key={index} className="space-y-2 px-3 py-2.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-7 w-7 rounded-md bg-offbase" />
+              <div className="h-7 w-7 rounded-sm bg-offbase" />
               <div className="h-4 w-48 rounded bg-offbase" />
             </div>
             <div className="h-5 w-9 rounded-pill bg-offbase" />

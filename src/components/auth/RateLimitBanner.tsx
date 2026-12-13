@@ -19,7 +19,7 @@ export function RateLimitBanner({ className = '' }: RateLimitBannerProps) {
   const isAnonymous = status.userType === 'anonymous';
 
   return (
-    <div className={`bg-accent-wash border border-accent-line rounded-lg px-3 py-2 ${className}`}>
+    <div className={`bg-accent-wash border border-accent-line rounded-md px-3 py-2 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="text-xs sm:text-sm">
           <span className="font-medium text-accent ">
@@ -34,7 +34,7 @@ export function RateLimitBanner({ className = '' }: RateLimitBannerProps) {
         {isAnonymous && canSignUp && (
           <Link
             href="/signup"
-            className="inline-flex items-center px-2 py-1 text-xs font-medium rounded-md
+            className="inline-flex items-center px-2 py-1 text-xs font-medium rounded-sm
                      bg-accent text-background hover:bg-secondary-accent
                      transform transition-transform duration-base"
           >

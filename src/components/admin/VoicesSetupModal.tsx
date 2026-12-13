@@ -35,11 +35,11 @@ export function VoicesSetupModal({
       <ModalTitle>Choose how OpenReader speaks</ModalTitle>
 
       {installed ? (
-        <div className="mt-5 rounded-lg border border-accent-line bg-accent-wash p-3 text-sm text-foreground" aria-live="polite">
+        <div className="mt-5 rounded-md border border-accent-line bg-accent-wash p-3 text-sm text-foreground" aria-live="polite">
           Voices are ready on this device.
         </div>
       ) : downloading ? (
-        <div className="mt-5 space-y-2 rounded-lg border border-line bg-surface-sunken p-3" aria-live="polite">
+        <div className="mt-5 space-y-2 rounded-md border border-line bg-surface-sunken p-3" aria-live="polite">
           <div className="flex justify-between gap-3 text-sm">
             <span className="font-medium text-foreground">Downloading Kokoro voices</span>
             <span className="tabular-nums text-soft">
@@ -59,7 +59,7 @@ export function VoicesSetupModal({
         </div>
       ) : (
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <section className="flex flex-col rounded-lg border border-line bg-surface-sunken p-3">
+          <section className="flex flex-col rounded-md border border-line bg-surface-sunken p-3">
             <h4 className="text-sm font-semibold text-foreground">Voices on this device</h4>
             <p className="mt-1 flex-1 text-xs text-soft">
               Kokoro: free, private and offline once downloaded. About {formatBytes(totalBytes)}.
@@ -69,7 +69,7 @@ export function VoicesSetupModal({
               {failure || installedBytes > 0 ? 'Resume download' : 'Download voices'}
             </Button>
           </section>
-          <section className="flex flex-col rounded-lg border border-line bg-surface-sunken p-3">
+          <section className="flex flex-col rounded-md border border-line bg-surface-sunken p-3">
             <h4 className="text-sm font-semibold text-foreground">A voice service</h4>
             <p className="mt-1 flex-1 text-xs text-soft">
               OpenAI, Google AI Studio, Fish Audio, OpenRouter, Replicate, or a speech server you run. Needs a key or address.

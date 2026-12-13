@@ -22,7 +22,7 @@ export function SetupCheckModal({
   return (
     <ModalFrame open={isOpen} onClose={onClose} panelTestId="setup-check-modal">
       <ModalTitle>Your setup needs attention</ModalTitle>
-      <ul className="mt-4 divide-y divide-line-soft rounded-lg border border-line" aria-label="Setup problems">
+      <ul className="mt-4 divide-y divide-line-soft rounded-md border border-line" aria-label="Setup problems">
         {problems.map((item) => <SystemCheckRow key={item.id} item={item} />)}
       </ul>
       <p className="mt-3 text-xs text-faint">You can run this check again any time from Maintenance in Settings.</p>

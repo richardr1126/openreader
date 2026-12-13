@@ -14,7 +14,7 @@ import {
 import { queryKeys } from '@/lib/client/query-keys';
 import { formatBytes } from '@/lib/shared/format-bytes';
 
-const CARD_CLASS = 'divide-y divide-line-soft rounded-lg border border-line-soft bg-surface-solid';
+const CARD_CLASS = 'divide-y divide-line-soft rounded-md glass-fill';
 
 type StorageCategory = 'documents' | 'audio' | 'orphaned';
 
@@ -71,7 +71,7 @@ function StorageBar({ segments, total, cap }: {
       aria-label={`Storage used: ${formatBytes(total)}${cap === null ? '' : ` of ${formatBytes(cap)}`}${summary ? `. ${summary}` : ''}`}
       className="relative"
     >
-      <div className="flex h-4 gap-0.5 overflow-hidden rounded-md bg-offbase">
+      <div className="flex h-4 gap-0.5 overflow-hidden rounded-sm bg-offbase">
         {segments.filter((segment) => segment.bytes > 0).map((segment) => {
           const fill = CATEGORY_FILL[segment.category];
           return (
@@ -100,7 +100,7 @@ function StorageSkeleton() {
       <div className="space-y-3 p-4">
         <div className="h-3 w-24 rounded bg-offbase" />
         <div className="h-8 w-40 rounded bg-offbase" />
-        <div className="h-4 rounded-md bg-offbase" />
+        <div className="h-4 rounded-sm bg-offbase" />
       </div>
       {[false, true, true].map((hasAction, index) => (
         <div key={index} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
@@ -108,7 +108,7 @@ function StorageSkeleton() {
           <div className="h-4 w-28 flex-1 rounded bg-offbase" />
           <div className="h-4 w-14 rounded bg-offbase" />
           <div className="flex w-24 shrink-0 justify-end">
-            {hasAction ? <div className="h-6 w-16 rounded-md bg-offbase" /> : null}
+            {hasAction ? <div className="h-6 w-16 rounded-sm bg-offbase" /> : null}
           </div>
         </div>
       ))}

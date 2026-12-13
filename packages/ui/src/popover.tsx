@@ -36,7 +36,7 @@ export function PopoverRoot({
 }
 
 const popoverTriggerClass =
-  'inline-flex items-center rounded-md text-foreground outline-hidden transition-colors duration-fast ease-standard hover:bg-accent-wash hover:text-accent data-[popup-open]:bg-accent-wash data-[popup-open]:text-accent';
+  'inline-flex items-center rounded-sm text-foreground outline-hidden transition-colors duration-fast ease-standard hover:bg-accent-wash hover:text-accent data-[popup-open]:bg-accent-wash data-[popup-open]:text-accent';
 
 export const PopoverTrigger = forwardRef<HTMLButtonElement, ComponentProps<typeof Popover.Trigger>>(
   function PopoverTrigger({ className, ...props }, ref) {
@@ -73,7 +73,7 @@ export function PopoverSurface({
     <Popover.Portal container={container} {...{ [POPUP_PORTAL_ATTRIBUTE]: '' }}>
       <Popover.Positioner {...placementProps(placement, gap)} className="z-50 outline-hidden">
         <Popover.Popup
-          className={cn('glass-pane rounded-lg text-foreground outline-hidden', popupMotion, !flush && 'p-3', className)}
+          className={cn('glass-pane rounded-md text-foreground outline-hidden', popupMotion, !flush && 'p-3', className)}
           {...props}
         >
           {children}

@@ -122,7 +122,7 @@ function ContentsList({
                 onChoose();
               }}
               style={{ paddingLeft: `${0.5 + chapter.depth * 0.875}rem` }}
-              className={`w-full rounded-md py-1.5 pr-2 text-left text-sm transition-colors duration-fast ${
+              className={`w-full rounded-sm py-1.5 pr-2 text-left text-sm transition-colors duration-fast ${
                 isCurrent ? 'bg-accent-wash text-accent font-medium' : 'text-foreground hover:bg-surface-sunken'
               }`}
             >
@@ -194,7 +194,7 @@ function ContentsPanel({
                 <button
                   type="button"
                   onClick={() => skipToOrdinal(result.ordinal)}
-                  className="w-full rounded-md px-2 py-1.5 text-left text-xs leading-relaxed text-soft transition-colors duration-fast hover:bg-surface-sunken"
+                  className="w-full rounded-sm px-2 py-1.5 text-left text-xs leading-relaxed text-soft transition-colors duration-fast hover:bg-surface-sunken"
                 >
                   {result.snippet.slice(0, result.matchStart)}
                   <mark className="rounded-sm bg-accent-wash px-0.5 text-accent">
@@ -277,7 +277,7 @@ function BookmarkRow({
   };
 
   return (
-    <li className="group flex items-start gap-1 rounded-md hover:bg-surface-sunken">
+    <li className="group flex items-start gap-1 rounded-sm hover:bg-surface-sunken">
       {draft !== null ? (
         <div className="flex-1 px-2 py-1.5">
           <Input
@@ -379,7 +379,7 @@ function HighlightsPanel({ documentId, documentTitle }: { documentId: string; do
         {highlights.map((entry) => {
           const text = highlightText(playbackSegments, entry);
           return (
-            <li key={entry.highlight.id} className="group flex items-start gap-1 rounded-md hover:bg-surface-sunken">
+            <li key={entry.highlight.id} className="group flex items-start gap-1 rounded-sm hover:bg-surface-sunken">
               <button
                 type="button"
                 onClick={() => skipToOrdinal(entry.start)}

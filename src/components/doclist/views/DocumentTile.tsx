@@ -194,7 +194,7 @@ export function DocumentTile({
               'group-hover:[mask-position:right_0_top_0] group-has-focus-visible:[mask-position:right_0_top_0] group-has-data-[popup-open]:[mask-position:right_0_top_0] [@media(hover:none)]:[mask-image:none] ' +
               NAME_SIZE_CLASSES[iconSize] +
               ' ' +
-              (isSelected ? 'text-accent' : 'text-foreground')
+              (isSelected ? 'font-semibold text-foreground' : 'text-foreground')
             }
           >
             {doc.name}

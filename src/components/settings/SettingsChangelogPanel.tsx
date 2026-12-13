@@ -96,7 +96,7 @@ export function SettingsChangelogPanel({
                   ...previous,
                   [entry.tag_name]: !isExpanded,
                 }))}
-                className="flex w-full items-center gap-2 rounded-md border border-transparent px-2 py-2 text-left transition duration-base ease-standard hover:border-accent-line hover:bg-accent-wash"
+                className="flex w-full items-center gap-2 rounded-sm border border-transparent px-2 py-2 text-left transition duration-base ease-standard hover:border-accent-line hover:bg-accent-wash"
               >
                 <ChevronRightIcon
                   className={`h-3.5 w-3.5 shrink-0 text-soft transition-transform ${

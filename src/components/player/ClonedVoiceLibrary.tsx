@@ -65,8 +65,8 @@ export function ClonedVoiceLibrary({ cloning, value, onChange, preview, favorite
     {library.data && !library.data.supportsCloning && <p className="text-xs text-soft">Voice cloning is unavailable for this model.</p>}
     {library.isError && <p role="alert" className="text-xs text-warning">Could not load your voices. <button onClick={() => void library.refetch()}>Try again</button></p>}
     {library.data?.supportsCloning && <button type="button" aria-label={personal.length ? 'Add another voice' : 'Create your own voice'} onClick={() => { preview.stop(); setCreating(true); }}
-      className="flex w-full items-center gap-3 rounded-lg border border-dashed border-accent-line bg-surface-solid p-3 text-left hover:bg-accent-wash focus-visible:outline-accent">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-wash text-accent">{personal.length ? <PlusIcon className="h-4 w-4" /> : <UserPlusIcon className="h-5 w-5" />}</span>
+      className="flex w-full items-center gap-3 rounded-md border border-dashed border-accent-line bg-surface-solid p-3 text-left hover:bg-accent-wash focus-visible:outline-accent">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-accent-wash text-accent">{personal.length ? <PlusIcon className="h-4 w-4" /> : <UserPlusIcon className="h-5 w-5" />}</span>
       <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{personal.length ? 'Add another voice' : 'Create your own voice'}</span><span className="block text-xs text-soft">Record or import a short sample</span></span><ChevronRightIcon className="h-4 w-4 text-soft" />
     </button>}
     {voiceError && !managing && <p role="alert" className="text-xs text-warning">{voiceError}</p>}

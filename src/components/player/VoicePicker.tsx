@@ -42,7 +42,7 @@ export function VoicePickerRow({ voice, name, note, selected, onSelect, preview,
   favorites?: { voices: Set<string>; toggle: (voice: string) => Promise<void>; available: boolean };
   onError: (message: string) => void;
 }) {
-  return <div className={cn('flex items-center gap-2 rounded-md pl-1 pr-2', selected ? 'bg-accent-wash' : 'hover:bg-surface-sunken')}>
+  return <div className={cn('flex items-center gap-2 rounded-sm pl-1 pr-2', selected ? 'bg-accent-wash' : 'hover:bg-surface-sunken')}>
     <VoicePreviewButton previewKey={voice} label={name} preview={preview} voice={voice} />
     <button type="button" aria-label={name} aria-pressed={selected} onClick={onSelect}
       className={cn('flex min-w-0 flex-1 items-center justify-between gap-2 rounded py-1.5 text-left text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent', selected ? 'font-medium text-accent' : 'text-foreground')}>
@@ -268,12 +268,12 @@ export function VoicePicker({
       )}
       {showCustomVoice && (
         <details
-          className="group rounded-lg border border-line-soft bg-surface-solid"
+          className="group rounded-md border border-line-soft bg-surface-solid"
           open={customVoiceOpen}
           onToggle={(event) => setCustomVoiceOpen(event.currentTarget.open)}
         >
           {/* Reset on the opening click: the toggle event fires a task later and would overwrite typing. */}
-          <summary onClick={() => { if (!customVoiceOpen) setCustomVoice(value); }} className="cursor-pointer select-none rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent">
+          <summary onClick={() => { if (!customVoiceOpen) setCustomVoice(value); }} className="cursor-pointer select-none rounded-md px-3 py-2 text-sm font-medium text-muted hover:text-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent">
             Custom voice ID
           </summary>
           <div className="flex items-center gap-2 border-t border-line-soft p-3">

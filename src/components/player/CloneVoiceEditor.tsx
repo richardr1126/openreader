@@ -109,7 +109,7 @@ export function CloneVoiceEditor({ providerRef, providerType, model, beforeCaptu
     finally { if (mounted.current) setSaving(false); }
   };
   const disabled = saving || requesting || loading;
-  const card = 'rounded-lg border border-line bg-surface-sunken p-3';
+  const card = 'rounded-md border border-line bg-surface-sunken p-3';
   return <ModalFrame open size="lg" onClose={() => { if (!audio && !recording && !disabled) onClose(); }}
     panelClassName="flex max-h-[calc(100dvh-2rem)] flex-col">
     <div className="flex shrink-0 items-center gap-3">

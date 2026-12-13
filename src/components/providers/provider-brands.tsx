@@ -55,8 +55,8 @@ type LogoSize = 'sm' | 'md' | 'lg';
 
 const TILE_SIZE: Record<LogoSize, string> = {
   sm: 'h-5 w-5 rounded p-[3px]',
-  md: 'h-8 w-8 rounded-md p-1.5',
-  lg: 'h-10 w-10 rounded-lg p-2',
+  md: 'h-8 w-8 rounded-sm p-1.5',
+  lg: 'h-10 w-10 rounded-md p-2',
 };
 
 function Tile({ size, className, children }: { size: LogoSize; className: string; children: ReactNode }) {

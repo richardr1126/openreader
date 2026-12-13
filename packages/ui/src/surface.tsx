@@ -9,7 +9,7 @@ export type SurfaceRadius = 'sm' | 'md' | 'lg' | 'pill';
  * A pane that floats over the page: dialogs, toasts, notices and progress.
  * Frosted glass with a specular rim, so the page shows through every one alike.
  */
-export const floatingPane = 'glass-pane glass-rim rounded-xl';
+export const floatingPane = 'glass-pane glass-rim rounded-lg';
 
 export const surfaceStyles = variants({
   base: 'border text-foreground',
@@ -28,8 +28,8 @@ export const surfaceStyles = variants({
     },
     radius: {
       sm: 'rounded-sm',
-      md: 'rounded-md',
-      lg: 'rounded-lg',
+      md: 'rounded-sm',
+      lg: 'rounded-md',
       pill: 'rounded-pill',
     },
   },

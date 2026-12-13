@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useDragLayer } from 'react-dnd';
-import { Button, IconButton, MenuItemsSurface, Tooltip, MenuRoot, MenuTrigger } from '@openreader/ui';
+import { Button, IconButton, MenuItemsSurface, Tooltip, MenuRoot, MenuTrigger, floatingPane } from '@openreader/ui';
 import { useDocumentSelection } from './dnd/DocumentSelectionContext';
 import type { DocumentActions } from './document-actions';
 import { MoveToFolderItems } from './MoveToFolderItems';
@@ -46,7 +46,7 @@ export function SelectionActionBar({ actions }: { actions: DocumentActions }) {
       <div
         role="toolbar"
         aria-label="Selected documents"
-        className="pointer-events-auto flex max-w-full animate-fade-in items-center gap-1 rounded-xl border border-line bg-surface-solid p-1.5 shadow-elev-3"
+        className={`${floatingPane} pointer-events-auto flex max-w-full animate-fade-in items-center gap-1 p-1.5`}
       >
         <Tooltip label="Clear selection" shortcut="Esc" side="top">
           <IconButton size="sm" onClick={clear} aria-label="Clear selection" aria-keyshortcuts="Escape">

@@ -42,7 +42,7 @@ export function RowIcon({ children, className }: { children: ReactNode; classNam
     <span
       aria-hidden
       className={cn(
-        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-wash text-accent [&>svg]:h-4 [&>svg]:w-4',
+        'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-accent-wash text-accent [&>svg]:h-4 [&>svg]:w-4',
         className,
       )}
     >
@@ -180,7 +180,7 @@ export function ToggleRow({
       ? ''
       : variant === 'flat'
         ? 'px-0.5 pt-1 pb-2 border-b border-line-soft last:border-b-0 transition-colors duration-fast ease-standard'
-        : 'glass-fill rounded-md px-2.5 py-1.5 transition-colors duration-fast ease-standard';
+        : 'glass-fill rounded-sm px-2.5 py-1.5 transition-colors duration-fast ease-standard';
   const handleTextToggle = () => {
     if (!disabled) onChange(!checked);
   };

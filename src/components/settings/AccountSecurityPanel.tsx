@@ -24,7 +24,7 @@ function SettingRow({ icon: Icon, title, value, action, open, children }: {
     <div className="px-4 py-3.5 sm:px-5">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent-wash text-accent">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-accent-wash text-accent">
             <Icon className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
@@ -180,14 +180,14 @@ export function AccountSecurityPanel({ nameOnly = false }: { nameOnly?: boolean 
   return (
     <div className="space-y-3">
       {bootstrapPending ? (
-        <section className="rounded-lg border border-accent-line bg-accent-wash px-4 py-3" aria-label="Finish administrator setup">
+        <section className="rounded-md border border-accent-line bg-accent-wash px-4 py-3" aria-label="Finish administrator setup">
           <p className="text-sm font-semibold text-foreground">Finish administrator setup</p>
           <p className="mt-1 text-xs leading-5 text-soft">Change the deployment password below to activate administrator access.</p>
         </section>
       ) : null}
-      {error ? <p role="alert" className="rounded-md border border-danger bg-danger-wash px-3 py-2 text-xs text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="rounded-sm border border-danger bg-danger-wash px-3 py-2 text-xs text-danger">{error}</p> : null}
 
-      <section className="divide-y divide-line-soft rounded-lg border border-line bg-background" aria-label={nameOnly ? 'Profile' : 'Account and security'}>
+      <section className="divide-y divide-line-soft rounded-md glass-fill" aria-label={nameOnly ? 'Profile' : 'Account and security'}>
         <SettingRow
           icon={UserIcon}
           title="Display name"

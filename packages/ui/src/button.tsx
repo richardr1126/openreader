@@ -21,11 +21,11 @@ const buttonStyles = variants({
       ghost: 'bg-transparent text-foreground hover:bg-accent-wash hover:text-accent',
     },
     size: {
-      xs: 'h-6 rounded-md px-2 text-xs',
-      sm: 'h-7 rounded-md px-2.5 text-xs',
-      md: 'h-8 rounded-md px-3 text-sm',
-      lg: 'h-10 rounded-lg px-4 text-[1rem] leading-6',
-      icon: 'h-8 w-8 rounded-md p-0 text-sm',
+      xs: 'h-6 rounded-sm px-2 text-xs',
+      sm: 'h-7 rounded-sm px-2.5 text-xs',
+      md: 'h-8 rounded-sm px-3 text-sm',
+      lg: 'h-10 rounded-md px-4 text-[1rem] leading-6',
+      icon: 'h-8 w-8 rounded-sm p-0 text-sm',
     },
   },
   defaults: {

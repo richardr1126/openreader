@@ -64,7 +64,7 @@ export function SidebarDialog<T extends string = string>({
             {showCloseButton && (
               <button
                 onClick={onClose}
-                className="rounded-md p-1 text-soft hover:bg-accent-wash hover:text-foreground transition-colors duration-base"
+                className="rounded-sm p-1 text-soft hover:bg-accent-wash hover:text-foreground transition-colors duration-base"
                 aria-label="Close dialog"
               >
                 <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

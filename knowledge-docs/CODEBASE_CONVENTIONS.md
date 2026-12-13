@@ -145,6 +145,12 @@ compile-time `satisfies` check.
   full width: they are the desktop title bar, which draws the native window
   controls and drags the window. The player's inset lives on the
   `data-app-ttsbar` wrapper readers measure, so it counts as reserved height.
+  Corners nest by tier so inner radii stay concentric: floating panes
+  (sidebars, dialogs, toasts, panels, bars) are `rounded-lg`; cards, banners
+  and menus `rounded-md`; controls, nav items and library tiles `rounded-sm`;
+  pills stay `rounded-full`. `rounded-xl` is left for the public pages.
+  Settings cards use `glass-fill`, like the kit's `Section`, rather than a
+  solid bordered box.
   The public pages (`src/app/(public)/lumen.css`) use the same tokens and
   utilities: `.lu-glass` applies `glass-pane` with the specular `glass-rim`,
   and the layout's aurora is the kit's `.aurora` with `aurora-drift`.
