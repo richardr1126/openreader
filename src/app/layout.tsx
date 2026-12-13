@@ -31,7 +31,10 @@ const themeInitScript = `
   if (corners === 'sharp' || corners === 'round') root.setAttribute('data-corners', corners);
   if (localStorage.getItem('sidebar') === 'docked') root.setAttribute('data-sidebar', 'docked');
   if (localStorage.getItem('player') === 'docked') root.setAttribute('data-player', 'docked');
-  if (localStorage.getItem('glass') === 'off') root.setAttribute('data-glass', 'off');
+  const glass = localStorage.getItem('glass');
+  const glassLevel = glass === 'off' ? 0 : Number(glass || 50);
+  if (glassLevel === 0) root.setAttribute('data-glass', 'off');
+  else if (glassLevel > 0 && glassLevel <= 100 && glassLevel !== 50) root.style.setProperty('--liquid', String(glassLevel / 100));
 })();
 `;
 

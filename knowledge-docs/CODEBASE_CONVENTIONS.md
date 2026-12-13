@@ -158,8 +158,12 @@ compile-time `satisfies` check.
   like the theme and previewed live under the same Save/Discard bar:
   - Corners (Sharp, Default, Round) sets `data-corners` on `<html>`; `.lumen`
     pins the scale to 1.
-  - Floating panels (Glass, Solid) sets `data-glass="off"` for Solid, which
-    turns the kit's glass utilities into solid surfaces; `.lumen` keeps glass.
+  - Glass is a 0 to 100 slider (default 50). Above 0 it sets `--liquid` (0 to
+    1) on `<html>`, from which `styles.css` derives the glass utilities' tint,
+    blur, saturation and specular edges: higher is clearer and more liquid, and
+    `glass-dense` panes clear less. At 0 it sets `data-glass="off"`, which turns
+    the utilities into solid surfaces; `.lumen` keeps glass. Local storage
+    keeps the level; the earlier `off` value reads as 0.
   - Library and Settings sidebar (Floating, Docked) sets `data-sidebar="docked"`
     on `<html>`, which the kit's `docked:` variant reads to put those sidebars
     flush against the window edge.

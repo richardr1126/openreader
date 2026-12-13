@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfig } from '@/contexts/ConfigContext';
-import { getCustomThemeColors, type Corners, type CustomThemeColors, type Glass, type PaneStyle, type TileNames, useTheme } from '@/contexts/ThemeContext';
+import { getCustomThemeColors, type Corners, type CustomThemeColors, type PaneStyle, type TileNames, useTheme } from '@/contexts/ThemeContext';
 import { CornerIcon, CoverNameIcon, GlassIcon, ImageIcon, KeyboardIcon, PlayerBarIcon, SidebarIcon } from '@openreader/ui/icons';
-import { SaveBar, Section, SegmentedControl, SettingRow, Switch } from '@openreader/ui';
+import { RangeInput, SaveBar, Section, SegmentedControl, SettingRow, Switch } from '@openreader/ui';
 import { normalizeHighlightAppearance, normalizeTypography } from '@/lib/shared/reader-appearance';
 import { getHighlightVisibility, resolveReaderPresentation, type ReaderPresentation } from '@/lib/shared/reader-presentation';
 import type { AppConfigValues } from '@/types/config';
@@ -14,7 +14,6 @@ import { ReaderPresentationControls } from './ReaderPresentationControls';
 import { ThemePicker, type ThemeId } from './ThemePicker';
 
 const cornerOptions = [{ value: 'sharp' as const, label: 'Sharp' }, { value: 'default' as const, label: 'Default' }, { value: 'round' as const, label: 'Round' }];
-const glassOptions = [{ value: 'on' as const, label: 'Glass' }, { value: 'off' as const, label: 'Solid' }];
 const paneOptions = [{ value: 'floating' as const, label: 'Floating' }, { value: 'docked' as const, label: 'Docked' }];
 const tileNameOptions = [{ value: 'over' as const, label: 'Over cover' }, { value: 'under' as const, label: 'Under cover' }];
 const formats = [{ value: 'pdf' as const, label: 'PDF' }, { value: 'epub' as const, label: 'EPUB' }];
@@ -23,7 +22,7 @@ const playbackKeys = [
   ['⇧← ⇧→', 'Previous or next page or section'], ['< >', 'Slower or faster'],
 ];
 
-type ThemeBaseline = { theme: ThemeId; colors: CustomThemeColors; corners: Corners; sidebarStyle: PaneStyle; playerStyle: PaneStyle; glass: Glass; tileNames: TileNames };
+type ThemeBaseline = { theme: ThemeId; colors: CustomThemeColors; corners: Corners; sidebarStyle: PaneStyle; playerStyle: PaneStyle; glass: number; tileNames: TileNames };
 
 /** Theme, display, typography, highlights and shortcuts: every look-and-feel default, saved together. */
 export function CustomizeSettingsPanel() {
@@ -51,7 +50,7 @@ export function CustomizeSettingsPanel() {
   const changeCustomColors = (next: CustomThemeColors) => { holdBaseline(); setCustomColors(next); applyCustomColors(next); };
   const selectCorners = (next: Corners) => { holdBaseline(); applyCorners(next); };
   const selectSidebarStyle = (next: PaneStyle) => { holdBaseline(); applySidebarStyle(next); };
-  const selectGlass = (next: Glass) => { holdBaseline(); applyGlass(next); };
+  const selectGlass = (next: number) => { holdBaseline(); applyGlass(next); };
   const selectPlayerStyle = (next: PaneStyle) => { holdBaseline(); applyPlayerStyle(next); };
   const selectTileNames = (next: TileNames) => { holdBaseline(); applyTileNames(next); };
   const restoreTheme = useCallback((baseline: ThemeBaseline) => {
@@ -116,8 +115,9 @@ export function CustomizeSettingsPanel() {
       <SettingRow label="Corners" icon={<CornerIcon />}>
         <SegmentedControl ariaLabel="Corners" value={corners} onChange={selectCorners} options={cornerOptions} className="grid-cols-3" />
       </SettingRow>
-      <SettingRow label="Floating panels" icon={<GlassIcon />}>
-        <SegmentedControl ariaLabel="Floating panels" value={glass} onChange={selectGlass} options={glassOptions} className="grid-cols-2" />
+      <SettingRow label="Glass" icon={<GlassIcon />} meta={glass === 0 ? 'Solid' : `${glass}% liquid`}>
+        <RangeInput aria-label="Glass" aria-valuetext={glass === 0 ? 'Solid' : `${glass}% liquid`}
+          min={0} max={100} step={10} value={glass} onChange={(event) => selectGlass(Number(event.target.value))} />
       </SettingRow>
       <SettingRow label="Library and Settings sidebar" icon={<SidebarIcon />}>
         <SegmentedControl ariaLabel="Library and Settings sidebar" value={sidebarStyle} onChange={selectSidebarStyle} options={paneOptions} className="grid-cols-2" />

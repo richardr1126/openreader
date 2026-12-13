@@ -60,8 +60,23 @@ html[data-corners='round'] { --corner-scale: 1.4; }
    window edge instead of floating them. */
 @custom-variant docked (&:where(html[data-sidebar='docked'] *));
 @custom-variant docked-player (&:where(html[data-player='docked'] *));
-/* A reader can also turn glass off (`data-glass="off"`); the glass utilities
-   below then draw solid surfaces. The public pages keep their glass. */
+/* A reader sets how liquid the glass is: `--liquid` on <html>, from 0 to 1
+   (0.5 when unset). Higher is clearer and more liquid: less tint and blur,
+   more colour, brighter specular edges. At 0 the app sets `data-glass="off"`
+   and the glass utilities below draw solid surfaces. The public pages keep
+   their glass. */
+html {
+  /* How much of a pane's tint stays: all of it up to the middle, then less,
+     scaled by `--pane-clear` (dense panes clear less). */
+  --liquid-tint: min(100%, calc(100% - (var(--liquid, 0.5) - 0.5) * 100% * var(--pane-clear, 1)));
+  --liquid-blur: calc(30px - 22px * var(--liquid, 0.5));
+  --liquid-saturate: calc(1.25 + 0.9 * var(--liquid, 0.5));
+  /* Light caught in the glass: a lip along the bottom edge, and a glow just
+     inside every edge where thick glass bends it. */
+  --liquid-lip: color-mix(in oklab, white calc(36% * var(--liquid, 0.5)), transparent);
+  --liquid-glow: color-mix(in oklab, white calc(16% * var(--liquid, 0.5)), transparent);
+  --liquid-glow-size: calc(28px * var(--liquid, 0.5));
+}
 
 @theme {
   --breakpoint-xs: 410px;
@@ -154,12 +169,18 @@ html[data-corners='round'] { --corner-scale: 1.4; }
 /* A floating frosted pane: menus, popovers, dialogs, drawers, cards that
    float over content. Its far corner picks up a little of the accent. */
 @utility glass-pane {
-  background: linear-gradient(150deg, var(--pane-hi, var(--glass-hi)), var(--pane-lo, var(--glass-lo)));
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--pane-hi, var(--glass-hi)) var(--liquid-tint), transparent),
+    color-mix(in oklab, var(--pane-lo, var(--glass-lo)) var(--liquid-tint), transparent)
+  );
+  -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+  backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
   box-shadow:
     inset 0 0 0 1px color-mix(in oklab, var(--glass-line) 40%, transparent),
     inset 0 1px 0 var(--glass-glint),
+    inset 0 -1px 0 var(--liquid-lip),
+    inset 0 0 var(--liquid-glow-size) 0 var(--liquid-glow),
     var(--glass-shadow);
   color: var(--foreground);
 
@@ -187,13 +208,20 @@ html[data-corners='round'] { --corner-scale: 1.4; }
 @utility glass-dense {
   --pane-hi: color-mix(in oklab, var(--base) 82%, transparent);
   --pane-lo: color-mix(in oklab, var(--base) 68%, transparent);
+  --pane-clear: 0.35;
+  --liquid-tint: min(100%, calc(100% - (var(--liquid, 0.5) - 0.5) * 100% * var(--pane-clear)));
 }
 
 /* A bar that content scrolls under: headers, toolbars, the player. */
 @utility glass-bar {
-  background: linear-gradient(180deg, var(--pane-hi, var(--glass-hi)), var(--pane-lo, var(--glass-lo)));
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  backdrop-filter: blur(18px) saturate(1.6);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--pane-hi, var(--glass-hi)) var(--liquid-tint), transparent),
+    color-mix(in oklab, var(--pane-lo, var(--glass-lo)) var(--liquid-tint), transparent)
+  );
+  -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+  backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+  /* No lip: a bar's own border is its edge. */
   box-shadow: inset 0 1px 0 var(--glass-glint);
 
   &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
@@ -213,8 +241,9 @@ html[data-corners='round'] { --corner-scale: 1.4; }
   }
 }
 
-/* A specular rim for a pane: a faint highlight where light meets the
-   top-left edge. It draws on ::before, so the
+/* A specular rim for a pane: a highlight where light meets the top-left
+   edge, and its reflection on the bottom-right, brighter as the glass gets
+   more liquid. It draws on ::before, so the
    element must be positioned; it sets relative unless page CSS says otherwise. */
 @utility glass-rim {
   position: relative;
@@ -228,8 +257,10 @@ html[data-corners='round'] { --corner-scale: 1.4; }
     pointer-events: none;
     background: linear-gradient(
       150deg,
-      color-mix(in oklab, var(--glass-rim) 55%, transparent),
-      transparent 30%
+      color-mix(in oklab, var(--glass-rim) calc(35% + 65% * var(--liquid, 0.5)), transparent),
+      transparent 30%,
+      transparent 70%,
+      color-mix(in oklab, var(--glass-rim) calc(60% * var(--liquid, 0.5)), transparent)
     );
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
@@ -244,7 +275,7 @@ html[data-corners='round'] { --corner-scale: 1.4; }
 /* A tinted control or card that sits on glass. No blur: controls are many,
    and blurring each one would re-blur the page behind it on every frame. */
 @utility glass-fill {
-  background: var(--glass-hi);
+  background: color-mix(in oklab, var(--glass-hi) var(--liquid-tint), transparent);
   box-shadow: inset 0 0 0 1px var(--glass-line), inset 0 1px 0 var(--glass-glint);
 
   &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {

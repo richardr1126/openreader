@@ -49,16 +49,24 @@ function readPaneStyle(pane: DockablePane): PaneStyle {
 }
 
 const GLASS_STORAGE_KEY = 'glass';
-/** Whether floating panes are frosted glass or solid. */
-export type Glass = 'on' | 'off';
+/** How liquid floating panes are, from 0 (solid) to 100 (clearest glass). */
+export const DEFAULT_GLASS = 50;
 
-function readGlass(): Glass {
-  return localStorage.getItem(GLASS_STORAGE_KEY) === 'off' ? 'off' : 'on';
+/** Reads the stored glass level; the earlier Glass/Solid choice reads as the default or 0. */
+function readGlass(): number {
+  const stored = localStorage.getItem(GLASS_STORAGE_KEY);
+  if (stored === 'off') return 0;
+  const level = stored === null || stored === '' ? Number.NaN : Number(stored);
+  return Number.isFinite(level) ? Math.min(100, Math.max(0, Math.round(level))) : DEFAULT_GLASS;
 }
 
-function applyGlass(glass: Glass): void {
-  if (glass === 'on') document.documentElement.removeAttribute('data-glass');
-  else document.documentElement.setAttribute('data-glass', 'off');
+/** Solid at 0 (`data-glass="off"`); otherwise `--liquid` (0 to 1) on <html>, left unset at the default. */
+function applyGlass(level: number): void {
+  const root = document.documentElement;
+  if (level === 0) root.setAttribute('data-glass', 'off');
+  else root.removeAttribute('data-glass');
+  if (level === 0 || level === DEFAULT_GLASS) root.style.removeProperty('--liquid');
+  else root.style.setProperty('--liquid', String(level / 100));
 }
 
 /** Docks a pane through an attribute on <html>, so the pre-paint script can set it too. */
@@ -135,8 +143,8 @@ interface ThemeContextType {
   setSidebarStyle: (style: PaneStyle) => void;
   playerStyle: PaneStyle;
   setPlayerStyle: (style: PaneStyle) => void;
-  glass: Glass;
-  setGlass: (glass: Glass) => void;
+  glass: number;
+  setGlass: (glass: number) => void;
   tileNames: TileNames;
   setTileNames: (tileNames: TileNames) => void;
 }
@@ -169,7 +177,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [corners, setCornersState] = useState<Corners>('default');
   const [sidebarStyle, setSidebarStyleState] = useState<PaneStyle>('floating');
   const [playerStyle, setPlayerStyleState] = useState<PaneStyle>('floating');
-  const [glass, setGlassState] = useState<Glass>('on');
+  const [glass, setGlassState] = useState(DEFAULT_GLASS);
   const [tileNames, setTileNamesState] = useState<TileNames>('over');
   const [mounted, setMounted] = useState(false);
 
@@ -241,9 +249,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setSidebarStyleState(next);
   };
 
-  const handleGlassChange = (next: Glass) => {
+  const handleGlassChange = (next: number) => {
     applyGlass(next);
-    localStorage.setItem(GLASS_STORAGE_KEY, next);
+    localStorage.setItem(GLASS_STORAGE_KEY, String(next));
     setGlassState(next);
   };
 
