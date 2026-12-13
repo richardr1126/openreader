@@ -142,7 +142,7 @@ export function DocumentTile({
       data-drop-target={isDropTarget ? 'true' : 'false'}
       aria-selected={isSelected}
       className={
-        'group relative overflow-hidden rounded-sm bg-surface ' +
+        'group relative overflow-hidden rounded-md bg-surface ' +
         'shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,box-shadow,opacity] duration-base ease-standard ' +
         'hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] ' +
         // iOS: suppress the long-press link preview/callout and selection magnifier so the

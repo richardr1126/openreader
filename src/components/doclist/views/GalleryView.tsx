@@ -107,7 +107,7 @@ function GalleryThumb({
       aria-current={active ? 'true' : undefined}
       aria-selected={isSelected}
       className={
-        'group relative w-[98px] sm:w-[110px] shrink-0 cursor-pointer overflow-hidden rounded-sm bg-surface snap-start ' +
+        'group relative w-[98px] sm:w-[110px] shrink-0 cursor-pointer overflow-hidden rounded-md bg-surface snap-start ' +
         'shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,box-shadow,opacity] duration-base ease-standard ' +
         // iOS: suppress the long-press link preview/callout and selection magnifier so the
         // long-press is handed to the touch DnD backend instead of the native preview.
