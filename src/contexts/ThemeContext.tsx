@@ -26,6 +26,16 @@ function readCorners(): Corners {
   return stored && CORNERS.includes(stored) ? stored : 'default';
 }
 
+const TILE_NAMES = ['over', 'under'] as const;
+/** Where library tiles put a document's name: on glass over the cover, or under a whole cover. */
+export type TileNames = (typeof TILE_NAMES)[number];
+const TILE_NAMES_STORAGE_KEY = 'tileNames';
+
+function readTileNames(): TileNames {
+  const stored = localStorage.getItem(TILE_NAMES_STORAGE_KEY) as TileNames | null;
+  return stored && TILE_NAMES.includes(stored) ? stored : 'over';
+}
+
 /** Sets the corner scale on <html>; Default leaves the attribute off. */
 function applyCorners(corners: Corners): void {
   if (corners === 'default') document.documentElement.removeAttribute('data-corners');
@@ -90,6 +100,8 @@ interface ThemeContextType {
   applyCustomColors: (colors: CustomThemeColors) => void;
   corners: Corners;
   setCorners: (corners: Corners) => void;
+  tileNames: TileNames;
+  setTileNames: (tileNames: TileNames) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -118,6 +130,7 @@ const getColorScheme = (theme: Theme): string => {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>('system');
   const [corners, setCornersState] = useState<Corners>('default');
+  const [tileNames, setTileNamesState] = useState<TileNames>('over');
   const [mounted, setMounted] = useState(false);
 
   // Initialize theme as early as possible to prevent flash
@@ -140,6 +153,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const initialCorners = readCorners();
     setCornersState(initialCorners);
     applyCorners(initialCorners);
+    setTileNamesState(readTileNames());
     setMounted(true);
   }, []);
 
@@ -178,6 +192,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setCornersState(next);
   };
 
+  const handleTileNamesChange = (next: TileNames) => {
+    localStorage.setItem(TILE_NAMES_STORAGE_KEY, next);
+    setTileNamesState(next);
+  };
+
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     
@@ -201,7 +220,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange }}>
+    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, tileNames, setTileNames: handleTileNamesChange }}>
       {children}
     </ThemeContext.Provider>
   );

@@ -1,5 +1,7 @@
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
+import { uploadLibraryFiles } from './support/upload';
 
 test('corner style previews live, discards, and persists after save', async ({ page }) => {
   await enterAnonymousLibrary(page);
@@ -21,4 +23,20 @@ test('corner style previews live, discards, and persists after save', async ({ p
   await page.reload();
   await expect(corners.getByRole('radio', { name: 'Sharp', exact: true })).toBeChecked();
   await expect.poll(radius).toBeLessThan(standard);
+});
+
+test('library names sit over the cover by default and move under it when chosen', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  const cover = page.getByRole('link', { name: 'Open sample.md', exact: true });
+  const name = page.locator('[data-doc-tile]').getByText('sample.md', { exact: true });
+  const nameTop = async () => (await name.boundingBox())!.y;
+  const coverBottom = async () => { const box = (await cover.boundingBox())!; return box.y + box.height; };
+  await expect.poll(async () => (await nameTop()) < (await coverBottom())).toBe(true);
+
+  await page.goto('/app/settings?section=customize');
+  await page.getByRole('radiogroup', { name: 'Library names', exact: true }).getByRole('radio', { name: 'Under cover', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.goto('/app');
+  await expect.poll(async () => (await nameTop()) >= (await coverBottom())).toBe(true);
 });
