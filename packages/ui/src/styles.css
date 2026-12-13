@@ -143,7 +143,10 @@
     linear-gradient(150deg, var(--glass-hi), var(--glass-lo));
   -webkit-backdrop-filter: blur(22px) saturate(1.7);
   backdrop-filter: blur(22px) saturate(1.7);
-  box-shadow: inset 0 0 0 1px var(--glass-line), inset 0 1px 0 var(--glass-glint), var(--glass-shadow);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--glass-line) 40%, transparent),
+    inset 0 1px 0 var(--glass-glint),
+    var(--glass-shadow);
   color: var(--foreground);
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -188,10 +191,10 @@
     pointer-events: none;
     background: linear-gradient(
       150deg,
-      var(--glass-rim),
-      transparent 38%,
-      transparent 62%,
-      color-mix(in oklab, var(--accent) 45%, transparent)
+      color-mix(in oklab, var(--glass-rim) 55%, transparent),
+      transparent 30%,
+      transparent 70%,
+      color-mix(in oklab, var(--accent) 16%, transparent)
     );
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
