@@ -186,8 +186,8 @@ compile-time `satisfies` check.
   scroll areas pad by it so their ends stay clear. The library pads by
   `--library-top`, which a banner (`data-library-banner`) zeroes because it
   starts below the bar itself. Only what floats over content is glass: both
-  bars are solid (`--surface`, like the sidebar) until a reader's text or page
-  is under them. The HTML and PDF readers report that through
+  bars look like the sidebar (`--surface` with its `--line-soft` edge) until a
+  reader's text or page is under them, then fade to glass. The HTML and PDF readers report that through
   `useRunsUnderBars`, which sets `data-under-top` and `data-under-bottom` on
   `<html>` for the bars marked `data-bar`; the library, Settings and the EPUB
   reader never do, so their bars stay solid. While a bar is glass, the Glass
