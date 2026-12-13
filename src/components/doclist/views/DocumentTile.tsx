@@ -200,7 +200,8 @@ export function DocumentTile({
           doc={doc}
           actions={actions}
           size="xs"
-          className={MENU_BTN_CLASSES[iconSize]}
+          // Shown on hover or focus with a mouse, so a full grid stays calm; always on touch.
+          className={`${MENU_BTN_CLASSES[iconSize]} opacity-0 transition-opacity duration-base group-hover:opacity-100 group-has-focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100`}
           iconClassName={MENU_ICON_CLASSES[iconSize]}
         />
         <div className="absolute inset-x-0 bottom-0">
