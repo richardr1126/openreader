@@ -35,7 +35,7 @@ test('library names sit over the cover by default and move under it when chosen'
   await expect.poll(async () => (await nameTop()) < (await coverBottom())).toBe(true);
 
   await page.goto('/app/settings?section=customize');
-  await page.getByRole('radiogroup', { name: 'Library names', exact: true }).getByRole('radio', { name: 'Under cover', exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'Grid and gallery names', exact: true }).getByRole('radio', { name: 'Under cover', exact: true }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.goto('/app');
   await expect.poll(async () => (await nameTop()) >= (await coverBottom())).toBe(true);
@@ -48,8 +48,28 @@ test('the library sidebar floats by default and docks to the window edge when ch
   await expect.poll(left).toBeGreaterThan(0);
 
   await page.goto('/app/settings?section=customize');
-  await page.getByRole('radiogroup', { name: 'Sidebar', exact: true }).getByRole('radio', { name: 'Docked', exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'Library and Settings sidebar', exact: true }).getByRole('radio', { name: 'Docked', exact: true }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.goto('/app');
   await expect.poll(left).toBe(0);
+});
+
+test('the reader player bar floats by default and docks to the window edge when chosen', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  await page.getByRole('link', { name: 'Open sample.md', exact: true }).click();
+  await page.waitForURL(/\/html\//);
+  const readerUrl = page.url();
+  const player = page.getByRole('region', { name: 'Playback controls', exact: true });
+  const gapBelow = async () => {
+    const box = (await player.boundingBox())!;
+    return page.viewportSize()!.height - (box.y + box.height);
+  };
+  await expect.poll(gapBelow).toBeGreaterThan(0);
+
+  await page.goto('/app/settings?section=customize');
+  await page.getByRole('radiogroup', { name: 'Reader player bar', exact: true }).getByRole('radio', { name: 'Docked', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.goto(readerUrl);
+  await expect.poll(gapBelow).toBe(0);
 });

@@ -155,13 +155,15 @@ compile-time `satisfies` check.
   like the theme and previewed live under the same Save/Discard bar:
   - Corners (Sharp, Default, Round) sets `data-corners` on `<html>`; `.lumen`
     pins the scale to 1.
-  - Sidebar (Floating, Docked) sets `data-sidebar="docked"` on `<html>`, which
-    the kit's `docked:` variant reads to put the library and Settings sidebars
+  - Library and Settings sidebar (Floating, Docked) sets `data-sidebar="docked"`
+    on `<html>`, which the kit's `docked:` variant reads to put those sidebars
     flush against the window edge.
-  - Library names (Over cover, Under cover) is read from the theme context by
+  - Reader player bar (Floating, Docked) sets `data-player="docked"`, read by
+    the `docked-player:` variant, for a full-width bar flush with the bottom.
+  - Grid and gallery names (Over cover, Under cover) is read from the theme context by
     the grid tiles and gallery thumbnails: a glass name bar over the cover, or
     a solid row with the kind icon under a whole cover.
-  The pre-paint script in the root layout applies the two `<html>` attributes,
+  The pre-paint script in the root layout applies the `<html>` attributes,
   so neither shifts the page after load.
   The public pages (`src/app/(public)/lumen.css`) use the same tokens and
   utilities: `.lu-glass` applies `glass-pane` with the specular `glass-rim`,

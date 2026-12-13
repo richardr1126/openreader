@@ -36,20 +36,22 @@ function readTileNames(): TileNames {
   return stored && TILE_NAMES.includes(stored) ? stored : 'over';
 }
 
-const SIDEBAR_STYLES = ['floating', 'docked'] as const;
-/** Whether the library and settings sidebars float inset from the window or dock to its edge. */
-export type SidebarStyle = (typeof SIDEBAR_STYLES)[number];
-const SIDEBAR_STORAGE_KEY = 'sidebar';
+const PANE_STYLES = ['floating', 'docked'] as const;
+/** Whether a pane floats inset from the window or docks to its edge. */
+export type PaneStyle = (typeof PANE_STYLES)[number];
+/** The library and Settings sidebars, and the reader's player bar; each key is
+ *  both the local storage key and the `data-*` attribute set on <html>. */
+type DockablePane = 'sidebar' | 'player';
 
-function readSidebarStyle(): SidebarStyle {
-  const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY) as SidebarStyle | null;
-  return stored && SIDEBAR_STYLES.includes(stored) ? stored : 'floating';
+function readPaneStyle(pane: DockablePane): PaneStyle {
+  const stored = localStorage.getItem(pane) as PaneStyle | null;
+  return stored && PANE_STYLES.includes(stored) ? stored : 'floating';
 }
 
-/** Docks the sidebars through an attribute on <html>, so the pre-paint script can set it too. */
-function applySidebarStyle(style: SidebarStyle): void {
-  if (style === 'floating') document.documentElement.removeAttribute('data-sidebar');
-  else document.documentElement.setAttribute('data-sidebar', style);
+/** Docks a pane through an attribute on <html>, so the pre-paint script can set it too. */
+function applyPaneStyle(pane: DockablePane, style: PaneStyle): void {
+  if (style === 'floating') document.documentElement.removeAttribute(`data-${pane}`);
+  else document.documentElement.setAttribute(`data-${pane}`, style);
 }
 
 /** Sets the corner scale on <html>; Default leaves the attribute off. */
@@ -116,8 +118,10 @@ interface ThemeContextType {
   applyCustomColors: (colors: CustomThemeColors) => void;
   corners: Corners;
   setCorners: (corners: Corners) => void;
-  sidebarStyle: SidebarStyle;
-  setSidebarStyle: (style: SidebarStyle) => void;
+  sidebarStyle: PaneStyle;
+  setSidebarStyle: (style: PaneStyle) => void;
+  playerStyle: PaneStyle;
+  setPlayerStyle: (style: PaneStyle) => void;
   tileNames: TileNames;
   setTileNames: (tileNames: TileNames) => void;
 }
@@ -148,7 +152,8 @@ const getColorScheme = (theme: Theme): string => {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>('system');
   const [corners, setCornersState] = useState<Corners>('default');
-  const [sidebarStyle, setSidebarStyleState] = useState<SidebarStyle>('floating');
+  const [sidebarStyle, setSidebarStyleState] = useState<PaneStyle>('floating');
+  const [playerStyle, setPlayerStyleState] = useState<PaneStyle>('floating');
   const [tileNames, setTileNamesState] = useState<TileNames>('over');
   const [mounted, setMounted] = useState(false);
 
@@ -172,9 +177,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const initialCorners = readCorners();
     setCornersState(initialCorners);
     applyCorners(initialCorners);
-    const initialSidebar = readSidebarStyle();
+    const initialSidebar = readPaneStyle('sidebar');
     setSidebarStyleState(initialSidebar);
-    applySidebarStyle(initialSidebar);
+    applyPaneStyle('sidebar', initialSidebar);
+    const initialPlayer = readPaneStyle('player');
+    setPlayerStyleState(initialPlayer);
+    applyPaneStyle('player', initialPlayer);
     setTileNamesState(readTileNames());
     setMounted(true);
   }, []);
@@ -208,10 +216,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleSidebarStyleChange = (next: SidebarStyle) => {
-    applySidebarStyle(next);
-    localStorage.setItem(SIDEBAR_STORAGE_KEY, next);
+  const handleSidebarStyleChange = (next: PaneStyle) => {
+    applyPaneStyle('sidebar', next);
+    localStorage.setItem('sidebar', next);
     setSidebarStyleState(next);
+  };
+
+  const handlePlayerStyleChange = (next: PaneStyle) => {
+    applyPaneStyle('player', next);
+    localStorage.setItem('player', next);
+    setPlayerStyleState(next);
   };
 
   const handleCornersChange = (next: Corners) => {
@@ -248,7 +262,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, sidebarStyle, setSidebarStyle: handleSidebarStyleChange, tileNames, setTileNames: handleTileNamesChange }}>
+    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange, sidebarStyle, setSidebarStyle: handleSidebarStyleChange, playerStyle, setPlayerStyle: handlePlayerStyleChange, tileNames, setTileNames: handleTileNamesChange }}>
       {children}
     </ThemeContext.Provider>
   );

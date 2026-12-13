@@ -56,8 +56,10 @@
 html[data-corners='sharp'] { --corner-scale: 0.6; }
 html[data-corners='round'] { --corner-scale: 1.4; }
 
-/* A reader can dock the app's sidebars to the window edge instead of floating them. */
+/* A reader can dock the app's sidebars, and the reader's player bar, to the
+   window edge instead of floating them. */
 @custom-variant docked (&:where(html[data-sidebar='docked'] *));
+@custom-variant docked-player (&:where(html[data-player='docked'] *));
 
 @theme {
   --breakpoint-xs: 410px;

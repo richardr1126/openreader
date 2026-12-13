@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfig } from '@/contexts/ConfigContext';
-import { getCustomThemeColors, type Corners, type CustomThemeColors, type SidebarStyle, type TileNames, useTheme } from '@/contexts/ThemeContext';
+import { getCustomThemeColors, type Corners, type CustomThemeColors, type PaneStyle, type TileNames, useTheme } from '@/contexts/ThemeContext';
 import { ImageIcon, KeyboardIcon } from '@openreader/ui/icons';
 import { SaveBar, Section, SegmentedControl, SettingRow, Switch } from '@openreader/ui';
 import { normalizeHighlightAppearance, normalizeTypography } from '@/lib/shared/reader-appearance';
@@ -14,7 +14,7 @@ import { ReaderPresentationControls } from './ReaderPresentationControls';
 import { ThemePicker, type ThemeId } from './ThemePicker';
 
 const cornerOptions = [{ value: 'sharp' as const, label: 'Sharp' }, { value: 'default' as const, label: 'Default' }, { value: 'round' as const, label: 'Round' }];
-const sidebarOptions = [{ value: 'floating' as const, label: 'Floating' }, { value: 'docked' as const, label: 'Docked' }];
+const paneOptions = [{ value: 'floating' as const, label: 'Floating' }, { value: 'docked' as const, label: 'Docked' }];
 const tileNameOptions = [{ value: 'over' as const, label: 'Over cover' }, { value: 'under' as const, label: 'Under cover' }];
 const formats = [{ value: 'pdf' as const, label: 'PDF' }, { value: 'epub' as const, label: 'EPUB' }];
 const playbackKeys = [
@@ -22,12 +22,12 @@ const playbackKeys = [
   ['⇧← ⇧→', 'Previous or next page or section'], ['< >', 'Slower or faster'],
 ];
 
-type ThemeBaseline = { theme: ThemeId; colors: CustomThemeColors; corners: Corners; sidebarStyle: SidebarStyle; tileNames: TileNames };
+type ThemeBaseline = { theme: ThemeId; colors: CustomThemeColors; corners: Corners; sidebarStyle: PaneStyle; playerStyle: PaneStyle; tileNames: TileNames };
 
 /** Theme, display, typography, highlights and shortcuts: every look-and-feel default, saved together. */
 export function CustomizeSettingsPanel() {
   const config = useConfig();
-  const { theme, setTheme: applyTheme, applyCustomColors, corners, setCorners: applyCorners, tileNames, setTileNames: applyTileNames, sidebarStyle, setSidebarStyle: applySidebarStyle } = useTheme();
+  const { theme, setTheme: applyTheme, applyCustomColors, corners, setCorners: applyCorners, tileNames, setTileNames: applyTileNames, sidebarStyle, setSidebarStyle: applySidebarStyle, playerStyle, setPlayerStyle: applyPlayerStyle } = useTheme();
   const [customColors, setCustomColors] = useState<CustomThemeColors>(getCustomThemeColors);
   // Theme and interface choices preview live on the page; this holds what Discard (or leaving unapplied) restores.
   const [themeBaseline, setThemeBaseline] = useState<ThemeBaseline | null>(null);
@@ -42,14 +42,15 @@ export function CustomizeSettingsPanel() {
   const appearanceDirty = JSON.stringify(appearance) !== JSON.stringify(savedAppearance);
   const readerDirty = Object.entries(readerDraft).some(([key, entry]) => entry !== config[key as keyof typeof config]);
   const themeDirty = themeBaseline !== null
-    && (themeBaseline.theme !== theme || themeBaseline.corners !== corners || themeBaseline.tileNames !== tileNames || themeBaseline.sidebarStyle !== sidebarStyle || JSON.stringify(themeBaseline.colors) !== JSON.stringify(customColors));
+    && (themeBaseline.theme !== theme || themeBaseline.corners !== corners || themeBaseline.tileNames !== tileNames || themeBaseline.sidebarStyle !== sidebarStyle || themeBaseline.playerStyle !== playerStyle || JSON.stringify(themeBaseline.colors) !== JSON.stringify(customColors));
   const dirty = appearanceDirty || readerDirty || themeDirty;
 
-  const holdBaseline = () => setThemeBaseline((current) => current ?? { theme, colors: customColors, corners, sidebarStyle, tileNames });
+  const holdBaseline = () => setThemeBaseline((current) => current ?? { theme, colors: customColors, corners, sidebarStyle, playerStyle, tileNames });
   const selectTheme = (next: ThemeId) => { holdBaseline(); applyTheme(next); };
   const changeCustomColors = (next: CustomThemeColors) => { holdBaseline(); setCustomColors(next); applyCustomColors(next); };
   const selectCorners = (next: Corners) => { holdBaseline(); applyCorners(next); };
-  const selectSidebarStyle = (next: SidebarStyle) => { holdBaseline(); applySidebarStyle(next); };
+  const selectSidebarStyle = (next: PaneStyle) => { holdBaseline(); applySidebarStyle(next); };
+  const selectPlayerStyle = (next: PaneStyle) => { holdBaseline(); applyPlayerStyle(next); };
   const selectTileNames = (next: TileNames) => { holdBaseline(); applyTileNames(next); };
   const restoreTheme = useCallback((baseline: ThemeBaseline) => {
     // Colors first: switching back to custom reads the stored custom colors.
@@ -58,7 +59,8 @@ export function CustomizeSettingsPanel() {
     applyCorners(baseline.corners);
     applyTileNames(baseline.tileNames);
     applySidebarStyle(baseline.sidebarStyle);
-  }, [applyCustomColors, applyTheme, applyCorners, applyTileNames, applySidebarStyle]);
+    applyPlayerStyle(baseline.playerStyle);
+  }, [applyCustomColors, applyTheme, applyCorners, applyTileNames, applySidebarStyle, applyPlayerStyle]);
   const changePresentation = (change: Partial<ReaderPresentation>) => {
     const patch: Partial<AppConfigValues> = {};
     if (change.showsLayout !== undefined && format !== 'html') patch[format === 'pdf' ? 'pdfShowsLayout' : 'epubShowsLayout'] = change.showsLayout;
@@ -111,11 +113,14 @@ export function CustomizeSettingsPanel() {
       <SettingRow label="Corners">
         <SegmentedControl ariaLabel="Corners" value={corners} onChange={selectCorners} options={cornerOptions} className="grid-cols-3" />
       </SettingRow>
-      <SettingRow label="Sidebar">
-        <SegmentedControl ariaLabel="Sidebar" value={sidebarStyle} onChange={selectSidebarStyle} options={sidebarOptions} className="grid-cols-2" />
+      <SettingRow label="Library and Settings sidebar">
+        <SegmentedControl ariaLabel="Library and Settings sidebar" value={sidebarStyle} onChange={selectSidebarStyle} options={paneOptions} className="grid-cols-2" />
       </SettingRow>
-      <SettingRow label="Library names">
-        <SegmentedControl ariaLabel="Library names" value={tileNames} onChange={selectTileNames} options={tileNameOptions} className="grid-cols-2" />
+      <SettingRow label="Reader player bar">
+        <SegmentedControl ariaLabel="Reader player bar" value={playerStyle} onChange={selectPlayerStyle} options={paneOptions} className="grid-cols-2" />
+      </SettingRow>
+      <SettingRow label="Grid and gallery names">
+        <SegmentedControl ariaLabel="Grid and gallery names" value={tileNames} onChange={selectTileNames} options={tileNameOptions} className="grid-cols-2" />
       </SettingRow>
     </Section>
     <ReaderPresentationControls readerType={format} value={resolveReaderPresentation(reader, format)} onChange={changePresentation}

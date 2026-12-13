@@ -186,11 +186,11 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
       statusMessage={shownModelDownload?.statusMessage}
     />
     {/* The wrapper is what readers measure, so the floating bar's inset is
-        part of the height they keep clear. Phones keep a flush bottom bar. */}
-    <div className="sticky bottom-0 z-30 w-full sm:px-2 sm:pb-2" data-app-ttsbar>
-    <section aria-label="Playback controls" className="relative w-full border-t border-line-soft bg-surface-solid shadow-[0_-10px_30px_color-mix(in_srgb,var(--background)_45%,transparent)] backdrop-blur-xs sm:rounded-lg sm:border-t-0 sm:shadow-[inset_0_0_0_1px_var(--glass-line),inset_0_1px_0_var(--glass-glint),var(--glass-shadow)]">
+        part of the height they keep clear. Phones, and a docked bar, stay flush. */}
+    <div className="sticky bottom-0 z-30 w-full sm:px-2 sm:pb-2 sm:docked-player:p-0" data-app-ttsbar>
+    <section aria-label="Playback controls" className="relative w-full border-t border-line-soft bg-surface-solid shadow-[0_-10px_30px_color-mix(in_srgb,var(--background)_45%,transparent)] backdrop-blur-xs sm:rounded-lg sm:border-t-0 sm:shadow-[inset_0_0_0_1px_var(--glass-line),inset_0_1px_0_var(--glass-glint),var(--glass-shadow)] sm:docked-player:rounded-none sm:docked-player:border-t sm:docked-player:shadow-none">
       {/* Top Edge Scrubber bar */}
-      <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 sm:left-4 sm:right-4 h-5 hover:[--playback-rail-height:4px] active:[--playback-rail-height:4px] sm:top-[-5px] sm:h-2.5">
+      <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 sm:left-4 sm:right-4 sm:docked-player:left-0 sm:docked-player:right-0 h-5 hover:[--playback-rail-height:4px] active:[--playback-rail-height:4px] sm:top-[-5px] sm:h-2.5">
         {/* Rail: the whole document. Foreground-mixed so it stays visible in dark themes. */}
         <div className={cn(scrubberStyles.rail, "transition-[height] duration-fast")} />
 
