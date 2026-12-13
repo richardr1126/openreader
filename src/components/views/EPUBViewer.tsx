@@ -14,6 +14,8 @@ import { relayEpubKeyDown } from '@/hooks/audio/usePlaybackKeyboardControls';
 
 interface EPUBViewerProps {
   className?: string;
+  /** Space kept below the book for a bar floating over it; filled with the book's page colour. */
+  bottomInset?: number;
   onReady?: () => void;
   onError?: (error: Error) => void;
   epubState: Pick<
@@ -105,7 +107,7 @@ function EpubRenditionHost({
   return <div ref={hostRef} className="h-full w-full" />;
 }
 
-export function EPUBViewer({ className = '', epubState, onReady, onError }: EPUBViewerProps) {
+export function EPUBViewer({ className = '', bottomInset = 0, epubState, onReady, onError }: EPUBViewerProps) {
   const {
     currDocData,
     isPlaybackReady,
@@ -136,7 +138,7 @@ export function EPUBViewer({ className = '', epubState, onReady, onError }: EPUB
   const { presentation: { epubTheme, highlightWords: epubWordHighlightEnabled } } = useReaderAppearance();
   const [activeRendition, setActiveRendition] = useState<Rendition>();
   const { typography } = useReaderAppearance();
-  useEPUBTheme(epubTheme, activeRendition, typography, () => {
+  const { pageColor } = useEPUBTheme(epubTheme, activeRendition, typography, () => {
     void refreshRenderedPlacement({ preservePlaybackCursor: true });
   });
   useEpubSavedHighlights({ renderedTextMapsRef, renderedTextRevision });
@@ -258,6 +260,7 @@ export function EPUBViewer({ className = '', epubState, onReady, onError }: EPUB
       className={`h-full flex flex-col relative z-0 ${className}`}
       data-placement-status={placementLifecycle.status}
       ref={containerRef}
+      style={bottomInset ? { paddingBottom: bottomInset, background: pageColor ?? undefined } : undefined}
     >
       <div className="flex-1 min-h-0">
         <EpubRenditionHost
