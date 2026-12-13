@@ -17,6 +17,21 @@ export interface CustomThemeColors {
 
 const CUSTOM_THEME_STORAGE_KEY = 'customThemeColors';
 
+const CORNERS = ['sharp', 'default', 'round'] as const;
+export type Corners = (typeof CORNERS)[number];
+const CORNERS_STORAGE_KEY = 'corners';
+
+function readCorners(): Corners {
+  const stored = localStorage.getItem(CORNERS_STORAGE_KEY) as Corners | null;
+  return stored && CORNERS.includes(stored) ? stored : 'default';
+}
+
+/** Sets the corner scale on <html>; Default leaves the attribute off. */
+function applyCorners(corners: Corners): void {
+  if (corners === 'default') document.documentElement.removeAttribute('data-corners');
+  else document.documentElement.setAttribute('data-corners', corners);
+}
+
 const DEFAULT_CUSTOM_COLORS: CustomThemeColors = {
   background: '#1a1a2e',
   foreground: '#e0e0e0',
@@ -73,6 +88,8 @@ interface ThemeContextType {
   setTheme: (theme: Theme) => void;
   /** Call to live-update custom theme colors while the custom theme is active */
   applyCustomColors: (colors: CustomThemeColors) => void;
+  corners: Corners;
+  setCorners: (corners: Corners) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -100,6 +117,7 @@ const getColorScheme = (theme: Theme): string => {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>('system');
+  const [corners, setCornersState] = useState<Corners>('default');
   const [mounted, setMounted] = useState(false);
 
   // Initialize theme as early as possible to prevent flash
@@ -119,6 +137,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (!stored) {
       localStorage.setItem('theme', initialTheme);
     }
+    const initialCorners = readCorners();
+    setCornersState(initialCorners);
+    applyCorners(initialCorners);
     setMounted(true);
   }, []);
 
@@ -151,6 +172,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const handleCornersChange = (next: Corners) => {
+    applyCorners(next);
+    localStorage.setItem(CORNERS_STORAGE_KEY, next);
+    setCornersState(next);
+  };
+
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     
@@ -174,7 +201,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors }}>
+    <ThemeContext.Provider value={{ theme, setTheme: handleThemeChange, applyCustomColors: handleApplyCustomColors, corners, setCorners: handleCornersChange }}>
       {children}
     </ThemeContext.Provider>
   );

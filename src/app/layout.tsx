@@ -27,6 +27,8 @@ const themeInitScript = `
   root.classList.remove(...themes);
   root.classList.add(effective);
   root.style.colorScheme = lightThemes.has(effective) ? 'light' : 'dark';
+  const corners = localStorage.getItem('corners');
+  if (corners === 'sharp' || corners === 'round') root.setAttribute('data-corners', corners);
 })();
 `;
 

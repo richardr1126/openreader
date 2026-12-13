@@ -23,6 +23,8 @@
 }
 
 .lumen {
+  /* The public pages keep their own corners whatever a reader chose in the app. */
+  --corner-scale: 1;
   /* Thinner glass and a brighter aurora than the app: nothing here sits over
      text a reader is following. */
   --glass-hi: color-mix(in oklab, var(--base) 64%, transparent);

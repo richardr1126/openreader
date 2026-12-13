@@ -145,7 +145,10 @@ compile-time `satisfies` check.
   full width: they are the desktop title bar, which draws the native window
   controls and drags the window. The player's inset lives on the
   `data-app-ttsbar` wrapper readers measure, so it counts as reserved height.
-  Corners come only from the kit's radius tokens. The floating sidebars,
+  Corners come only from the kit's radius tokens, each a base size times
+  `--corner-scale`. Customize → Theme → Corners (Sharp, Default, Round) sets
+  `data-corners` on `<html>`, saved per device in local storage like the theme
+  and applied by the same pre-paint script; `.lumen` pins the scale to 1. The floating sidebars,
   the reader panel and the player bar are `rounded-lg`, a step under other
   floating panes (`floatingPane`, `rounded-xl`), and banners `rounded-md`.
   Settings cards use `glass-fill`, like the kit's `Section`, rather than a
