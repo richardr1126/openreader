@@ -94,8 +94,8 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
     <h2 className="text-[13px] font-semibold">Voice &amp; playback</h2>
     <p className="truncate text-xs text-soft" title={saved?.title || title}>{saved?.title || title}</p>
     {!saved && !problem && <p role="status" className="text-xs text-soft">Loading voice…</p>}
-    {problem && <p role="alert" className="rounded-md border border-danger bg-danger-wash px-2.5 py-2 text-xs [overflow-wrap:anywhere]">{problem}</p>}
-    {notice && <p role="status" className="glass-fill rounded-md px-2.5 py-2 text-xs [overflow-wrap:anywhere]">{notice}</p>}
+    {problem && <p role="alert" className="rounded-lg border border-danger bg-danger-wash px-2.5 py-2 text-xs [overflow-wrap:anywhere]">{problem}</p>}
+    {notice && <p role="status" className="glass-fill rounded-lg px-2.5 py-2 text-xs [overflow-wrap:anywhere]">{notice}</p>}
     {saved && draft && (!saved.editable ? <p className="text-xs text-soft">{saved.voiceName} · {provider?.name || saved.provider}</p> : <>
       <div className="grid grid-cols-2 gap-2.5">
         <VoiceField label="Provider" options={choices(providers, providerId)} value={providerId} disabled={busy || providers.length === 0}

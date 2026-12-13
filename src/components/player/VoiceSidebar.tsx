@@ -196,7 +196,7 @@ export function VoiceSidebar({ isOpen, onClose, pdf = false }: { isOpen: boolean
       panelClassName="w-full sm:w-[24rem]"
     >
       <div className="space-y-5">
-        <div className="flex items-center gap-3 rounded-lg border border-line-soft bg-surface-solid px-3 py-2.5">
+        <div className="flex items-center gap-3 rounded-xl border border-line-soft bg-surface-solid px-3 py-2.5">
           <BookIcon className="h-4 w-4 shrink-0 text-accent" aria-hidden />
           <p className="min-w-0 flex-1 text-xs text-soft">
             {bookProviderScoped || ownVoice || ownVoiceSpeed

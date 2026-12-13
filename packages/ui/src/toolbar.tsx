@@ -4,7 +4,7 @@ import { variants } from './variants';
 import { motionPress } from './tokens';
 
 export const toolbarButtonStyles = variants({
-  base: cn('inline-flex items-center rounded-sm border px-2 py-1 text-xs disabled:pointer-events-none disabled:opacity-50', motionPress),
+  base: cn('inline-flex items-center rounded-md border px-2 py-1 text-xs disabled:pointer-events-none disabled:opacity-50', motionPress),
   variants: {
     active: {
       true: 'border-accent-line bg-surface-sunken text-accent',
@@ -51,7 +51,7 @@ export function ToolbarGroup({
   ...props
 }: HTMLAttributes<HTMLDivElement> & { children: ReactNode }) {
   return (
-    <div className={cn('inline-flex shrink-0 items-center gap-0.5 rounded-sm glass-fill p-0.5', className)} {...props}>
+    <div className={cn('inline-flex shrink-0 items-center gap-0.5 rounded-md glass-fill p-0.5', className)} {...props}>
       {children}
     </div>
   );

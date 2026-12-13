@@ -37,9 +37,9 @@ function TtsUsageCard() {
     : 0;
 
   return (
-    <section className="overflow-hidden rounded-md glass-fill" aria-labelledby="tts-usage-heading">
+    <section className="overflow-hidden rounded-lg glass-fill" aria-labelledby="tts-usage-heading">
       <div className="flex items-start gap-3 p-4">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent-wash text-accent">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-wash text-accent">
           <SpeedometerIcon className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
@@ -64,7 +64,7 @@ function TtsUsageCard() {
           {error && !status ? (
             <p className="mt-3 text-xs text-danger">Usage is temporarily unavailable.</p>
           ) : loading && !status ? (
-            <div className="mt-3 h-12 animate-pulse rounded-sm bg-surface-sunken" aria-label="Loading TTS usage" />
+            <div className="mt-3 h-12 animate-pulse rounded-md bg-surface-sunken" aria-label="Loading TTS usage" />
           ) : hasLimit && status && limit !== null ? (
             <div className="mt-3 space-y-2">
               <div className="flex items-baseline justify-between gap-3 text-xs">
@@ -111,9 +111,9 @@ function ExportDataTile() {
     <ChoiceTile
       onClick={startExport}
       disabled={isExporting}
-      className="w-full rounded-md bg-background p-4 text-left hover:bg-accent-wash"
+      className="w-full rounded-lg bg-background p-4 text-left hover:bg-accent-wash"
     >
-      <div className="shrink-0 w-10 h-10 rounded-md bg-surface-sunken flex items-center justify-center">
+      <div className="shrink-0 w-10 h-10 rounded-lg bg-surface-sunken flex items-center justify-center">
         <DownloadIcon className="w-5 h-5 text-accent" />
       </div>
       <div className="flex-1 min-w-0">
@@ -174,7 +174,7 @@ export function AccountSettingsPanel() {
     <>
       <div className="space-y-2">
         {session?.user && !session.user.isAnonymous ? <AccountSecurityPanel /> : (
-          <div className="rounded-md bg-background border border-line p-4 space-y-2">
+          <div className="rounded-lg bg-background border border-line p-4 space-y-2">
             <h4 className="text-sm font-medium text-foreground">
               {session?.user ? 'Anonymous session' : 'Not signed in'}
             </h4>

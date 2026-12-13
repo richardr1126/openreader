@@ -310,9 +310,9 @@ export function ProviderSettingsPanel({
     return (
       <div className="space-y-3" aria-label="Loading voice settings" aria-busy="true">
         <div className="h-3 w-24 animate-pulse rounded bg-offbase" />
-        <div className="h-10 w-full animate-pulse rounded-sm bg-offbase" />
+        <div className="h-10 w-full animate-pulse rounded-md bg-offbase" />
         <div className="h-3 w-20 animate-pulse rounded bg-offbase" />
-        <div className="h-10 w-full animate-pulse rounded-sm bg-offbase" />
+        <div className="h-10 w-full animate-pulse rounded-md bg-offbase" />
       </div>
     );
   }

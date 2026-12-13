@@ -180,7 +180,7 @@ export function UploadMenuDialog({
         <div className="h-full flex flex-col gap-4 animate-fade-in">
           <DocumentUploader
             folderId={folderId}
-            className="flex-1 flex flex-col justify-center border-2 border-dashed border-line rounded-md bg-surface-sunken hover:bg-surface-solid transition-colors duration-base"
+            className="flex-1 flex flex-col justify-center border-2 border-dashed border-line rounded-lg bg-surface-sunken hover:bg-surface-solid transition-colors duration-base"
             onUploadStarted={onClose}
           />
         </div>
@@ -319,7 +319,7 @@ export function UploadMenuDialog({
                 Extracts the central article body, removes boilerplate noise (headers, sidebars, ads), and converts it into a clean Markdown document for synchrony reading.
               </p>
               {extensionAvailable && importStep === 'idle' && (
-                <p className="rounded-md border border-line bg-surface px-3 py-2 text-xs text-soft">
+                <p className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-soft">
                   Already reading the article? <Link href="/extension" className="font-semibold text-accent underline" target="_blank" rel="noopener noreferrer">Get the browser extension</Link> to save and play it on the page.
                 </p>
               )}
@@ -327,7 +327,7 @@ export function UploadMenuDialog({
 
             {/* Progress / Loading Stepper */}
             {importStep !== 'idle' && (
-              <div className="rounded-md border border-line bg-surface-sunken p-4 flex flex-col gap-3.5 transition-colors duration-base">
+              <div className="rounded-lg border border-line bg-surface-sunken p-4 flex flex-col gap-3.5 transition-colors duration-base">
                 {importStep === 'error' ? (
                   <div className="flex items-start gap-2 text-danger">
                     <svg className="h-5 w-5 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -375,7 +375,7 @@ export function UploadMenuDialog({
       )}
 
       {activeTab === 'library' && (
-        <div className="flex h-full flex-col justify-center rounded-md border border-line bg-surface-sunken p-6 text-center animate-fade-in">
+        <div className="flex h-full flex-col justify-center rounded-lg border border-line bg-surface-sunken p-6 text-center animate-fade-in">
           <DownloadIcon className="mx-auto h-8 w-8 text-accent" />
           <h3 className="mt-3 text-sm font-semibold text-foreground">
             {onDevice ? 'Import from the library folder' : 'Import from the server'}

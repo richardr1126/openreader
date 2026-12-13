@@ -57,7 +57,7 @@ export function DocumentDragLayer() {
   return (
     <div className="pointer-events-none fixed inset-0 z-100">
       <div
-        className="absolute flex items-center gap-2 max-w-[220px] glass-pane rounded-sm px-2.5 py-1.5"
+        className="absolute flex items-center gap-2 max-w-[220px] glass-pane rounded-md px-2.5 py-1.5"
         style={{ transform: `translate(${pos.x + 12}px, ${pos.y - 28}px)`, willChange: 'transform' }}
       >
         <KindIcon doc={lead} />

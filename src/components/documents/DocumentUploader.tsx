@@ -81,7 +81,7 @@ export function DocumentUploader({
         {children}
         {isDragActive && (
           <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-surface backdrop-blur-md pointer-events-none p-6">
-            <div className="w-full h-full border-2 border-dashed border-accent rounded-md flex flex-col items-center justify-center bg-surface-solid text-center p-4">
+            <div className="w-full h-full border-2 border-dashed border-accent rounded-lg flex flex-col items-center justify-center bg-surface-solid text-center p-4">
               <UploadIcon className="w-14 h-14 text-accent mb-4" />
               <p className="text-xl font-bold text-foreground mb-1.5">
                 Drop files here to upload

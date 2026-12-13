@@ -216,7 +216,7 @@ export function GalleryView({
         {activeDoc ? (
           <div className="w-full max-w-[920px] flex flex-col md:flex-row items-center md:items-start justify-center gap-4 md:gap-6">
             <div className="flex flex-col items-center gap-3 w-[180px] sm:w-[260px] md:w-[320px] shrink-0">
-              <div className="w-full aspect-3/4 rounded-sm overflow-hidden shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)]">
+              <div className="w-full aspect-3/4 rounded-lg overflow-hidden shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)]">
                 <DocumentPreview key={`${activeDoc.type}-${activeDoc.id}-${activeDoc.lastModified}`} doc={activeDoc} />
               </div>
               <div className="text-center">
@@ -237,7 +237,7 @@ export function GalleryView({
                 <DocumentActionsMenu doc={activeDoc} actions={actions} size="sm" className="border border-line" />
               </div>
             </div>
-            <dl className="w-full max-w-[280px] sm:max-w-[360px] md:max-w-[340px] grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-sm border border-line bg-surface px-3 py-2 text-[11px] md:self-center">
+            <dl className="w-full max-w-[280px] sm:max-w-[360px] md:max-w-[340px] grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-line bg-surface px-3 py-2 text-[11px] md:self-center">
               <dt className="text-soft">Type</dt>
               <dd className="text-foreground text-right">{documentKindLabel(activeDoc.type)}</dd>
               <dt className="text-soft">Size</dt>

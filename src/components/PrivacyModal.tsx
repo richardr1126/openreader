@@ -12,7 +12,7 @@ interface PrivacyModalProps {
 function PrivacyModalBody({ origin }: { origin: string }) {
   return (
     <div className="mt-4 space-y-4 text-sm text-soft">
-      <div className="rounded-md border border-line bg-surface-sunken p-3">
+      <div className="rounded-lg border border-line bg-surface-sunken p-3">
         <div className="text-xs font-semibold uppercase tracking-wide text-soft">Service Operator</div>
         <div className="mt-1">
           This instance is hosted at <span className="font-bold">{origin || 'this server'}</span>.
@@ -86,7 +86,7 @@ export function PrivacyModal({ isOpen, onDismiss }: PrivacyModalProps) {
       <PrivacyModalBody origin={origin} />
 
       <div className="mt-6 space-y-4">
-        <div className="flex items-start gap-3 rounded-md border border-line p-3 bg-surface-sunken">
+        <div className="flex items-start gap-3 rounded-lg border border-line p-3 bg-surface-sunken">
           <div className="flex h-6 items-center">
             <Checkbox
               data-testid="privacy-agree-checkbox"

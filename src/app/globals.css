@@ -374,11 +374,11 @@ html:has(dialog[open]) {
   background: var(--muted);
 }
 
-/* Subtle prism animated outline around list items (very light), matches the row's rounded-md curve exactly */
+/* Subtle prism animated outline around list items (very light), matches the row's rounded-lg curve exactly */
 .prism-outline {
   position: relative;
   border: 1px solid transparent;
-  /* do not set border-radius here; let the element's rounded-md from Tailwind define the curve */
+  /* do not set border-radius here; let the element's rounded-lg from Tailwind define the curve */
   background:
     linear-gradient(var(--card-fill, var(--offbase)), var(--card-fill, var(--offbase))) padding-box,
     var(--prism-gradient) border-box;

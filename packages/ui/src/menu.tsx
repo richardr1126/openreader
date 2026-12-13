@@ -25,7 +25,7 @@ export function MenuItemsSurface({
   return (
     <Menu.Portal container={container} {...{ [POPUP_PORTAL_ATTRIBUTE]: '' }}>
       <Menu.Positioner {...placementProps(placement, gap)} className="z-50 outline-hidden">
-        <Menu.Popup className={cn('glass-pane rounded-md p-1 outline-hidden', popupMotion, className)} {...props}>
+        <Menu.Popup className={cn('glass-pane rounded-lg p-1 outline-hidden', popupMotion, className)} {...props}>
           {children}
         </Menu.Popup>
       </Menu.Positioner>
@@ -34,7 +34,7 @@ export function MenuItemsSurface({
 }
 
 const menuItemBase =
-  'flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-2 text-xs outline-hidden transition-colors duration-fast ease-standard data-[disabled]:cursor-not-allowed data-[disabled]:text-faint';
+  'flex w-full cursor-default select-none items-center gap-2 rounded-md px-2 py-2 text-xs outline-hidden transition-colors duration-fast ease-standard data-[disabled]:cursor-not-allowed data-[disabled]:text-faint';
 
 export function MenuActionItem({
   tone = 'default',

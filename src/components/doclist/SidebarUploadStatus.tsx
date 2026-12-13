@@ -24,7 +24,7 @@ export function SidebarUploadStatus({
 
   return (
     <div
-      className="rounded-sm border border-line bg-surface-sunken px-2 py-2"
+      className="rounded-md border border-line bg-surface-sunken px-2 py-2"
       role={summary.hasFailures && !summary.isActive ? 'alert' : undefined}
       aria-live="polite"
     >

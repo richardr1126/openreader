@@ -16,9 +16,9 @@ export const iconButtonStyles = variants({
     },
     size: {
       xs: 'h-5 w-5 rounded-sm text-xs',
-      sm: 'h-7 w-7 rounded-sm text-xs',
-      md: 'h-8 w-8 rounded-sm text-sm',
-      lg: 'h-10 w-10 rounded-md text-[1rem] leading-6',
+      sm: 'h-7 w-7 rounded-md text-xs',
+      md: 'h-8 w-8 rounded-md text-sm',
+      lg: 'h-10 w-10 rounded-lg text-[1rem] leading-6',
     },
   },
   defaults: {

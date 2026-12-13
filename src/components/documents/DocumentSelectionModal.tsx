@@ -132,7 +132,7 @@ export function DocumentSelectionModal({
         )}
       </ModalTitle>
 
-      <div className="flex-1 overflow-auto border border-line rounded-md bg-background p-2 min-h-0">
+      <div className="flex-1 overflow-auto border border-line rounded-lg bg-background p-2 min-h-0">
         {isLoading ? (
           <DocumentSelectionSkeleton />
         ) : errorMessage ? (
@@ -147,7 +147,7 @@ export function DocumentSelectionModal({
                 <div
                   key={file.id}
                   onClick={(e) => handleRowClick(e, file.id)}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-sm cursor-pointer text-sm select-none ${
+                  className={`flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer text-sm select-none ${
                     isSelected ? 'bg-accent-wash' : 'hover:bg-accent-wash'
                   }`}
                 >
@@ -194,7 +194,7 @@ function DocumentSelectionSkeleton() {
   return (
     <div className="h-full animate-pulse space-y-0.5" aria-label="Loading documents" aria-busy="true">
       {rows.map((_, index) => (
-        <div key={index} className="flex items-center gap-3 px-3 py-2 rounded-sm">
+        <div key={index} className="flex items-center gap-3 px-3 py-2 rounded-md">
           <div className="h-4 w-4 rounded-sm bg-surface-sunken border border-line" />
           <div className="h-3.5 flex-1 rounded bg-surface-sunken" />
           <div className="h-3 w-14 rounded bg-surface-sunken" />

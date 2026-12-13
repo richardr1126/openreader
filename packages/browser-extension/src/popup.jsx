@@ -29,14 +29,14 @@ function Icon({ name }) {
 }
 
 // Shared look for the popup's building blocks, all from the kit's tokens.
-const card = 'glass-pane grid min-w-0 gap-2.5 rounded-lg p-3';
+const card = 'glass-pane grid min-w-0 gap-2.5 rounded-xl p-3';
 const muted = 'text-xs text-soft';
-const feedback = 'glass-fill rounded-md px-2.5 py-2 text-xs [overflow-wrap:anywhere]';
-const errorFeedback = 'rounded-md border border-danger bg-danger-wash px-2.5 py-2 text-xs [overflow-wrap:anywhere]';
+const feedback = 'glass-fill rounded-lg px-2.5 py-2 text-xs [overflow-wrap:anywhere]';
+const errorFeedback = 'rounded-lg border border-danger bg-danger-wash px-2.5 py-2 text-xs [overflow-wrap:anywhere]';
 const row = 'flex flex-wrap items-center gap-2';
 const field = 'grid gap-1 text-xs font-semibold [&_input]:font-normal [&_textarea]:font-normal';
-const segments = cn(segmentedGroupClass, 'grid-flow-col auto-cols-fr rounded-md');
-const segment = active => cn(segmentedButtonClass(active), 'rounded-sm px-1.5 py-1 whitespace-nowrap');
+const segments = cn(segmentedGroupClass, 'grid-flow-col auto-cols-fr rounded-lg');
+const segment = active => cn(segmentedButtonClass(active), 'rounded-md px-1.5 py-1 whitespace-nowrap');
 const primary = cn(buttonClass({ variant: 'primary' }), 'gap-1.5 [&_svg]:size-4');
 const secondary = cn(buttonClass({ variant: 'secondary' }), 'gap-1.5 [&_svg]:size-4');
 const quiet = cn(buttonClass({ variant: 'ghost', size: 'sm' }), 'gap-1 text-soft [&_svg]:size-3.5');
@@ -377,7 +377,7 @@ function Popup() {
     <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
     <header className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-2">
-        {isPreview ? <span className="grid size-6.5 place-items-center rounded-sm border border-line bg-accent-wash font-extrabold text-accent" aria-hidden="true">O</span> : <img className="block size-6.5" src="./icons/128.png" alt="" />}
+        {isPreview ? <span className="grid size-6.5 place-items-center rounded-md border border-line bg-accent-wash font-extrabold text-accent" aria-hidden="true">O</span> : <img className="block size-6.5" src="./icons/128.png" alt="" />}
         <strong>OpenReader</strong>
         {session?.connected && !connecting && openLink('/app', cn(quiet, 'gap-0.5 px-1.5 text-[11px] whitespace-nowrap'), <>Library <Icon name="launch" /></>, { 'aria-label': 'Open library' })}
         {isPreview && <span className="text-[10px] uppercase text-soft">Preview</span>}
@@ -518,7 +518,7 @@ function Popup() {
           <div><strong>{reader?.document?.name ?? 'No reader selected'}</strong>
             <p className={muted}>{({ playing: 'Playing', paused: 'Paused', preparing: 'Preparing…' })[reader?.playback] ?? (reader?.source === 'saved' ? 'Last opened · not playing here' : 'Open a shared reader tab to control playback.')}</p></div>
         </div>
-        {reader?.sentence && <blockquote className="m-0 rounded-r-sm border-l-3 border-accent bg-accent-wash px-2.5 py-2 text-[13px] [overflow-wrap:anywhere]">{reader.sentence}</blockquote>}
+        {reader?.sentence && <blockquote className="m-0 rounded-r-md border-l-3 border-accent bg-accent-wash px-2.5 py-2 text-[13px] [overflow-wrap:anywhere]">{reader.sentence}</blockquote>}
         <div className={row}>
           {session.desktop ? openLink(reader?.webUrl || '/app', primary, <>Open Desktop reader <Icon name="launch" /></>)
             : <button className={primary} disabled={Boolean(busy)} onClick={() => run('open', () => reader?.webUrl

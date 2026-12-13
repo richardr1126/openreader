@@ -9,9 +9,9 @@ const inputStyles = variants({
   base: cn('w-full border border-line bg-surface-sunken text-foreground placeholder:text-soft focus:border-accent-line focus:outline-hidden focus:ring-2 focus:ring-accent-line', motionColors),
   variants: {
     size: {
-      sm: 'rounded-sm px-2 py-1 text-xs',
-      md: 'rounded-sm px-2.5 py-1.5 text-sm',
-      lg: 'rounded-md px-3 py-2 text-sm',
+      sm: 'rounded-md px-2 py-1 text-xs',
+      md: 'rounded-md px-2.5 py-1.5 text-sm',
+      lg: 'rounded-lg px-3 py-2 text-sm',
     },
   },
   defaults: {

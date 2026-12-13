@@ -167,7 +167,7 @@ export function OAuthConsentScreen({ device = false }: { device?: boolean }) {
           </form>}
           {loading && <div role="status" aria-label="Reading connection request" className="flex justify-center py-2"><LoadingSpinner className="h-6 w-6 text-soft" /></div>}
           {info && <>
-            {device && <div className="flex items-center justify-between gap-3 rounded-sm border border-line bg-surface-sunken px-3 py-2 text-sm">
+            {device && <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-sunken px-3 py-2 text-sm">
               <span className="min-w-0"><span className="text-soft">Code </span><span className="wrap-break-word font-mono font-medium text-foreground">{checkedCode}</span></span>
               <InlineButton className="shrink-0 whitespace-nowrap" disabled={busy} onClick={clearCode}>Use a different code</InlineButton>
             </div>}

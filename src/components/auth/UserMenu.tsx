@@ -76,7 +76,7 @@ export function UserMenu({
 
   if (variant === 'sidebar') {
     return (
-      <div className={`flex min-w-0 overflow-hidden rounded-sm border border-line bg-surface ${className}`}>
+      <div className={`flex min-w-0 overflow-hidden rounded-md border border-line bg-surface ${className}`}>
         <SidebarNavLink
           href="/app/settings?section=account"
           compact
@@ -101,7 +101,7 @@ export function UserMenu({
   }
 
   return (
-    <div className={`flex h-7 min-w-0 items-stretch overflow-hidden rounded-sm border border-line bg-surface ${className}`}>
+    <div className={`flex h-7 min-w-0 items-stretch overflow-hidden rounded-md border border-line bg-surface ${className}`}>
       <Tooltip label="Account settings">
       <Link
         href="/app/settings?section=account"

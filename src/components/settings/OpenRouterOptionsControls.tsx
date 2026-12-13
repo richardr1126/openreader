@@ -60,7 +60,7 @@ export function OpenRouterOptionsControls(props: Parameters<typeof OpenRouterOpt
     : 'None';
   return <div>
     <button type="button" aria-label="Advanced model options" aria-expanded={open} aria-controls={id} onClick={() => setOpen(current => !current)}
-      className="flex w-full items-center gap-3 rounded-sm text-left text-sm text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent">
+      className="flex w-full items-center gap-3 rounded-md text-left text-sm text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent">
       <RowIcon><WrenchIcon /></RowIcon>
       <span className="min-w-0 flex-1 space-y-0.5">
         <span className="block font-medium">Advanced model options</span>

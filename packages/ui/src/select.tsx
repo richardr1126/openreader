@@ -9,16 +9,16 @@ import { focusRing } from './tokens';
 
 const triggerTones = {
   default:
-    'relative flex w-full items-center rounded-sm border border-line bg-surface-sunken py-1.5 pl-2.5 pr-9 text-left text-sm text-foreground hover:border-accent-line hover:bg-accent-wash data-[popup-open]:border-accent-line',
+    'relative flex w-full items-center rounded-md border border-line bg-surface-sunken py-1.5 pl-2.5 pr-9 text-left text-sm text-foreground hover:border-accent-line hover:bg-accent-wash data-[popup-open]:border-accent-line',
   toolbar:
-    'inline-flex items-center gap-1 rounded-sm border border-line bg-surface px-2 py-1 text-xs text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent data-[popup-open]:border-accent-line data-[popup-open]:text-accent',
+    'inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent data-[popup-open]:border-accent-line data-[popup-open]:text-accent',
 } as const;
 
 const itemTones = {
   default:
-    'relative flex cursor-default select-none items-center rounded-sm py-1.5 text-sm text-foreground outline-hidden transition-colors duration-fast ease-standard data-[highlighted]:bg-accent-wash data-[selected]:font-medium data-[disabled]:text-faint',
+    'relative flex cursor-default select-none items-center rounded-md py-1.5 text-sm text-foreground outline-hidden transition-colors duration-fast ease-standard data-[highlighted]:bg-accent-wash data-[selected]:font-medium data-[disabled]:text-faint',
   toolbar:
-    'relative flex cursor-default select-none items-center rounded-sm px-2 py-1 text-xs text-foreground outline-hidden transition-colors duration-fast ease-standard data-[highlighted]:bg-accent-wash data-[highlighted]:text-accent data-[selected]:font-medium data-[selected]:text-accent',
+    'relative flex cursor-default select-none items-center rounded-md px-2 py-1 text-xs text-foreground outline-hidden transition-colors duration-fast ease-standard data-[highlighted]:bg-accent-wash data-[highlighted]:text-accent data-[selected]:font-medium data-[selected]:text-accent',
 } as const;
 
 /**
@@ -162,7 +162,7 @@ export function Select<T = SelectOption>({
         >
           <BaseSelect.Popup
             className={cn(
-              'glass-pane rounded-md p-1 outline-hidden',
+              'glass-pane rounded-lg p-1 outline-hidden',
               toolbar ? 'min-w-32' : 'min-w-(--anchor-width)',
               popupMotion,
               optionsClassName,

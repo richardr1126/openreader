@@ -145,10 +145,9 @@ compile-time `satisfies` check.
   full width: they are the desktop title bar, which draws the native window
   controls and drags the window. The player's inset lives on the
   `data-app-ttsbar` wrapper readers measure, so it counts as reserved height.
-  Corners nest by tier so inner radii stay concentric: floating panes
-  (sidebars, dialogs, toasts, panels, bars) are `rounded-lg`; cards, banners
-  and menus `rounded-md`; controls, nav items and library tiles `rounded-sm`;
-  pills stay `rounded-full`. `rounded-xl` is left for the public pages.
+  Corners come only from the kit's radius tokens. The floating sidebars,
+  the reader panel and the player bar are `rounded-lg`, a step under other
+  floating panes (`floatingPane`, `rounded-xl`), and banners `rounded-md`.
   Settings cards use `glass-fill`, like the kit's `Section`, rather than a
   solid bordered box.
   The public pages (`src/app/(public)/lumen.css`) use the same tokens and

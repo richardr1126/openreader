@@ -317,7 +317,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
               aria-label="Skip backward"
               aria-keyshortcuts={playbackShortcuts ? 'ArrowLeft' : undefined}
               disabled={!canSkip}
-              className="relative h-9 w-9 rounded-full sm:h-8 sm:w-8 sm:rounded-sm"
+              className="relative h-9 w-9 rounded-full sm:h-8 sm:w-8 sm:rounded-md"
             >
               <SkipBackwardIcon className="w-5 h-5" />
             </IconButton>
@@ -333,7 +333,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
             aria-keyshortcuts={playbackShortcuts ? 'Space' : undefined}
             aria-busy={playbackControl.isPending}
             disabled={!isPlaying && (!playbackReady || !hasReadableContent)}
-            className="relative h-11 w-11 rounded-full bg-transparent text-soft hover:bg-accent-wash hover:text-accent sm:h-8 sm:w-8 sm:rounded-sm"
+            className="relative h-11 w-11 rounded-full bg-transparent text-soft hover:bg-accent-wash hover:text-accent sm:h-8 sm:w-8 sm:rounded-md"
           >
             {showLoadingRing && <PlaybackLoadingRing />}
             {isPlaying
@@ -349,7 +349,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
               aria-label="Skip forward"
               aria-keyshortcuts={playbackShortcuts ? 'ArrowRight' : undefined}
               disabled={!canSkip}
-              className="relative h-9 w-9 rounded-full sm:h-8 sm:w-8 sm:rounded-sm"
+              className="relative h-9 w-9 rounded-full sm:h-8 sm:w-8 sm:rounded-md"
             >
               <SkipForwardIcon className="w-5 h-5" />
             </IconButton>

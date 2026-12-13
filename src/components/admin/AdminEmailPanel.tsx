@@ -143,7 +143,7 @@ function EmailSettingsSkeleton() {
         {[0, 1, 2, 3].map((index) => (
           <div key={index} className="flex items-center justify-between gap-3">
             <div className="h-4 w-32 rounded bg-offbase" />
-            <div className="h-8 w-56 rounded-sm bg-offbase" />
+            <div className="h-8 w-56 rounded-md bg-offbase" />
           </div>
         ))}
       </Section>

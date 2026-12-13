@@ -292,7 +292,7 @@ function ProviderPicker({ onPick, onCancel }: { onPick: (providerType: TtsProvid
               <button
                 type="button"
                 onClick={() => onPick(providerType)}
-                className="flex h-full w-full items-start gap-3 rounded-md border border-line bg-surface-solid p-3 text-left transition-colors duration-base hover:border-accent-line hover:bg-accent-wash focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex h-full w-full items-start gap-3 rounded-lg border border-line bg-surface-solid p-3 text-left transition-colors duration-base hover:border-accent-line hover:bg-accent-wash focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <ProviderLogo providerType={providerType} size="lg" />
                 <span className="min-w-0">
@@ -448,8 +448,8 @@ function ProviderForm({
         )}
       </div>
 
-      <details className="group rounded-md glass-fill">
-        <summary className="cursor-pointer select-none rounded-md px-3 py-2 text-sm font-medium text-muted hover:text-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent">
+      <details className="group rounded-lg glass-fill">
+        <summary className="cursor-pointer select-none rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent">
           Advanced
         </summary>
         <div className="space-y-2.5 border-t border-line-soft px-3 py-3">
@@ -485,7 +485,7 @@ function ProviderForm({
 
       {visibleChecks && (
         <ul
-          className="divide-y divide-line-soft rounded-md glass-fill"
+          className="divide-y divide-line-soft rounded-lg glass-fill"
           aria-label="Provider check results"
         >
           {visibleChecks.map((item) => {

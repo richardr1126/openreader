@@ -123,7 +123,7 @@ function UsersSkeleton() {
           </div>
           <div className="hidden h-3 w-20 rounded bg-offbase lg:block" />
           <div className="hidden h-3 w-24 rounded bg-offbase lg:block" />
-          <div className="hidden h-6 w-40 rounded-sm bg-offbase lg:block" />
+          <div className="hidden h-6 w-40 rounded-md bg-offbase lg:block" />
         </div>
       ))}
     </div>
@@ -271,14 +271,14 @@ export function AdminUsersPanel() {
   return (
     <div className="space-y-4">
       {deletionOperationId ? (
-        <p role="status" aria-live="polite" className="rounded-md border border-line p-3 text-sm text-soft">
+        <p role="status" aria-live="polite" className="rounded-lg border border-line p-3 text-sm text-soft">
           {deletion.progress
             ? `${deletion.progress.phase}: ${deletion.progress.completed} completed · ${deletion.progress.failed} failed`
             : 'Account deletion queued…'}
           {deletion.reconnecting ? ' Reconnecting to progress…' : ' You can leave this page while cleanup continues.'}
         </p>
       ) : null}
-      <section className="overflow-hidden rounded-md border border-line bg-surface">
+      <section className="overflow-hidden rounded-lg border border-line bg-surface">
         <div className="grid grid-cols-3 gap-px bg-line-soft lg:grid-cols-6">
           {[
             ['All users', data?.counts.all ?? 0],
@@ -298,7 +298,7 @@ export function AdminUsersPanel() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-md border border-line bg-surface">
+      <section className="overflow-hidden rounded-lg border border-line bg-surface">
         <div className="flex flex-wrap items-center gap-2 border-b border-line-soft bg-surface-solid p-3">
           <SearchField
             value={search}

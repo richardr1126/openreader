@@ -66,7 +66,7 @@ export function sidebarNavItemClass({
     'inline-flex items-center',
     focusRing,
     motionColors,
-    compact ? 'gap-1.5 rounded-sm px-2 py-1 text-xs' : 'gap-2 rounded-sm px-2.5 py-1.5 text-sm',
+    compact ? 'gap-1.5 rounded-md px-2 py-1 text-xs' : 'gap-2 rounded-md px-2.5 py-1.5 text-sm',
     active
       ? 'border-accent-line bg-surface-sunken text-accent'
       : 'border-transparent bg-transparent text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent',

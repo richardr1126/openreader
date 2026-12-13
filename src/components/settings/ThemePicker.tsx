@@ -58,7 +58,7 @@ function ThemeTile({ label, selected, onClick, children }: {
   label: string; selected: boolean; onClick: () => void; children: ReactNode;
 }) {
   return <button type="button" aria-pressed={selected} onClick={onClick}
-    className={`group flex min-w-0 flex-col overflow-hidden rounded-md border text-left transition duration-base ease-standard focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${
+    className={`group flex min-w-0 flex-col overflow-hidden rounded-lg border text-left transition duration-base ease-standard focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${
       selected ? 'border-accent ring-1 ring-accent' : 'border-line-soft hover:border-accent-line'}`}>
     <span className="flex h-11 overflow-hidden">{children}</span>
     <span className="flex items-center justify-between gap-2 border-t border-line-soft bg-surface-solid px-2.5 py-1.5 text-xs font-medium text-foreground">
@@ -108,7 +108,7 @@ export function ThemePicker({ theme, customColors, onSelect, onCustomColorsChang
     <AnimatedCollapse open={theme === 'custom'}>
       <div role="group" aria-label="Custom colors" className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         {CUSTOM_COLOR_FIELDS.map(({ key, label }) => (
-          <div key={key} className="flex items-center gap-2 rounded-sm border border-line-soft bg-surface-sunken px-2.5 py-1.5">
+          <div key={key} className="flex items-center gap-2 rounded-md border border-line-soft bg-surface-sunken px-2.5 py-1.5">
             <span className="flex-1 truncate text-xs font-medium text-foreground">{label}</span>
             <span className="font-mono text-[10px] text-faint">{customColors[key]}</span>
             <ColorPicker value={customColors[key]} field={key} label={label}

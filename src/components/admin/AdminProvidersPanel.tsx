@@ -308,7 +308,7 @@ export function AdminProvidersPanel() {
           <button
             type="button"
             onClick={() => setEditorTarget({ kind: 'new' })}
-            className="flex w-full items-center gap-2 rounded-b-md text-sm font-medium text-accent transition-colors duration-base hover:bg-accent-wash focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+            className="flex w-full items-center gap-2 rounded-b-lg text-sm font-medium text-accent transition-colors duration-base hover:bg-accent-wash focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
           >
             <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
             Add provider
@@ -343,7 +343,7 @@ function ProvidersListSkeleton({ rows }: { rows: number }) {
     <div className="animate-pulse space-y-3" aria-label="Loading providers" aria-busy="true">
       {Array.from({ length: rows }, (_, row) => (
         <div key={row} className="flex items-center gap-3">
-          <div className="h-8 w-8 shrink-0 rounded-sm bg-offbase" />
+          <div className="h-8 w-8 shrink-0 rounded-md bg-offbase" />
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="h-4 w-36 rounded bg-offbase" />
             <div className="h-3 w-56 rounded bg-offbase" />

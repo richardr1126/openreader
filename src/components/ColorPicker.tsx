@@ -150,7 +150,7 @@ export function ColorPicker({ value, field, label, onChange }: ColorPickerProps)
         {/* Hex input */}
         <div className="flex items-center gap-2">
           <div
-            className="w-7 h-7 rounded-md border shrink-0"
+            className="w-7 h-7 rounded-lg border shrink-0"
             style={{
               backgroundColor: value,
               borderColor: isLightColor(value) ? '#00000018' : '#ffffff18',

@@ -14,7 +14,7 @@ export function SearchField({
   return (
     <label
       className={cn(
-        'flex min-w-0 items-center gap-1.5 rounded-sm border border-line bg-surface-sunken px-2 py-1',
+        'flex min-w-0 items-center gap-1.5 rounded-md border border-line bg-surface-sunken px-2 py-1',
         'focus-within:border-accent-line focus-within:ring-1 focus-within:ring-accent-line hover:border-accent-line',
         motionColors,
         className,

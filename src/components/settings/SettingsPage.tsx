@@ -34,7 +34,7 @@ function CloseSettingsLink() {
     <Link
       href="/app"
       aria-label="Close settings"
-      className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-soft transition-colors duration-base hover:bg-accent-wash hover:text-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-soft transition-colors duration-base hover:bg-accent-wash hover:text-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
     >
       <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -81,7 +81,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
           type="button"
           onClick={openChangelog}
           aria-label="Changelog"
-          className="h-7 rounded-sm px-2 text-xs font-medium text-soft transition-colors hover:bg-accent-wash hover:text-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent md:hidden"
+          className="h-7 rounded-md px-2 text-xs font-medium text-soft transition-colors hover:bg-accent-wash hover:text-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent md:hidden"
         >
           Changelog
         </button>
@@ -157,7 +157,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
                       onClick={() => selectSection(section.id)}
                       aria-label={section.label}
                       aria-current={active ? 'page' : undefined}
-                      className={`inline-flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium transition-colors duration-base focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors duration-base focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${
                         active
                           ? 'border-accent-line bg-surface-sunken text-accent'
                           : 'border-transparent text-foreground hover:bg-accent-wash hover:text-accent'

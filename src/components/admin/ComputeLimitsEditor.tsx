@@ -137,7 +137,7 @@ function ProviderLimits({
   onRemove?: () => void;
 }) {
   return (
-    <div className="rounded-md glass-fill p-3">
+    <div className="rounded-lg glass-fill p-3">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-foreground">{title}</p>
         {onRemove ? (
@@ -272,7 +272,7 @@ export function ComputeActionRows({ policy, onChange, actions }: PolicyEditorPro
                     <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint">Start windows</p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {actionPolicy.admission.windows.map((window, index) => (
-                        <div key={`${window.scope}:${index}`} className="grid grid-cols-2 gap-2 rounded-sm bg-surface-sunken p-2">
+                        <div key={`${window.scope}:${index}`} className="grid grid-cols-2 gap-2 rounded-md bg-surface-sunken p-2">
                           <LimitNumber
                             label={`${window.scope} starts`}
                             value={window.limit}
@@ -296,7 +296,7 @@ export function ComputeActionRows({ policy, onChange, actions }: PolicyEditorPro
                     <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint">Active work</p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {actionPolicy.admission.active.map((active, index) => (
-                        <div key={active.scope} className="grid grid-cols-2 gap-2 rounded-sm bg-surface-sunken p-2">
+                        <div key={active.scope} className="grid grid-cols-2 gap-2 rounded-md bg-surface-sunken p-2">
                           <LimitNumber
                             label={`${active.scope} concurrent`}
                             value={active.limit}

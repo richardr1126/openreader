@@ -273,7 +273,7 @@ export function AdminSettingsSkeleton({ titles, label }: { titles: string[]; lab
           {[0, 1].map((row) => (
             <div key={row} className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="h-7 w-7 shrink-0 rounded-sm bg-offbase" />
+                <div className="h-7 w-7 shrink-0 rounded-md bg-offbase" />
                 <div className="h-4 w-40 rounded bg-offbase" />
               </div>
               <div className="h-5 w-9 shrink-0 rounded-pill bg-offbase" />
