@@ -72,9 +72,7 @@ html {
   --liquid-tint: min(100%, calc(100% - (var(--liquid, 0.5) - 0.5) * 100% * var(--pane-clear, 1)));
   --liquid-blur: calc(30px - 22px * var(--liquid, 0.5));
   --liquid-saturate: calc(1.25 + 0.9 * var(--liquid, 0.5));
-  /* Light caught in the glass: a lip along the bottom edge. */
-  --liquid-lip: color-mix(in oklab, white calc(36% * var(--liquid, 0.5)), transparent);
-  /* A pane's outline: soft, so the rim and lip draw the edge rather than a line. */
+  /* A pane's outline: soft, so the rim draws the edge rather than a line. */
   --glass-edge: color-mix(in oklab, var(--glass-line) 40%, transparent);
 }
 
@@ -179,7 +177,6 @@ html {
   box-shadow:
     inset 0 0 0 1px var(--glass-edge),
     inset 0 1px 0 var(--glass-glint),
-    inset 0 -1px 0 var(--liquid-lip),
     var(--glass-shadow);
   color: var(--foreground);
 
@@ -220,7 +217,6 @@ html {
   );
   -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
   backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-  /* No lip: a bar's own border is its edge. */
   box-shadow: inset 0 1px 0 var(--glass-glint);
 
   &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
