@@ -70,7 +70,7 @@ test('the top bar floats over the library, which runs under it, and docks to the
   expect((await page.locator('#main-content').boundingBox())!.y).toBe(0);
 });
 
-test('the bars are solid, and glass only in a reader while its text is under them', async ({ page }) => {
+test('the bars are solid, and glass only while content scrolls under them', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 380 });
   await enterAnonymousLibrary(page);
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
@@ -89,6 +89,13 @@ test('the bars are solid, and glass only in a reader while its text is under the
   await text.evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await expect.poll(() => topBar.evaluate(glass)).toBe(true);
   await expect.poll(() => player.evaluate(glass)).toBe(false);
+
+  await page.goto('/app/settings?section=customize');
+  const settings = page.getByRole('region', { name: 'Customize', exact: true });
+  await expect(settings).toBeVisible();
+  await expect.poll(() => topBar.evaluate(glass)).toBe(false);
+  await settings.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => topBar.evaluate(glass)).toBe(true);
 });
 
 test('the text reader keeps a readable column, and its zoom is the saved reading width', async ({ page }) => {

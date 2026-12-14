@@ -8,9 +8,9 @@ import { usePublishedHeight } from '@/hooks/usePublishedHeight';
  * screen, positioned against the screen's frame, and the screen's content
  * scrolls under it: its height is published as `--header-inset` for that
  * content to start below. Floating or docked sets its shape (phones are always
- * flush). It is solid, like the sidebar, except in a reader while text or a
- * page is under it (`useRunsUnderBars`): then the Glass setting decides
- * whether the page shows through. It also
+ * flush). It is solid, like the sidebar, until the screen's content scrolls
+ * under it (`useRunsUnderBars`): then the Glass setting decides whether the
+ * content shows through. It also
  * holds the desktop app's title bar.
  */
 export function TopBar({ children }: { children: ReactNode }) {

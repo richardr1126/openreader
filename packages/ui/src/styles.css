@@ -291,6 +291,22 @@ html {
   }
 }
 
+/* Inside a glass pane the solid surfaces are glass too: fields, steppers and
+   cards drawn with `bg-surface-solid` or `bg-surface-sunken` take the pane's
+   tint rather than sitting on it as opaque blocks. Set on the pane's children,
+   so the pane's own solid fallbacks keep the real colours. Glass off and
+   reduced transparency keep them solid. */
+html:not([data-glass='off']) :where(.glass-pane) > *,
+:where(.lumen) :where(.glass-pane) > * {
+  --surface-solid: color-mix(in oklab, var(--glass-hi) var(--liquid-tint), transparent);
+  --surface-sunken: color-mix(in oklab, var(--glass-lo) var(--liquid-tint), transparent);
+
+  @media (prefers-reduced-transparency: reduce) {
+    --surface-solid: inherit;
+    --surface-sunken: inherit;
+  }
+}
+
 /* A glass control that is hovered or on: the accent's wash under one accent
    rim, in place of glass-fill's, so the edge never doubles. */
 @utility accent-fill {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import { useDrag, useDrop } from 'react-dnd';
 import type { DocumentListDocument } from '@/types/documents';
 import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
@@ -187,6 +188,8 @@ export function GalleryView({
 }: GalleryViewProps) {
   const { setVisibleOrder } = useDocumentSelection();
   const railRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useRunsUnderBars(scrollRef);
   const [activeDocumentKey, setActiveDocumentKey] = useState<string | null>(null);
   const documentKeys = useMemo(
     () => documents.map((document) => documentIdentityKey(document)),
@@ -243,7 +246,7 @@ export function GalleryView({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="flex-1 min-h-0 overflow-y-auto bg-surface-sunken pt-(--library-top)">
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto bg-surface-sunken pt-(--library-top)">
         <div className="min-h-full flex items-center justify-center p-3 sm:p-6">
         {activeDoc ? (
           <div className="w-full max-w-[920px] flex flex-col md:flex-row items-center md:items-start justify-center gap-4 md:gap-6">

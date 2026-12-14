@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import type { DocumentListDocument, IconSize } from '@/types/documents';
 import type { DocumentActions } from '../document-actions';
 import { DocumentTile } from './DocumentTile';
@@ -22,6 +23,8 @@ export function IconsView({
 }: IconsViewProps) {
   const { setVisibleOrder, clear } = useDocumentSelection();
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useRunsUnderBars(scrollRef);
   const [suppressSingleRowStretch, setSuppressSingleRowStretch] = useState(false);
 
   useEffect(() => {
@@ -53,6 +56,7 @@ export function IconsView({
 
   return (
     <div
+      ref={scrollRef}
       onClick={handleBackgroundClick}
       className="flex-1 min-h-0 overflow-y-auto p-3 pt-[calc(var(--library-top,0px)+0.75rem)] scroll-pt-(--library-top)"
     >

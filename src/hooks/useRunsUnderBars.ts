@@ -3,8 +3,8 @@
 import { useEffect, type RefObject } from 'react';
 
 /**
- * The reader scrollers whose content is under the top bar or the player bar
- * now. The bars are solid until something is under them, then glass (styles.css),
+ * The scrollers (readers, the library views, Settings) whose content is under
+ * the top bar or the player bar now. The bars are solid until something is under them, then glass (styles.css),
  * read from `data-under-top` and `data-under-bottom` on <html>.
  */
 const under = { top: new Set<Element>(), bottom: new Set<Element>() };

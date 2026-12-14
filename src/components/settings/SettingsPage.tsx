@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DocumentIcon, InfoIcon } from '@openreader/ui/icons';
@@ -20,6 +20,7 @@ import { DesktopUpdateNavItem, DesktopUpdateToolbarButton } from '@/components/l
 import { useOnboardingFlow } from '@/contexts/OnboardingFlowContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { useAuthSession } from '@/hooks/useAuthSession';
+import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import { normalizeVersion } from '@/lib/shared/changelog';
 import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { AccountSettingsPanel } from './AccountSettingsPanel';
@@ -50,6 +51,8 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
   const { openChangelog } = useOnboardingFlow();
   const { data: session } = useAuthSession();
   const router = useRouter();
+  const scrollRef = useRef<HTMLElement>(null);
+  useRunsUnderBars(scrollRef);
   const searchParams = useSearchParams();
   const isAdmin = Boolean(
     (session?.user as unknown as { isAdmin?: boolean } | undefined)?.isAdmin,
@@ -175,7 +178,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
             </div>
           </nav>
 
-          <section id="main-content" tabIndex={-1} aria-label={currentSection?.label ?? 'Settings'} className="relative min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both md:pt-(--header-inset) md:scroll-pt-(--header-inset)">
+          <section ref={scrollRef} id="main-content" tabIndex={-1} aria-label={currentSection?.label ?? 'Settings'} className="relative min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both md:pt-(--header-inset) md:scroll-pt-(--header-inset)">
             {currentSection ? (
               <div className={`mx-auto w-full p-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-5 lg:p-8 ${currentSection.group === 'admin' ? 'max-w-6xl' : 'max-w-4xl'}`}>
                 <h2 className="mb-4 text-lg font-semibold tracking-tight text-foreground sm:mb-5">

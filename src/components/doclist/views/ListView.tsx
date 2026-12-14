@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
+import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import { useDrag, useDrop } from 'react-dnd';
 import type {
   DocumentListDocument,
@@ -211,13 +212,15 @@ export function ListView({
     setVisibleOrder(documents);
   }, [documents, setVisibleOrder]);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useRunsUnderBars(scrollRef);
   const handleBackgroundClick: React.MouseEventHandler = (e) => {
     if ((e.target as HTMLElement).closest('[data-doc-tile]')) return;
     clear();
   };
 
   return (
-    <div onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--library-top) scroll-pt-(--library-top)">
+    <div ref={scrollRef} onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--library-top) scroll-pt-(--library-top)">
       <div className="sticky top-(--library-top) z-10 bg-surface border-b border-line-soft grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]">
         <span className="flex items-center justify-center">
           <SelectCheck

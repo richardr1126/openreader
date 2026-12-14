@@ -195,12 +195,14 @@ compile-time `satisfies` check.
   scroll areas pad by it so their ends stay clear. The library pads by
   `--library-top`, which a banner (`data-library-banner`) zeroes because it
   starts below the bar itself. Only what floats over content is glass: both
-  bars look like the sidebar (`--surface` with its `--line-soft` edge) until a
-  reader's text or page is under them, then fade to glass. The HTML and PDF readers report that through
-  `useRunsUnderBars`, which sets `data-under-top` and `data-under-bottom` on
-  `<html>` for the bars marked `data-bar`; the library, Settings and the EPUB
-  reader never do, so their bars stay solid. While a bar is glass, the Glass
-  setting decides how much shows through.
+  bars look like the sidebar (`--surface` with its `--line-soft` edge) until
+  content scrolls under them, then fade to glass. The HTML and PDF readers, the
+  library views and Settings report that through `useRunsUnderBars`, which sets
+  `data-under-top` and `data-under-bottom` on `<html>` for the bars marked
+  `data-bar`; the EPUB reader never does, so its bars stay solid. While a bar is
+  glass, the Glass setting decides how much shows through. Inside a glass pane,
+  `bg-surface-solid` and `bg-surface-sunken` resolve to the pane's tint, so the
+  fields and cards in a glass drawer are glass too.
   The public pages (`src/app/(public)/lumen.css`) use the same tokens and
   utilities: `.lu-glass` applies `glass-pane` with the specular `glass-rim`,
   and the layout's aurora is the kit's `.aurora` with `aurora-drift`.
