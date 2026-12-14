@@ -235,119 +235,104 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {browserExtensions.length > 0 && <section className="lu-section" aria-labelledby="lu-extension">
+      {/* ── Platforms ────────────────────────────────────────────── */}
+      <section className="lu-section" aria-labelledby="lu-platforms">
         <div className="lu-wrap">
-          <div className="lu-glass lu-extension-option">
-            <p className="lu-eyebrow">Browser extension · Beta</p>
-            <h2 id="lu-extension">Save an article. <Lit>Listen right on the page.</Lit></h2>
-            <p>Send the article to your OpenReader library and follow the words as they’re spoken on the original page.</p>
-            <Link href="/extension" className="lu-btn lu-btn-glass lu-btn-sm">Get the browser extension</Link>
-          </div>
-        </div>
-      </section>}
-
-      {/* ── Desktop ──────────────────────────────────────────────── */}
-      <section className="lu-section" aria-labelledby="lu-desktop">
-        <div className="lu-wrap">
-          <div className="lu-ios lu-desk lu-glass lu-reveal">
-            <div className="lu-desk-window" aria-hidden="true">
-              <span className="lu-desk-bar"><i /><i /><i /></span>
-              <span className="lu-desk-side">
-                {['70%', '52%', '64%'].map((w, i) => <span key={i} style={{ '--w': w } as CSSProperties} />)}
-              </span>
-              <span className="lu-desk-page">
-                {['92%', '78%', '88%', '60%', '84%', '70%'].map((w, i) => (
-                  <span key={i} className="lu-phone-line" style={{ '--w': w, '--i': i } as CSSProperties} />
-                ))}
-              </span>
-            </div>
-            <div className="lu-ios-copy">
-              <p className="lu-eyebrow">macOS · Windows · Linux</p>
-              <h2 id="lu-desktop">The whole reader, <Lit>no server needed.</Lit></h2>
-              <p>
-                OpenReader Desktop bundles everything this site runs, from local Kokoro voices to word alignment and
-                audiobook export, in one app that keeps your library on your computer and updates itself.
-              </p>
-              <div className="lu-actions">
-                <DownloadLink className="lu-btn lu-btn-solid" />
-                <Link href="/desktop-privacy" className="lu-btn lu-btn-glass">Desktop privacy</Link>
+          <header className="lu-head lu-reveal">
+            <p className="lu-eyebrow">Every platform</p>
+            <h2 id="lu-platforms">Read it <Lit>anywhere.</Lit></h2>
+          </header>
+          <div className={browserExtensions.length > 0 ? 'lu-platforms' : 'lu-platforms lu-platforms-3'}>
+            <article className="lu-platform lu-glass lu-reveal" style={{ '--i': 0 } as CSSProperties}>
+              <div className="lu-viz" aria-hidden="true">
+                <span className="lu-mini-win">
+                  <span className="lu-desk-bar"><i /><i /><i /></span>
+                  <span className="lu-desk-side">
+                    {['70%', '52%', '64%'].map((w, i) => <span key={i} style={{ '--w': w } as CSSProperties} />)}
+                  </span>
+                  <span className="lu-desk-page">
+                    {['92%', '78%', '88%', '60%'].map((w, i) => (
+                      <span key={i} className="lu-mini-line" style={{ '--w': w, '--i': i } as CSSProperties} />
+                    ))}
+                  </span>
+                </span>
               </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── iPhone, iPad, Mac ────────────────────────────────────── */}
-      <section className="lu-section" aria-labelledby="lu-ios">
-        <div className="lu-wrap">
-          <div className="lu-ios lu-glass lu-reveal">
-            <div className="lu-ios-copy">
-              <p className="lu-eyebrow">iPhone · iPad · Mac · Beta</p>
-              <h2 id="lu-ios">OpenReader for Apple devices, <Lit>entirely on-device.</Lit></h2>
-              <p>
-                Several voice models and voice cloning, powered by Apple&rsquo;s Core AI. No account, no
-                analytics, no data collected.
-              </p>
+              <p className="lu-eyebrow">macOS · Windows · Linux</p>
+              <h3>Desktop app</h3>
+              <p>The whole reader, local voices included, with your library kept on your computer.</p>
               <div className="lu-actions">
-                <a href={LINKS.testflight} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid">
+                <DownloadLink className="lu-btn lu-btn-solid lu-btn-sm" />
+                <Link href="/desktop-privacy" className="lu-btn lu-btn-glass lu-btn-sm">Privacy</Link>
+              </div>
+            </article>
+
+            <article className="lu-platform lu-glass lu-reveal" style={{ '--i': 1 } as CSSProperties}>
+              <div className="lu-viz" aria-hidden="true">
+                <span className="lu-mini-phone">
+                  {['82%', '64%', '90%', '48%'].map((w, i) => (
+                    <span key={i} className="lu-mini-line" style={{ '--w': w, '--i': i } as CSSProperties} />
+                  ))}
+                </span>
+              </div>
+              <p className="lu-eyebrow">iPhone · iPad · Mac <span className="lu-beta">Beta</span></p>
+              <h3>Apple devices</h3>
+              <p>Entirely on-device, with voice cloning. No account and no data collected.</p>
+              <div className="lu-actions">
+                <a href={LINKS.testflight} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid lu-btn-sm">
                   Join the TestFlight beta
                 </a>
-                <Link href="/ios-privacy" className="lu-btn lu-btn-glass">App privacy</Link>
+                <Link href="/ios-privacy" className="lu-btn lu-btn-glass lu-btn-sm">Privacy</Link>
               </div>
-            </div>
-            <div className="lu-phone" aria-hidden="true">
-              <span className="lu-phone-island" />
-              {['82%', '64%', '90%', '48%', '76%'].map((w, i) => (
-                <span key={i} className="lu-phone-line" style={{ '--w': w, '--i': i } as CSSProperties} />
-              ))}
-              <span className="lu-phone-pill lu-glass">
-                <i />
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
+            </article>
 
-      {/* ── Self-host ────────────────────────────────────────────── */}
-      <section className="lu-section" aria-labelledby="lu-host">
-        <div className="lu-wrap lu-host">
-          <div className="lu-reveal">
-            <p className="lu-eyebrow">Open source · MIT</p>
-            <h2 id="lu-host">Host it <Lit>yourself.</Lit></h2>
-            <p className="lu-lede">
-              Deploy for yourself or your team in minutes. The docs cover Docker, provider integration,
-              object storage, and the external compute worker.
-            </p>
-            <div className="lu-actions">
-              <a href={LINKS.readme} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid">
-                View the repository
-              </a>
-              <a href={LINKS.deploy} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-glass">
-                Deployment guides
-              </a>
-            </div>
-          </div>
-          <figure className="lu-term lu-glass lu-reveal" aria-label="Quick start commands">
-            <figcaption>
-              <span aria-hidden="true"><i /><i /><i /></span>
-              Terminal
-            </figcaption>
-            <pre>
-              <code>
-                {QUICK_START.map((line, i) => (
-                  <span
-                    key={i}
-                    className={line.kind === 'comment' ? 'lu-term-line lu-term-c' : 'lu-term-line'}
-                    style={{ '--i': i, '--n': QUICK_START.length } as CSSProperties}
-                  >
-                    {line.kind === 'command' ? <b aria-hidden="true">$ </b> : null}
-                    {line.text}
-                    {'\n'}
+            {browserExtensions.length > 0 && (
+              <article className="lu-platform lu-glass lu-reveal" style={{ '--i': 2 } as CSSProperties}>
+                <div className="lu-viz" aria-hidden="true">
+                  <span className="lu-mini-browser">
+                    <span className="lu-desk-bar"><i /><i /><i /></span>
+                    <span className="lu-desk-page">
+                      {['88%', '72%', '94%', '58%'].map((w, i) => (
+                        <span key={i} className="lu-mini-line" style={{ '--w': w, '--i': i } as CSSProperties} />
+                      ))}
+                    </span>
                   </span>
-                ))}
-              </code>
-            </pre>
-          </figure>
+                </div>
+                <p className="lu-eyebrow">Browser extension <span className="lu-beta">Beta</span></p>
+                <h3>On any article</h3>
+                <p>Save an article to your library and follow the words on the page itself.</p>
+                <div className="lu-actions">
+                  <Link href="/extension" className="lu-btn lu-btn-solid lu-btn-sm">Get the browser extension</Link>
+                </div>
+              </article>
+            )}
+
+            <article className="lu-platform lu-glass lu-reveal" style={{ '--i': 3 } as CSSProperties}>
+              <div className="lu-viz lu-mini-term" aria-label="Quick start commands">
+                <pre>
+                  <code>
+                    {QUICK_START.filter((line) => line.kind === 'command').map((line, i) => (
+                      <span key={i} className="lu-term-line" style={{ '--i': i } as CSSProperties}>
+                        <b aria-hidden="true">$ </b>
+                        {line.text}
+                        {'\n'}
+                      </span>
+                    ))}
+                  </code>
+                </pre>
+              </div>
+              <p className="lu-eyebrow">Docker · Open source, MIT</p>
+              <h3>Host it yourself</h3>
+              <p>For you or your team, with Docker, object storage and your own TTS providers.</p>
+              <div className="lu-actions">
+                <a href={LINKS.deploy} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid lu-btn-sm">
+                  Deployment guides
+                </a>
+                <a href={LINKS.readme} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-glass lu-btn-sm">
+                  Repository
+                </a>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
     </main>

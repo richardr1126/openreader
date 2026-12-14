@@ -1101,147 +1101,95 @@
 .lu-ring-out span { animation-direction: normal; color: var(--soft); font-weight: 500; }
 .lu-ring-in span { font-family: var(--lu-mono); color: var(--accent); }
 
-/* iOS */
-.lu-ios {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  align-items: center;
-  gap: 2rem;
-  border-radius: 2.5rem;
-  padding: clamp(1.75rem, 1rem + 4vw, 4rem);
-  overflow: clip;
-}
-.lu-ios h2 { font-size: clamp(1.9rem, 1.2rem + 2.8vw, 3.4rem); }
-.lu-ios-copy > p:not(.lu-eyebrow) { margin-top: 1rem; max-width: 30rem; line-height: 1.6; color: var(--soft); }
-.lu-ios-copy .lu-actions { margin-top: 1.75rem; }
-.lu-phone {
-  position: relative;
-  justify-self: center;
-  width: min(15rem, 100%);
-  aspect-ratio: 9 / 18.5;
-  margin-bottom: -6rem;
-  padding: 4.25rem 1.4rem 0;
-  border-radius: 2.6rem;
+/* Platforms: one card per place to read, each with a small picture of it. */
+.lu-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.lu-platforms-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lu-platform {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  border-radius: var(--lu-r);
+  padding: 1.5rem 1.5rem 1.75rem;
+  overflow: clip;
+}
+.lu-platform .lu-eyebrow { display: flex; align-items: center; gap: 0.5rem; }
+.lu-platform h3 { margin-top: 0.4rem; font-size: 1.28rem; font-weight: 700; letter-spacing: -0.02em; }
+.lu-platform > p:not(.lu-eyebrow) { margin-top: 0.5rem; line-height: 1.6; color: var(--soft); }
+.lu-platform .lu-actions { margin-top: auto; padding-top: 1.4rem; }
+.lu-beta {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+
+/* The pictures: a desktop window, a phone, a browser tab and a terminal. */
+.lu-mini-win, .lu-mini-browser {
+  width: min(17rem, 88%);
+  aspect-ratio: 16 / 9;
+  border-radius: 0.7rem;
+  display: grid;
+  grid-template-columns: 30% 1fr;
+  grid-template-rows: 1.5rem 1fr;
+  overflow: clip;
   background:
-    radial-gradient(120% 60% at 20% 0%, color-mix(in oklab, var(--accent) 30%, transparent), transparent 70%),
-    radial-gradient(100% 60% at 100% 60%, color-mix(in oklab, var(--secondary-accent) 26%, transparent), transparent 70%),
+    radial-gradient(110% 70% at 0% 0%, color-mix(in oklab, var(--accent) 22%, transparent), transparent 70%),
+    var(--glass-hi);
+  box-shadow: inset 0 0 0 1px var(--glass-rim), 0 18px 40px -22px rgb(var(--shadow-rgb) / 0.5);
+  translate: 0 1.6rem;
+}
+.lu-mini-browser { grid-template-columns: 1fr; }
+.lu-mini-phone {
+  width: 6.2rem;
+  height: 11rem;
+  border-radius: 1.4rem;
+  padding: 2.2rem 0.8rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  background:
+    radial-gradient(120% 60% at 20% 0%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 70%),
     var(--glass-hi);
   box-shadow:
     inset 0 0 0 1px var(--glass-rim),
-    inset 0 0 0 7px color-mix(in oklab, var(--foreground) 10%, transparent),
-    0 40px 80px -30px rgb(var(--shadow-rgb) / 0.5);
-  rotate: 6deg;
+    inset 0 0 0 5px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 18px 40px -22px rgb(var(--shadow-rgb) / 0.5);
+  translate: 0 2.4rem;
+  rotate: 5deg;
 }
-/* The phone slides up through the card as you scroll past. */
-@supports (animation-timeline: view()) {
-  .lu-phone {
-    animation: lu-phone-rise linear both;
-    animation-timeline: view();
-    animation-range: entry 0% exit 20%;
-  }
-}
-@keyframes lu-phone-rise {
-  from { translate: 0 18%; }
-  to { translate: 0 -6%; }
-}
-.lu-phone-island {
-  position: absolute;
-  top: 1.1rem;
-  left: 50%;
-  translate: -50% 0;
-  width: 5.5rem;
-  height: 1.6rem;
-  border-radius: 999px;
-  background: var(--foreground);
-}
-/* Its lines are read one after another, like the app does. */
-.lu-phone-line {
+.lu-desk-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.3rem; padding: 0 0.6rem; border-bottom: 1px solid var(--glass-line); }
+.lu-desk-bar i { width: 0.42rem; height: 0.42rem; border-radius: 50%; background: color-mix(in oklab, var(--foreground) 22%, transparent); }
+.lu-desk-bar i:first-child { background: var(--accent); }
+.lu-desk-side { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem 0.6rem; border-right: 1px solid var(--glass-line); }
+.lu-desk-side span { width: var(--w); height: 0.4rem; border-radius: 0.2rem; background: color-mix(in oklab, var(--foreground) 16%, transparent); }
+.lu-desk-side span:first-child { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+.lu-desk-page { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.9rem 0.9rem 0; }
+/* Lines are read one after another, like the app does. */
+.lu-mini-line {
   width: var(--w);
-  height: 0.7rem;
-  border-radius: 0.35rem;
+  height: 0.45rem;
+  flex: none;
+  border-radius: 0.25rem;
   background: color-mix(in oklab, var(--foreground) 22%, transparent);
-  animation: lu-line 6s linear infinite;
+  animation: lu-line 4.8s linear infinite;
   animation-delay: calc(var(--i) * 1.2s);
 }
 @keyframes lu-line {
-  0%, 18% { background-color: var(--lu-word); }
-  22%, 100% { background-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
+  0%, 22% { background-color: var(--lu-word); }
+  26%, 100% { background-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
 }
-.lu-phone-pill { margin-top: auto; margin-bottom: 7.5rem; height: 3rem; border-radius: 999px; display: flex; align-items: center; padding: 0 1.1rem; }
-.lu-phone-pill i {
-  flex: 1;
-  height: 0.3rem;
-  border-radius: 999px;
-  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 0% 100%, color-mix(in oklab, var(--foreground) 16%, transparent);
-  animation: lu-fill 6s linear infinite;
-}
-@keyframes lu-fill { to { background-size: 100% 100%, auto; } }
-
-/* Desktop: the same card as iOS, mirrored, with a window instead of a phone. */
-.lu-desk { grid-template-columns: 1fr 1.2fr; }
-.lu-desk-window {
-  position: relative;
-  width: min(30rem, 100%);
-  aspect-ratio: 16 / 10.5;
-  margin-bottom: -5.5rem;
-  border-radius: 1.1rem;
-  display: grid;
-  grid-template-columns: 30% 1fr;
-  grid-template-rows: 2.2rem 1fr;
-  overflow: clip;
-  background:
-    radial-gradient(110% 70% at 0% 0%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 70%),
-    radial-gradient(90% 70% at 100% 100%, color-mix(in oklab, var(--secondary-accent) 22%, transparent), transparent 70%),
-    var(--glass-hi);
-  box-shadow: inset 0 0 0 1px var(--glass-rim), 0 40px 80px -30px rgb(var(--shadow-rgb) / 0.5);
-  rotate: -4deg;
-}
+.lu-mini-term { place-items: center start; }
+.lu-mini-term pre { margin: 0; min-width: 0; max-width: 100%; overflow: hidden; font-family: var(--lu-mono); font-size: 0.74rem; line-height: 1.9; }
+.lu-mini-term .lu-term-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lu-mini-term b { color: var(--accent); font-weight: 600; }
+/* The commands type themselves out, one after another, as the card scrolls in. */
 @supports (animation-timeline: view()) {
-  .lu-desk-window {
-    animation: lu-phone-rise linear both;
-    animation-timeline: view();
-    animation-range: entry 0% exit 20%;
-  }
-}
-.lu-desk-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.4rem; padding: 0 0.9rem; border-bottom: 1px solid var(--glass-line); }
-.lu-desk-bar i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: color-mix(in oklab, var(--foreground) 22%, transparent); }
-.lu-desk-bar i:first-child { background: var(--accent); }
-.lu-desk-side { display: flex; flex-direction: column; gap: 0.7rem; padding: 1.1rem 0.9rem; border-right: 1px solid var(--glass-line); }
-.lu-desk-side span { width: var(--w); height: 0.55rem; border-radius: 0.3rem; background: color-mix(in oklab, var(--foreground) 16%, transparent); }
-.lu-desk-side span:first-child { background: color-mix(in oklab, var(--accent) 45%, transparent); }
-.lu-desk-page { display: flex; flex-direction: column; gap: 0.8rem; padding: 1.4rem 1.4rem 0; }
-
-/* Self-host */
-.lu-host { display: grid; grid-template-columns: 1fr 1.1fr; gap: 3rem; align-items: center; }
-.lu-host .lu-lede { margin-top: 1.25rem; }
-.lu-host .lu-actions { margin-top: 1.75rem; }
-.lu-term { margin: 0; border-radius: var(--lu-r); overflow: clip; min-width: 0; }
-.lu-term figcaption {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.9rem 1.2rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
-  border-bottom: 1px solid var(--glass-line);
-}
-.lu-term figcaption span { display: inline-flex; gap: 0.4rem; }
-.lu-term figcaption i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: color-mix(in oklab, var(--foreground) 20%, transparent); }
-.lu-term figcaption i:first-child { background: var(--accent); }
-.lu-term pre { margin: 0; padding: 1.4rem 1.4rem 1.6rem; overflow-x: auto; font-family: var(--lu-mono); font-size: 0.85rem; line-height: 1.85; }
-.lu-term b { color: var(--accent); font-weight: 600; }
-.lu-term-c { color: var(--muted); }
-/* The commands type themselves out, one line after another, as the terminal scrolls in. */
-@supports (animation-timeline: view()) {
-  .lu-term { view-timeline: --lu-term block; view-timeline-inset: var(--lu-band); }
+  .lu-mini-term { view-timeline: --lu-term block; view-timeline-inset: var(--lu-band); }
   .lu-term-line {
     animation: lu-type linear both;
     animation-timeline: --lu-term;
-    animation-range: cover calc(14% + var(--i) * 4.5%) cover calc(19% + var(--i) * 4.5%);
+    animation-range: cover calc(18% + var(--i) * 6%) cover calc(24% + var(--i) * 6%);
   }
 }
 @keyframes lu-type { from { clip-path: inset(0 100% 0 0); opacity: 0.2; } }
@@ -1503,12 +1451,11 @@
 /* ── Responsive ───────────────────────────────────────────────────── */
 @media (max-width: 1000px) {
   .lu-tiles, .lu-glance ol { grid-template-columns: repeat(2, 1fr); }
-  .lu-orbit-grid, .lu-host, .lu-ios, .lu-dl-native { grid-template-columns: 1fr; }
-  .lu-desk .lu-desk-window { order: 1; justify-self: center; }
+  .lu-orbit-grid, .lu-dl-native { grid-template-columns: 1fr; }
+  .lu-platforms-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lu-dl-grid { grid-template-columns: 1fr; }
   .lu-orbit-grid > div:first-child { text-align: center; }
   .lu-orbit-grid .lu-lede { margin-inline: auto; }
-  .lu-phone { margin-bottom: -8rem; }
   .lu-floaters { display: none; }
   .lu-policy-grid { grid-template-columns: 1fr; }
   .lu-toc { display: none; }
@@ -1517,7 +1464,7 @@
   .lu-wrap { width: calc(100% - 2rem); }
   .lu-nav { padding-inline: 0.75rem; }
   .lu-nav-links > a:not(.lu-btn, .lu-nav-gh) { display: none; }
-  .lu-steps, .lu-tiles, .lu-glance ol, .lu-footer-slab { grid-template-columns: 1fr; }
+  .lu-steps, .lu-tiles, .lu-glance ol, .lu-footer-slab, .lu-platforms, .lu-platforms-3 { grid-template-columns: 1fr; }
   .lu-steps::before { display: none; }
   .lu-steps li, .lu-tile { padding: 1.5rem 1.4rem 1.6rem; }
   .lu-step-num { margin-bottom: 1.1rem; }
@@ -1526,12 +1473,7 @@
   .lu-ornament { gap: 0.7rem; padding-right: 1rem; }
   .lu-ornament-voice { display: none; }
   .lu-ring span { font-size: 0.7rem; padding: 0.32rem 0.55rem; }
-  .lu-ios { border-radius: 1.9rem; }
   .lu-footer-base { flex-direction: column; }
-  .lu-term pre { font-size: 0.76rem; padding: 1.1rem; }
-  .lu-phone { width: min(11.5rem, 70%); padding: 3.4rem 1.1rem 0; gap: 0.7rem; margin-bottom: -7rem; rotate: 4deg; }
-  .lu-phone-pill { margin-bottom: 6rem; height: 2.5rem; }
-  .lu-desk-window { rotate: -2deg; margin-bottom: -4.5rem; }
   .lu-dl-native { border-radius: 1.6rem; }
 }
 @media (max-width: 420px) {
@@ -1548,10 +1490,7 @@
   .lu-window { transform: none !important; }
   /* States that only an animation would reach: show them settled. */
   .lu-nav-inner::after { opacity: 1; }
-  .lu-phone-pill i { background-size: 40% 100%, auto; }
 }
-.lu-extension-option { display: grid; align-content: start; justify-items: start; gap: 14px; border-radius: 18px; padding: 22px; }
-.lu-extension-option h2, .lu-extension-option p { margin: 0; }
 
 /* ── Browser extension page: the download page's cards, two browsers wide ── */
 .lu-ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; max-width: 56rem; margin-top: clamp(3rem, 7vw, 5rem); }
