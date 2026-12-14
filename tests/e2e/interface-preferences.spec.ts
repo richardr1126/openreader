@@ -91,6 +91,32 @@ test('the bars are solid, and glass only in a reader while its text is under the
   await expect.poll(() => player.evaluate(glass)).toBe(false);
 });
 
+test('the text reader keeps a readable column, and its zoom is the saved reading width', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  await page.getByRole('link', { name: 'Open sample.md', exact: true }).click();
+  const heading = page.getByRole('region', { name: 'Document text', exact: true })
+    .getByRole('heading', { name: 'Sample Markdown', level: 1 });
+  await expect(heading).toBeVisible();
+  // A wide window still reads in a column, not edge to edge.
+  const columnWidth = async () => (await heading.evaluate((element) => element.closest('.html-container')!.getBoundingClientRect().width));
+  const fullWidth = await columnWidth();
+  expect(fullWidth).toBeLessThan(800);
+
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const zoom = page.getByLabel('Zoom controls', { exact: true });
+  await expect(zoom).toContainText('100%');
+  await zoom.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expect(zoom).toContainText('90%');
+  await expect.poll(columnWidth).toBeLessThan(fullWidth);
+
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await expect(zoom).toContainText('90%');
+});
+
 test('the reader player bar floats by default and docks to the window edge when chosen', async ({ page }) => {
   await enterAnonymousLibrary(page);
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
