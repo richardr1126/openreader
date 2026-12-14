@@ -8,6 +8,7 @@ export * from './dropzone';
 export * from './field';
 export * from './icon-button';
 export * from './input';
+export * from './liquid-glass';
 export * from './menu';
 export * from './popover';
 export * from './range';

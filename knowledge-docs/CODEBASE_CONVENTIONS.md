@@ -145,6 +145,15 @@ compile-time `satisfies` check.
   each toast in that pane, because the library's unlayered styles would
   otherwise beat the kit's layered glass. The sidebars, banners, settings
   cards and the kit's `Section` are solid bordered surfaces.
+  Glass is liquid rather than frosted: a light tint and a few pixels of blur,
+  with what is behind bending near a pane's rim. `LiquidGlassFilters`
+  (`liquid-glass.tsx`, mounted once in the root layout) shapes an SVG
+  displacement filter to each `glass-pane`, `glass-bar` and `.lu-glass` and sets
+  it as the pane's `--glass-refract`, which the glass rules put first in
+  `backdrop-filter`. It does so only in Chromium (Chrome, Edge, the desktop
+  app): WebKit ignores an SVG filter there and Firefox drops the whole value, so
+  those browsers show the same glass without the bend. There is one glass rule,
+  not a second look per browser.
   On wide screens the library and Settings sidebars, the library banners and
   the reader's player bar sit inset from the window with all corners
   rounded; phones keep the drawer and a flush bottom bar. Top bars stay

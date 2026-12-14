@@ -142,7 +142,7 @@ test('the glass slider makes floating panels clearer, and solid at its low end',
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
   const nameBar = page.locator('[data-doc-tile]').getByText('sample.md', { exact: true });
   const blur = () => nameBar.evaluate((el) => getComputedStyle(el.closest('.glass-pane')!).backdropFilter);
-  await expect.poll(blur).toContain('blur(19px)');
+  await expect.poll(blur).toContain('blur(4px)');
 
   const setGlass = async (level: string) => {
     await page.goto('/app/settings?section=customize');
@@ -151,7 +151,7 @@ test('the glass slider makes floating panels clearer, and solid at its low end',
     await page.goto('/app');
   };
   await setGlass('100');
-  await expect.poll(blur).toContain('blur(8px)');
+  await expect.poll(blur).toContain('blur(0px)');
   await setGlass('0');
   await expect.poll(blur).toBe('none');
 });

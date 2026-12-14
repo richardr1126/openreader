@@ -6,6 +6,7 @@ import { ConsentAwareAnalytics } from "@/components/ConsentAwareAnalytics";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import { getResolvedRuntimeConfig, publicRuntimeConfig } from "@/lib/server/runtime-config";
 import { getSiteOrigin } from "@/lib/shared/urls";
+import { LiquidGlassFilters } from "@openreader/ui";
 
 const figtree = localFont({
   src: "./fonts/figtree.ttf",
@@ -84,6 +85,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body className="antialiased">
         {children}
+        <LiquidGlassFilters />
         {/* Desktop is a local app with no hosted analytics to consent to. */}
         {runtimeConfig.installProfile === 'server' ? (
           <>

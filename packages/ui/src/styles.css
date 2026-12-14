@@ -67,11 +67,11 @@ html[data-corners='round'] { --corner-scale: 1.4; }
    and the glass utilities below draw solid surfaces. The public pages keep
    their glass. */
 html {
-  /* How much of a pane's tint stays: all of it up to the middle, then less,
-     scaled by `--pane-clear` (dense panes clear less). */
-  --liquid-tint: min(100%, calc(100% - (var(--liquid, 0.5) - 0.5) * 100% * var(--pane-clear, 1)));
-  --liquid-blur: calc(30px - 22px * var(--liquid, 0.5));
-  --liquid-saturate: calc(1.25 + 0.9 * var(--liquid, 0.5));
+  /* How much of a pane's tint stays, scaled by `--pane-clear` (dense panes
+     clear less): liquid glass is mostly clear, with a light blur. */
+  --liquid-tint: calc(100% - var(--liquid, 0.5) * 80% * var(--pane-clear, 1));
+  --liquid-blur: calc(8px - 8px * var(--liquid, 0.5));
+  --liquid-saturate: calc(1.3 + 0.8 * var(--liquid, 0.5));
   /* A pane's outline: soft, so the rim draws the edge rather than a line. */
   --glass-edge: color-mix(in oklab, var(--glass-line) 40%, transparent);
 }
@@ -164,7 +164,15 @@ html {
 
 /* ── Glass ────────────────────────────────────────────────────────── */
 
-/* A floating frosted pane: menus, popovers, dialogs, drawers, cards that
+/* A pane's refraction: the SVG filter LiquidGlassFilters (liquid-glass.tsx)
+   shapes to each pane, set only where the browser can apply it. It must not
+   inherit, or a pane inside another would bend with the outer pane's shape. */
+@property --glass-refract {
+  syntax: '*';
+  inherits: false;
+}
+
+/* A floating glass pane: menus, popovers, dialogs, drawers, cards that
    float over content. Its far corner picks up a little of the accent. */
 @utility glass-pane {
   background: linear-gradient(
@@ -173,7 +181,7 @@ html {
     color-mix(in oklab, var(--pane-lo, var(--glass-lo)) var(--liquid-tint), transparent)
   );
   -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-  backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+  backdrop-filter: var(--glass-refract,) blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
   box-shadow:
     inset 0 0 0 1px var(--glass-edge),
     inset 0 1px 0 var(--glass-glint),
@@ -205,7 +213,7 @@ html {
   --pane-hi: color-mix(in oklab, var(--base) 82%, transparent);
   --pane-lo: color-mix(in oklab, var(--base) 68%, transparent);
   --pane-clear: 0.35;
-  --liquid-tint: min(100%, calc(100% - (var(--liquid, 0.5) - 0.5) * 100% * var(--pane-clear)));
+  --liquid-tint: calc(100% - var(--liquid, 0.5) * 80% * var(--pane-clear));
 }
 
 /* A bar that content scrolls under: headers, toolbars, the player. */
@@ -216,7 +224,7 @@ html {
     color-mix(in oklab, var(--pane-lo, var(--glass-lo)) var(--liquid-tint), transparent)
   );
   -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-  backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+  backdrop-filter: var(--glass-refract,) blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
   box-shadow: inset 0 1px 0 var(--glass-glint);
 
   &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
