@@ -10,6 +10,7 @@ import { DocumentDndProvider } from './dnd/DocumentDndProvider';
 import { DocumentSelectionProvider } from './dnd/DocumentSelectionContext';
 import { IosBetaBanner } from './IosBetaBanner';
 import { BrowserExtensionBetaBanner } from './BrowserExtensionBetaBanner';
+import { NewLookBanner } from './NewLookBanner';
 import { useBrowserExtensionBeta } from '@/hooks/useBrowserExtensionBeta';
 import { SelectionActionBar } from './SelectionActionBar';
 import type { DocumentActions } from './document-actions';
@@ -40,6 +41,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
     sortDirection,
     iosBannerDismissed,
     browserExtensionBannerDismissed,
+    newLookBannerDismissed,
     viewMode,
     iconSize,
     sidebarWidth,
@@ -97,11 +99,14 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           leftSlot={brand}
         />
       }
-      banner={bannerReady && extensionAvailable && !browserExtensionBannerDismissed ? (
+      // One announcement at a time, newest first.
+      banner={bannerReady && !newLookBannerDismissed ? (
+        <NewLookBanner onDismiss={() => controller.updateListState({ newLookBannerDismissed: true }, true)} />
+      ) : bannerReady && extensionAvailable && !browserExtensionBannerDismissed ? (
         <BrowserExtensionBetaBanner onDismiss={() => controller.updateListState({ browserExtensionBannerDismissed: true }, true)} />
       ) : (
         <IosBetaBanner
-          show={bannerReady && !iosBannerDismissed && (browserExtensionBannerDismissed || !extensionAvailabilityPending)}
+          show={bannerReady && newLookBannerDismissed && !iosBannerDismissed && (browserExtensionBannerDismissed || !extensionAvailabilityPending)}
           onDismiss={() => controller.updateListState({ iosBannerDismissed: true }, true)}
         />
       )}

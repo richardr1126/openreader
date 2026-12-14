@@ -162,3 +162,24 @@ test('the glass slider makes floating panels clearer, and solid at its low end',
   await setGlass('0');
   await expect.poll(blur).toBe('none');
 });
+
+test('the new look banner opens Customize, switches back to the old look, and stays closed', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  const banner = page.getByRole('complementary', { name: 'New look', exact: true });
+  await expect(banner.getByRole('link', { name: 'Customize', exact: true })).toHaveAttribute('href', '/app/settings?section=customize');
+
+  await banner.getByRole('button', { name: 'Switch back', exact: true }).click();
+  await expect(banner).toBeHidden();
+  // After a reload the next announcement takes its place, so the library's banners have loaded.
+  await page.reload();
+  await expect(page.getByRole('complementary', { name: 'OpenReader for iPhone, iPad, and Mac beta' })
+    .or(page.getByRole('complementary', { name: 'OpenReader Browser Extension beta' }))).toBeVisible();
+  await expect(banner).toBeHidden();
+
+  await page.goto('/app/settings?section=customize');
+  for (const pane of ['Library and Settings sidebar', 'Top bar', 'Reader player bar']) {
+    await expect(page.getByRole('radiogroup', { name: pane, exact: true }).getByRole('radio', { name: 'Docked', exact: true })).toBeChecked();
+  }
+  await expect(page.getByRole('slider', { name: 'Glass', exact: true })).toHaveValue('0');
+  await expect(page.getByRole('radiogroup', { name: 'Grid and gallery names', exact: true }).getByRole('radio', { name: 'Under cover', exact: true })).toBeChecked();
+});

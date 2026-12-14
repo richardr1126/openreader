@@ -26,6 +26,7 @@ test('anonymous user creates a folder by dragging documents together and keeps i
   await expect(pdfLink).toBeVisible();
   await expect(page.getByRole('button', { name: 'All Documents 3', exact: true })).toBeVisible();
   const iosBanner = page.getByRole('complementary', { name: 'OpenReader for iPhone, iPad, and Mac beta' });
+  await page.getByRole('button', { name: 'Dismiss new look banner' }).click();
   await expect(iosBanner).toBeVisible();
   await expect(iosBanner.getByRole('link', { name: 'Join the beta' })).toHaveAttribute(
     'href',

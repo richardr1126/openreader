@@ -11,6 +11,8 @@ test('library offers one beta announcement and retains its dismissal', async ({ 
   await enterAnonymousLibrary(page);
   const banner = page.getByRole('complementary', { name: 'OpenReader Browser Extension beta' });
   const ios = page.getByRole('complementary', { name: 'OpenReader for iPhone, iPad, and Mac beta' });
+  // The newest announcement comes first; the betas wait behind it.
+  await page.getByRole('button', { name: 'Dismiss new look banner' }).click();
   await expect(ios).toHaveCount(0);
   resolveDownloads();
   await expect(banner.getByRole('link', { name: 'Get the extension' })).toHaveAttribute('href', '/extension');
