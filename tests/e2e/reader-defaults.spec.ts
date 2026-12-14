@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 async function choose(page: Page, label: string, option: string) {
   await page.getByRole('combobox', { name: label, exact: true }).click();
@@ -35,7 +36,7 @@ test('reader defaults inherit independently and speech saves preserve book displ
   await uploadLibraryFiles(page, resolve('tests/files/sample.pdf'));
   await page.getByRole('link', { name: 'sample.pdf', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Document text', exact: true })).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const pages = page.getByRole('switch', { name: 'Show the pages', exact: true });
   const segment = page.getByRole('switch', { name: 'Narration highlighting', exact: true });
   await expect(pages).not.toBeChecked();
@@ -60,7 +61,7 @@ test('reader defaults inherit independently and speech saves preserve book displ
   await expect(header).toBeChecked();
 
   await page.reload();
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   await expect(pages).toBeChecked();
   await expect(segment).toBeChecked();
   await expect(page.getByRole('combobox', { name: 'Page mode', exact: true })).toHaveText('Two pages');

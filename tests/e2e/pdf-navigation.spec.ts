@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }) => {
   test.setTimeout(90_000);
@@ -80,7 +81,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   const readerSettings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   // The panel slides in; a click during the slide can miss its moving target.
   const openReaderSettings = async () => {
-    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
     await expect(readerSettings).toBeInViewport({ ratio: 1 });
   };
   await openReaderSettings();
@@ -131,7 +132,7 @@ test('PDF narration reveals the highlight on the right of a zoomed mixed-size sp
   await expect(page.getByRole('heading', { name: 'mixed-size-spreads.pdf', exact: true }))
     .toBeVisible({ timeout: 120_000 });
 
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(settings).toBeInViewport({ ratio: 1 });
   await settings.getByRole('combobox', { name: 'Page mode', exact: true }).click();

@@ -31,7 +31,7 @@ import type {
 import type { ReaderDocument } from '@/types/documents';
 import type { ReaderType } from '@/types/user-state';
 import { ReaderHeader } from './ReaderHeader';
-import { ReaderSharingControl } from './ReaderSharingControl';
+import { ReaderSharingProvider } from './ReaderSharing';
 import { ReaderAppearanceProvider } from '@/contexts/ReaderAppearanceContext';
 import { ReaderError, ReaderLoader, ReaderReplanStatus } from './ReaderLoader';
 import { AccessRequiredCard } from '@/components/auth/AccessRequiredCard';
@@ -288,9 +288,6 @@ export function ReaderShell<T extends ReaderType>({
         title={payload?.document.name}
         right={result.status === 'error' && result.notFound ? null : (
           <div ref={setHeaderActions} className="contents">
-            {presence.sharingAvailable ? (
-              <ReaderSharingControl apps={presence.apps} sharing={shareWithApps && !presence.withheld} onSharingChange={setShareWithApps} />
-            ) : null}
             {!canMountRenderer || !rendererReady ? <DocumentHeaderMenu showAudiobookExport={canExportAudiobook} /> : null}
           </div>
         )}
@@ -309,6 +306,9 @@ export function ReaderShell<T extends ReaderType>({
             aria-hidden={!rendererReady}
           >
             <Fragment key={attemptKey}>
+              <ReaderSharingProvider value={presence.sharingAvailable
+                ? { apps: presence.apps, sharing: shareWithApps && !presence.withheld, onSharingChange: setShareWithApps }
+                : null}>
               <ReaderAppearanceProvider readerType={readerType} settings={payload.settings} update={bootstrap.updateReaderSettings}>
                 <Renderer
                   payload={payload}
@@ -321,6 +321,7 @@ export function ReaderShell<T extends ReaderType>({
                   onError={handleError}
                 />
               </ReaderAppearanceProvider>
+              </ReaderSharingProvider>
             </Fragment>
           </div>
         ) : null}

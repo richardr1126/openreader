@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { signInAdmin } from './support/admin';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 async function choose(page: Page, label: string, option: string) {
   await page.getByRole('combobox', { name: label, exact: true }).click();
@@ -81,7 +82,7 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await expect(page.getByRole('region', { name: 'Document text', exact: true })).toBeVisible();
     const originalText = await page.getByRole('region', { name: 'Document text', exact: true }).innerText();
     const originalPosition = await page.getByRole('slider', { name: 'Playback position', exact: true }).inputValue();
-    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
     await page.getByRole('button', { name: 'Advanced', exact: true }).click();
     await expect(between).toContainText('500 ms');
     await choose(page, 'Between segments', '0 ms');
@@ -100,7 +101,7 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await page.unroute('**/api/documents/*/settings');
     await saveBook(page);
     await page.reload();
-    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
     await page.getByRole('button', { name: 'Advanced', exact: true }).click();
     await expect(between).toHaveText('0 ms');
     await expect(page.getByRole('combobox', { name: 'Between pieces', exact: true })).toContainText('150 ms');

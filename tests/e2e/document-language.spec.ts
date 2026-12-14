@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { signInAdmin } from './support/admin';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 test('Kokoro warnings follow the document across the player, settings, export, and draft voices', async ({ page, playwright }, testInfo) => {
   test.setTimeout(90_000);
@@ -30,12 +31,12 @@ test('Kokoro warnings follow the document across the player, settings, export, a
     const mismatch = 'Selected Kokoro voice is American English, but the document is French. Select a French voice.';
     const warning = page.getByRole('img', { name: `Voice language warning: ${mismatch}`, exact: true });
     await expect(warning).toBeVisible();
-    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
     const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
     await expect(settings.getByText('Detected: French', { exact: true })).toBeVisible();
     await expect(settings.getByText(mismatch, { exact: true })).toBeVisible();
     await settings.getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByRole('button', { name: 'Open audiobook export', exact: true }).click();
+    await chooseReaderMenu(page, 'Export audiobook');
     const exportPanel = page.getByRole('dialog', { name: 'Export audiobook', exact: true });
     await expect(exportPanel.getByText(mismatch, { exact: true })).toBeVisible();
     await exportPanel.getByRole('button', { name: 'Close', exact: true }).click();
@@ -58,7 +59,7 @@ test('Kokoro warnings follow the document across the player, settings, export, a
     await expect(warning).toHaveCount(0);
     await voices.getByRole('button', { name: 'Close', exact: true }).click();
 
-    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
     await settings.getByRole('combobox', { name: 'Document language', exact: true }).click();
     await page.getByRole('option', { name: 'Turkish', exact: true }).click();
     await page.getByRole('dialog', { name: 'Change the document language?', exact: true })
@@ -75,7 +76,7 @@ test('detected Turkish and manual German/Turkish survive reader preparation and 
   await uploadLibraryFiles(page, resolve('tests/files/turkish-sample.txt'));
   await page.getByRole('link', { name: 'turkish-sample.txt', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'turkish-sample.txt', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(settings.getByText('Detected: Turkish', { exact: true })).toBeVisible();
   await settings.getByRole('combobox', { name: 'Document language', exact: true }).click();
@@ -86,7 +87,7 @@ test('detected Turkish and manual German/Turkish survive reader preparation and 
   await expect(settings.getByRole('combobox', { name: 'Document language', exact: true })).toHaveText('German');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'turkish-sample.txt', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   await settings.getByRole('combobox', { name: 'Document language', exact: true }).click();
   await page.getByRole('option', { name: 'Turkish', exact: true }).click();
   await confirmation.getByRole('button', { name: 'Change and regenerate', exact: true }).click();

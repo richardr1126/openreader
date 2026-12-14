@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 test('favorites and reader appearance persist with independent book inheritance', async ({ page }) => {
   test.setTimeout(75_000);
@@ -75,7 +76,7 @@ test('favorites and reader appearance persist with independent book inheritance'
   page.on('request', (request) => {
     if (/reader-bootstrap|\/api\/tts\/playback/.test(request.url())) audioWork += 1;
   });
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await settings.getByRole('button', { name: 'About Narration highlighting', exact: true }).click();
   await expect(segmentTip).toBeVisible();
@@ -104,7 +105,7 @@ test('favorites and reader appearance persist with independent book inheritance'
   await page.reload();
   await expect(text).toHaveCSS('font-family', 'ui-monospace, monospace');
   await expect(text).toHaveCSS('--reader-word-color', '#2563eb');
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   await settings.getByRole('button', { name: 'Use global font family', exact: true }).click();
   await expect(sample).toHaveCSS('font-family', 'system-ui, sans-serif');
   await expect(text).toHaveCSS('font-family', 'ui-monospace, monospace');

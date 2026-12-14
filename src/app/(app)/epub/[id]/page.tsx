@@ -200,6 +200,7 @@ function EpubReader({
       <ReaderNavigationSidebars
         open={rendererReady ? navigationPanel : null}
         onClose={() => setActiveSidebar(null)}
+        onOpenContents={rendererReady ? () => setActiveSidebar('contents') : undefined}
         outline={payload.plan.outline ?? []}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 test('keyboard user controls reader panels and playback shortcuts', async ({ page }) => {
   test.setTimeout(45_000);
@@ -47,16 +48,14 @@ test('keyboard user controls reader panels and playback shortcuts', async ({ pag
     await page.unrouteAll({ behavior: 'wait' });
   }
 
-  const openContents = page.getByRole('button', { name: 'Open contents', exact: true });
-  await openContents.focus();
-  await page.keyboard.press('Enter');
+  // ⌘F / Ctrl+F opens Find in book rather than the browser's find.
+  await page.keyboard.press('ControlOrMeta+f');
   const contents = page.getByRole('dialog', { name: 'Contents' });
-  await expect(contents.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  await expect(contents.getByRole('searchbox', { name: 'Find in book', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(contents).toBeHidden();
-  await expect(openContents).toBeFocused();
 
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const settings = page.getByRole('dialog', { name: 'Document settings' });
   await expect(settings.getByRole('switch', { name: 'Keyboard shortcuts' })).toHaveCount(0);
   const bookUrl = page.url();

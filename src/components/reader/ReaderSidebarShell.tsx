@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react';
 import { XCircleIcon } from '@openreader/ui/icons';
 import { useReaderSidebarBounds } from '@/hooks/useReaderSidebarBounds';
 import { IconButton, Tooltip, cn, usePresence } from '@openreader/ui';
@@ -16,6 +16,8 @@ interface ReaderSidebarShellProps {
   footer?: ReactNode;
   bodyClassName?: string;
   panelClassName?: string;
+  /** Where focus lands once the panel opens; the close button when it gives nothing. */
+  initialFocus?: () => HTMLElement | null;
 }
 
 export function ReaderSidebarShell({
@@ -29,7 +31,9 @@ export function ReaderSidebarShell({
   footer,
   bodyClassName = 'flex-1 overflow-y-auto px-4 py-4',
   panelClassName = '',
+  initialFocus,
 }: ReaderSidebarShellProps) {
+  const takeInitialFocus = useEffectEvent(() => initialFocus?.() ?? closeRef.current);
   const bounds = useReaderSidebarBounds(isOpen);
   const closeRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -56,7 +60,7 @@ export function ReaderSidebarShell({
       // Keep an autofocus field or a control the user chose while the panel entered.
       const active = document.activeElement;
       if (active !== document.body && active !== openerRef.current) return;
-      closeRef.current?.focus();
+      takeInitialFocus()?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [isOpen, interactive]);

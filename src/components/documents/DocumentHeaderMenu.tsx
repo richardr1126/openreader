@@ -10,7 +10,6 @@ import {
   DownloadIcon,
   FileSettingsIcon,
   ListIcon,
-  SearchIcon,
   ZoomIcon,
 } from '@openreader/ui/icons';
 import { UserMenu } from '@/components/auth/UserMenu';
@@ -20,7 +19,6 @@ import {
   PopoverRoot,
   PopoverSurface,
   PopoverTrigger,
-  ToolbarButton,
   Tooltip,
   cn,
   toolbarButtonStyles,
@@ -53,21 +51,27 @@ interface DocumentHeaderMenuProps {
   reader?: ReaderHeaderControls;
 }
 
-const contentsTooltipIcons = [<ListIcon key="chapters" />, <SearchIcon key="search" />];
+const moreTooltipIcons = [<ListIcon key="contents" />, <FileSettingsIcon key="settings" />, <BookmarkIcon key="bookmarks" />];
 
-const moreTooltipIcons = [<BookmarkIcon key="bookmarks" />, <ZoomIcon key="zoom" />];
+/** ⌘F on Apple platforms, Ctrl+F elsewhere. */
+function findShortcut() {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘F' : 'Ctrl+F';
+}
 
 function PanelRow({
   onClick,
   disabled,
   active = false,
   className,
+  keyShortcuts,
   children,
 }: {
   onClick?: () => void;
   disabled?: boolean;
   active?: boolean;
   className?: string;
+  /** Announced through `aria-keyshortcuts`; a visible hint stays out of the name. */
+  keyShortcuts?: string;
   children: ReactNode;
 }) {
   return (
@@ -76,6 +80,7 @@ function PanelRow({
       onClick={onClick}
       disabled={disabled}
       aria-pressed={active || undefined}
+      aria-keyshortcuts={keyShortcuts}
       className={cn(
         'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors duration-fast ease-standard focus:outline-hidden focus-visible:bg-accent-wash focus-visible:text-accent',
         active ? 'bg-accent-wash text-accent' : 'text-foreground hover:bg-accent-wash hover:text-accent',
@@ -89,10 +94,9 @@ function PanelRow({
 }
 
 /**
- * The reader header's actions. Contents and the ⋯ panel are reading
- * controls at every width; export, settings and the account sit beside them
- * on wider screens and move into the ⋯ panel on phones, so each action has
- * one control.
+ * The reader header's one menu: the panels (contents, document settings,
+ * audiobook export), bookmarks and highlights, and zoom. Only the account
+ * sits beside it, and moves into it on phones.
  */
 export function DocumentHeaderMenu({
   onOpenSettings,
@@ -108,18 +112,7 @@ export function DocumentHeaderMenu({
 
   return (
     <div className="flex items-center gap-1.5 sm:gap-2">
-      {/* Reading controls keep their place, disabled, until the reader is ready. */}
-      <Tooltip label="Contents" icons={contentsTooltipIcons}>
-        <ToolbarButton
-          onClick={reader?.onToggleContents}
-          disabled={!reader}
-          active={reader?.contentsOpen}
-          aria-label={reader?.contentsOpen ? 'Hide contents' : 'Open contents'}
-        >
-          <ContentsSearchIcon aria-hidden="true" className="h-4 w-4" />
-        </ToolbarButton>
-      </Tooltip>
-
+      {/* The menu keeps its place, disabled, until the reader is ready. */}
       <PopoverRoot>
         {({ open, close }) => (
           <>
@@ -132,32 +125,30 @@ export function DocumentHeaderMenu({
                 <DotsHorizontalIcon aria-hidden="true" className="h-4 w-4" />
               </PopoverTrigger>
             </Tooltip>
-            <PopoverSurface flush placement="bottom end" className="w-56">
-              <div className="p-1 sm:hidden">
-                {showExport ? (
-                  <PanelRow
-                    onClick={() => { onOpenAudiobook?.(); close(); }}
-                    disabled={disabled}
-                    active={isAudiobookOpen}
-                  >
-                    <DownloadIcon aria-hidden="true" className="h-4 w-4" />
-                    {isAudiobookOpen ? 'Hide audiobook export' : 'Export audiobook'}
+            <PopoverSurface flush placement="bottom end" className="w-60">
+              <div className="p-1">
+                {reader ? (
+                  <PanelRow onClick={() => { reader.onToggleContents(); close(); }} active={reader.contentsOpen} keyShortcuts="Meta+F Control+F">
+                    <ContentsSearchIcon aria-hidden="true" className="h-4 w-4" />
+                    <span className="flex-1 text-left">Contents</span>
+                    <kbd aria-hidden="true" className="hidden font-sans text-[11px] text-faint sm:inline">{findShortcut()}</kbd>
                   </PanelRow>
                 ) : null}
-                <PanelRow
-                  onClick={() => { onOpenSettings?.(); close(); }}
-                  disabled={disabled}
-                  active={isSettingsOpen}
-                >
+                <PanelRow onClick={() => { onOpenSettings?.(); close(); }} disabled={disabled} active={isSettingsOpen}>
                   <FileSettingsIcon aria-hidden="true" className="h-4 w-4" />
-                  {isSettingsOpen ? 'Hide settings' : 'Settings'}
+                  Reader settings
                 </PanelRow>
+                {showExport ? (
+                  <PanelRow onClick={() => { onOpenAudiobook?.(); close(); }} disabled={disabled} active={isAudiobookOpen}>
+                    <DownloadIcon aria-hidden="true" className="h-4 w-4" />
+                    Export audiobook
+                  </PanelRow>
+                ) : null}
               </div>
 
               {reader ? (
                 <>
-                  {/* Phones list export and settings above; wider screens start here. */}
-                  <div className="border-t border-line-soft p-1 sm:border-t-0">
+                  <div className="border-t border-line-soft p-1">
                     <PanelRow
                       onClick={() => { reader.sentenceBookmark.onToggle(); close(); }}
                       disabled={!reader.sentenceBookmark.canToggle}
@@ -197,30 +188,7 @@ export function DocumentHeaderMenu({
         )}
       </PopoverRoot>
 
-      <div className="hidden items-center gap-2 sm:flex">
-        <span aria-hidden="true" className="h-4 w-px bg-line" />
-        {showExport ? (
-          <Tooltip label={isAudiobookOpen ? 'Hide audiobook export' : 'Export audiobook'}>
-            <ToolbarButton
-              onClick={onOpenAudiobook}
-              disabled={disabled}
-              active={isAudiobookOpen}
-              aria-label={isAudiobookOpen ? 'Hide audiobook export' : 'Open audiobook export'}
-            >
-              <DownloadIcon aria-hidden="true" className="h-4 w-4" />
-            </ToolbarButton>
-          </Tooltip>
-        ) : null}
-        <Tooltip label={isSettingsOpen ? 'Hide document settings' : 'Document settings'}>
-          <ToolbarButton
-            onClick={onOpenSettings}
-            disabled={disabled}
-            active={isSettingsOpen}
-            aria-label={isSettingsOpen ? 'Hide settings' : 'Open settings'}
-          >
-            <FileSettingsIcon aria-hidden="true" className="h-4 w-4" />
-          </ToolbarButton>
-        </Tooltip>
+      <div className="hidden items-center sm:flex">
         <UserMenu />
       </div>
     </div>

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 async function openDocument(
   page: Page,
@@ -79,7 +80,7 @@ async function readEpubWordHighlight(page: Page) {
 }
 
 async function setHighlightMode(page: Page, sentence: boolean, words: boolean) {
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(settings).toBeInViewport({ ratio: 1 });
   for (const [name, enabled] of [['Narration highlighting', sentence], ['Highlight words', words]] as const) {
@@ -99,7 +100,7 @@ async function setHighlightMode(page: Page, sentence: boolean, words: boolean) {
 
 /** Clearing the cache with a layout redo must leave a plan that plays. */
 async function redoPdfLayoutAndPlay(page: Page) {
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await settings.getByRole('button', { name: 'Clear document cache', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Clear document cache?', exact: true });
@@ -146,13 +147,13 @@ async function verifyStaleReaderRecovery(page: Page) {
   await page.bringToFront();
   await redoPdfLayoutAndPlay(page);
   await stale.bringToFront();
-  await stale.getByRole('button', { name: 'Open audiobook export', exact: true }).click();
+  await chooseReaderMenu(stale, 'Export audiobook');
   const exportDialog = stale.getByRole('dialog', { name: 'Export audiobook', exact: true });
   await expect(exportDialog.getByRole('status').filter({
     hasText: 'The document\'s page layout changed since this tab opened it.',
   })).toBeVisible({ timeout: 30_000 });
   await expect(exportDialog.getByRole('button', { name: 'Reload', exact: true })).toBeVisible();
-  await stale.getByRole('button', { name: 'Hide audiobook export', exact: true }).click();
+  await chooseReaderMenu(stale, 'Export audiobook');
   await expect(exportDialog).toBeHidden();
 
   let replanned = playbackSessionCreated(stale);
@@ -532,7 +533,7 @@ test('anonymous user controls playback and voices in text documents', async ({ p
 
   // Advanced settings draft until Save; cancelling regeneration leaves the
   // current plan intact and Discard restores the inherited value.
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const readerSettings = page.getByLabel('Document settings');
   await readerSettings.getByRole('button', { name: 'Advanced', exact: true }).click();
   const segmentLength = readerSettings.getByRole('combobox', { name: 'Max segment length', exact: true });
@@ -591,7 +592,7 @@ test('anonymous user controls EPUB playback', async ({ page }) => {
     exact: true,
   });
   await expect(bookTitle).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 
   await verifyEpubPlayback(page);
 
@@ -601,15 +602,15 @@ test('anonymous user controls EPUB playback', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(bookTitle).toBeVisible();
 
-  // Phones gather the document actions and reading tools into one menu.
+  // The document actions and reading tools share one menu.
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reader settings', exact: true })).toBeVisible();
   await expect(page.getByLabel('Zoom controls', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  await expect(page.getByRole('button', { name: 'Open settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await expect(bookTitle).toBeVisible();
 });

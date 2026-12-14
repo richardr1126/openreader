@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type MouseEvent } from 'react';
+import { useEffect, useEffectEvent, type MouseEvent } from 'react';
 
 const EPUB_KEY_EVENT = 'openreader:epub-keydown';
 
@@ -112,4 +112,28 @@ export function useHighlightKeyboardControl({ enabled, onHighlight }: {
     if (!enabled) return;
     return listenForReaderKeys((event) => (event.key === 'h' || event.key === 'H' ? onHighlight : undefined));
   }, [enabled, onHighlight]);
+}
+
+/** ⌘F (Ctrl+F off Apple platforms) opens Find in book instead of the
+ * browser's find, which cannot see past the rendered page or into an EPUB. */
+export function useFindKeyboardControl(onFind: (() => void) | undefined) {
+  const find = useEffectEvent(() => onFind?.());
+  const enabled = !!onFind;
+  useEffect(() => {
+    if (!enabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey) return;
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f') return;
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      find();
+    };
+    const onEpubKeyDown = (event: Event) => onKeyDown((event as CustomEvent<KeyboardEvent>).detail);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener(EPUB_KEY_EVENT, onEpubKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener(EPUB_KEY_EVENT, onEpubKeyDown);
+    };
+  }, [enabled]);
 }

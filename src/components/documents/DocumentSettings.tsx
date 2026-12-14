@@ -16,6 +16,7 @@ import {
 } from '@openreader/ui/icons';
 import { usePlanChangeConfirm } from '@/components/PlanChangeConfirm';
 import { DocumentStorageSection } from '@/components/documents/DocumentStorageSection';
+import { ReaderSharingSection } from '@/components/reader/ReaderSharing';
 import type { PdfParseStatus } from '@/types/parsed-pdf';
 import type { ReaderBootstrapRestart } from '@/types/reader-bootstrap';
 import { getLanguageDisplayName, getTtsLanguageCompatibilityWarnings } from '@openreader/tts/language';
@@ -112,6 +113,8 @@ export function DocumentSettings({ isOpen, setIsOpen, documentId, epub, html, la
         <ReaderAppearanceSettings scope="book" showTypography={!isPdfMode || !presentation.showsLayout} />
 
         {isOpen && <BookAdvancedSettings key={documentId} />}
+
+        <ReaderSharingSection />
 
         {documentId ? <DocumentStorageSection documentId={documentId} onLayoutRedo={isPdfMode ? pdf?.onLayoutRedo : undefined} /> : null}
 
