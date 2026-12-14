@@ -135,8 +135,8 @@ function EpubReader({
                 contentsOpen: navigationPanel === 'contents',
                 onToggleContents: () => toggleNavigationPanel('contents'),
                 sentenceBookmark,
-                onViewBookmarks: () => setActiveSidebar('bookmarks'),
-                onViewHighlights: () => setActiveSidebar('highlights'),
+                marksOpen: activeSidebar === 'bookmarks' || activeSidebar === 'highlights',
+                onToggleMarks: () => setActiveSidebar((prev) => prev === 'bookmarks' || prev === 'highlights' ? null : 'bookmarks'),
                 zoom: {
                   value: padPct,
                   onIncrease: () => setWidth(Math.min(padPct + 10, 100)),
@@ -200,7 +200,7 @@ function EpubReader({
       <ReaderNavigationSidebars
         open={rendererReady ? navigationPanel : null}
         onClose={() => setActiveSidebar(null)}
-        onOpenContents={rendererReady ? () => setActiveSidebar('contents') : undefined}
+        onShow={rendererReady ? setActiveSidebar : undefined}
         outline={payload.plan.outline ?? []}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}

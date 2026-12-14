@@ -36,7 +36,8 @@ function anchorIsExpanded(anchor: HTMLElement) {
   return anchor.getAttribute('aria-expanded') === 'true';
 }
 
-function KeyHint({ children }: { children: string }) {
+/** A key or chord shown beside a label, in tooltips and menu rows. */
+export function KeyHint({ children }: { children: string }) {
   return (
     <kbd className="ml-auto rounded border border-line-soft bg-surface-sunken px-1 font-sans text-[10px] font-medium leading-4 text-soft">
       {children}

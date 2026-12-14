@@ -53,6 +53,22 @@ export function ReaderSidebarShell({
     };
   }, [isOpen, panelId]);
 
+  const close = useEffectEvent(() => onClose());
+  useEffect(() => {
+    if (!isOpen) return;
+    // A panel a key opened takes focus only once it settles; Escape before then reaches the page.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const active = document.activeElement;
+      if (active !== document.body && active !== openerRef.current) return;
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      close();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen || !interactive) return;
     // Focus only once the panel has reached its final position and is not inert.

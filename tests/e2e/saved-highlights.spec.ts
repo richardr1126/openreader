@@ -94,8 +94,9 @@ for (const fixture of cases) {
     await selectPassage(page, surface, fixture.passage);
     await page.getByRole('button', { name: 'Highlight', exact: true }).click();
     await more.click();
-    await page.getByRole('button', { name: 'View highlights', exact: true }).click();
-    const panel = page.getByRole('dialog', { name: 'Highlights', exact: true });
+    await page.getByRole('button', { name: 'Bookmarks and highlights', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Bookmarks and highlights', exact: true });
+    await panel.getByRole('radio', { name: 'Highlights', exact: true }).click();
     const list = panel.getByRole('list', { name: 'Highlights', exact: true });
     await expect(list.getByRole('listitem')).toHaveCount(1);
     await expect(list.getByRole('button', { name: fixture.passage, exact: true })).toBeVisible();
@@ -111,7 +112,8 @@ for (const fixture of cases) {
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 60_000 });
     await more.click();
     await expect(page.getByRole('button', { name: 'Remove bookmark', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'View highlights', exact: true }).click();
+    await page.getByRole('button', { name: 'Bookmarks and highlights', exact: true }).click();
+    await panel.getByRole('radio', { name: 'Highlights', exact: true }).click();
     await expect(list.getByRole('listitem')).toHaveCount(2);
     await expect(list.getByRole('button', { name: fixture.left, exact: true })).toBeVisible();
     await expect(list.getByRole('button', { name: fixture.right, exact: true })).toBeVisible();

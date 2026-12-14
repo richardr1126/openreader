@@ -78,10 +78,18 @@ test('bookmarking the current sentence lists it, seeks to it, and deletes it', a
   await expect(sentence).toContainText('Section One');
   await more.click();
   await expect(saveBookmark).toBeVisible();
-  await page.getByRole('button', { name: 'View bookmarks', exact: true }).click();
-  const panel = page.getByRole('dialog', { name: 'Bookmarks' });
+  const marks = page.getByRole('button', { name: 'Bookmarks and highlights', exact: true });
+  await marks.click();
+  const panel = page.getByRole('dialog', { name: 'Bookmarks and highlights' });
   const list = panel.getByRole('list', { name: 'Bookmarks' });
   await expect(panel).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByRole('radio', { name: 'Bookmarks', exact: true })).toBeChecked();
+  // Like the other panels, its menu row stays marked while it is open.
+  await more.click();
+  await expect(marks).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(marks).toBeHidden();
+  await expect(panel).toBeVisible();
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await list.getByRole('button', { name: /^Visit/ }).click();
   // A sentence that crosses a link is painted as one span per text run.
@@ -89,7 +97,7 @@ test('bookmarking the current sentence lists it, seeks to it, and deletes it', a
     .toBe('Visit OpenAI for more information');
   await more.click();
   await expect(removeBookmark).toBeVisible();
-  await page.getByRole('button', { name: 'View bookmarks', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(panel).toBeInViewport({ ratio: 1 });
 
   await list.getByRole('button', { name: /^Rename bookmark/ }).click();

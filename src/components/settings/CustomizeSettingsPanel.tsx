@@ -20,6 +20,9 @@ const formats = [{ value: 'pdf' as const, label: 'PDF' }, { value: 'epub' as con
 const playbackKeys = [
   ['Space', 'Play or pause'], ['← →', 'Skip back or forward'],
   ['⇧← ⇧→', 'Previous or next page or section'], ['< >', 'Slower or faster'],
+  ['C', 'Contents'], ['⇧B', 'Bookmarks and highlights'], ['B', 'Save or remove a bookmark'],
+  ['H', 'Highlight the selection or current passage'], [',', 'Reader settings'], ['E', 'Export audiobook'],
+  ['− =', 'Zoom out or in'],
 ];
 
 type ThemeBaseline = { theme: ThemeId; colors: CustomThemeColors; corners: Corners; sidebarStyle: PaneStyle; headerStyle: PaneStyle; playerStyle: PaneStyle; glass: number; tileNames: TileNames };
@@ -141,7 +144,7 @@ export function CustomizeSettingsPanel() {
       <SettingRow label="Keyboard shortcuts" icon={<KeyboardIcon />} controlClassName="w-auto">
         <Switch ariaLabel="Keyboard shortcuts" checked={reader.playbackShortcuts} onChange={(playbackShortcuts) => setReaderDraft((current) => ({ ...current, playbackShortcuts }))} />
       </SettingRow>
-      {reader.playbackShortcuts && <dl aria-label="Playback keys" className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-xs text-soft">
+      {reader.playbackShortcuts && <dl aria-label="Reader keys" className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-xs text-soft">
         {playbackKeys.map(([keys, action]) => <div key={action} className="contents">
           <dt><kbd className="rounded border border-line-soft bg-surface px-1.5 py-0.5 font-mono text-[11px] text-foreground">{keys}</kbd></dt><dd>{action}</dd>
         </div>)}

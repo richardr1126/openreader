@@ -115,8 +115,8 @@ function PdfReader({
                 contentsOpen: activeSidebar === 'contents',
                 onToggleContents: () => setActiveSidebar((prev) => prev === 'contents' ? null : 'contents'),
                 sentenceBookmark,
-                onViewBookmarks: () => setActiveSidebar('bookmarks'),
-                onViewHighlights: () => setActiveSidebar('highlights'),
+                marksOpen: activeSidebar === 'bookmarks' || activeSidebar === 'highlights',
+                onToggleMarks: () => setActiveSidebar((prev) => prev === 'bookmarks' || prev === 'highlights' ? null : 'bookmarks'),
                 zoom: readerShowsLayout ? {
                   value: zoomLevel,
                   onIncrease: () => setZoomLevel(prev => Math.min(prev + 10, 300)),
@@ -212,7 +212,7 @@ function PdfReader({
       <ReaderNavigationSidebars
         open={isReaderNavigationPanel(activeSidebar) ? activeSidebar : null}
         onClose={() => setActiveSidebar(null)}
-        onOpenContents={rendererReady ? () => setActiveSidebar('contents') : undefined}
+        onShow={rendererReady ? setActiveSidebar : undefined}
         outline={payload.plan.outline ?? []}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}

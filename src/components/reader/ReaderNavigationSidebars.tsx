@@ -7,7 +7,7 @@ import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { ReaderSidebarShell } from '@/components/reader/ReaderSidebarShell';
 import { useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { useFindKeyboardControl } from '@/hooks/audio/usePlaybackKeyboardControls';
-import { Button, IconButton, Input, SearchField } from '@openreader/ui';
+import { Button, IconButton, Input, SearchField, SegmentedControl } from '@openreader/ui';
 import { PencilIcon, SearchIcon } from '@openreader/ui/icons';
 import { TrashIcon } from '@/components/doclist/window/finderIcons';
 import { formatBookmarkAge, highlightText, highlightsToMarkdown } from '@/lib/client/reader/bookmarks';
@@ -31,7 +31,8 @@ export function isReaderNavigationPanel(value: string | null): value is ReaderNa
 }
 
 /**
- * Contents (with find in book at its top), bookmarks and highlights for every reader. Each resolves to a
+ * Contents (with find in book at its top), and bookmarks and highlights as
+ * the two tabs of one panel, for every reader. Each resolves to a
  * worker-plan ordinal and seeks through the same command as tapping a
  * sentence, so none creates a playback session or moves the view
  * independently of the playback cursor.
@@ -42,25 +43,25 @@ export function ReaderNavigationSidebars({
   outline,
   documentTitle,
   documentId,
-  onOpenContents,
+  onShow,
 }: {
   open: ReaderNavigationPanel | null;
   onClose: () => void;
   outline: readonly OutlineEntry[];
   documentTitle: string;
   documentId: string;
-  /** Present once the reader is ready; ⌘F / Ctrl+F opens contents with Find in book focused. */
-  onOpenContents?: () => void;
+  /** Present once the reader is ready: switches tabs, and ⌘F / Ctrl+F opens contents with Find in book focused. */
+  onShow?: (panel: ReaderNavigationPanel) => void;
 }) {
   const findId = useId();
   const focusFind = useRef(false);
-  useFindKeyboardControl(onOpenContents && (() => {
+  useFindKeyboardControl(onShow && (() => {
     if (open === 'contents') {
       document.getElementById(findId)?.focus();
       return;
     }
     focusFind.current = true;
-    onOpenContents();
+    onShow('contents');
   }));
   const takeFindFocus = () => {
     if (!focusFind.current) return null;
@@ -81,24 +82,29 @@ export function ReaderNavigationSidebars({
         <ContentsPanel outline={outline} documentTitle={documentTitle} onChoose={onClose} findId={findId} />
       </ReaderSidebarShell>
       <ReaderSidebarShell
-        isOpen={open === 'bookmarks'}
+        isOpen={open === 'bookmarks' || open === 'highlights'}
         onClose={onClose}
-        ariaLabel="Bookmarks"
-        title="Bookmarks"
-        panelClassName="w-full sm:w-[24rem]"
-        bodyClassName="flex-1 overflow-y-auto px-2 py-2"
-      >
-        <BookmarksPanel documentId={documentId} />
-      </ReaderSidebarShell>
-      <ReaderSidebarShell
-        isOpen={open === 'highlights'}
-        onClose={onClose}
-        ariaLabel="Highlights"
-        title="Highlights"
+        ariaLabel="Bookmarks and highlights"
+        title="Bookmarks and highlights"
         panelClassName="w-full sm:w-[24rem]"
         bodyClassName="flex-1 min-h-0 flex flex-col"
       >
-        <HighlightsPanel documentId={documentId} documentTitle={documentTitle} />
+        <div className="border-b border-line-soft px-4 py-3">
+          <SegmentedControl
+            ariaLabel="Show"
+            value={open === 'highlights' ? 'highlights' : 'bookmarks'}
+            onChange={(panel) => onShow?.(panel)}
+            options={[{ value: 'bookmarks', label: 'Bookmarks' }, { value: 'highlights', label: 'Highlights' }]}
+            className="grid-cols-2"
+          />
+        </div>
+        {open === 'highlights' ? (
+          <HighlightsPanel documentId={documentId} documentTitle={documentTitle} />
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+            <BookmarksPanel documentId={documentId} />
+          </div>
+        )}
       </ReaderSidebarShell>
     </>
   );

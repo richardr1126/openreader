@@ -137,3 +137,36 @@ export function useFindKeyboardControl(onFind: (() => void) | undefined) {
     };
   }, [enabled]);
 }
+
+/** The reader menu's actions, keyed as the menu shows them. Each is optional:
+ * an action the reader does not offer, or cannot take now, is left out. */
+export interface ReaderMenuKeys {
+  contents?: () => void;
+  marks?: () => void;
+  bookmark?: () => void;
+  settings?: () => void;
+  exportAudiobook?: () => void;
+  zoomIn?: () => void;
+  zoomOut?: () => void;
+}
+
+/** C contents, ⇧B bookmarks and highlights, B bookmark, `,` settings,
+ * E export, − and = zoom. */
+export function useReaderMenuKeyboardControls(enabled: boolean, keys: ReaderMenuKeys) {
+  const run = useEffectEvent((event: KeyboardEvent) => {
+    switch (event.key) {
+      case 'c': case 'C': return event.shiftKey ? undefined : keys.contents;
+      case 'B': return event.shiftKey ? keys.marks : keys.bookmark;
+      case 'b': return keys.bookmark;
+      case ',': return keys.settings;
+      case 'e': case 'E': return event.shiftKey ? undefined : keys.exportAudiobook;
+      case '=': case '+': return keys.zoomIn;
+      case '-': case '_': return keys.zoomOut;
+    }
+    return undefined;
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    return listenForReaderKeys((event) => run(event));
+  }, [enabled]);
+}

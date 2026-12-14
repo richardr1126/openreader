@@ -55,15 +55,33 @@ test('keyboard user controls reader panels and playback shortcuts', async ({ pag
   await page.keyboard.press('Escape');
   await expect(contents).toBeHidden();
 
-  await chooseReaderMenu(page, 'Reader settings');
+  // Single keys open the menu's panels and bookmark the sentence being read; the menu shows them.
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Contents', exact: true })).toHaveAttribute('aria-keyshortcuts', 'C Meta+F Control+F');
+  await expect(page.getByRole('button', { name: 'Save bookmark', exact: true })).toHaveAttribute('aria-keyshortcuts', 'B');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('c');
+  await expect(contents).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(contents).toBeHidden();
+  await page.keyboard.press('b');
+  await expect(page.getByText('Bookmark saved', { exact: true })).toBeVisible();
+  const marks = page.getByRole('dialog', { name: 'Bookmarks and highlights' });
+  await page.keyboard.press('Shift+B');
+  await expect(marks.getByRole('list', { name: 'Bookmarks' }).getByRole('listitem')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(marks).toBeHidden();
+  await page.keyboard.press(',');
   const settings = page.getByRole('dialog', { name: 'Document settings' });
+  await expect(settings).toBeVisible();
   await expect(settings.getByRole('switch', { name: 'Keyboard shortcuts' })).toHaveCount(0);
   const bookUrl = page.url();
   await page.goto('/app/settings?section=customize');
   const shortcuts = page.getByRole('switch', { name: 'Keyboard shortcuts' });
-  const keys = page.getByLabel('Playback keys');
+  const keys = page.getByLabel('Reader keys');
   await expect(shortcuts).toBeChecked();
   await expect(keys).toContainText('Play or pause');
+  await expect(keys).toContainText('Bookmarks and highlights');
   await shortcuts.click();
   await expect(shortcuts).not.toBeChecked();
   await expect(keys).toBeHidden();
@@ -76,6 +94,8 @@ test('keyboard user controls reader panels and playback shortcuts', async ({ pag
   await page.keyboard.press('Space');
   await expect(follow).toHaveAttribute('aria-pressed', 'false');
   await expect(playButton).toBeVisible();
+  await page.keyboard.press(',');
+  await expect(settings).toBeHidden();
 });
 
 test('a pane a click focused rings only when Tab brings focus to it', async ({ page }) => {
