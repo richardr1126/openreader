@@ -16,7 +16,7 @@ interface ReaderSidebarShellProps {
   footer?: ReactNode;
   bodyClassName?: string;
   panelClassName?: string;
-  /** Where focus lands once the panel opens; the close button when it gives nothing. */
+  /** Where focus lands once the panel opens; the panel itself when it gives nothing. */
   initialFocus?: () => HTMLElement | null;
 }
 
@@ -33,9 +33,9 @@ export function ReaderSidebarShell({
   panelClassName = '',
   initialFocus,
 }: ReaderSidebarShellProps) {
-  const takeInitialFocus = useEffectEvent(() => initialFocus?.() ?? closeRef.current);
+  const takeInitialFocus = useEffectEvent(() => initialFocus?.() ?? panelRef.current);
   const bounds = useReaderSidebarBounds(isOpen);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const { mounted, closing, settled: interactive, presenceProps } = usePresence(isOpen);
   const panelId = useId();
@@ -73,9 +73,9 @@ export function ReaderSidebarShell({
     if (!isOpen || !interactive) return;
     // Focus only once the panel has reached its final position and is not inert.
     const frame = requestAnimationFrame(() => {
-      // Keep an autofocus field or a control the user chose while the panel entered.
-      const active = document.activeElement;
-      if (active !== document.body && active !== openerRef.current) return;
+      // Whatever opened it (a key, the menu that has since closed), focus moves
+      // in, unless the user already chose something inside while it entered.
+      if (panelRef.current?.contains(document.activeElement)) return;
       takeInitialFocus()?.focus();
     });
     return () => cancelAnimationFrame(frame);
@@ -97,6 +97,8 @@ export function ReaderSidebarShell({
 
           <aside
             {...presenceProps}
+            ref={panelRef}
+            tabIndex={-1}
             data-reader-sidebar-panel={panelId}
             role="dialog"
             aria-label={ariaLabel}
@@ -122,7 +124,6 @@ export function ReaderSidebarShell({
                   {headerActions}
                   <Tooltip label="Close" shortcut="Esc">
                     <IconButton
-                      ref={closeRef}
                       onClick={onClose}
                       aria-label="Close"
                       tone="surface"

@@ -503,8 +503,8 @@ test('anonymous user controls playback and voices in text documents', async ({ p
   await expect(voicePanel).toBeHidden();
   await voiceButton.click();
   // Keyboard input does not wait for the sliding panel's inert controls. The
-  // panel focuses Close once they are ready.
-  await expect(voicePanel.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  // panel takes focus once they are ready.
+  await expect(voicePanel).toBeFocused();
   await expect(modelSpeed).toHaveValue('1');
   await expect(pendingChanges).toBeHidden();
   await modelSpeed.focus();

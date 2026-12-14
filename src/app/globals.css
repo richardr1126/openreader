@@ -41,6 +41,12 @@
   transform: translateY(0);
 }
 
+/* A reader panel takes focus itself when it opens, so Tab and Escape act on
+   it; Tab never lands there, so it never rings. */
+aside[data-reader-sidebar-panel][tabindex]:focus-visible {
+  outline: none !important;
+}
+
 :root,
 html.light {
   --prism-gradient: linear-gradient(90deg,
