@@ -117,11 +117,10 @@ function SignUpContent() {
         // Auto sign in
         const signInResult = await client.signIn.email({ email: email.trim(), password });
         if (signInResult.error) {
-          toast.success('Account created! Please sign in.');
+          toast.success('Account created. Sign in to continue.');
           router.push(signInHref);
         } else {
           await refreshRateLimit();
-          toast.success('Account created successfully!');
           router.push(returnTo);
         }
       }

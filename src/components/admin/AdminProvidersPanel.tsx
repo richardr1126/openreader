@@ -177,24 +177,17 @@ export function AdminProvidersPanel() {
   });
   const toggleEnabledMutation = useMutation({
     mutationFn: patchProviderEnabled,
-    onSuccess: async (_data, vars) => {
-      toast.success(vars.enabled ? 'Provider enabled' : 'Provider disabled');
-      await refreshProviders();
-    },
+    onSuccess: refreshProviders,
     onError: onMutationError('toggle enabled', 'Update failed'),
   });
   const localOfferMutation = useMutation({
     mutationFn: setLocalModelOffered,
-    onSuccess: async (_data, vars) => {
-      toast.success(vars.offered ? 'Kokoro is offered to users' : 'Kokoro is no longer offered');
-      await refreshProviders();
-    },
+    onSuccess: refreshProviders,
     onError: onMutationError('local model toggle', 'Update failed'),
   });
   const setDefaultMutation = useMutation({
     mutationFn: patchDefaultProviderSlug,
     onSuccess: async () => {
-      toast.success('Default provider updated');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: adminSettingsQueryKey }),
         queryClient.invalidateQueries({ queryKey: adminDefaultProviderQueryKey }),
