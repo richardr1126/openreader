@@ -141,7 +141,9 @@ compile-time `satisfies` check.
   glass too. Every pane has one dense tint, so colour shows through its frost
   but a page's text, even a white EPUB page in a dark theme, never reads behind
   its own; the bars are panes too, and `glass-flush` drops the outline and
-  shadow where one meets the window edge (docked, or on a phone). A modal's backdrop only dims
+  shadow where one meets the window edge (docked, or on a phone). The controls
+  inside a pane keep the clearer control glass, and a small label drawn on a
+  book cover adds `glass-clear` to take it too. A modal's backdrop only dims
   the page without blurring it; content inside a
   modal must not paint its own full-size fill over the glass. `AppToaster` keeps react-hot-toast's bar transparent and draws
   each toast in that pane, because the library's unlayered styles would

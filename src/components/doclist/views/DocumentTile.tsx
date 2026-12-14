@@ -200,10 +200,10 @@ export function DocumentTile({
         overCover
         className="absolute left-2 top-2 z-10"
       />
-      <span className={`${over ? 'glass-pane' : 'border border-line bg-surface-solid'} pointer-events-none absolute right-2 top-2 z-10 rounded-sm px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-0 -translate-y-1 transition duration-base ease-standard group-hover:opacity-100 group-hover:translate-y-0 group-has-focus-visible:opacity-100 group-has-focus-visible:translate-y-0`}>
+      <span className={`${over ? 'glass-pane glass-clear' : 'border border-line bg-surface-solid'} pointer-events-none absolute right-2 top-2 z-10 rounded-sm px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-0 -translate-y-1 transition duration-base ease-standard group-hover:opacity-100 group-hover:translate-y-0 group-has-focus-visible:opacity-100 group-has-focus-visible:translate-y-0`}>
         {formatDocumentSize(doc.size)}
       </span>
-      <div className={`${over ? 'glass-pane absolute! inset-x-1.5 bottom-1.5 z-10 overflow-hidden rounded-sm' : 'relative w-full'} flex items-center ${BOTTOM_PADDING_CLASSES[iconSize]}`}>
+      <div className={`${over ? 'glass-pane glass-clear absolute! inset-x-1.5 bottom-1.5 z-10 overflow-hidden rounded-sm' : 'relative w-full'} flex items-center ${BOTTOM_PADDING_CLASSES[iconSize]}`}>
         <Link
           href={href}
           prefetch={false}

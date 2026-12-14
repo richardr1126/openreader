@@ -152,7 +152,7 @@ function GalleryThumb({
       <div
         className={
           over
-            ? 'glass-pane absolute! inset-x-1 bottom-1 z-10 rounded-sm px-1.5 py-1'
+            ? 'glass-pane glass-clear absolute! inset-x-1 bottom-1 z-10 rounded-sm px-1.5 py-1'
             : 'px-2 py-1.5 flex items-center gap-1.5 border-t transition-colors duration-base ' +
               (active ? 'bg-surface-sunken border-accent-line' : 'bg-surface border-line')
         }

@@ -144,12 +144,12 @@ test('the reader player bar floats by default and docks to the window edge when 
   await expect.poll(gapBelow).toBe(0);
 });
 
-test('the glass slider makes floating panels clearer but still blurred, and solid at its low end', async ({ page }) => {
+test('the glass slider makes floating panels clearer, and solid at its low end', async ({ page }) => {
   await enterAnonymousLibrary(page);
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
   const nameBar = page.locator('[data-doc-tile]').getByText('sample.md', { exact: true });
   const blur = () => nameBar.evaluate((el) => getComputedStyle(el.closest('.glass-pane')!).backdropFilter);
-  await expect.poll(blur).toContain('blur(10px)');
+  await expect.poll(blur).toContain('blur(4px)');
 
   const setGlass = async (level: string) => {
     await page.goto('/app/settings?section=customize');
@@ -158,7 +158,7 @@ test('the glass slider makes floating panels clearer but still blurred, and soli
     await page.goto('/app');
   };
   await setGlass('100');
-  await expect.poll(blur).toContain('blur(8px)');
+  await expect.poll(blur).toContain('blur(0px)');
   await setGlass('0');
   await expect.poll(blur).toBe('none');
 });
