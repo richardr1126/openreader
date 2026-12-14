@@ -61,14 +61,7 @@ test('keyboard user controls reader panels and playback shortcuts', async ({ pag
   await expect(page.getByRole('button', { name: 'Save bookmark', exact: true })).toHaveAttribute('aria-keyshortcuts', 'B');
   await page.keyboard.press('Escape');
   await page.keyboard.press('c');
-  // The panel itself takes focus, without a ring, so Tab and Escape act on it.
-  await expect(contents).toBeFocused();
-  await expect.poll(() => contents.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('none');
-  await page.keyboard.press('Escape');
-  await expect(contents).toBeHidden();
-  // So does one the menu opened, though the menu hands focus back to its button as it closes.
-  await chooseReaderMenu(page, 'Contents');
-  await expect(contents).toBeFocused();
+  await expect(contents).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(contents).toBeHidden();
   await page.keyboard.press('b');

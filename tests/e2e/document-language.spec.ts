@@ -46,7 +46,7 @@ test('Kokoro warnings follow the document across the player, settings, export, a
     await expect(voices.getByText(mismatch, { exact: true })).toBeVisible();
     // The list folds after a few voices; searching by language finds the rest
     // once the settled panel takes focus.
-    await expect(voices).toBeFocused();
+    await expect(voices.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
     await voices.getByRole('searchbox', { name: 'Search voices', exact: true }).fill('French');
     const frenchVoice = voices.getByRole('button', { name: 'ff_siwis', exact: true });
     await frenchVoice.click();
