@@ -20,7 +20,7 @@ import { floatingPane } from './surface';
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
 export const dialogPanelStyles = variants({
-  base: `${floatingPane} glass-dense w-full text-left align-middle animate-glass-in`,
+  base: `${floatingPane} w-full text-left align-middle animate-glass-in`,
   variants: {
     size: {
       sm: 'max-w-md p-5',
@@ -273,7 +273,7 @@ export function DrawerFrame({
     >
       <div
         className={cn(
-          'glass-pane glass-dense h-full rounded-none',
+          'glass-pane h-full rounded-none',
           side === 'left' ? 'animate-slide-in-left' : 'animate-slide-in-right',
           className,
         )}

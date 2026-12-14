@@ -15,7 +15,7 @@ import { useEffect } from 'react';
  */
 
 /** Panes drawn by the glass rules, in the app and on the public pages. */
-const GLASS_SELECTOR = '[class*="glass-pane"], [class*="glass-bar"], .lu-glass';
+const GLASS_SELECTOR = '[class*="glass-pane"], .lu-glass';
 
 export type DisplacementMap = { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> };
 

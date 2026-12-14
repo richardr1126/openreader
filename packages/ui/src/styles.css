@@ -67,9 +67,9 @@ html[data-corners='round'] { --corner-scale: 1.4; }
    and the glass utilities below draw solid surfaces. The public pages keep
    their glass. */
 html {
-  /* How much of a pane's tint stays, scaled by `--pane-clear` (dense panes
-     clear less): liquid glass is mostly clear, with a light blur. */
-  --liquid-tint: calc(100% - var(--liquid, 0.5) * 80% * var(--pane-clear, 1));
+  /* How much of a control's tint stays: liquid glass is mostly clear, with a
+     light blur. Panes clear less (glass-pane). */
+  --liquid-tint: calc(100% - var(--liquid, 0.5) * 80%);
   --liquid-blur: calc(8px - 8px * var(--liquid, 0.5));
   --liquid-saturate: calc(1.3 + 0.8 * var(--liquid, 0.5));
   /* A pane's outline: soft, so the rim draws the edge rather than a line. */
@@ -173,19 +173,22 @@ html {
 }
 
 /* A floating glass pane: menus, popovers, dialogs, drawers, cards that
-   float over content. Its far corner picks up a little of the accent. */
+   float over content, and the bars (with `glass-flush` where they meet the
+   window edge). The Glass slider takes a pane from solid to 60% of its tint,
+   always blurred, so colour and shape show through but a page's own text,
+   even a white page in a dark theme, never reads behind the pane's. Its controls inherit that
+   tint. */
 @utility glass-pane {
+  --liquid-tint: calc(100% - var(--liquid, 0.5) * 40%);
+  --liquid-blur: calc(12px - 4px * var(--liquid, 0.5));
   background: linear-gradient(
     150deg,
-    color-mix(in oklab, var(--pane-hi, var(--glass-hi)) var(--liquid-tint), transparent),
-    color-mix(in oklab, var(--pane-lo, var(--glass-lo)) var(--liquid-tint), transparent)
+    color-mix(in oklab, color-mix(in oklab, var(--base) 82%, transparent) var(--liquid-tint), transparent),
+    color-mix(in oklab, color-mix(in oklab, var(--base) 68%, transparent) var(--liquid-tint), transparent)
   );
   -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
   backdrop-filter: var(--glass-refract,) blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-  box-shadow:
-    inset 0 0 0 1px var(--glass-edge),
-    inset 0 1px 0 var(--glass-glint),
-    var(--glass-shadow);
+  box-shadow: var(--pane-shadow, inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-glint), var(--glass-shadow));
   color: var(--foreground);
 
   /* Glass turned off: a solid pane that still lifts off the page. */
@@ -193,7 +196,7 @@ html {
     background: var(--surface-solid);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    box-shadow: inset 0 0 0 1px var(--line), var(--elev-3);
+    box-shadow: var(--pane-off-shadow, inset 0 0 0 1px var(--line), var(--elev-3));
   }
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -206,42 +209,12 @@ html {
   }
 }
 
-/* A denser tint for panes and bars that hold text over a page (modals, the
-   player bar), so colour and shape still show through but the page's own text
-   never reads behind theirs. */
-@utility glass-dense {
-  --pane-hi: color-mix(in oklab, var(--base) 82%, transparent);
-  --pane-lo: color-mix(in oklab, var(--base) 68%, transparent);
-  --pane-clear: 0.35;
-  --liquid-tint: calc(100% - var(--liquid, 0.5) * 80% * var(--pane-clear));
-}
-
-/* A bar that content scrolls under: headers, toolbars, the player. */
-@utility glass-bar {
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--pane-hi, var(--glass-hi)) var(--liquid-tint), transparent),
-    color-mix(in oklab, var(--pane-lo, var(--glass-lo)) var(--liquid-tint), transparent)
-  );
-  -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-  backdrop-filter: var(--glass-refract,) blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-  box-shadow: inset 0 1px 0 var(--glass-glint);
-
-  &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
-    background: var(--surface-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: none;
-  }
-
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    background: var(--surface-solid);
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    background: var(--surface-solid);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
+/* A pane flush with the window edge, such as a docked header or player bar,
+   or either bar on a phone: part of the window's frame rather than floating
+   over the page, so it drops the outline and the shadow that lift a pane. */
+@utility glass-flush {
+  --pane-shadow: inset 0 1px 0 var(--glass-glint);
+  --pane-off-shadow: none;
 }
 
 /* A specular rim for a pane: a highlight where light meets the top-left

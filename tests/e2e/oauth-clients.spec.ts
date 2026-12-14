@@ -29,7 +29,7 @@ test('connects scoped apps with PKCE and device approval, then revokes their acc
   const metadata = await server.json();
   expect(metadata.issuer).toBe(issuer);
   const redirect = 'http://127.0.0.1:43210/callback';
-  const name = `Reader tool ${testInfo.project.name}`;
+  const name = `Reader tool ${testInfo.project.name} ${testInfo.repeatEachIndex}`;
   const registered = await request.post(metadata.registration_endpoint, { data: {
     client_name: name, application_type: 'native', redirect_uris: [redirect], token_endpoint_auth_method: 'none',
     grant_types: ['authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:device_code'],

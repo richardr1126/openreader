@@ -131,16 +131,18 @@ compile-time `satisfies` check.
   not import `next/*` or `@/` (ESLint enforces both); Next-bound pieces such as
   `ButtonLink` stay in the app. Feature code imports the kit, never
   `@base-ui/react` directly. The kit owns `styles.css` (theme colors, Tailwind
-  tokens, motion and the `glass-pane`/`glass-bar`/`glass-fill` surfaces); each
+  tokens, motion and the `glass-pane`/`glass-flush`/`glass-fill` surfaces); each
   consumer runs Tailwind, imports it and adds `@source` for `packages/ui/src`.
   Glass belongs to things that float over the page, not to surfaces in the
   page's flow, and in the app it carries no accent glow. Anything that floats
   over the page to tell the user something (dialogs, toasts, progress popups,
   notices, the refresh pill) uses the kit's `floatingPane`, so they all look
   alike; menus, tooltips, the player, the selection bar and the drag layer are
-  glass too. Modals and drawers add `glass-dense`, a denser tint, and their
-  backdrop only dims the page without blurring it, so colour shows through
-  their frost but the page's text never reads behind theirs; content inside a
+  glass too. Every pane has one dense tint, so colour shows through its frost
+  but a page's text, even a white EPUB page in a dark theme, never reads behind
+  its own; the bars are panes too, and `glass-flush` drops the outline and
+  shadow where one meets the window edge (docked, or on a phone). A modal's backdrop only dims
+  the page without blurring it; content inside a
   modal must not paint its own full-size fill over the glass. `AppToaster` keeps react-hot-toast's bar transparent and draws
   each toast in that pane, because the library's unlayered styles would
   otherwise beat the kit's layered glass. The sidebars, banners, settings
@@ -148,7 +150,7 @@ compile-time `satisfies` check.
   Glass is liquid rather than frosted: a light tint and a few pixels of blur,
   with what is behind bending near a pane's rim. `LiquidGlassFilters`
   (`liquid-glass.tsx`, mounted once in the root layout) shapes an SVG
-  displacement filter to each `glass-pane`, `glass-bar` and `.lu-glass` and sets
+  displacement filter to each `glass-pane` and `.lu-glass` and sets
   it as the pane's `--glass-refract`, which the glass rules put first in
   `backdrop-filter`. It does so only in Chromium (Chrome, Edge, the desktop
   app): WebKit ignores an SVG filter there and Firefox drops the whole value, so
@@ -170,7 +172,7 @@ compile-time `satisfies` check.
   - Glass is a 0 to 100 slider (default 50). Above 0 it sets `--liquid` (0 to
     1) on `<html>`, from which `styles.css` derives the glass utilities' tint,
     blur, saturation and specular edges: higher is clearer and more liquid, and
-    `glass-dense` panes clear less. At 0 it sets `data-glass="off"`, which turns
+    panes keep at least 60% of their tint and an 8px blur, so a page never reads through. At 0 it sets `data-glass="off"`, which turns
     the utilities into solid surfaces; `.lumen` keeps glass. Local storage
     keeps the level; the earlier `off` value reads as 0.
   - Library and Settings sidebar (Floating, Docked) sets `data-sidebar="docked"`

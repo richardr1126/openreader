@@ -106,7 +106,7 @@ export function ReaderSidebarShell({
               event.stopPropagation();
               onClose();
             }}
-            className={`reader-sidebar-panel glass-pane glass-dense absolute inset-y-0 right-0 sm:right-3 sm:top-3 sm:bottom-3 pointer-events-auto sm:rounded-lg flex flex-col transition-[translate,opacity] duration-slow ease-standard starting:translate-x-full data-[closing]:translate-x-full data-[closing]:duration-base sm:starting:translate-x-8 sm:starting:opacity-0 sm:data-[closing]:translate-x-8 sm:data-[closing]:opacity-0 ${panelClassName}`}
+            className={`reader-sidebar-panel glass-pane absolute inset-y-0 right-0 sm:right-3 sm:top-3 sm:bottom-3 pointer-events-auto sm:rounded-lg flex flex-col transition-[translate,opacity] duration-slow ease-standard starting:translate-x-full data-[closing]:translate-x-full data-[closing]:duration-base sm:starting:translate-x-8 sm:starting:opacity-0 sm:data-[closing]:translate-x-8 sm:data-[closing]:opacity-0 ${panelClassName}`}
           >
             {/* A delayed animation can look stationary before it starts. Keep the
                 controls inert until it settles so a press cannot lose its release

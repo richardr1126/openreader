@@ -194,7 +194,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
         setting decides whether the page shows through, once the reader's
         content is under it (`useRunsUnderBars`): until then it is solid. */}
     <div ref={barRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-30 sm:px-2 sm:pb-2 sm:docked-player:p-0" data-app-ttsbar>
-    <section aria-label="Playback controls" data-bar="bottom" className="pointer-events-auto relative w-full border-t border-line-soft glass-bar glass-dense sm:glass-pane sm:rounded-lg sm:border-t-0 sm:docked-player:glass-bar sm:docked-player:rounded-none sm:docked-player:border-t">
+    <section aria-label="Playback controls" data-bar="bottom" className="pointer-events-auto relative w-full border-t border-line-soft glass-pane max-sm:glass-flush sm:rounded-lg sm:border-t-0 sm:docked-player:glass-flush sm:docked-player:rounded-none sm:docked-player:border-t">
       {/* Top Edge Scrubber bar */}
       <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 sm:left-4 sm:right-4 sm:docked-player:left-0 sm:docked-player:right-0 h-5 hover:[--playback-rail-height:4px] active:[--playback-rail-height:4px] sm:top-[-5px] sm:h-2.5">
         {/* Rail: the whole document. Foreground-mixed so it stays visible in dark themes. */}
