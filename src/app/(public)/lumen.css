@@ -874,10 +874,11 @@
 .lu-vs-arc path { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 1; vector-effect: non-scaling-stroke; }
 
 /* Backend: the stack assembles from the storage layer up. */
-.lu-viz-stack { padding-block: 0.6rem; }
+.lu-viz-apps { padding-block: 0.4rem; }
 .lu-vk { width: 100%; display: grid; gap: 0.26rem; perspective: 500px; }
 .lu-vk span {
-  padding: 0.3rem 0.75rem;
+  padding: 0.2rem 0.75rem;
+  line-height: 1.3;
   border-radius: 0.55rem;
   font-size: 0.72rem;
   font-weight: 600;

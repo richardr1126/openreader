@@ -20,7 +20,7 @@ import { getReleaseFeed } from './release-feed';
 
 const TITLE = 'OpenReader · Read-along text-to-speech for EPUB, PDF, and DOCX';
 const DESCRIPTION =
-  'Open-source, self-hostable document reader that turns EPUB, PDF, TXT, Markdown, and DOCX into multilingual read-along audio with word-by-word highlighting and audiobook export.';
+  'Open-source, self-hostable document reader that turns EPUB, PDF, TXT, Markdown, and DOCX into multilingual read-along audio with word-by-word highlighting, your own voice, and audiobook export.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -96,7 +96,10 @@ function structuredData(origin: string) {
           'Read-along audio for EPUB, PDF, TXT, Markdown, and DOCX',
           'Word-by-word highlighting from forced alignment',
           'Multilingual narration',
+          'Narration in your own recorded voice',
           'Audiobook export to m4b and mp3',
+          'MCP server and REST API for connected apps',
+          'Desktop app for macOS, Windows, and Linux',
           'Self-hosted with Docker',
         ],
       },
