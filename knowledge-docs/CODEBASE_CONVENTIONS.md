@@ -191,7 +191,12 @@ compile-time `satisfies` check.
     the `docked-player:` variant, for a full-width bar flush with the bottom.
   - Grid and gallery names (Over cover, Under cover) is read from the theme context by
     the grid tiles and gallery thumbnails: a glass name bar over the cover, or
-    a solid row with the kind icon under a whole cover.
+    a solid row with the kind icon under a whole cover. A cover with its name
+    over it, and the gallery's large cover, lean toward the mouse with a soft
+    light while the picture (`cover-tilt-image`) zooms and shifts against it
+    (`cover-tilt` in `globals.css`, driven by `doclist/cover-tilt.ts`, which
+    writes only `--pointer-x`/`--pointer-y` and never renders); touch and
+    reduced motion get none.
   Every cover is an image the worker makes once, when the document is added:
   a PDF's first page, an EPUB's cover image, a Markdown document's first image,
   or else a text document's opening drawn as a page (Markdown unless the name

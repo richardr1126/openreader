@@ -6,6 +6,7 @@ import { useDrag, useDrop } from 'react-dnd';
 import type { DocumentListDocument } from '@/types/documents';
 import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import { DocumentPreview } from '@/components/doclist/DocumentPreview';
+import { coverTiltHandlers } from '@/components/doclist/cover-tilt';
 import { useTheme } from '@/contexts/ThemeContext';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 import { ButtonLink } from '@/components/ButtonLink';
@@ -116,13 +117,14 @@ function GalleryThumb({
       }}
       aria-current={active ? 'true' : undefined}
       aria-selected={isSelected}
+      {...(over ? coverTiltHandlers : {})}
       className={
         'group relative w-[98px] sm:w-[110px] shrink-0 cursor-pointer rounded-md overflow-hidden bg-surface snap-start ' +
         // iOS: suppress the long-press link preview/callout and selection magnifier so the
         // long-press is handed to the touch DnD backend instead of the native preview.
         'select-none [-webkit-touch-callout:none] ' +
         (over
-          ? 'shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,box-shadow,opacity] duration-base ease-standard ' +
+          ? 'cover-tilt shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,transform,box-shadow,opacity] duration-base ease-standard ' +
             (active
               ? '-translate-y-0.5 shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] '
               : 'hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] ') +
@@ -138,7 +140,7 @@ function GalleryThumb({
       }
       title={doc.name}
     >
-      <div className="aspect-3/4 bg-surface">
+      <div className={`aspect-3/4 bg-surface ${over ? 'cover-tilt-image' : ''}`}>
         <DocumentPreview doc={doc} />
       </div>
       <SelectCheck
@@ -251,8 +253,10 @@ export function GalleryView({
         {activeDoc ? (
           <div className="w-full max-w-[920px] flex flex-col md:flex-row items-center md:items-start justify-center gap-4 md:gap-6">
             <div className="flex flex-col items-center gap-3 w-[180px] sm:w-[260px] md:w-[320px] shrink-0">
-              <div className="w-full aspect-3/4 rounded-lg overflow-hidden border border-line shadow-elev-2">
-                <DocumentPreview key={`${activeDoc.type}-${activeDoc.id}-${activeDoc.lastModified}`} doc={activeDoc} />
+              <div className="cover-tilt relative w-full aspect-3/4 rounded-lg overflow-hidden border border-line shadow-elev-2 transition-transform duration-slow ease-standard" {...coverTiltHandlers}>
+                <div className="cover-tilt-image h-full">
+                  <DocumentPreview key={`${activeDoc.type}-${activeDoc.id}-${activeDoc.lastModified}`} doc={activeDoc} />
+                </div>
               </div>
               <div className="text-center">
                 <h2 className="text-[14px] font-semibold text-foreground truncate max-w-[320px]">

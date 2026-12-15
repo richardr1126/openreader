@@ -6,6 +6,7 @@ import { useDrag, useDrop, type DragSourceMonitor } from 'react-dnd';
 import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import type { DocumentListDocument, IconSize } from '@/types/documents';
 import { DocumentPreview } from '@/components/doclist/DocumentPreview';
+import { coverTiltHandlers } from '@/components/doclist/cover-tilt';
 import { useTheme } from '@/contexts/ThemeContext';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 import { DocumentActionsMenu } from '../DocumentActionsMenu';
@@ -159,13 +160,14 @@ export function DocumentTile({
       data-doc-tile
       data-drop-target={isDropTarget ? 'true' : 'false'}
       aria-selected={isSelected}
+      {...(over ? coverTiltHandlers : {})}
       className={
         'group relative rounded-md overflow-hidden ' +
         // iOS: suppress the long-press link preview/callout and selection magnifier so the
         // long-press is handed to the touch DnD backend instead of the native preview.
         'select-none [-webkit-touch-callout:none] ' +
         (over
-          ? 'bg-surface shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,box-shadow,opacity] duration-base ease-standard ' +
+          ? 'cover-tilt bg-surface shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,transform,box-shadow,opacity] duration-base ease-standard ' +
             'hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] ' +
             // An outline, since the card's own shadow would hide a ring.
             (isSelected ? 'outline-2 outline-accent' : isDropTarget ? 'outline-2 outline-accent-line' : '')
@@ -186,7 +188,7 @@ export function DocumentTile({
         onClick={handleClick}
       >
         {over ? (
-          <div className="transition-transform duration-slow ease-standard group-hover:scale-[1.03] motion-reduce:group-hover:scale-100">
+          <div className="cover-tilt-image">
             <DocumentPreview doc={doc} />
           </div>
         ) : <DocumentPreview doc={doc} />}

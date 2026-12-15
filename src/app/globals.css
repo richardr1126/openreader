@@ -600,3 +600,62 @@ html:has(dialog[open]) {
   100% { transform: translateX(220%); }
 }
 
+
+/* A cover that leans toward the mouse (see components/doclist/cover-tilt.ts),
+   with a soft light where it points. The element keeps its own transition
+   list, which must name transform; while the mouse moves the lean follows
+   quickly, and it settles back at the element's own pace. */
+@utility cover-tilt {
+  transform: perspective(800px) rotateX(calc(var(--pointer-y, 0) * -7deg)) rotateY(calc(var(--pointer-x, 0) * 7deg));
+
+  &[data-tilting] {
+    transition-duration: 90ms;
+    transition-timing-function: linear;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      circle at calc(50% + var(--pointer-x, 0) * 50%) calc(50% + var(--pointer-y, -1) * 50%),
+      rgb(255 255 255 / 0.22),
+      transparent 60%
+    );
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease);
+  }
+
+  &[data-tilting]::after {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transform: none;
+
+    &::after {
+      display: none;
+    }
+  }
+}
+
+/* The picture inside a cover-tilt card: it zooms in and shifts against the
+   pointer, as if set back behind the card's face. The zoom leaves room for
+   the shift, so its edges never show. */
+@utility cover-tilt-image {
+  transition: translate var(--dur-slow) var(--ease), scale var(--dur-slow) var(--ease);
+
+  [data-tilting] & {
+    scale: 1.08;
+    translate: calc(var(--pointer-x, 0) * -3%) calc(var(--pointer-y, 0) * -3%);
+    transition-duration: 90ms, var(--dur-slow);
+    transition-timing-function: linear, var(--ease);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
