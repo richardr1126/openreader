@@ -193,9 +193,13 @@ compile-time `satisfies` check.
     the grid tiles and gallery thumbnails: a glass name bar over the cover, or
     a solid row with the kind icon under a whole cover.
   Every cover is an image the worker makes once, when the document is added:
-  a PDF's first page, an EPUB's cover image, or a text document's opening drawn
-  as a page (Markdown unless the name ends in `.txt`, as in the reader, in the
-  bundled Figtree). A tile loads it from `/api/documents/blob/preview?id&v`,
+  a PDF's first page, an EPUB's cover image, a Markdown document's first image,
+  or else a text document's opening drawn as a page (Markdown unless the name
+  ends in `.txt`, as in the reader, in the bundled Figtree). The worker fetches
+  a remote first image itself, whatever the reader's Load remote images
+  setting, through the AntiSSRF fetch in `@openreader/runtime-config`, and
+  decodes only a JPEG, PNG, GIF or WebP whose header gives a bounded size;
+  anything else keeps the text page, and a failed fetch is not retried. A tile loads it from `/api/documents/blob/preview?id&v`,
   where `v` is the document's `lastModified`: a matching version is cached by
   the browser, as immutable bytes in proxy transport or as a redirect to one
   signed address per day in presigned transport, so a reload shows covers

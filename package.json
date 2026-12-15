@@ -42,7 +42,6 @@
     "@aws-sdk/s3-request-presigner": "^3.1158.0",
     "@better-auth/cimd": "1.7.15",
     "@better-auth/oauth-provider": "^1.7.15",
-    "@microsoft/antissrf": "^1.0.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@mozilla/readability": "^0.6.0",
     "@napi-rs/canvas": "^1.0.13",

@@ -58,7 +58,7 @@ function findBestEpubCoverPath(opfPath: string, opfXml: string): string | null {
   return path.posix.normalize(path.posix.join(opfDir, href));
 }
 
-async function renderImageBytesToJpeg(imageBytes: Buffer, targetWidth: number): Promise<RenderedDocumentPreview> {
+export async function renderImageBytesToJpeg(imageBytes: Buffer, targetWidth: number): Promise<RenderedDocumentPreview> {
   const bitmap = await loadImage(imageBytes);
   const sourceWidth = bitmap.width;
   const sourceHeight = bitmap.height;
