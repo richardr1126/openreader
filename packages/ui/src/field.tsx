@@ -18,22 +18,29 @@ export function describedBy(...ids: Array<string | undefined>): string | undefin
   return joined || undefined;
 }
 
-/** A control's id and description inside a Field: its own id wins, and its descriptions are kept. */
+/**
+ * A control's id and description inside a Field. The Field's id names the
+ * control, so its label always points at it; set an id on the Field, not the
+ * control. Outside a Field the control keeps its own id.
+ */
 export function useFieldControl(id: string | undefined, ariaDescribedBy: string | undefined) {
   const field = useContext(FieldContext);
   return {
-    id: id ?? field?.controlId,
+    id: field?.controlId ?? id,
     'aria-describedby': describedBy(ariaDescribedBy, field?.hintId),
   };
 }
 
 export function Field({
+  id,
   label,
   hint,
   action,
   className,
   children,
 }: {
+  /** The control's id, when it needs a particular one. */
+  id?: string;
   label?: string;
   hint?: string;
   /** A small link or button on the label's line, such as "Get a key". */
@@ -41,7 +48,8 @@ export function Field({
   className?: string;
   children: ReactNode;
 }) {
-  const controlId = useId();
+  const generatedId = useId();
+  const controlId = id ?? generatedId;
   const hintId = useId();
   const labelElement = label ? <label htmlFor={controlId} className="block text-[11px] font-semibold uppercase tracking-wide text-faint">{label}</label> : null;
   return (
