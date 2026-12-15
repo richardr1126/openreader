@@ -261,6 +261,61 @@ export function buildAlignmentTokenRanges(
 }
 
 /**
+ * A PDF can draw one word as several tokens: "CO" and a subscript "2", or the
+ * halves of a word hyphenated across lines. Extend each range to all the tokens
+ * of the narrated words it touches. Narration also joins "one- or" and, at a
+ * line end, "long-lived", so never extend across a visible space, or across a
+ * hyphen when either side was heard as its own word. Ranges stay as they are
+ * when the narrated words and the tokens do not spell the same text.
+ */
+export function extendRangesToWholeWords(
+  ranges: Array<HighlightTokenRange | null>,
+  alignmentWords: TTSSentenceAlignment['words'],
+  narratedTexts: string[],
+  targets: Array<{ text: string; gapBefore: string }>,
+): Array<HighlightTokenRange | null> {
+  const targetNorms = targets.map((target) => normalizeHighlightToken(target.text));
+  const wordRanges = buildExactConcatenatedRanges(
+    narratedTexts.map(normalizeHighlightToken),
+    targetNorms,
+  );
+  if (!wordRanges) return ranges;
+
+  // Where each word heard as its own text starts and ends, across all its tokens.
+  const heardStarts = new Set<number>();
+  const heardEnds = new Set<number>();
+  ranges.forEach((range, index) => {
+    if (!range) return;
+    const text = targetNorms.slice(range.start, range.end + 1).join('');
+    if (text === normalizeHighlightToken(alignmentWords[index].text)) {
+      heardStarts.add(range.start);
+      heardEnds.add(range.end);
+    }
+  });
+
+  const continuesWord = new Set<number>();
+  for (const [index, word] of wordRanges.entries()) {
+    if (!word) continue;
+    // Text without spaces can break into tokens that each hold parts of two words.
+    if (wordRanges[index - 1]?.end === word.start || wordRanges[index + 1]?.start === word.end) continue;
+    for (let i = word.start + 1; i <= word.end; i += 1) {
+      const { gapBefore } = targets[i];
+      if (/\s/.test(gapBefore)) continue;
+      if (gapBefore.includes('-') && (heardEnds.has(i - 1) || heardStarts.has(i))) continue;
+      continuesWord.add(i);
+    }
+  }
+
+  return ranges.map((range) => {
+    if (!range) return null;
+    let { start, end } = range;
+    while (continuesWord.has(start)) start -= 1;
+    while (continuesWord.has(end + 1)) end += 1;
+    return { start, end };
+  });
+}
+
+/**
  * Map each spoken (Whisper-aligned) word onto a char span of an already-resolved
  * region of rendered text. This is the single word→DOM mapping primitive shared
  * by every viewer (EPUB, HTML/MD/TXT, PDF-style): the caller resolves the region

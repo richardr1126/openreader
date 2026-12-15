@@ -1,7 +1,7 @@
 # Browser extension
 
-One WebExtension in `packages/browser-extension` builds the Chrome package and
-a standalone macOS Safari companion. The companion installs the extension; it
+One WebExtension in `packages/browser-extension` builds Chrome and Firefox
+packages and a standalone macOS Safari companion. The companion installs the extension; it
 does not contain a reader, server, or Electron integration. The configured
 OpenReader instance owns documents, folders, preparation, and the canonical
 playback session and timeline. The article player is another playback surface.
@@ -61,6 +61,11 @@ player’s playback-rate slider alone.
 
 ## Connection and permissions
 
+Private windows cannot use the extension. Firefox and Chromium enforce this
+in the manifest. Safari does not support that manifest value, so the popup
+shows an unavailable message when opened on a private tab, and selection and
+playback handlers refuse private tabs before reading or saving content.
+
 For a web connection, the extension uses authorization code with S256 PKCE for the Public API,
 not MCP. The official instance uses the extension's hosted HTTPS client metadata
 document (CIMD) and production return URL. Localhost and self-hosted instances
@@ -94,12 +99,25 @@ assets exist. The library waits for availability before choosing an eligible
 extension banner or falling back to the iOS banner; each is dismissible.
 
 The Browser Extension workflow packages unsigned PR builds. A published
-release builds from its exact tag and attaches `OpenReader-Chrome.zip` and
-`OpenReader-Safari.dmg`. Fumadocs discovers them on release-feed revalidation;
+release builds from its exact tag and attaches `OpenReader-Chrome-<version>.zip`
+and `OpenReader-Safari-<version>.dmg`. The versions in the packaged Chrome
+manifest and Safari bundles must match the build version and the release tag.
+The docs feed and website prefer a file matching the release tag, reject
+mismatched versioned files, and retain the original unversioned links for
+older releases. The extension page keeps the newest available download for each
+browser at the top. Its Past versions section groups the remaining downloads by
+release, newest first, and is hidden when there are no earlier downloads.
+Fumadocs discovers the assets on release-feed revalidation;
 merging alone does not publish downloads. Before the first beta is released,
 run the protected, no-publish signing rehearsal and clean-install both
 artifacts. [Package README](../packages/browser-extension/README.md) owns the
-build commands, signing instructions, and release recovery procedure.
+build commands, signing instructions, and release recovery procedure. Firefox
+PR builds are unsigned and installed temporarily in CI with GeckoDriver.
+Publish only Mozilla-signed XPIs, after a normal install rehearsal in desktop
+Firefox. The protected release workflow submits the tag-matched build and
+reviewer source to AMO, smoke-tests the signed XPI, and attaches it independently
+of Chrome and Safari. The downloads page picks up the signed, version-matched
+XPI from the same feed; unsigned packages are never public installers.
 
 ## Regression checks
 

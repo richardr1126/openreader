@@ -3,6 +3,9 @@ import { normalizeVoiceCustomization } from '@openreader/tts/voice-customization
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
 import { isTtsProviderType } from '@openreader/tts/provider-catalog';
 import { normalizeLanguageTag } from '@openreader/tts/language';
+import { normalizeTtsCredentialProviderRef } from '@openreader/tts/credential-broker';
+import { resolveTtsModelForProvider } from '@openreader/tts/provider-policy';
+import { resolveTtsProvider } from '@/lib/server/admin/resolve-credentials';
 import { resolvePinnedPdfLayout } from '@/lib/server/pdf-parse/layout-pin';
 import { getDocumentSkipBlockKinds } from '@/lib/server/tts/document-skip-kinds';
 import { normalizeSpeechText, BRACKETED_TEXT_MODES } from '@openreader/tts/speech-text';
@@ -177,6 +180,25 @@ export function parseTtsPlaybackRequestBody(value: unknown): ParsedTtsPlaybackRe
     ...(planSignature ? { planSignature } : {}),
     ...(planId ? { planId } : {}),
   };
+}
+
+/**
+ * Freeze the worker's effective model before a new request is keyed or saved.
+ * Do not reinterpret stored legacy requests or re-key explicit selections.
+ */
+export async function resolveBlankPlaybackModel(parsed: ParsedTtsPlaybackRequestBody): Promise<ParsedTtsPlaybackRequestBody> {
+  if (parsed.settings.ttsModel.trim()) return parsed;
+  const providerRef = normalizeTtsCredentialProviderRef(parsed.settings.providerRef);
+  if (!providerRef) return parsed;
+  const provider = await resolveTtsProvider({ providerHeader: providerRef });
+  if (!provider) return parsed;
+  const ttsModel = resolveTtsModelForProvider({
+    providerRef: provider.slug,
+    providerType: provider.providerType,
+    model: parsed.settings.ttsModel,
+    sharedProviders: [{ slug: provider.slug, providerType: provider.providerType, defaultModel: provider.defaultModel }],
+  });
+  return { ...parsed, settings: { ...parsed.settings, ttsModel } };
 }
 
 export function validateTtsPlaybackSessionStartOrdinal(

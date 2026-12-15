@@ -20,6 +20,9 @@ const hoisted = vi.hoisted(() => ({
   findPlan: vi.fn(),
   ensurePdf: vi.fn(),
   settingsHash: vi.fn(),
+  resolveProvider: vi.fn<() => Promise<{ slug: string; providerType: string; defaultModel: string | null }>>(
+    async () => ({ slug: 'fish', providerType: 'fish-audio', defaultModel: null }),
+  ),
   readerType: { value: 'html' },
   scopes: { value: ['documents:read', 'documents:write', 'audio:generate'] },
   isAnonymous: { value: false },
@@ -152,6 +155,10 @@ vi.mock('@/lib/server/compute-worker/client', async (importOriginal) => ({
 
 vi.mock('@/lib/server/admin/settings', () => ({
   getRuntimeConfig: vi.fn(async () => ({ computeLimitPolicies: {} })),
+}));
+
+vi.mock('@/lib/server/admin/resolve-credentials', () => ({
+  resolveTtsProvider: hoisted.resolveProvider,
 }));
 
 vi.mock('@/lib/server/logger', async (importOriginal) => ({
@@ -716,6 +723,29 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
     await start({ settings: { providerRef: 'provider', providerType: 'openai', ttsModel: 'tts-1',
       voice: 'alloy', nativeSpeed: 1, apiKey: 'must-not-persist', baseUrl: 'must-not-persist' } });
     expect(JSON.stringify(hoisted.rows)).not.toContain('must-not-persist');
+  });
+
+  test('stores the resolved model for a Fish request without one', async () => {
+    hoisted.resolveSession.mockResolvedValue(completeSession);
+    await start({ settings: { providerRef: 'fish', providerType: 'fish-audio', ttsModel: '', voice: 'default', nativeSpeed: 1 } });
+    expect(hoisted.settingsHash).toHaveBeenCalledWith(expect.objectContaining({
+      settings: expect.objectContaining({ ttsModel: 's3-pro-free' }),
+    }));
+    expect(JSON.stringify(hoisted.rows)).toContain('s3-pro-free');
+  });
+
+  test('pins an OpenAI default before keying or persisting a new audiobook request', async () => {
+    hoisted.resolveSession.mockResolvedValue(completeSession);
+    hoisted.resolveProvider.mockResolvedValueOnce({ slug: 'provider', providerType: 'openai', defaultModel: 'tts-1-hd' });
+    const { status, json } = await start({ settings: {
+      providerRef: 'provider', providerType: 'openai', ttsModel: '', voice: 'alloy', nativeSpeed: 1,
+    } });
+    expect(status).toBe(202);
+    expect(json.model).toBe('tts-1-hd');
+    expect(hoisted.settingsHash).toHaveBeenCalledWith(expect.objectContaining({
+      settings: expect.objectContaining({ ttsModel: 'tts-1-hd' }),
+    }));
+    expect(JSON.stringify(hoisted.rows)).toContain('tts-1-hd');
   });
 
   test('rejects a plan for another owner before starting work', async () => {

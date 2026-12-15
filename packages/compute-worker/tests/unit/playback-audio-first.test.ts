@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@openreader/tts/generate', () => ({
-  generateTTSBuffer: mocks.generateTTSBuffer,
+  generateTimedTTS: async (...args: Parameters<typeof mocks.generateTTSBuffer>) => ({ audio: await mocks.generateTTSBuffer(...args) }),
 }));
 
 vi.mock('@openreader/tts/segments', async (importOriginal) => ({

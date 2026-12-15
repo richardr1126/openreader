@@ -3,16 +3,15 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useSyncExternalStore } from 'react';
 import type { BrowserExtensionInstaller } from '@/lib/shared/changelog';
-import { supportedExtensionBrowser } from '@/lib/shared/browser-extension';
+import { extensionBrowsers, extensionDownloads, supportedExtensionBrowser } from '@/lib/shared/browser-extension';
 import { formatReleaseDate } from '../desktop-downloads';
 import { DownloadGlyph } from '../download/DesktopDownloads';
 import type { BrowserExtensionRelease } from '../release-feed';
 
 type Browser = BrowserExtensionInstaller['browser'];
 
-const BROWSERS: Record<Browser, { name: string; short: string; file: string; about: string; steps: ReactNode[] }> = {
+const BROWSERS: Record<Browser, { short: string; file: string; about: string; steps: ReactNode[] }> = {
   chrome: {
-    name: 'Chrome',
     short: 'Chrome',
     file: 'Chrome beta ZIP',
     about: 'An unpacked beta, loaded from Chrome’s extensions page.',
@@ -22,13 +21,20 @@ const BROWSERS: Record<Browser, { name: string; short: string; file: string; abo
     ],
   },
   safari: {
-    name: 'Safari on Mac',
     short: 'Safari',
     file: 'Safari companion app',
     about: 'A small Mac app that adds the extension to Safari. It doesn’t install the desktop reader.',
     steps: [
       <>Open the disk image and drag <strong>OpenReader for Safari</strong> to Applications.</>,
       <>Open the companion, then enable OpenReader in <strong>Safari → Settings → Extensions</strong>.</>,
+    ],
+  },
+  firefox: {
+    short: 'Firefox',
+    file: 'Firefox add-on',
+    about: 'A Mozilla-signed add-on for desktop Firefox 140 or later.',
+    steps: [
+      <>Open the download link in Firefox and confirm the installation when prompted.</>,
     ],
   },
 };
@@ -50,13 +56,11 @@ function ExtensionRow({ installer, label }: { installer: BrowserExtensionInstall
 }
 
 /** The visitor's browser first, with the other browsers and past builds a scroll away. */
-export function ExtensionDownloads({ releases }: { releases: BrowserExtensionRelease[] }) {
+export function ExtensionDownloads({ latest, past }: { latest: BrowserExtensionInstaller[]; past: BrowserExtensionRelease[] }) {
   const browser = useSyncExternalStore(subscribe, activeBrowser, serverBrowser);
-  const latest = (target: Browser) =>
-    releases.flatMap((release) => release.installers).find((installer) => installer.browser === target);
-  const primary = browser ? latest(browser) : undefined;
-  const order: Browser[] = browser === 'safari' ? ['safari', 'chrome'] : ['chrome', 'safari'];
-  const [, ...older] = releases;
+  const newest = (target: Browser) => latest.find((installer) => installer.browser === target);
+  const primary = browser ? newest(browser) : undefined;
+  const order: Browser[] = browser ? [browser, ...extensionBrowsers.filter((item) => item !== browser)] : [...extensionBrowsers];
 
   return (
     <>
@@ -73,15 +77,15 @@ export function ExtensionDownloads({ releases }: { releases: BrowserExtensionRel
         <p className="lu-dl-meta">
           {browser && primary
             ? BROWSERS[browser].about
-            : releases.length
-              ? 'The beta runs in Chrome, and in Safari on a Mac.'
+            : latest.length
+              ? 'The beta runs in Chrome, Firefox, and Safari on a Mac.'
               : 'The beta download isn’t available yet.'}
         </p>
       </div>
 
       <section id="browsers" className="lu-wrap lu-dl-grid lu-ext-grid" aria-label="Browser extension downloads">
         {order.map((target, i) => {
-          const installer = latest(target);
+          const installer = newest(target);
           return (
             <article
               key={target}
@@ -90,7 +94,7 @@ export function ExtensionDownloads({ releases }: { releases: BrowserExtensionRel
               style={{ '--i': i } as CSSProperties}
             >
               <header>
-                <h2>{BROWSERS[target].name}</h2>
+                <h2>{extensionDownloads[target].label}</h2>
                 {target === browser ? <span className="lu-dl-badge">Your browser</span> : null}
               </header>
               <p>{BROWSERS[target].about}</p>
@@ -110,14 +114,14 @@ export function ExtensionDownloads({ releases }: { releases: BrowserExtensionRel
         })}
       </section>
 
-      {older.length ? (
-        <section className="lu-wrap lu-dl-past lu-ext-past" aria-labelledby="lu-ext-past">
+      {past.length ? (
+        <section className="lu-wrap lu-dl-past lu-ext-past" aria-labelledby="extension-past">
           <header>
-            <h2 id="lu-ext-past" className="lu-eyebrow">Past versions</h2>
+            <h2 id="extension-past" className="lu-eyebrow">Past versions</h2>
           </header>
           <ol>
-            {older.map((release) => (
-              <li key={release.version}>
+            {past.map((release) => (
+              <li key={release.tag}>
                 <details className="lu-dl-release lu-glass">
                   <summary>
                     <strong>{release.version}</strong>

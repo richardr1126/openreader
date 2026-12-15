@@ -7,6 +7,7 @@ import type { TTSSegmentLocator } from '@/types/client';
 import { segmentWords } from '@openreader/tts/language';
 import {
   buildAlignmentTokenRanges,
+  extendRangesToWholeWords,
   findBestHighlightTokenMatch,
   type HighlightTokenRange,
 } from '@/lib/client/highlight-token-alignment';
@@ -70,6 +71,7 @@ type PDFToken = {
   spanIndex: number;
   textNode: Text;
   text: string;
+  gapBefore: string;
   startOffset: number;
   endOffset: number;
 };
@@ -78,6 +80,7 @@ let lastSpanNodes: HTMLElement[] = [];
 let lastTokens: PDFToken[] = [];
 let lastSentenceTokenWindow: { start: number; end: number } | null = null;
 let lastSentencePattern: string | null = null;
+let lastSentenceWords: string[] = [];
 let lastSentenceWordToTokenRangeMap: Array<HighlightTokenRange | null> | null = null;
 
 function getOrCreateHighlightLayer(span: HTMLElement): {
@@ -443,6 +446,7 @@ export function highlightPattern(
   lastSpanNodes = spanNodes;
 
   const tokens: PDFToken[] = [];
+  let gap = '';
 
   spanNodes.forEach((span, spanIndex) => {
     const node = span.firstChild;
@@ -450,15 +454,20 @@ export function highlightPattern(
 
     const textNode = node as Text;
     const textContent = textNode.textContent || '';
+    let gapStart = 0;
     for (const token of segmentWords(textContent, options?.language)) {
       tokens.push({
         spanIndex,
         textNode,
         text: token.text,
+        gapBefore: gap + textContent.slice(gapStart, token.start),
         startOffset: token.start,
         endOffset: token.end,
       });
+      gap = '';
+      gapStart = token.end;
     }
+    gap += textContent.slice(gapStart);
   });
 
   lastTokens = tokens;
@@ -596,6 +605,7 @@ export function highlightPattern(
 
   const tokenTexts = tokens.map((t) => t.text);
   const patternTokens = segmentWords(cleanPattern, options?.language).map((token) => token.text);
+  lastSentenceWords = patternTokens;
 
   const result = findBestHighlightTokenMatch(patternTokens, tokenTexts);
   if (seq !== highlightPatternSeq || result.start === -1) {
@@ -652,10 +662,12 @@ export function highlightWordIndex(
     !lastSentenceWordToTokenRangeMap ||
     lastSentenceWordToTokenRangeMap.length !== words.length
   ) {
-    const relativeRanges = buildAlignmentTokenRanges(
+    const tokens = lastTokens.slice(start, end + 1);
+    const relativeRanges = extendRangesToWholeWords(
+      buildAlignmentTokenRanges(words, tokens.map((token) => token.text), { fillGaps: true }),
       words,
-      lastTokens.slice(start, end + 1).map((token) => token.text),
-      { fillGaps: true },
+      lastSentenceWords,
+      tokens,
     );
     lastSentenceWordToTokenRangeMap = relativeRanges.map((range) => (
       range ? { start: range.start + start, end: range.end + start } : null

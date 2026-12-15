@@ -1,3 +1,5 @@
+import type { ExtensionBrowser } from './browser-extension';
+
 export interface DesktopInstaller {
   name: string;
   url: string;
@@ -31,7 +33,7 @@ export function desktopInstallersForTag(tag: string, installers: DesktopInstalle
 }
 
 export interface BrowserExtensionInstaller {
-  browser: 'safari' | 'chrome';
+  browser: ExtensionBrowser;
   url: string;
   version?: string;
 }

@@ -48,7 +48,9 @@ units (`cpu_heavy`, `model_inference`, `whisper_alignment`, `ffmpeg`,
    action declares roughly what it uses (a Kokoro or layout run asks for its
    ONNX threads; LibreOffice and FFmpeg for a process and a memory share). The
    ONNX thread split follows the same budget. Report the derived values in
-   worker health and Settings → Admin → Maintenance.
+   worker health and in the effective worker settings that Admin → Providers →
+   Advanced already reads from the connected worker (#303,
+   `/api/admin/worker-settings`), rather than a second report.
 4. **Adaptive provider concurrency.** Per provider: start low, add a request
    while latency stays steady, halve on a 429, a timeout or rising latency
    (AIMD, as in TCP and Netflix's concurrency-limits). The admin's provider

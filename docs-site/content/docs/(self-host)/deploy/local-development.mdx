@@ -74,6 +74,9 @@ BOOTSTRAP_ADMIN_PASSWORD=<at least 16 characters>
 
 The app starts its own storage, queue and compute worker, and generates their secrets. Keep `AUTH_SECRET` the same from then on: it also encrypts saved provider keys.
 
+For local runs, exported shell variables take precedence over `.env.local`,
+and `.env.local` overrides `.env`. Keep env files private and untracked.
+
 `.env.example` sets `API_BASE=http://localhost:8880/v1`, which adds a Kokoro-FastAPI provider at that address. Remove the line if you don't run one; you can use the built-in Kokoro instead.
 
 ```bash

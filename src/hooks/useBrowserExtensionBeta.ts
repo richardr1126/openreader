@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { supportedExtensionBrowser } from '@/lib/shared/browser-extension';
+import { extensionBrowsers, supportedExtensionBrowser } from '@/lib/shared/browser-extension';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { queryKeys } from '@/lib/client/query-keys';
 
@@ -20,14 +20,14 @@ export function useBrowserExtensionBeta() {
       const response = await fetch('/extension/releases.json', { signal });
       if (!response.ok) return [];
       const { browsers } = await response.json() as { browsers?: unknown };
-      return Array.isArray(browsers) ? browsers.filter(browser => browser === 'safari' || browser === 'chrome') : [];
+      return Array.isArray(browsers) ? extensionBrowsers.filter(browser => browsers.includes(browser)) : [];
     },
     enabled: eligible,
     staleTime: 5 * 60_000,
     retry: false,
   });
   return {
-    available: eligible && !!downloads.data?.includes(browser),
+    available: eligible && !!browser && !!downloads.data?.includes(browser),
     pending: installProfile !== 'desktop' && (browser === undefined || (eligible && downloads.isPending)),
   };
 }

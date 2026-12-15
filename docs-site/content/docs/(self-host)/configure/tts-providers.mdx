@@ -19,7 +19,7 @@ A provider is the service that turns text into speech. Add providers in **Settin
 | **OpenAI** | OpenAI's speech API (`tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`). | API key. |
 | **Replicate** | Hosted models on Replicate, from a built-in list or any model ID. | API key. |
 | **Google AI Studio** | Gemini 3.8 Flash TTS and Flash-Lite TTS, with style instructions and 30 prebuilt voices. | Google AI Studio API key. |
-| **Fish Audio** | S2.1 Pro Free, S2.1 Pro, S2 Pro and Drama 3, with style instructions and voice cloning. | API key. |
+| **Fish Audio** | S3 Pro Free, S3 Pro, S2.1 Pro, S2 Pro and Drama 3, with style instructions and voice cloning. | API key. |
 | **OpenRouter** | Every speech model in OpenRouter's catalog, including free variants, through one key. | API key. |
 
 The sidebar has setup guides for specific services.
@@ -112,7 +112,7 @@ These tune how the worker calls providers. The defaults suit most installs.
 | **Audio cache size** | `ttsCacheMaxSizeBytes` | 256 MB | The worker's in-memory cache of recently generated audio. |
 | **Audio cache TTL** | `ttsCacheTtlMs` | 30 minutes | How long audio stays in that cache. |
 
-The cache is in memory and only affects speed. Generated document audio is kept in object storage either way. The worker loads saved generation settings on its next policy refresh. **Worker jobs** below the cache controls sets alignment and PDF timeouts, PDF attempts and the stale-operation age.
+Open **Advanced** to see synthesis, audio cache, and worker job values reported by the connected worker. The cache is in memory and only affects speed; generated document audio stays in object storage. Saved changes apply after a successful policy refresh. Use **Refresh values** to check progress. If the worker cannot report its settings, the app won't substitute a guessed value.
 
 ## Self-hosted provider addresses
 

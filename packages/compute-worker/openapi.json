@@ -5375,6 +5375,116 @@
         }
       }
     },
+    "/v1/worker-settings": {
+      "get": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "values",
+                    "overrides"
+                  ],
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "required": [
+                        "ttsUpstreamTimeoutMs",
+                        "ttsUpstreamMaxRetries",
+                        "ttsCacheMaxSizeBytes",
+                        "ttsCacheTtlMs",
+                        "computeWhisperTimeoutMs",
+                        "computePdfTimeoutMs",
+                        "computeOpStaleMs"
+                      ],
+                      "properties": {
+                        "ttsUpstreamTimeoutMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "ttsUpstreamMaxRetries": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "ttsCacheMaxSizeBytes": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "ttsCacheTtlMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "computeWhisperTimeoutMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "computePdfTimeoutMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "computePdfJobAttempts": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "computeOpStaleMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    },
+                    "overrides": {
+                      "type": "object",
+                      "properties": {
+                        "ttsUpstreamTimeoutMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "ttsUpstreamMaxRetries": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "ttsCacheMaxSizeBytes": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "ttsCacheTtlMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "computeWhisperTimeoutMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "computePdfTimeoutMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "computePdfJobAttempts": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "computeOpStaleMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tts-playback/exports/{artifactId}": {
       "get": {
         "parameters": [

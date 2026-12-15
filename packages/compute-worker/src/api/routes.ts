@@ -27,6 +27,7 @@ import {
 } from './routes/playback/sessions';
 import { registerVoicePreviewRoutes } from './routes/playback/voice-preview';
 import { registerReaderPresenceRoutes } from './routes/reader-presence';
+import { registerWorkerSettingsRoute } from './routes/worker-settings';
 
 export type { ComputeWorkerRouteDeps } from './route-context';
 
@@ -40,6 +41,7 @@ export function registerComputeWorkerRoutes(context: ComputeWorkerRouteContext) 
   const playbackController = createPlaybackSessionController(context, playbackReadModel);
 
   registerHealthRoutes(context);
+  registerWorkerSettingsRoute(context);
   registerPlaybackExportRoutes(context);
   registerPlaybackSessionRoutes(context, playbackReadModel, playbackController);
   registerPlaybackExportSessionRoutes(context, playbackReadModel);

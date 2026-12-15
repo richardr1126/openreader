@@ -46,7 +46,7 @@ describe('private cloned voice execution', () => {
     const reference = { audio: Buffer.from([0, 1, 255]).toString('base64'), transcript: 'Yo' };
     const bytes = fishReferenceRequest({ text: 'Hi', speed: 1.25, reference, language: 'en' });
     expect(Buffer.from(bytes).toString('hex')).toBe('85a474657874a24869a6666f726d6174a36d7033aa7265666572656e6365739182a5617564696fc6000000030001ffa474657874a2596fa770726f736f647981a57370656564cb3ff4000000000000a86c616e6775616765a2656e');
-    const fetch = vi.fn(async () => new Response(new Uint8Array([1, 2]))); vi.stubGlobal('fetch', fetch);
+    const fetch = vi.fn(async () => new Response(`data: ${JSON.stringify({ audio_base64: 'AQI=', chunk_seq: 0 })}\n\n`)); vi.stubGlobal('fetch', fetch);
     await generateTTSBuffer({ provider: 'fish-audio', model: 's2.1-pro-free', apiKey: 'test-key', voice: 'default', speed: 1.25,
       text: 'Native Fish binary contract.', language: 'en', referenceAudio: reference });
     const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];

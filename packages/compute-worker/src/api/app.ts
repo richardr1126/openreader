@@ -11,6 +11,7 @@ import {
 import {
   getComputeTimeoutConfig,
   getComputeOpStaleMs,
+  livePlaybackSynthesisFallbackMs,
   getAvailableCpuCores,
   getOnnxThreadsPerJob,
   configureComputeJobConcurrency,
@@ -69,7 +70,7 @@ import { notifyComputeAdmissionTerminal } from '../jobs/compute-limit-broker';
 import { cloneComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
 import { ProviderCapacityCoordinator } from '../jobs/provider-capacity';
 import { resolveTtsCredentialsFromBroker } from '../jobs/tts-credential-broker';
-import { generateTTSBuffer, registerLocalTtsSynthesizer } from '@openreader/tts/generate';
+import { generateTTSBuffer, registerLocalTtsSynthesizer, resolveTtsUpstreamSettings } from '@openreader/tts/generate';
 import { synthesizeKokoro } from '../inference/kokoro/engine';
 import { createNatsSessionManager } from '../infrastructure/nats-session';
 import { drainExhaustedJobs } from '../infrastructure/exhausted-jobs';
@@ -477,6 +478,22 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
     get opStaleMs() { return opStaleMs(); },
     getOpState,
     getNatsConnected: () => sessionManager.isConnected(),
+    getWorkerSettings: () => {
+      const pdfAttempts = sessionManager.getReconciledPdfAttempts();
+      return {
+        values: {
+          ...resolveTtsUpstreamSettings({
+            ...generation,
+            ttsUpstreamTimeoutMs: generation.ttsUpstreamTimeoutMs ?? livePlaybackSynthesisFallbackMs(ttsPlaybackSegmentTimeoutMs),
+          }),
+          computeWhisperTimeoutMs: whisperTimeoutMs(),
+          computePdfTimeoutMs: pdfTimeoutMs(),
+          computePdfJobAttempts: pdfAttempts?.value,
+          computeOpStaleMs: opStaleMs(),
+        },
+        overrides: { ...generation, ...jobSettings, computePdfJobAttempts: pdfAttempts?.override },
+      };
+    },
     releaseHttp,
     hasWorkerBearer,
     markActivity,
@@ -542,7 +559,10 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   const refreshComputePolicy = (): Promise<void> => {
     if (computePolicyRefresh) return computePolicyRefresh;
     computePolicyRefresh = fetchComputeLimitPolicy().then(async ({ policy: nextPolicy, generation: nextGeneration, jobs: nextJobs }) => {
-      await sessionManager.applyPdfAttempts(nextJobs.computePdfJobAttempts ?? defaultPdfAttempts);
+      await sessionManager.applyPdfAttempts({
+        value: nextJobs.computePdfJobAttempts ?? defaultPdfAttempts,
+        override: nextJobs.computePdfJobAttempts,
+      });
       jobSettings = nextJobs;
       computePolicy = nextPolicy;
       generation = nextGeneration;
@@ -581,7 +601,7 @@ export async function createComputeWorkerApp(options: CreateComputeWorkerAppOpti
   sessionManager = createNatsSessionManager({
     connectOptions: connectOpts,
     logger: app.log,
-    get pdfAttempts() { return pdfAttempts(); },
+    pdfAttempts: { value: pdfAttempts(), override: jobSettings.computePdfJobAttempts },
     jobsStreamMaxBytes,
     eventsStreamMaxBytes,
     jobStatesMaxBytes,

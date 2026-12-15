@@ -14,6 +14,10 @@ is noted where it constrains the web app.
 - Model, voice, effective Instructions and synthesis options are part of the
   audio identity, so different output settings never reuse the wrong audio.
   Empty Instructions leave the identity unchanged.
+- For incoming storage/cache and audiobook requests with a blank model, the
+  app resolves the provider's effective model before building the audio key.
+  Explicit model keys remain unchanged. A legacy request using the old blank
+  key may generate audio again rather than reuse audio of unknown model origin.
 - Unsupported model IDs fail locally. A failed or free request never
   substitutes a paid model.
 - Requests refuse redirects, bound response size, respect `Retry-After`, keep
@@ -24,11 +28,14 @@ is noted where it constrains the web app.
 
 ## Fish Audio
 
-- `POST https://api.fish.audio/v1/tts` with bearer auth and an explicit `model`
-  header; MP3 output, bounded to 32 MiB per request.
-- Models: `s2.1-pro-free` (default for new setups), S2.1 Pro, S2 Pro and
-  Drama 3. S1 is retired: saved S1 selections fail locally without changing
-  saved audio identity.
+- `POST https://api.fish.audio/v1/tts/stream/with-timestamp` with bearer auth
+  and an explicit `model` header; MP3 output, bounded to 32 MiB per request.
+  Fish's word timings align the passage; Whisper runs only when a response
+  arrives without timings for every text chunk.
+- Models: `s3-pro-free` (default for new setups), S3 Pro, S2.1 Pro, S2 Pro and
+  Drama 3. `s2.1-pro-free` stays selectable, and setups that relied on it as the
+  default keep it (migration 0032). S1 is retired: saved S1 selections fail locally
+  without changing saved audio identity.
 - Voices: five curated public references, Sarah (default), Energetic Male,
   Adrian, Delia and Sheila. Names are presentation only; selections, previews,
   synthesis and cache keys use the reference ID. Custom reference IDs remain
@@ -36,9 +43,12 @@ is noted where it constrains the web app.
   stays at the bottom of each model's list. Browsing Fish's public library is
   out of scope.
 - Native speed uses `prosody.speed`, 0.5 to 2.0.
-- Instructions (S2, S2.1, Drama 3): each outbound piece gets one normalized
+- Instructions (S3, S2.1, S2, Drama 3): each outbound piece gets one normalized
   square-bracket direction prefix after speech-text filtering. The original
   passage stays the source for rendering and alignment.
+- Fish never speaks square-bracketed text, so document playback sends brackets
+  in the passage as spaces, also for Fish models through OpenRouter. `/speech` sends text as written, so callers keep
+  Fish's own inline tags. Parentheses are spoken and stay.
 - Provider checks use Fish's voice metadata endpoint. Metadata access does not
   prove generation credit or model entitlement.
 - API: [Fish Audio text-to-speech](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech).
@@ -87,6 +97,10 @@ never converted, and cached audio is kept).
   native Fish references. Both families also offer Automatic, because they
   accept a request with no voice. Custom voice IDs are kept where accepted.
 - Unsupported synthesis speed is omitted; the player speed still applies.
+- Document playback requests word timings for Fish S2 Pro, S2.1 Pro (paid and
+  free), and S3 Pro Free on OpenRouter. Usable timings are saved with new audio; missing or
+  incomplete timings and passages split across upstream requests still use
+  Whisper. Existing saved audio, voice previews, and `/speech` are unchanged.
 - Guide: [OpenRouter TTS](https://openrouter.ai/docs/guides/overview/multimodal/tts).
 
 ## Personal voices (cloning)

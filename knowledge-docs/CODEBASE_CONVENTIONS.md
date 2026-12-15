@@ -79,6 +79,37 @@ losing its IPC channel stops tsx; losing the watcher also stops the worker.
 This is independent of process-tree cleanup. POSIX gives processes time to
 shut down, and repeat signals do not interrupt the worker's cleanup.
 
+For a manual smoke test, use the documented Compose setup or the owner's
+`pnpm build` then `pnpm start` flow. Keep manual and Playwright stacks separate.
+Start the manual stack from the shell, then open its URL in the browser.
+
+## Deployment and docs
+
+- The app and the Fumadocs site (`docs-site/`, a separate pnpm project) deploy
+  from `main` through separate Vercel projects. Use `pnpm docs:dev` or
+  `pnpm docs:build` for the docs. The external Railway worker is redeployed
+  separately from the GHCR `main` image. The Docker publish workflow can publish
+  branch-tagged `main` images with `use_latest_tag=false`.
+- Vercel compares against the previous deployed SHA. The app ignores
+  `docs-site/` and `knowledge-docs/`; the docs project checks only its own
+  tree. A redeploy after an env-only change can be skipped. If an approved
+  manual deploy is needed, deploy an archive of the tracked ref, not a live
+  checkout containing env files or `docstore/`.
+- Docs routes are served at the root. Preserve redirects and heading anchors
+  for links shipped in the app, Desktop, and README (for example,
+  `/reference/mcp#connect-a-client`). The generated OpenAPI and MCP JSON are
+  checked by Vitest. Keep the installed-app changelog feed's cross-origin
+  headers and ten-minute revalidation. The versions through 5.5.4 use the
+  frozen GitHub Pages site; don't redeploy it or give it a custom domain.
+
+## UI conventions
+
+Use the existing native dialog components (`ModalFrame` and `DrawerFrame`).
+An open modal makes the rest of the page inert, so render actionable errors
+inside it. Use `AboveModals` for toasts that must remain visible above dialogs.
+Extend the existing admin system check and onboarding surface for new health
+checks instead of creating another setup wizard.
+
 ## Compatibility register
 
 Every retained compatibility path has an owner, a reason and a removal

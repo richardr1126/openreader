@@ -50,9 +50,11 @@ const OPENAI_MODELS: TtsModelDefinition[] = [
   { id: 'gpt-4o-mini-tts', name: 'GPT-4o Mini TTS' },
 ];
 
-// Unknown Fish model headers fall back to paid S2.1 upstream. Offer only
+// Unknown Fish model headers fall back to paid S3 Pro upstream. Offer only
 // explicit supported IDs and reject unknown saved values before execution.
 export const FISH_AUDIO_MODELS: TtsModelDefinition[] = [
+  { id: 's3-pro-free', name: 'S3 Pro Free' },
+  { id: 's3-pro', name: 'S3 Pro' },
   { id: 's2.1-pro-free', name: 'S2.1 Pro Free' },
   { id: 's2.1-pro', name: 'S2.1 Pro' },
   { id: 's2-pro', name: 'S2 Pro' },
@@ -212,6 +214,8 @@ const TTS_PROVIDER_TYPE_SET: ReadonlySet<TtsProviderType> = new Set([
 ]);
 
 const MODELS_WITH_INSTRUCTIONS = new Set([
+  's3-pro',
+  's3-pro-free',
   's2-pro',
   's2.1-pro',
   's2.1-pro-free',

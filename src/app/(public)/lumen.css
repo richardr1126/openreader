@@ -1493,8 +1493,8 @@
   .lu-nav-inner::after { opacity: 1; }
 }
 
-/* ── Browser extension page: the download page's cards, two browsers wide ── */
-.lu-ext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; max-width: 56rem; margin-top: clamp(3rem, 7vw, 5rem); }
+/* ── Browser extension page: the download page's cards, one per browser ── */
+.lu-ext-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; max-width: 72rem; margin-top: clamp(3rem, 7vw, 5rem); }
 /* Detail a reader opens only when they need it. */
 .lu-ext-more { margin-top: 0.35rem; font-size: 0.9rem; color: var(--soft); }
 .lu-ext-more summary { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; list-style: none; font-weight: 600; color: var(--foreground); }
@@ -1510,4 +1510,5 @@
 .lu-ext-first li strong { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.35rem; font-size: 1rem; color: var(--foreground); }
 .lu-ext-first li strong::before { content: counter(step); display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; font-size: 0.78rem; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); }
 .lu-ext-first li em { font-style: normal; font-weight: 600; color: var(--foreground); }
-@media (max-width: 760px) { .lu-ext-grid, .lu-ext-first ol { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .lu-ext-grid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .lu-ext-first ol { grid-template-columns: 1fr; } }

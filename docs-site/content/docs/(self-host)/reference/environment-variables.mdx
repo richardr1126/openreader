@@ -225,6 +225,11 @@ These add one shared provider when there are none. They are optional: you can ad
 
 See [Seed a provider from the environment](/configure/tts-providers#seed-a-provider-from-the-environment).
 
+For local startup, the first `API_BASE` set in the shell, `.env.local`, or
+`.env` wins. Set the model and key alongside the URL. When a URL is set, only
+sources naming that same URL can supply the key or model. For example, to use a
+shell key with a URL from `.env.local`, export that same URL in the shell too.
+
 ## Runtime JSON Seed
 
 Seeds fill in admin settings at deploy time. Give the JSON inline in `RUNTIME_SEED_JSON`, or a file path in `RUNTIME_SEED_JSON_PATH`, which wins when both are set.

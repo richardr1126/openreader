@@ -43,6 +43,14 @@ export const WORKER_JOB_SETTING_KEYS = [
 ] as const;
 export type WorkerJobSettings = Partial<Record<typeof WORKER_JOB_SETTING_KEYS[number], number>>;
 
+export const WORKER_SETTING_KEYS = [...WORKER_GENERATION_SETTING_KEYS, ...WORKER_JOB_SETTING_KEYS] as const;
+export type WorkerSettingKey = typeof WORKER_SETTING_KEYS[number];
+export const REQUIRED_WORKER_READBACK_KEYS = WORKER_SETTING_KEYS.filter(key => key !== 'computePdfJobAttempts');
+export interface WorkerSettingsSnapshot {
+  values: Record<typeof REQUIRED_WORKER_READBACK_KEYS[number], number> & { computePdfJobAttempts?: number };
+  overrides: Partial<Record<WorkerSettingKey, number>>;
+}
+
 export const MAX_WORKER_TIMEOUT_MS = 2_147_483_647;
 const workerTimerKeys = new Set<string>(['ttsUpstreamTimeoutMs', 'computeWhisperTimeoutMs', 'computePdfTimeoutMs']);
 
@@ -64,6 +72,16 @@ export const parseWorkerGenerationSettings = (value: unknown): WorkerGenerationS
   parseWorkerSettings(value, WORKER_GENERATION_SETTING_KEYS);
 export const parseWorkerJobSettings = (value: unknown): WorkerJobSettings | null =>
   parseWorkerSettings(value, WORKER_JOB_SETTING_KEYS);
+
+export function parseWorkerSettingsSnapshot(value: unknown): WorkerSettingsSnapshot | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  const values = parseWorkerSettings(raw.values, WORKER_SETTING_KEYS);
+  const overrides = parseWorkerSettings(raw.overrides, WORKER_SETTING_KEYS);
+  return values && overrides && REQUIRED_WORKER_READBACK_KEYS.every(key => values[key] !== undefined)
+    ? { values: values as WorkerSettingsSnapshot['values'], overrides }
+    : null;
+}
 
 export interface ComputeLimitPolicyBrokerResponse {
   policy: import('./compute-limits').ComputeLimitPolicyDocument;

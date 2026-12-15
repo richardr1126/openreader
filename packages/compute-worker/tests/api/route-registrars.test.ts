@@ -21,6 +21,7 @@ describe('compute worker domain route registrars', () => {
     registerHealthRoutes({
       app,
       getNatsConnected: () => false,
+      getWorkerSettings: () => { throw new Error('Unexpected worker settings request'); },
     } as unknown as ComputeWorkerRouteContext);
 
     await expect(app.inject({ method: 'GET', url: '/health/live' })).resolves.toMatchObject({ statusCode: 200 });

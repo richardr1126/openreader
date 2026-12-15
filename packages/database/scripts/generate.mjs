@@ -1,24 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import path from 'node:path';
-import fs from 'node:fs';
-import * as dotenv from 'dotenv';
+import { loadEnvFiles } from '@openreader/runtime-config/env-files';
 
-function loadEnvFiles() {
-  // Approximate Next.js behavior enough for server-side scripts.
-  // Load .env first, then .env.local (local overrides).
-  const cwd = process.cwd();
-  const envPath = path.join(cwd, '.env');
-  const envLocalPath = path.join(cwd, '.env.local');
-
-  if (fs.existsSync(envPath)) {
-    dotenv.config({ path: envPath });
-  }
-  if (fs.existsSync(envLocalPath)) {
-    dotenv.config({ path: envLocalPath, override: true });
-  }
-}
-
-loadEnvFiles();
+loadEnvFiles(process.cwd());
 
 // Ensure AUTH_SECRET and BASE_URL are set so Better Auth CLI can evaluate the config.
 const env = { ...process.env };

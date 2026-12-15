@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { resolveEffectiveTtsInstructions } from '@openreader/tts/instructions';
 
 describe('resolveEffectiveTtsInstructions', () => {
-  test.each(['s2-pro', 's2.1-pro', 's2.1-pro-free', 'drama-3'])('retains Fish %s request and shared directions', model => {
+  test.each(['s3-pro', 's3-pro-free', 's2-pro', 's2.1-pro', 's2.1-pro-free', 'drama-3'])('retains Fish %s request and shared directions', model => {
     expect(resolveEffectiveTtsInstructions({ model, requestInstructions: 'Calm', sharedDefaultInstructions: 'Warm' })).toBe('Calm');
     expect(resolveEffectiveTtsInstructions({ model, sharedDefaultInstructions: 'Warm' })).toBe('Warm');
   });

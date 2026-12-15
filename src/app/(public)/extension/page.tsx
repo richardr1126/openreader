@@ -13,8 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ExtensionPage() {
-  const { browserExtensionReleases } = await getReleaseFeed();
-  const latest = browserExtensionReleases[0];
+  const { browserExtensions, latestBrowserExtensionRelease: latest, pastBrowserExtensionReleases } = await getReleaseFeed();
   return (
     <main id="main" className="lu-main lu-dl">
       <header className="lu-wrap lu-policy-head">
@@ -30,7 +29,7 @@ export default async function ExtensionPage() {
         </p>
       </header>
 
-      <ExtensionDownloads releases={browserExtensionReleases} />
+      <ExtensionDownloads latest={browserExtensions} past={pastBrowserExtensionReleases} />
 
       <section className="lu-wrap lu-ext-first" aria-labelledby="extension-connection">
         <h2 id="extension-connection" className="lu-eyebrow">Your first listen</h2>
@@ -43,6 +42,7 @@ export default async function ExtensionPage() {
           <summary>Self-hosting, privacy and access</summary>
           <p>On your own instance, an admin turns on <strong>Open OAuth client registration</strong> in Settings → Admin → Features before anyone connects.</p>
           <p>The extension reads the page only when you open it or use its selection menu, and sends it to OpenReader only when you save. Disconnect it any time in <strong>Settings → Connected apps</strong>.</p>
+          <p>The extension doesn’t work in private windows.</p>
         </details>
         <p className="lu-dl-foot">
           New releases are on <a href={LINKS.releases} target="_blank" rel="noopener noreferrer">GitHub</a>. What OpenReader stores is in the{' '}

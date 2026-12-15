@@ -58,11 +58,17 @@ function desktopInstallers(assets: GitHubRelease['assets'], tag: string) {
   });
 }
 
-function browserExtensions(assets: GitHubRelease['assets']) {
-  return assets.flatMap((asset) => {
-    const browser = asset.name === 'OpenReader-Safari.dmg' ? 'safari'
-      : asset.name === 'OpenReader-Chrome.zip' ? 'chrome' : null;
-    return browser && asset.browser_download_url ? [{ browser, url: asset.browser_download_url }] : [];
+function browserExtensions(assets: GitHubRelease['assets'], tag: string) {
+  const version = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(tag)?.[1];
+  return ([
+    ['safari', 'OpenReader-Safari', '.dmg'],
+    ['chrome', 'OpenReader-Chrome', '.zip'],
+    ['firefox', 'OpenReader-Firefox', '.xpi'],
+  ] as const).flatMap(([browser, stem, suffix]) => {
+    const find = (name: string) => assets.find((asset) => asset.name === name && asset.browser_download_url);
+    const asset = (version ? find(`${stem}-${version}${suffix}`) : undefined)
+      ?? (browser === 'firefox' ? undefined : find(`${stem}${suffix}`));
+    return asset ? [{ browser, url: asset.browser_download_url }] : [];
   });
 }
 
@@ -112,7 +118,7 @@ export async function getManifest() {
       ...summary,
       body_path: path,
       desktop_installers: desktopInstallers(assets, summary.tag_name),
-      browser_extensions: browserExtensions(assets),
+      browser_extensions: browserExtensions(assets, summary.tag_name),
     })),
   };
 }

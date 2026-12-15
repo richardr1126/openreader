@@ -14,6 +14,7 @@ const extension = resolve(profile, 'fixture-extension');
 await cp(build, extension, { recursive: true });
 const manifestPath = resolve(extension, 'manifest.json');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+assert.equal(manifest.incognito, 'not_allowed');
 // A browser-native host permission prompt is outside DOM automation. Grant only the loopback test host.
 manifest.host_permissions = ['http://127.0.0.1/*'];
 await writeFile(manifestPath, JSON.stringify(manifest));

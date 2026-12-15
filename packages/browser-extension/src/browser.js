@@ -17,6 +17,13 @@ const demo = {
 };
 export const isPreview = !browser?.runtime?.id;
 
+export async function isPrivateWindow() {
+  if (isPreview) return false;
+  if (browser.extension?.inIncognitoContext) return true;
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  return Boolean(tab?.incognito);
+}
+
 export async function preferredScreen(next) {
   if (isPreview) return next || 'listen';
   const data = await browser.storage.local.get('openreaderDraft');
@@ -52,13 +59,14 @@ export async function connect(raw, reader = false, desktop = false) {
 
 export async function activeCapture() {
   if (isPreview) return demoPage;
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (tab?.incognito) return {};
   const { openreaderDraft: draft } = await browser.storage.local.get('openreaderDraft');
   if (draft) {
     await browser.storage.local.remove('openreaderDraft');
     if (draft.expires > Date.now()) return { ...draft, article: '', initialMode: 'selection' };
   }
   if (new URLSearchParams(location.search).has('selection')) return {};
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return {};
   const url = webUrl(tab.url);
   const summary = { url: url?.href, title: tab.title ?? '', article: '', selection: '' };
@@ -76,6 +84,7 @@ export async function activeCapture() {
 export async function activePlaybackArticle(instance) {
   if (isPreview) return { ...demoPage, tabId: -1 };
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (tab?.incognito) return {};
   const url = webUrl(tab?.url);
   if (tab?.id === undefined || !url) return {};
   if (url.origin === instance && /^\/(app|html|pdf|epub)(\/|$)/.test(url.pathname)) return { readerTab: true };
@@ -102,6 +111,7 @@ export async function openInstance(origin, target, reuse = false) {
   if (reuse) {
     const targetUrl = new URL(url);
     const matches = (await browser.tabs.query({ url: hostPermission(origin) })).filter(tab => {
+      if (tab.incognito) return false;
       try {
         const local = new URL(tab.url);
         return local.origin === origin && local.pathname === targetUrl.pathname;
@@ -119,6 +129,7 @@ export async function openInstance(origin, target, reuse = false) {
 export async function openExistingReader(origin) {
   if (!isPreview) {
     const candidates = (await browser.tabs.query({ url: hostPermission(origin) })).filter(tab => {
+      if (tab.incognito) return false;
       try {
         const url = new URL(tab.url);
         return url.origin === origin && /^\/(html|pdf|epub)\/[a-f0-9]{64}\/?$/i.test(url.pathname);

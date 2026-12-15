@@ -106,6 +106,7 @@ export function registerDocumentArticlePlayback(browser, apiCall, getConnection)
         const { tabId, article, origin, connectionId, accountId } = message;
         if (!Number.isInteger(tabId)) throw new Error('Open the article first.');
         const tab = await browser.tabs.get(tabId);
+        if (tab.incognito) throw new Error('OpenReader is unavailable in private windows.');
         if (!tab.url || tab.url !== article?.url) throw new Error('This tab changed. Open the extension again.');
         const prepared = await toArticle(tabId, { type: 'openreader.document.probe' }).catch(() => null);
         if (!prepared?.supported) return { supported: false };

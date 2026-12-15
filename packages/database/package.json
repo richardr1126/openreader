@@ -28,6 +28,7 @@
     "migrate": "node bin/migrate.mjs"
   },
   "dependencies": {
+    "@openreader/runtime-config": "workspace:*",
     "better-sqlite3": "^12.11.1",
     "dotenv": "^18.0.9",
     "drizzle-orm": "^0.45.4",

@@ -65,7 +65,7 @@ export interface ResolveTtsModelForProviderInput {
 
 export function defaultModelForProviderType(providerType: TtsProviderId): string {
   if (providerType === 'openrouter') return OPENROUTER_DEFAULT_MODEL;
-  if (providerType === 'fish-audio') return 's2.1-pro-free';
+  if (providerType === 'fish-audio') return 's3-pro-free';
   if (providerType === 'openai') return 'tts-1';
   if (providerType === 'google-ai-studio') return 'gemini-3.8-flash-tts';
   if (providerType === 'replicate') return 'google/gemini-3.1-flash-tts';

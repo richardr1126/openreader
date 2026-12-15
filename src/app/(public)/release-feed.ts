@@ -1,5 +1,6 @@
 import type { BrowserExtensionInstaller, ChangelogManifestEntry, DesktopInstaller } from '@/lib/shared/changelog';
 import { desktopInstallersForTag, desktopVersionFromTag, sortManifestEntries } from '@/lib/shared/changelog';
+import { extensionBrowsers, extensionDownloads } from '@/lib/shared/browser-extension';
 import { LINKS } from './links';
 
 /**
@@ -20,6 +21,7 @@ export interface DesktopRelease {
 }
 
 export interface BrowserExtensionRelease {
+  tag: string;
   version: string;
   publishedAt: string;
   notesUrl: string;
@@ -30,13 +32,12 @@ export interface ReleaseFeed {
   stars: number | null;
   /** Releases that carry desktop installers, newest first. */
   desktopReleases: DesktopRelease[];
-  /** Releases that carry a browser extension build, newest first. */
-  browserExtensionReleases: BrowserExtensionRelease[];
-  /** The newest build for each browser. */
   browserExtensions: BrowserExtensionInstaller[];
+  /** The newest release that carries any extension build. */
+  latestBrowserExtensionRelease: { version: string; publishedAt: string } | null;
+  /** Older extension downloads, grouped by release rather than browser. */
+  pastBrowserExtensionReleases: BrowserExtensionRelease[];
 }
-
-const EXTENSION_FILES = { safari: 'OpenReader-Safari.dmg', chrome: 'OpenReader-Chrome.zip' } as const;
 
 interface FeedDocument {
   repo?: { stars?: unknown };
@@ -57,17 +58,44 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
 
   const stars = doc?.repo?.stars;
   const releases = Array.isArray(doc?.releases) ? sortManifestEntries(doc.releases) : [];
-  const browserExtensionReleases = releases.flatMap((release): BrowserExtensionRelease[] => {
-    const entries = Array.isArray(release.browser_extensions) ? release.browser_extensions : [];
-    const version = release.tag_name.replace(/^v/, '');
-    const installers = (['safari', 'chrome'] as const).flatMap((browser) => {
-      const url = `${LINKS.releases}/download/${encodeURIComponent(release.tag_name)}/${EXTENSION_FILES[browser]}`;
-      return entries.some((entry) => entry?.browser === browser && entry.url === url) ? [{ browser, url, version }] : [];
-    });
-    return installers.length ? [{ version, publishedAt: release.published_at, notesUrl: release.html_url, installers }] : [];
-  });
-  const browserExtensions = (['safari', 'chrome'] as const).flatMap((browser) =>
-    browserExtensionReleases.flatMap((release) => release.installers).find((installer) => installer.browser === browser) ?? []);
+  const latest = new Map<BrowserExtensionInstaller['browser'], BrowserExtensionInstaller>();
+  const past = new Map<string, BrowserExtensionRelease>();
+  const seen = new Set<string>();
+  let newest: ReleaseFeed['latestBrowserExtensionRelease'] = null;
+  for (const release of releases) {
+    if (!Array.isArray(release.browser_extensions)) continue;
+    const entries = release.browser_extensions;
+    const tag = release.tag_name;
+    const encodedTag = encodeURIComponent(tag);
+    const version = tag.replace(/^v/, '');
+    const fileVersion = /^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(tag)?.[1];
+    for (const browser of extensionBrowsers) {
+      const key = `${browser}:${tag}`;
+      if (seen.has(key)) continue;
+      const { stem, suffix } = extensionDownloads[browser];
+      const prefix = `${LINKS.releases}/download/${encodedTag}/`;
+      const find = (file: string) => entries.find((entry) => entry?.browser === browser && entry.url === prefix + file);
+      const asset = (fileVersion ? find(`${stem}-${fileVersion}${suffix}`) : undefined)
+        ?? (browser === 'firefox' ? undefined : find(`${stem}${suffix}`));
+      if (!asset) continue;
+      seen.add(key);
+      newest ??= { version, publishedAt: release.published_at };
+      const installer = { browser, url: asset.url, version };
+      if (!latest.has(browser)) {
+        latest.set(browser, installer);
+        continue;
+      }
+      const group = past.get(tag);
+      if (group) {
+        group.installers.push(installer);
+      } else {
+        past.set(tag, {
+          tag, version, publishedAt: release.published_at,
+          notesUrl: `${LINKS.releases}/tag/${encodedTag}`, installers: [installer],
+        });
+      }
+    }
+  }
   return {
     stars: typeof stars === 'number' && Number.isFinite(stars) ? stars : null,
     desktopReleases: releases.flatMap((r) => {
@@ -76,7 +104,11 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
       const installers = desktopInstallersForTag(r.tag_name, r.desktop_installers);
       return version && installers.length ? [{ version, publishedAt: r.published_at, notesUrl: r.html_url, installers }] : [];
     }),
-    browserExtensionReleases,
-    browserExtensions,
+    browserExtensions: extensionBrowsers.flatMap((browser) => {
+      const installer = latest.get(browser);
+      return installer ? [installer] : [];
+    }),
+    latestBrowserExtensionRelease: newest,
+    pastBrowserExtensionReleases: [...past.values()],
   };
 }

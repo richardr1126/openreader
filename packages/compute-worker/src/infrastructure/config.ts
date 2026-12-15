@@ -1,5 +1,9 @@
 export const DOCUMENT_SEGMENT_TIMEOUT_FLOOR_MS = 120_000;
 
+export function livePlaybackSynthesisFallbackMs(fallbackMs: number): number {
+  return Math.max(fallbackMs, 1_000);
+}
+
 const DEFAULT_COMPUTE_WHISPER_TIMEOUT_MS = 30_000;
 const DEFAULT_COMPUTE_PDF_TIMEOUT_MS = 300_000;
 const DEFAULT_COMPUTE_PDF_HARD_CAP_MS = 24 * 60 * 60 * 1000;
