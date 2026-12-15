@@ -33,6 +33,9 @@ test('library names sit over the cover by default and move under it when chosen'
   const nameTop = async () => (await name.boundingBox())!.y;
   const coverBottom = async () => { const box = (await cover.boundingBox())!; return box.y + box.height; };
   await expect.poll(async () => (await nameTop()) < (await coverBottom())).toBe(true);
+  // A text document gets an image cover from the worker, like a PDF or EPUB.
+  const coverImage = page.locator('[data-doc-tile]').filter({ hasText: 'sample.md' }).locator('img[src*="/api/documents/blob/preview"]');
+  await expect.poll(() => coverImage.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 
   await page.goto('/app/settings?section=customize');
   await page.getByRole('radiogroup', { name: 'Grid and gallery names', exact: true }).getByRole('radio', { name: 'Under cover', exact: true }).click();

@@ -192,6 +192,15 @@ compile-time `satisfies` check.
   - Grid and gallery names (Over cover, Under cover) is read from the theme context by
     the grid tiles and gallery thumbnails: a glass name bar over the cover, or
     a solid row with the kind icon under a whole cover.
+  Every cover is an image the worker makes once, when the document is added:
+  a PDF's first page, an EPUB's cover image, or a text document's opening drawn
+  as a page (Markdown unless the name ends in `.txt`, as in the reader, in the
+  bundled Figtree). A tile loads it from `/api/documents/blob/preview?id&v`,
+  where `v` is the document's `lastModified`: a matching version is cached by
+  the browser, as immutable bytes in proxy transport or as a redirect to one
+  signed address per day in presigned transport, so a reload shows covers
+  without a request. A cover still being made answers 202; the tile then
+  follows the preview operation's events and loads the image again once.
   The pre-paint script in the root layout applies the `<html>` attributes,
   so neither shifts the page after load.
   Docked or floating, the top bar (`TopBar`, for the library, Settings and the

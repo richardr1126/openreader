@@ -86,6 +86,7 @@ export async function registerUploadedDocument(input: RegisterUploadedDocumentIn
         id: input.documentId,
         userId: input.userId,
         type: input.type,
+        name: input.name,
         lastModified: input.lastModified,
       },
       input.namespace,

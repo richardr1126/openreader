@@ -58,8 +58,8 @@ describe('document-list ownership', () => {
     const preview = source('src/components/doclist/DocumentPreview.tsx');
     const gallery = source('src/components/doclist/views/GalleryView.tsx');
 
-    expect(preview).toContain('previewState.key !== previewKey');
-    expect(preview).toContain('`${doc.type}:${doc.id}:${Number(doc.lastModified)}`');
+    expect(preview).toContain('state.identity !== identity');
+    expect(preview).toContain('documentPreviewImageUrl(doc.id, version)');
     expect(gallery).toContain('documentOrderSignature');
     expect(gallery).toContain('}, [documentOrderSignature]);');
   });

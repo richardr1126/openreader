@@ -364,39 +364,18 @@ export async function fetchDocumentContentResponse(id: string, options?: { signa
   return res;
 }
 
-export async function getDocumentContentSnippet(
-  id: string,
-  options?: { maxChars?: number; maxBytes?: number; signal?: AbortSignal },
-): Promise<string> {
-  const maxBytes = Math.max(1, Math.floor(options?.maxBytes ?? 128 * 1024));
-  const maxChars = Math.max(1, Math.floor(options?.maxChars ?? 1600));
-  const bytes = new Uint8Array(await downloadDocumentContent(id, { signal: options?.signal }));
-  return new TextDecoder().decode(bytes.slice(0, maxBytes)).slice(0, maxChars);
-}
+export type DocumentPreviewStatus =
+  | { kind: 'ready' }
+  | { kind: 'pending'; status: 'queued' | 'processing' | 'failed'; opId: string | null };
 
-export type DocumentPreviewPending = {
-  kind: 'pending';
-  status: 'queued' | 'processing' | 'failed';
-  opId: string | null;
-  presignUrl: string;
-  directUrl?: string;
-};
-
-export type DocumentPreviewReady = {
-  kind: 'ready';
-  presignUrl: string;
-  directUrl?: string;
-  previewVersion: string;
-};
-
-export type DocumentPreviewStatus = DocumentPreviewPending | DocumentPreviewReady;
-
-function documentPreviewEnsureUrl(id: string): string {
-  return `/api/documents/blob/preview/ensure?id=${encodeURIComponent(id)}`;
-}
-
-export function documentPreviewPresignUrl(id: string): string {
-  return `/api/documents/blob/preview?id=${encodeURIComponent(id)}`;
+/**
+ * A document's cover image, at one address per document version so the browser
+ * keeps it across reloads. Without a version it is never cached.
+ */
+export function documentPreviewImageUrl(id: string, version?: number): string {
+  const params = new URLSearchParams({ id });
+  if (version !== undefined) params.set('v', String(version));
+  return `/api/documents/blob/preview?${params.toString()}`;
 }
 
 function documentPreviewEventsUrl(id: string, opId: string): string {
@@ -410,61 +389,20 @@ export async function getDocumentPreviewStatus(
   id: string,
   options?: { signal?: AbortSignal },
 ): Promise<DocumentPreviewStatus> {
-  const res = await fetch(documentPreviewEnsureUrl(id), {
+  const res = await fetch(`/api/documents/blob/preview/ensure?id=${encodeURIComponent(id)}`, {
     signal: options?.signal,
     cache: 'no-store',
   });
-
-  if (res.status === 202) {
-    const data = (await res.json().catch(() => null)) as {
-      status?: 'queued' | 'processing' | 'failed';
-      opId?: string | null;
-      presignUrl?: string;
-      directUrl?: string;
-    } | null;
-    return {
-      kind: 'pending',
-      status: data?.status ?? 'queued',
-      opId: data?.opId || null,
-      presignUrl: data?.presignUrl || documentPreviewPresignUrl(id),
-      directUrl: data?.directUrl,
-    };
+  const data = (await res.json().catch(() => null)) as {
+    status?: 'ready' | 'queued' | 'processing' | 'failed';
+    opId?: string | null;
+    error?: string;
+  } | null;
+  if (res.ok && data?.status === 'ready') return { kind: 'ready' };
+  if (res.status === 202 || data?.status === 'failed') {
+    return { kind: 'pending', status: data?.status === 'ready' || !data?.status ? 'queued' : data.status, opId: data?.opId || null };
   }
-
-  if (res.ok) {
-    const data = (await res.json().catch(() => null)) as {
-      presignUrl?: string;
-      directUrl?: string;
-      previewVersion?: string;
-    } | null;
-    return {
-      kind: 'ready',
-      presignUrl: data?.presignUrl || documentPreviewPresignUrl(id),
-      directUrl: data?.directUrl,
-      previewVersion: data?.previewVersion || '',
-    };
-  }
-
-  // Handle failed preview generation (500 with status: 'failed')
-  const contentType = res.headers.get('content-type') || '';
-  if (contentType.includes('application/json')) {
-    const data = (await res.json().catch(() => null)) as {
-      status?: string;
-      lastError?: string;
-      error?: string;
-    } | null;
-    if (data?.status === 'failed') {
-      return {
-        kind: 'pending',
-        status: 'failed',
-        opId: null,
-        presignUrl: documentPreviewPresignUrl(id),
-      };
-    }
-    throw new Error(data?.error || data?.lastError || `Failed to load preview status (status ${res.status})`);
-  }
-
-  throw new Error(`Failed to load preview status (status ${res.status})`);
+  throw new Error(data?.error || `Failed to load preview status (status ${res.status})`);
 }
 
 export function subscribeDocumentPreviewEvents(

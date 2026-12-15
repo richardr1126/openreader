@@ -5,7 +5,7 @@ import {
   buildTtsPlaybackExportArtifactId,
 } from '@openreader/tts/playback-scope';
 import { DOCX_CONVERTER_VERSION, DOCUMENT_PREVIEW_RENDERER_VERSION, PDF_PARSER_VERSION, type DownloadableModel } from './contracts';
-import type { MaintenanceJobRequest, MaintenanceTask } from './contracts';
+import type { DocumentPreviewSourceType, MaintenanceJobRequest, MaintenanceTask } from './contracts';
 
 export function buildMaintenanceOperationKey(input: MaintenanceJobRequest): string {
   return ['maintenance', 'v1', input.task, input.runId].join('|');
@@ -41,7 +41,7 @@ export function documentPreviewWidth(targetWidth = 400): number {
 export function buildDocumentPreviewOperationKey(input: {
   documentId: string;
   namespace: string | null;
-  documentType: 'pdf' | 'epub';
+  documentType: DocumentPreviewSourceType;
   sourceObjectKey: string;
   sourceLastModifiedMs: number;
   previewKind: 'card';

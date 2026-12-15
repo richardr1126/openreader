@@ -1707,7 +1707,7 @@ export interface paths {
                         documentId: string;
                         namespace: string | null;
                         /** @enum {string} */
-                        documentType: "pdf" | "epub";
+                        documentType: "pdf" | "epub" | "markdown" | "text";
                         sourceObjectKey: string;
                         sourceLastModifiedMs: number;
                         /** @enum {string} */
@@ -4863,7 +4863,7 @@ export interface paths {
                         documentId: string;
                         namespace: string | null;
                         /** @enum {string} */
-                        documentType: "pdf" | "epub";
+                        documentType: "pdf" | "epub" | "markdown" | "text";
                         sourceObjectKey: string;
                         sourceLastModifiedMs: number;
                         /** @enum {string} */
@@ -4887,7 +4887,7 @@ export interface paths {
                                 documentId: string;
                                 namespace: string | null;
                                 /** @enum {string} */
-                                documentType: "pdf" | "epub";
+                                documentType: "pdf" | "epub" | "markdown" | "text";
                                 sourceObjectKey: string;
                                 sourceLastModifiedMs: number;
                                 /** @enum {string} */
@@ -6314,7 +6314,7 @@ export interface components {
             documentId: string;
             namespace: string | null;
             /** @enum {string} */
-            documentType: "pdf" | "epub";
+            documentType: "pdf" | "epub" | "markdown" | "text";
             sourceObjectKey: string;
             sourceLastModifiedMs: number;
             /** @enum {string} */
@@ -6925,7 +6925,7 @@ export interface components {
                 documentId: string;
                 namespace: string | null;
                 /** @enum {string} */
-                documentType: "pdf" | "epub";
+                documentType: "pdf" | "epub" | "markdown" | "text";
                 sourceObjectKey: string;
                 sourceLastModifiedMs: number;
                 /** @enum {string} */

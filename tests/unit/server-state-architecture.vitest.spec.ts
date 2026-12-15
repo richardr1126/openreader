@@ -309,7 +309,6 @@ describe('server-state architecture', () => {
       '/api/documents/blob/preview',
       '/api/documents/blob/preview/ensure',
       '/api/documents/blob/preview/event-ticket',
-      '/api/documents/blob/preview/presign',
       '/api/gutenberg/books',
       '/api/gutenberg/import',
       '/api/internal/compute/email-execution',

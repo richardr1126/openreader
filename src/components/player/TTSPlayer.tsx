@@ -87,7 +87,6 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
     setAudioPlayerSpeedAndRestart,
     seekPlaybackTo,
     playbackPlanReady,
-    activeReaderType,
   } = useTTS();
   // A re-plan (voice, speed, language) keeps the reader mounted; playback waits
   // until the replacement plan is adopted.
@@ -167,7 +166,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
 
   const { id: routeDocumentId } = useParams<{ id?: string | string[] }>();
   const documentId = Array.isArray(routeDocumentId) ? routeDocumentId[0] ?? null : routeDocumentId ?? null;
-  const artworkUrl = useDocumentArtworkUrl(documentId, activeReaderType, isPlaying);
+  const artworkUrl = useDocumentArtworkUrl(documentId, isPlaying);
   useMediaSession({
     title: documentTitle ?? null,
     artworkUrl,
