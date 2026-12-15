@@ -63,6 +63,10 @@ export function ReaderNavigationSidebars({
     focusFind.current = true;
     onShow('contents');
   }));
+  // A request the panel did not take (the user chose something while it slid in) ends when it closes.
+  useEffect(() => {
+    if (open !== 'contents') focusFind.current = false;
+  }, [open]);
   const takeFindFocus = () => {
     if (!focusFind.current) return null;
     focusFind.current = false;

@@ -149,7 +149,7 @@ function EpubReader({
           </div>
         ) : null}
       </ReaderHeaderActions>
-      {widthError && <p role="alert">{widthError}</p>}
+      {widthError && <p role="alert" className="mt-(--header-inset) px-4 py-2 text-sm">{widthError}</p>}
       <div className="relative flex flex-col overflow-hidden" style={{ height: containerHeight ?? 0 }}>
         {epubState.currDocData && containerHeight !== null ? (
           <div

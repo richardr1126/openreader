@@ -51,20 +51,27 @@ export function DocumentPreview({ doc }: DocumentPreviewProps) {
         setState({ identity, status: 'missing' });
       }
     };
-    void getDocumentPreviewStatus(doc.id, { signal: controller.signal })
+    // The stream gives up when the operation finishes or is replaced while it
+    // reconnects, so its end is checked once more before the cover is given up.
+    const follow = (canReconnect: boolean) => getDocumentPreviewStatus(doc.id, { signal: controller.signal })
       .then((preview) => {
         if (cancelled) return;
         if (preview.kind === 'ready') return settle('retry');
         if (preview.status === 'failed' || !preview.opId) return settle('missing');
+        closeEvents?.();
         closeEvents = subscribeDocumentPreviewEvents(doc.id, { opId: preview.opId }, {
           onSnapshot: (snapshot) => {
             if (snapshot.status === 'ready') settle('retry');
             else if (snapshot.status === 'failed') settle('missing');
           },
-          onError: () => settle('missing'),
+          onError: () => {
+            if (canReconnect) void follow(false);
+            else settle('missing');
+          },
         });
       })
       .catch(() => settle('missing'));
+    void follow(true);
     return () => {
       cancelled = true;
       closeEvents?.();
