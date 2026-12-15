@@ -358,9 +358,6 @@ caused conflicts, high CPU, misleading failures, and overheating.
   part of plan identity (`knowledge-docs/PDF_LAYOUT.md`). Text in tables and
   charts is kept (#243); PDFs added since then skip it by default, and older
   PDFs keep their earlier skip list (#247).
-- Open follow-ups for the owner: whether the full Compose files should require
-  worker/broker/playback secrets instead of shipping known defaults, and whether
-  to bump the pinned `kokoro-fastapi-cpu:v0.2.4` image in the Compose examples.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
