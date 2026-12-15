@@ -114,7 +114,9 @@ Commands:
 
 - `pnpm test` runs all Vitest projects on a migrated temporary SQLite database,
   never `docstore/` or `POSTGRES_URL`.
-- `pnpm test:e2e` runs Playwright.
+- `pnpm test:e2e` runs the whole Playwright matrix, playback journeys included.
+- `pnpm test:e2e:core` runs it without the playback journeys (the bootstrap
+  setup and the Chromium and WebKit journeys), about half the time.
 - `pnpm exec tsc --noEmit` checks the application.
 - `pnpm --dir packages/compute-worker exec tsc --noEmit` checks the worker.
 - `pnpm build` is the production build and lint/type gate.
@@ -128,7 +130,20 @@ Browser tests were rebuilt from a clean slate. For new or changed user journeys:
 3. Fix product defects in product code; do not encode a broken state into tests.
 4. Add the smallest useful Playwright assertion, preferring roles and labels.
 5. Use targeted runs only while diagnosing. Before completion, run the complete
-   Vitest suite and complete Playwright matrix.
+   Vitest suite and the Playwright suite the change calls for (below).
+
+Which Playwright suite to run before a commit:
+
+- `pnpm test:e2e` (with playback) when the change touches anything playback
+  rests on: the player, audio and TTS hooks (`src/components/player`,
+  `src/hooks/audio`), playback routes, sessions, cursor or tickets, operation
+  events/SSE, the worker's TTS and playback jobs (`packages/compute-worker/src/jobs/playback`,
+  `packages/tts`), provider or voice configuration, document plans, parsing,
+  PDF layout or DOCX conversion, the EPUB, PDF or text reader surfaces and
+  word highlighting, the authentication boundaries, or startup and runtime
+  configuration. Run it too before opening or merging a PR, and when unsure.
+- `pnpm test:e2e:core` for everything else: library, settings, styling and
+  glass, admin, docs, and features that never reach playback.
 
 Current Playwright policy:
 
@@ -144,9 +159,9 @@ Current Playwright policy:
   one playback journey runs per browser.
 - True playback cases do not run in GitHub CI because CI lacks the external TTS
   service; ordinary browser journeys still run there.
-- As of 2026-12-02 the expected clean result is 2092 Vitest tests and 131 local
-  Playwright cases (bootstrap setup plus Chromium/WebKit journeys, including the
-  playback cases). Treat the counts as a checkpoint, not a rule preventing
+- As of 2026-12-14 the expected clean result is 2205 Vitest tests and 173 local
+  Playwright cases (171 passed and 2 skipped: bootstrap setup plus Chromium/WebKit
+  journeys, including the 6 playback cases; `test:e2e:core` lists 167). Treat the counts as a checkpoint, not a rule preventing
   legitimate new coverage.
 - A flaky test is a product bug to root-cause, never to retry or loosen.
 

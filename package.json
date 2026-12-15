@@ -15,6 +15,7 @@
     "lint": "eslint src",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:core": "playwright test --project chromium --project webkit",
     "test:unit": "vitest run",
     "test:compute": "vitest run --project compute-worker",
     "compose": "docker compose -f examples/docker/compose.yml up",
