@@ -143,7 +143,9 @@ compile-time `satisfies` check.
   its own; the bars are panes too, and `glass-flush` drops the outline and
   shadow where one meets the window edge (docked, or on a phone). The controls
   inside a pane keep the clearer control glass, and a small label drawn on a
-  book cover adds `glass-clear` to take it too. A modal's backdrop only dims
+  book cover adds `glass-clear` to take it too. Glass draws no lines inside a
+  pane: `--line`, `--line-soft` and `--glass-line` are transparent there, so
+  cards, fields and dividers part by tint alone, and return when glass is off. A modal's backdrop only dims
   the page without blurring it; content inside a
   modal must not paint its own full-size fill over the glass. `AppToaster` keeps react-hot-toast's bar transparent and draws
   each toast in that pane, because the library's unlayered styles would
@@ -174,7 +176,7 @@ compile-time `satisfies` check.
   - Glass is a 0 to 100 slider (default 50). Above 0 it sets `--liquid` (0 to
     1) on `<html>`, from which `styles.css` derives the glass utilities' tint,
     blur, saturation and specular edges: higher is clearer and more liquid, and
-    panes keep at least 60% of their tint and an 8px blur, so a page never reads through. At 0 it sets `data-glass="off"`, which turns
+    panes keep at least 60% of their tint and a 3px blur, so a page never reads through. At 0 it sets `data-glass="off"`, which turns
     the utilities into solid surfaces; `.lumen` keeps glass. Local storage
     keeps the level; the earlier `off` value reads as 0.
   - Library and Settings sidebar (Floating, Docked) sets `data-sidebar="docked"`

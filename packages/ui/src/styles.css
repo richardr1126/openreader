@@ -74,7 +74,7 @@ html {
   /* A pane holds text over the page, so it keeps more tint and always blurs
      (glass-pane; glass-clear gives a pane the controls' liquid values). */
   --pane-tint: calc(100% - var(--liquid, 0.5) * 40%);
-  --pane-blur: calc(12px - 4px * var(--liquid, 0.5));
+  --pane-blur: calc(6px - 3px * var(--liquid, 0.5));
   --liquid-saturate: calc(1.3 + 0.8 * var(--liquid, 0.5));
   /* A pane's outline: soft, so the rim draws the edge rather than a line. */
   --glass-edge: color-mix(in oklab, var(--glass-line) 40%, transparent);
@@ -275,17 +275,24 @@ html {
 
 /* Inside a glass pane the solid surfaces are glass too: fields, steppers and
    cards drawn with `bg-surface-solid` or `bg-surface-sunken` take the pane's
-   tint rather than sitting on it as opaque blocks. Set on the pane's children,
-   so the pane's own solid fallbacks keep the real colours. Glass off and
-   reduced transparency keep them solid. */
+   tint rather than sitting on it as opaque blocks, and glass draws no lines:
+   cards, fields, dividers and header rules part by tint alone. Set on the
+   pane's children, so the pane's own solid fallbacks keep the real colours.
+   Glass off and reduced transparency keep them solid and outlined. */
 html:not([data-glass='off']) :where(.glass-pane) > *,
 :where(.lumen) :where(.glass-pane) > * {
   --surface-solid: color-mix(in oklab, var(--glass-hi) var(--liquid-tint), transparent);
   --surface-sunken: color-mix(in oklab, var(--glass-lo) var(--liquid-tint), transparent);
+  --line: transparent;
+  --line-soft: transparent;
+  --glass-line: transparent;
 
   @media (prefers-reduced-transparency: reduce) {
     --surface-solid: inherit;
     --surface-sunken: inherit;
+    --line: inherit;
+    --line-soft: inherit;
+    --glass-line: inherit;
   }
 }
 
