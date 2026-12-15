@@ -1,21 +1,9 @@
 import { resolve } from 'node:path';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
-import { uploadLibraryFiles } from './support/upload';
+import { addDocumentFile, openReader } from './support/documents';
 import { chooseReaderMenu } from './support/reader';
-
-async function openDocument(
-  page: Page,
-  documentLink: Locator,
-  documentName: string,
-  readyTimeout = 60_000,
-) {
-  await documentLink.click();
-  await expect(page.getByRole('heading', { name: documentName, exact: true })).toBeVisible({
-    timeout: readyTimeout,
-  });
-}
 
 async function startAndCancelPlayback(page: Page) {
   const playButton = page.getByRole('button', { name: 'Play', exact: true });
@@ -428,32 +416,24 @@ async function verifyEpubPlayback(page: Page) {
   await expect(initialViewportHeading).toBeInViewport({ timeout: 15_000 });
 }
 
-async function returnToLibrary(page: Page) {
-  await page.getByRole('link', { name: 'Back to documents', exact: true }).click();
-  await expect(page).toHaveURL(/\/app$/);
-}
-
 /** Exercises added silence through the real provider, progressive stream, seeks and word highlighting. */
 async function addSilenceBetweenSegments(page: Page) {
-  await page.goto('/app/settings?section=api');
-  await page.getByRole('button', { name: 'Advanced', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Between segments', exact: true }).click();
-  await page.getByRole('option', { name: '150 ms', exact: true }).click();
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByRole('link', { name: 'Close settings', exact: true }).click();
+  const saved = await page.request.put('/api/user/state/preferences', { data: {
+    patch: { voiceCustomization: { pieceCharacterLimit: null, piecePauseMilliseconds: null, blockPauseMilliseconds: 150 } },
+    clientUpdatedAtMs: Date.now(),
+  } });
+  expect(saved.ok()).toBe(true);
+  expect((await saved.json()).preferences.voiceCustomization.blockPauseMilliseconds).toBe(150);
 }
 
 test('anonymous user controls playback and voices in text documents', async ({ page }) => {
   test.setTimeout(180_000);
   await enterAnonymousLibrary(page);
   await addSilenceBetweenSegments(page);
-  await uploadLibraryFiles(page, [resolve('tests/files/multilingual-sample.txt'), resolve('tests/files/sample.md')]);
+  const text = await addDocumentFile(page, resolve('tests/files/multilingual-sample.txt'));
+  const markdown = await addDocumentFile(page, resolve('tests/files/sample.md'));
 
-  await openDocument(
-    page,
-    page.getByRole('link', { name: 'multilingual-sample.txt', exact: true }),
-    'multilingual-sample.txt',
-  );
+  await openReader(page, text);
   await verifyWordOnlyPlayback(page, 'html');
   await startAndCancelPlayback(page);
 
@@ -564,13 +544,7 @@ test('anonymous user controls playback and voices in text documents', async ({ p
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({
     timeout: 30_000,
   });
-  await returnToLibrary(page);
-
-  await openDocument(
-    page,
-    page.getByRole('link', { name: 'sample.md', exact: true }),
-    'sample.md',
-  );
+  await openReader(page, markdown);
   // The voice picked in the reader belongs to that book; others keep the default.
   await expect(page.getByRole('button', { name: initialVoiceLabel!, exact: true })).toBeVisible();
   await startAndCancelPlayback(page);
@@ -580,13 +554,7 @@ test('anonymous user controls EPUB playback', async ({ page }) => {
   test.setTimeout(240_000);
   await enterAnonymousLibrary(page);
   await addSilenceBetweenSegments(page);
-  await uploadLibraryFiles(page, resolve('tests/files/sample.epub'));
-
-  await openDocument(
-    page,
-    page.getByRole('link', { name: 'sample.epub', exact: true }),
-    'sample.epub',
-  );
+  await openReader(page, await addDocumentFile(page, resolve('tests/files/sample.epub')));
   const bookTitle = page.frameLocator('iframe').getByRole('heading', {
     name: 'The Wonderful Wizard of Oz',
     exact: true,
@@ -595,63 +563,26 @@ test('anonymous user controls EPUB playback', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 
   await verifyEpubPlayback(page);
-
-  await page.setViewportSize({ width: 600, height: 800 });
-
-  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await expect(bookTitle).toBeVisible();
-
-  // The document actions and reading tools share one menu.
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Reader settings', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Zoom controls', { exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  await page.setViewportSize({ width: 1280, height: 900 });
-
-  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await expect(bookTitle).toBeVisible();
 });
 
 test('anonymous user controls PDF and DOCX playback and clears its audio', async ({ page }) => {
   test.setTimeout(240_000);
   await enterAnonymousLibrary(page);
   await addSilenceBetweenSegments(page);
-  await uploadLibraryFiles(page, resolve('tests/files/sample.pdf'));
-  const sourcePdfHref = await page.getByRole('link', { name: 'sample.pdf', exact: true }).getAttribute('href');
-  expect(sourcePdfHref).toBeTruthy();
+  const pdf = await addDocumentFile(page, resolve('tests/files/sample.pdf'));
+  const convertedDocx = await addDocumentFile(page, resolve('tests/files/sample.docx'));
+  expect(convertedDocx.id).not.toBe(pdf.id);
 
-  await page
-    .getByRole('complementary')
-    .getByRole('button', { name: 'Add Documents', exact: true })
-    .click();
-  const uploadDialog = page.getByRole('dialog', { name: 'Add Documents', exact: true });
-  await expect(uploadDialog.getByRole('heading', { name: 'Add Documents', exact: true })).toBeVisible();
-  const docxChooserPromise = page.waitForEvent('filechooser');
-  await uploadDialog
-    .getByText('Drop your file(s) here, or click to select', { exact: true })
-    .click();
-  const docxChooser = await docxChooserPromise;
-  await docxChooser.setFiles(resolve('tests/files/sample.docx'));
-
-  const pdfLinks = page.getByRole('link', { name: 'sample.pdf', exact: true });
-  await expect(pdfLinks).toHaveCount(2, { timeout: 60_000 });
-
-  await openDocument(page, pdfLinks.and(page.locator(`[href="${sourcePdfHref}"]`)), 'sample.pdf');
+  await openReader(page, pdf);
   await verifyWordOnlyPlayback(page, 'pdf');
   await verifyStaleReaderRecovery(page);
   await startAndCancelPlayback(page);
-  await returnToLibrary(page);
 
-  await openDocument(page, pdfLinks.and(page.locator(`:not([href="${sourcePdfHref}"])`)), 'sample.pdf', 60_000);
+  await openReader(page, convertedDocx);
   await startAndCancelPlayback(page);
-  await returnToLibrary(page);
 
   const usageResponse = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/tts/storage');
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Storage', exact: true }).first().click();
+  await page.goto('/app/settings?section=storage');
   const usage = await (await usageResponse).json();
   expect(usage.audioBytes).toBeGreaterThan(0);
   expect(usage.totalBytes).toBe(usage.documentBytes + usage.audioBytes);

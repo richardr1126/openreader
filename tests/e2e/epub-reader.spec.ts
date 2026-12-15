@@ -84,6 +84,11 @@ test('anonymous user opens an EPUB and reads its visible book content', async ({
   await page.waitForFunction(() => window.innerWidth === 600);
   await setSlowFrames(false);
   await expect(titlePage).toBeVisible();
+  // At this width the document actions and reading tools share one menu.
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reader settings', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Zoom controls', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(titlePage).toBeVisible();
   await expect(playbackPosition).toHaveValue(originalPosition);

@@ -142,8 +142,19 @@ Which Playwright suite to run before a commit:
   PDF layout or DOCX conversion, the EPUB, PDF or text reader surfaces and
   word highlighting, the authentication boundaries, or startup and runtime
   configuration. Run it too before opening or merging a PR, and when unsure.
-- `pnpm test:e2e:core` for everything else: library, settings, styling and
-  glass, admin, docs, and features that never reach playback.
+- The playback journeys (`tests/e2e/playback-controls.spec.ts`) add their
+  documents and settings through the API and open readers by address, so
+  they click only what playback owns: the player, the reader header and its
+  menu, the document settings dialog, voice and speed panels, the storage
+  page's Delete all audio, and confirm dialogs, plus the helpers in
+  `tests/e2e/support`. A change to any of these, or to a role, label or text
+  the spec or those helpers look up (search them for the old name), needs
+  `pnpm test:e2e` too, and the journeys are updated in the same change. Keep
+  their setup on the API: library and upload UI belong to core journeys.
+- `pnpm test:e2e:core` for everything else: library looks, styling and glass,
+  admin, docs, and features that neither reach playback nor change what the
+  playback journeys click through. A skipped journey is not a passed one:
+  when a later full run fails, fix it on the branch that broke it.
 
 Current Playwright policy:
 
