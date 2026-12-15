@@ -12,6 +12,8 @@ export type RenderedDocumentPreview = {
 };
 
 const PREVIEW_JPEG_QUALITY = 82;
+/** A cover is at most twice as tall as it is wide. */
+const MAX_COVER_ASPECT = 2;
 
 function asArray<T>(value: T | T[] | undefined): T[] {
   if (!value) return [];
@@ -68,14 +70,16 @@ export async function renderImageBytesToJpeg(imageBytes: Buffer, targetWidth: nu
 
   const width = documentPreviewWidth(targetWidth);
   const scale = width / sourceWidth;
-  const height = Math.max(1, Math.round(sourceHeight * scale));
+  const scaledHeight = Math.max(1, Math.round(sourceHeight * scale));
+  // A very tall image keeps its top, so a sliver of an image cannot ask for a huge canvas.
+  const height = Math.min(scaledHeight, width * MAX_COVER_ASPECT);
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0, width, height);
+  ctx.drawImage(bitmap, 0, 0, width, scaledHeight);
   return {
     bytes: canvas.toBuffer('image/jpeg', PREVIEW_JPEG_QUALITY),
     width,

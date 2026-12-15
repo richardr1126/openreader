@@ -63,5 +63,21 @@ describe('Markdown cover image', () => {
     huge.writeUInt32BE(20_000, 20);
     state.fetchExternal.mockResolvedValueOnce({ body: huge });
     await expect(loadMarkdownCoverImage('https://a.test/bomb.png')).resolves.toBeNull();
+
+    // Within the side limit but far more pixels than a 400px cover needs.
+    huge.writeUInt32BE(5_000, 16);
+    huge.writeUInt32BE(4_000, 20);
+    state.fetchExternal.mockResolvedValueOnce({ body: huge });
+    await expect(loadMarkdownCoverImage('https://a.test/large.png')).resolves.toBeNull();
+  });
+
+  test('refuses an oversized embedded image before decoding it', async () => {
+    const decode = vi.spyOn(Buffer, 'from');
+    try {
+      await expect(loadMarkdownCoverImage(`data:image/png;base64,${'A'.repeat(12 * 1024 * 1024)}`)).resolves.toBeNull();
+      expect(decode.mock.calls.some((args: unknown[]) => args[1] === 'base64')).toBe(false);
+    } finally {
+      decode.mockRestore();
+    }
   });
 });

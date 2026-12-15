@@ -20,6 +20,9 @@ const USER_AGENT =
  */
 const ssrfPolicy = new AntiSSRFPolicy(PolicyConfigOptions.ExternalOnlyLatest);
 ssrfPolicy.allowPlainTextHttp = true;
+// The deprecated IPv4-compatible range (::a.b.c.d) is missing from the library's
+// deny list; nothing public lives there, and it can stand in for a private IPv4.
+ssrfPolicy.addDeniedAddresses(['::/96']);
 const httpAgent = ssrfPolicy.getHttpAgent();
 const httpsAgent = ssrfPolicy.getHttpsAgent();
 

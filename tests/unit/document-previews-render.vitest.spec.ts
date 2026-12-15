@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import path from 'path';
 import { readFile } from 'fs/promises';
+import { createCanvas } from '@napi-rs/canvas';
 import {
   renderEpubCoverToJpeg,
+  renderImageBytesToJpeg,
   renderPdfFirstPageToJpeg,
 } from '../../packages/compute-worker/src/jobs/document-preview-render';
 import { markdownBlocks, renderTextPageToJpeg } from '../../packages/compute-worker/src/jobs/document-preview-text';
@@ -48,6 +50,35 @@ describe('document-previews-render', () => {
       { kind: 'code', text: 'const x = 1;' },
       { kind: 'heading', level: 2, text: 'Setext' },
     ]);
+  });
+
+  test('keeps Markdown that only looks like markup', () => {
+    expect(markdownBlocks(['# C#', '# Title #', 'Use `<T>` and `a*b*c`.'].join('\n'))).toEqual([
+      { kind: 'heading', level: 1, text: 'C#' },
+      { kind: 'heading', level: 1, text: 'Title' },
+      { kind: 'para', text: 'Use <T> and a*b*c.' },
+    ]);
+    // A fence closes only on the same marker, at least as long.
+    expect(markdownBlocks(['````', '```', '# literal', '````', 'After'].join('\n'))).toEqual([
+      { kind: 'code', text: '```' },
+      { kind: 'code', text: '# literal' },
+      { kind: 'para', text: 'After' },
+    ]);
+  });
+
+  test('wraps a page of one endless word without measuring all of it', () => {
+    const started = Date.now();
+    const rendered = renderTextPageToJpeg(Buffer.from('W'.repeat(65_536)), 'text', 240);
+    expect(rendered.height).toBe(320);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  test('keeps the top of a very tall image within a cover\'s height', async () => {
+    const canvas = createCanvas(4, 4_000);
+    canvas.getContext('2d').fillRect(0, 0, 4, 4_000);
+    const rendered = await renderImageBytesToJpeg(canvas.toBuffer('image/png'), 240);
+    expect(rendered.width).toBe(240);
+    expect(rendered.height).toBe(480);
   });
 
   test('renders a text document as a 3:4 page cover', () => {

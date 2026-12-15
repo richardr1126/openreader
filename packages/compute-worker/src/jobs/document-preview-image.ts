@@ -10,7 +10,8 @@ import { fetchExternal } from '@openreader/runtime-config/external-fetch';
 const SEARCH_CHARS = 32 * 1024;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_SIDE = 16_384;
-const MAX_PIXELS = 40_000_000;
+/** A 400px cover needs far less; this keeps one decode near 64 MB of pixels. */
+const MAX_PIXELS = 16_000_000;
 
 type ImageFormat = 'jpeg' | 'png' | 'gif' | 'webp';
 
@@ -24,8 +25,8 @@ export function firstMarkdownImageSource(text: string): string | null {
   // Each pattern finds the image within the opening, then reads its address
   // from the whole text at that spot, so a long embedded image stays whole.
   const patterns = [
-    /!\[[^\]]*\]\(\s*<?([^\s)>]+)/g,
-    /<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi,
+    /!\[[^\]]{0,1000}\]\(\s*<?([^\s)>]+)/g,
+    /<img\b[^>]{0,2000}?\bsrc\s*=\s*["']([^"']+)["']/gi,
   ];
   const candidates: Array<{ index: number; src: string }> = [];
   for (const pattern of patterns) {
@@ -35,7 +36,7 @@ export function firstMarkdownImageSource(text: string): string | null {
     whole.lastIndex = found.index;
     candidates.push({ index: found.index, src: whole.exec(text)?.[1] ?? found[1] });
   }
-  const reference = /!\[([^\]]*)\]\[([^\]]*)\]/.exec(opening);
+  const reference = /!\[([^\]]{0,1000})\]\[([^\]]{0,1000})\]/.exec(opening);
   if (reference) {
     const label = (reference[2] || reference[1]).trim().toLowerCase();
     const definition = new RegExp(`^ {0,3}\\[${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]:[ \t]*<?(\\S+?)>?(?:\\s|$)`, 'im').exec(text);
@@ -90,7 +91,9 @@ function acceptable(bytes: Buffer): Buffer | null {
 export async function loadMarkdownCoverImage(src: string): Promise<Buffer | null> {
   const embedded = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,([a-z0-9+/=\s]+)$/i.exec(src);
   if (embedded) {
-    const bytes = Buffer.from(embedded[1].replace(/\s+/g, ''), 'base64');
+    const base64 = embedded[1].replace(/\s+/g, '');
+    if (Math.floor(base64.length * 3 / 4) > MAX_IMAGE_BYTES + 2) return null;
+    const bytes = Buffer.from(base64, 'base64');
     return bytes.length <= MAX_IMAGE_BYTES ? acceptable(bytes) : null;
   }
   if (!/^https?:\/\//i.test(src)) return null;

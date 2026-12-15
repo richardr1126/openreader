@@ -27,7 +27,11 @@ function ensureFont(): void {
 }
 
 function inlineText(line: string): string {
+  // Code spans stay literal: each is set aside while the other markup is removed.
+  const spans: string[] = [];
   return line
+    .replace(/[\uE000\uE001]/g, '')
+    .replace(/`([^`]*)`/g, (_, code: string) => `\uE000${spans.push(code) - 1}\uE001`)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
@@ -36,9 +40,9 @@ function inlineText(line: string): string {
     .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
     .replace(/(^|[^\w*])\*(?!\s)([^*]+?)\*(?!\w)/g, '$1$2')
     .replace(/(^|[^\w])_(?!\s)([^_]+?)_(?!\w)/g, '$1$2')
-    .replace(/`([^`]*)`/g, '$1')
     .replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, '$1')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/\uE000(\d+)\uE001/g, (_, index: string) => spans[Number(index)] ?? '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -55,8 +59,11 @@ export function markdownBlocks(source: string): Block[] {
   };
   for (const raw of lines) {
     const line = raw.trimEnd();
-    const fenceMatch = /^\s*(```|~~~)/.exec(line);
-    if (fenceMatch) {
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    // A fence closes only on the same marker, at least as long, with nothing after it.
+    if (fenceMatch && (fence
+      ? fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length && !fenceMatch[2].trim()
+      : !(fenceMatch[1][0] === '`' && fenceMatch[2].includes('`')))) {
       flush();
       fence = fence ? null : fenceMatch[1];
       continue;
@@ -80,10 +87,10 @@ export function markdownBlocks(source: string): Block[] {
       continue;
     }
     if (/^([-*_])(\s*\1){2,}$/.test(trimmed) || /^\|?[\s:-]+(\|[\s:-]+)+\|?$/.test(trimmed)) { flush(); continue; }
-    const heading = /^(#{1,6})\s+(.*?)\s*#*$/.exec(trimmed);
+    const heading = /^(#{1,6})(?:\s+(.*?))?(?:\s+#+)?$/.exec(trimmed);
     if (heading) {
       flush();
-      const text = inlineText(heading[2]);
+      const text = inlineText(heading[2] ?? '');
       if (text) blocks.push({ kind: 'heading', level: heading[1].length, text });
       continue;
     }
@@ -113,23 +120,38 @@ function textBlocks(source: string): Block[] {
     .map((text) => ({ kind: 'para' as const, text }));
 }
 
-/** Splits text into lines no wider than maxWidth, breaking a word only when it alone is too wide. */
-function wrap(ctx: SKRSContext2D, text: string, maxWidth: number): string[] {
+/** The longest start of text no wider than maxWidth, at least one character. */
+function fittingPrefix(ctx: SKRSContext2D, text: string, maxWidth: number): number {
+  let low = 1;
+  let high = text.length - 1;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (ctx.measureText(text.slice(0, mid)).width <= maxWidth) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
+/**
+ * Splits text into at most maxLines lines no wider than maxWidth, breaking a
+ * word only when it alone is too wide. It stops once the page is full.
+ */
+function wrap(ctx: SKRSContext2D, text: string, maxWidth: number, maxLines: number): string[] {
   const lines: string[] = [];
   let current = '';
   for (const word of text.split(' ')) {
+    if (lines.length >= maxLines) return lines;
     const candidate = current ? `${current} ${word}` : word;
     if (ctx.measureText(candidate).width <= maxWidth) { current = candidate; continue; }
     if (current) lines.push(current);
     current = word;
-    while (ctx.measureText(current).width > maxWidth && current.length > 1) {
-      let cut = current.length - 1;
-      while (cut > 1 && ctx.measureText(current.slice(0, cut)).width > maxWidth) cut -= 1;
+    while (lines.length < maxLines && current.length > 1 && ctx.measureText(current).width > maxWidth) {
+      const cut = fittingPrefix(ctx, current, maxWidth);
       lines.push(current.slice(0, cut));
       current = current.slice(cut);
     }
   }
-  if (current) lines.push(current);
+  if (current && lines.length < maxLines) lines.push(current);
   return lines;
 }
 
@@ -162,7 +184,8 @@ export function renderTextPageToJpeg(sourceBytes: Buffer, format: 'markdown' | '
     ctx.fillStyle = block.kind === 'quote' || block.kind === 'code' ? MUTED : INK;
     const indent = block.kind === 'item' || block.kind === 'quote' ? 18 * unit : 0;
     const lineHeight = size * (heading ? 1.25 : 1.45);
-    const lines = block.kind === 'code' ? [block.text] : wrap(ctx, block.text, right - margin - indent);
+    const roomLines = Math.max(1, Math.ceil((height - y) / lineHeight) + 1);
+    const lines = block.kind === 'code' ? [block.text] : wrap(ctx, block.text, right - margin - indent, roomLines);
     lines.forEach((line, index) => {
       y += lineHeight;
       if (y - size > height) return;
