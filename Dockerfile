@@ -31,6 +31,7 @@ COPY packages/compute-worker/package.json ./packages/compute-worker/package.json
 COPY packages/database/package.json ./packages/database/package.json
 COPY packages/runtime-config/package.json ./packages/runtime-config/package.json
 COPY packages/tts/package.json ./packages/tts/package.json
+COPY packages/ui/package.json ./packages/ui/package.json
 
 # Reuse the verified LGPL binary during dependency installation too. The
 # development-only ffmpeg-static installer accepts FFMPEG_BIN and otherwise

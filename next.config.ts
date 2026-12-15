@@ -76,9 +76,6 @@ const nextConfig: NextConfig = {
       // so trace them explicitly for Vercel/standalone serverless bundles.
       ...pdfjsTraceFiles,
     ],
-    '/api/documents/blob/preview/presign': [
-      ...pdfjsTraceFiles,
-    ],
   },
   outputFileTracingExcludes: {
     '/*': [
