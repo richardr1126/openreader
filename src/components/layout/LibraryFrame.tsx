@@ -73,7 +73,7 @@ function LibrarySidebarDrawer({
 }) {
   return (
     <div className="md:hidden">
-      <DrawerFrame open={open} onClose={onClose ?? (() => undefined)} side="left" className="w-[80vw] max-w-[280px]">
+      <DrawerFrame open={open} onClose={onClose ?? (() => undefined)} side="left" label="Library" className="w-[80vw] max-w-[280px]">
         {children}
       </DrawerFrame>
     </div>

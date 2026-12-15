@@ -132,6 +132,9 @@ export function Tooltip({
     if (pinnedRef.current) return;
     const to = event.relatedTarget as Node | null;
     if (to && wrapperRef.current?.contains(to)) return;
+    // A tooltip keyboard focus opened stays until focus leaves.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && wrapperRef.current?.contains(focused) && focused.matches(':focus-visible')) return;
     hide();
   };
 

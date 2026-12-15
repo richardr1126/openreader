@@ -1,5 +1,8 @@
+'use client';
+
 import { forwardRef, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from './cn';
+import { useFieldControl } from './field';
 import { variants } from './variants';
 import { motionColors } from './tokens';
 
@@ -24,7 +27,8 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   controlSize = 'md',
   ...props
 }, ref) {
-  return <input ref={ref} className={inputStyles({ size: controlSize, className })} {...props} />;
+  const field = useFieldControl(props.id, props['aria-describedby']);
+  return <input ref={ref} className={inputStyles({ size: controlSize, className })} {...props} {...field} />;
 });
 
 export function Textarea({
@@ -32,5 +36,6 @@ export function Textarea({
   controlSize = 'md',
   ...props
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & { controlSize?: InputControlSize }) {
-  return <textarea className={inputStyles({ size: controlSize, className })} {...props} />;
+  const field = useFieldControl(props.id, props['aria-describedby']);
+  return <textarea className={inputStyles({ size: controlSize, className })} {...props} {...field} />;
 }

@@ -89,6 +89,7 @@ function NativeModal({
   onClose,
   onKeyDown,
   labelledBy,
+  label,
   overlayClassName,
   children,
 }: {
@@ -96,6 +97,8 @@ function NativeModal({
   onClose: () => void;
   onKeyDown?: KeyboardEventHandler<HTMLElement>;
   labelledBy?: string;
+  /** A name for a dialog with no title to point at. */
+  label?: string;
   overlayClassName: string;
   children: ReactNode;
 }) {
@@ -162,6 +165,7 @@ function NativeModal({
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
+      aria-label={labelledBy ? undefined : label}
       className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-transparent"
       onCancel={(event) => {
         event.preventDefault();
@@ -257,18 +261,22 @@ export function DrawerFrame({
   onClose,
   children,
   side = 'left',
+  label,
   className,
 }: {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
   side?: 'left' | 'right';
+  /** The drawer's accessible name. */
+  label: string;
   className?: string;
 }) {
   return (
     <NativeModal
       open={open}
       onClose={onClose}
+      label={label}
       overlayClassName={cn('fixed inset-y-0 flex max-w-full', side === 'left' ? 'left-0' : 'right-0')}
     >
       <div

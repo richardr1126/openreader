@@ -1,11 +1,31 @@
 'use client';
 
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useContext, useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { InfoCircleIcon, RefreshIcon } from './icons';
 import { cn } from './cn';
 import { RangeInput } from './range';
 import { Switch } from './switch';
 import { Tooltip } from './tooltip';
+
+type FieldIds = { controlId: string; hintId?: string };
+
+/** The ids a field's label and hint use, so its Input or Textarea can be named and described by them. */
+const FieldContext = createContext<FieldIds | null>(null);
+
+/** Joins description ids, leaving out empty ones. */
+export function describedBy(...ids: Array<string | undefined>): string | undefined {
+  const joined = ids.filter(Boolean).join(' ');
+  return joined || undefined;
+}
+
+/** A control's id and description inside a Field: its own id wins, and its descriptions are kept. */
+export function useFieldControl(id: string | undefined, ariaDescribedBy: string | undefined) {
+  const field = useContext(FieldContext);
+  return {
+    id: id ?? field?.controlId,
+    'aria-describedby': describedBy(ariaDescribedBy, field?.hintId),
+  };
+}
 
 export function Field({
   label,
@@ -21,18 +41,22 @@ export function Field({
   className?: string;
   children: ReactNode;
 }) {
-  const labelElement = label ? <label className="block text-[11px] font-semibold uppercase tracking-wide text-faint">{label}</label> : null;
+  const controlId = useId();
+  const hintId = useId();
+  const labelElement = label ? <label htmlFor={controlId} className="block text-[11px] font-semibold uppercase tracking-wide text-faint">{label}</label> : null;
   return (
-    <div className={cn('space-y-1', className)}>
-      {action ? (
-        <div className="flex items-center justify-between gap-3">
-          {labelElement}
-          <span className="text-xs">{action}</span>
-        </div>
-      ) : labelElement}
-      {children}
-      {hint ? <p className="text-[11px] text-faint">{hint}</p> : null}
-    </div>
+    <FieldContext.Provider value={{ controlId, hintId: hint ? hintId : undefined }}>
+      <div className={cn('space-y-1', className)}>
+        {action ? (
+          <div className="flex items-center justify-between gap-3">
+            {labelElement}
+            <span className="text-xs">{action}</span>
+          </div>
+        ) : labelElement}
+        {children}
+        {hint ? <p id={hintId} className="text-[11px] text-faint">{hint}</p> : null}
+      </div>
+    </FieldContext.Provider>
   );
 }
 
@@ -237,6 +261,7 @@ export function RangeField({
   ...inputProps
 }: RangeFieldProps) {
   const generatedId = useId();
+  const descriptionId = useId();
   const inputId = id ?? generatedId;
   return (
     <div className="space-y-1.5">
@@ -257,8 +282,9 @@ export function RangeField({
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
         {...inputProps}
+        aria-describedby={describedBy(inputProps['aria-describedby'], description ? descriptionId : undefined)}
       />
-      {description ? <p className="text-xs text-faint">{description}</p> : null}
+      {description ? <p id={descriptionId} className="text-xs text-faint">{description}</p> : null}
     </div>
   );
 }
