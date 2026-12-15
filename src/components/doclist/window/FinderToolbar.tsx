@@ -272,7 +272,7 @@ export function FinderToolbar({
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder="Search"
           aria-label="Search documents"
-          className="hidden w-[160px] md:w-[200px] sm:flex"
+          className="hidden h-7 w-[160px] md:w-[200px] sm:flex"
           icon={<SearchIcon className="w-3.5 h-3.5" />}
         />
 

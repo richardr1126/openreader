@@ -4,7 +4,7 @@ import { variants } from './variants';
 import { motionPress } from './tokens';
 
 export const toolbarButtonStyles = variants({
-  base: cn('inline-flex items-center rounded-md border px-2 py-1 text-xs disabled:pointer-events-none disabled:opacity-50', motionPress),
+  base: cn('inline-flex h-7 items-center rounded-md border px-2 text-xs disabled:pointer-events-none disabled:opacity-50', motionPress),
   variants: {
     active: {
       true: 'border-transparent accent-fill text-accent',

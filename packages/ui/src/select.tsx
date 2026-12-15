@@ -11,7 +11,7 @@ const triggerTones = {
   default:
     'relative flex w-full items-center rounded-md border border-line bg-surface-sunken py-1.5 pl-2.5 pr-9 text-left text-sm text-foreground hover:border-accent-line hover:bg-accent-wash data-[popup-open]:border-accent-line',
   toolbar:
-    'inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent data-[popup-open]:border-accent-line data-[popup-open]:text-accent',
+    'inline-flex h-7 items-center gap-1 rounded-md glass-fill px-2 text-xs text-foreground hover:accent-fill hover:text-accent data-[popup-open]:accent-fill data-[popup-open]:text-accent',
 } as const;
 
 const itemTones = {
