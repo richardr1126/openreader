@@ -10,7 +10,11 @@ import type { PointerEvent } from 'react';
 
 // The cover's box at rest, measured when the pointer enters: once it leans,
 // its box would follow the tilt and feed back into it.
-const rests = new WeakMap<HTMLElement, { rect: DOMRect; frame: number }>();
+const rests = new WeakMap<HTMLElement, { rect: DOMRect; frame: number; settle: number }>();
+
+// How long the rise and first lean glide in (the `cover-tilt` transition)
+// before the cover follows the mouse closely.
+const SETTLE_MS = 480;
 
 function reducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -18,7 +22,9 @@ function reducedMotion(): boolean {
 
 function onPointerEnter(event: PointerEvent<HTMLElement>) {
   if (event.pointerType !== 'mouse' || reducedMotion()) return;
-  rests.set(event.currentTarget, { rect: event.currentTarget.getBoundingClientRect(), frame: 0 });
+  const element = event.currentTarget;
+  const settle = window.setTimeout(() => { element.dataset.following = ''; }, SETTLE_MS);
+  rests.set(element, { rect: element.getBoundingClientRect(), frame: 0, settle });
 }
 
 function onPointerMove(event: PointerEvent<HTMLElement>) {
@@ -40,10 +46,12 @@ function onPointerLeave(event: PointerEvent<HTMLElement>) {
   const rest = rests.get(element);
   if (!rest) return;
   cancelAnimationFrame(rest.frame);
+  window.clearTimeout(rest.settle);
   rests.delete(element);
   element.style.removeProperty('--pointer-x');
   element.style.removeProperty('--pointer-y');
   delete element.dataset.tilting;
+  delete element.dataset.following;
 }
 
 export const coverTiltHandlers = { onPointerEnter, onPointerMove, onPointerLeave };

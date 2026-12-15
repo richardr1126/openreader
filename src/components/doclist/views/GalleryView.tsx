@@ -124,7 +124,7 @@ function GalleryThumb({
         // long-press is handed to the touch DnD backend instead of the native preview.
         'select-none [-webkit-touch-callout:none] ' +
         (over
-          ? 'cover-tilt shadow-[0_0_0_1px_var(--glass-line)] transition-[translate,transform,box-shadow,opacity] duration-base ease-standard ' +
+          ? 'cover-tilt shadow-[0_0_0_1px_var(--glass-line)] ' +
             (active
               ? '-translate-y-0.5 shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] '
               : 'hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_var(--glass-line),var(--glass-shadow)] ') +
@@ -253,7 +253,7 @@ export function GalleryView({
         {activeDoc ? (
           <div className="w-full max-w-[920px] flex flex-col md:flex-row items-center md:items-start justify-center gap-4 md:gap-6">
             <div className="flex flex-col items-center gap-3 w-[180px] sm:w-[260px] md:w-[320px] shrink-0">
-              <div className="cover-tilt relative w-full aspect-3/4 rounded-lg overflow-hidden border border-line shadow-elev-2 transition-transform duration-slow ease-standard" {...coverTiltHandlers}>
+              <div className="cover-tilt relative w-full aspect-3/4 rounded-lg overflow-hidden border border-line shadow-elev-2" {...coverTiltHandlers}>
                 <div className="cover-tilt-image h-full">
                   <DocumentPreview key={`${activeDoc.type}-${activeDoc.id}-${activeDoc.lastModified}`} doc={activeDoc} />
                 </div>

@@ -195,8 +195,10 @@ compile-time `satisfies` check.
     over it, and the gallery's large cover, lean toward the mouse with a soft
     light while the picture (`cover-tilt-image`) zooms and shifts against it
     (`cover-tilt` in `globals.css`, driven by `doclist/cover-tilt.ts`, which
-    writes only `--pointer-x`/`--pointer-y` and never renders); touch and
-    reduced motion get none.
+    writes only `--pointer-x`/`--pointer-y` and never renders). The rise and
+    first lean glide in at one slow ease-out, and the cover follows the mouse
+    closely only once settled (`data-following`). Touch and reduced motion get
+    no lean.
   Every cover is an image the worker makes once, when the document is added:
   a PDF's first page, an EPUB's cover image, a Markdown document's first image,
   or else a text document's opening drawn as a page (Markdown unless the name
