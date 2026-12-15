@@ -649,8 +649,8 @@ html:has(dialog[open]) {
   transition: translate var(--dur-slow) var(--ease), scale var(--dur-slow) var(--ease);
 
   [data-tilting] & {
-    scale: 1.08;
-    translate: calc(var(--pointer-x, 0) * -3%) calc(var(--pointer-y, 0) * -3%);
+    scale: 1.04;
+    translate: calc(var(--pointer-x, 0) * -1.5%) calc(var(--pointer-y, 0) * -1.5%);
     transition-duration: 90ms, var(--dur-slow);
     transition-timing-function: linear, var(--ease);
   }
