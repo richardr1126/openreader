@@ -147,3 +147,23 @@
 - Rebuilt Linux ARM64 LGPL FFmpeg locally with the additional assembly
   filters and PCM support; the packaged smoke passed. All 2,279 Vitest tests
   passed. No published binaries, pins, or releases changed.
+
+## Format setting and end-to-end checks
+
+- The reader's stored-format setting is now backed by the same saved request
+  when preparing and starting playback. MP3 remains default with unchanged
+  cache identity. FLAC becomes selectable only when the browser reports
+  FLAC fragment support and the actual worker FFmpeg can assemble, remux
+  and decode it. The currently shipped macOS FFmpeg correctly reports no
+  support; package recipes have changed, not the published pins.
+- Both Chromium and Playwright WebKit passed the UI format selection check:
+  one stored file, sample-identical FLAC and unchanged MP3. Both downloaded
+  and decoded a real M4B with FLAC storage, without a second narration copy.
+- Standard Chromium/WebKit matrix: 151 passed, two skipped at the
+  format-setting commit. An additional full-reader check passed after the
+  intentional-silence change: 24 kHz mono, skipped citation, then 48 kHz
+  stereo. The citation never reached the provider, and both browsers
+  resumed word highlighting and returned to Play.
+- Installed Safari cannot open an automated session with its current
+  settings. No browser settings were changed. Installed Safari full-reader
+  verification is distinct from the Playwright WebKit checks.
