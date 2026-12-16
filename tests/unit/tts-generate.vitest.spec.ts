@@ -7,6 +7,7 @@ import {
   buildTTSCacheKey,
   extractReplicateAudioUrl,
   generateTimedPlaybackFlac,
+  generateTimedStandalonePlayback,
   generateTTSBuffer,
   registerLocalTtsSynthesizer,
   resolveReplicateLanguageValue,
@@ -195,8 +196,11 @@ describe('OpenAI-compatible response negotiation', () => {
     const { audio: flac } = await generateTimedPlaybackFlac(request);
     expect(flac.toString('ascii', 0, 4)).toBe('fLaC');
     expect(readFlacSampleCount(flac)).toBe(2400);
+    const { audio: storedWav } = await generateTimedStandalonePlayback(request, 'wav');
+    expect(storedWav.equals(Buffer.from(wav))).toBe(true);
+    expect((await generateTimedStandalonePlayback(request, 'wav')).audio).toBe(storedWav);
     expect(await generateTTSBuffer(request)).toEqual(mp3);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   test('joins split OpenRouter PCM in FLAC without MP3 frame padding', async () => {

@@ -288,6 +288,83 @@ export function readFlacDurationMs(buffer: Buffer): number {
   return Math.max(1, Math.round(samples * 1000 / rate));
 }
 
+/** Sample counts for standalone speech files, before any browser resampling. */
+export type StandaloneSpeechAudio = { sampleRateHz: number; samples: number };
+
+export function readWaveSpeechAudio(buffer: Buffer): StandaloneSpeechAudio | null {
+  if (sniffAudioFormat(buffer) !== 'wav' || buffer.readUInt32LE(4) !== buffer.length - 8) return null;
+  let profile: { sampleRateHz: number; frameBytes: number } | null = null;
+  let dataBytes = 0;
+  for (let offset = 12; offset < buffer.length;) {
+    if (offset + 8 > buffer.length) return null;
+    const id = buffer.toString('ascii', offset, offset + 4);
+    const size = buffer.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    offset = start + size + (size & 1);
+    if (offset > buffer.length) return null;
+    if (id === 'fmt ') {
+      if (profile || size < 16) return null;
+      let codec = buffer.readUInt16LE(start);
+      const channels = buffer.readUInt16LE(start + 2);
+      const sampleRateHz = buffer.readUInt32LE(start + 4);
+      const bytesPerSecond = buffer.readUInt32LE(start + 8);
+      const frameBytes = buffer.readUInt16LE(start + 12);
+      const bits = buffer.readUInt16LE(start + 14);
+      if (codec === 0xfffe && size >= 40 && buffer.readUInt16LE(start + 16) >= 22
+        && buffer.subarray(start + 26, start + 40).toString('hex') === '000000001000800000aa00389b71') {
+        codec = buffer.readUInt16LE(start + 24);
+      }
+      if ((codec !== 1 || ![8, 16, 24, 32].includes(bits)) && (codec !== 3 || bits !== 32)) return null;
+      if (channels < 1 || channels > 2 || sampleRateHz < 8000 || sampleRateHz > 96000
+        || frameBytes !== channels * bits / 8 || bytesPerSecond !== sampleRateHz * frameBytes) return null;
+      profile = { frameBytes, sampleRateHz };
+    } else if (id === 'data') {
+      if (!profile || dataBytes || !size) return null;
+      dataBytes = size;
+    }
+  }
+  if (!profile || !dataBytes || dataBytes % profile.frameBytes) return null;
+  return { sampleRateHz: profile.sampleRateHz, samples: dataBytes / profile.frameBytes };
+}
+
+/** Ogg Opus granules are measured at 48 kHz, including the initial pre-skip.
+ * Accept one complete logical stream, not a chained Ogg or a Vorbis file. */
+export function readOggOpusSpeechAudio(buffer: Buffer): StandaloneSpeechAudio | null {
+  let serial = 0;
+  let sequence = 0;
+  let preSkip = 0;
+  for (let offset = 0; offset < buffer.length;) {
+    if (offset + 27 > buffer.length || buffer.toString('ascii', offset, offset + 4) !== 'OggS'
+      || buffer[offset + 4] !== 0) return null;
+    const flags = buffer[offset + 5];
+    const pageSerial = buffer.readUInt32LE(offset + 14);
+    const pageSequence = buffer.readUInt32LE(offset + 18);
+    const laces = buffer[offset + 26];
+    const payload = offset + 27 + laces;
+    if (!laces || payload > buffer.length || pageSequence !== sequence || (flags & ~7)) return null;
+    let end = payload;
+    for (let i = offset + 27; i < payload; i += 1) end += buffer[i];
+    if (end > buffer.length) return null;
+    if (!sequence) {
+      if (flags !== 2 || laces !== 1 || end - payload < 19 || end - payload >= 255
+        || buffer.toString('ascii', payload, payload + 8) !== 'OpusHead' || buffer[payload + 8] !== 1) return null;
+      const channels = buffer[payload + 9];
+      if (channels < 1 || channels > 2 || buffer[payload + 18] !== 0) return null;
+      serial = pageSerial;
+      preSkip = buffer.readUInt16LE(payload + 10);
+    } else if (pageSerial !== serial || flags & 2) return null;
+    sequence += 1;
+    if (flags & 4) {
+      if (end !== buffer.length || sequence < 3) return null;
+      const granule = buffer.readBigUInt64LE(offset + 6);
+      if (granule <= BigInt(preSkip) || granule > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+      return { sampleRateHz: 48000, samples: Number(granule) - preSkip };
+    }
+    offset = end;
+  }
+  return null;
+}
+
 /** Store speech as FLAC without an intermediate MP3 encode. Use a seekable
  * output so FLAC has a real total-sample count in STREAMINFO. */
 export async function transcodeToFlac(buffer: Buffer, signal?: AbortSignal): Promise<Buffer> {
@@ -318,9 +395,17 @@ export async function transcodeToFlac(buffer: Buffer, signal?: AbortSignal): Pro
 /** Decode each upstream piece directly, join it, and encode just the final FLAC.
  * Do not concatenate complete audio containers or make an intermediate MP3. */
 export async function assembleFlacPlaybackAudio(chunks: Buffer[], pauseMs: number, signal?: AbortSignal): Promise<Buffer> {
-  if (!chunks.length || !Number.isFinite(pauseMs) || pauseMs < 0) throw new Error('Invalid FLAC segment source');
-  if (chunks.length === 1 && pauseMs === 0) return transcodeToFlac(chunks[0], signal);
-  const dir = await mkdtemp(join(tmpdir(), 'openreader-tts-flac-join-'));
+  return assembleStandalonePlaybackAudio(chunks, pauseMs, 'flac', signal);
+}
+
+export async function assembleStandalonePlaybackAudio(
+  chunks: readonly Buffer[], pauseMs: number, format: 'flac' | 'wav' | 'opus', signal?: AbortSignal,
+): Promise<Buffer> {
+  if (!chunks.length || !Number.isFinite(pauseMs) || pauseMs < 0) throw new Error('Invalid standalone segment source');
+  if (format === 'flac' && chunks.length === 1 && pauseMs === 0) return transcodeToFlac(chunks[0], signal);
+  const readProfile = format === 'opus' ? readOggOpusSpeechAudio : format === 'wav' ? readWaveSpeechAudio : null;
+  const reuse = chunks.length === 1 && pauseMs === 0 && readProfile?.(chunks[0]);
+  const dir = await mkdtemp(join(tmpdir(), 'openreader-tts-standalone-'));
   try {
     const args = ['-nostdin', '-loglevel', 'error', '-xerror', '-y'];
     for (let i = 0; i < chunks.length; i++) {
@@ -328,14 +413,25 @@ export async function assembleFlacPlaybackAudio(chunks: Buffer[], pauseMs: numbe
       await writeFile(path, chunks[i]);
       args.push('-i', path);
     }
+    if (reuse) {
+      // Container inspection is not packet validation. Decode to validate, but
+      // return the original asset rather than encoding or writing a second copy.
+      await spawnFfmpegToBuffer([...args, '-map', '0:a:0', '-c:a', 'pcm_s16le', '-f', 's16le', 'pipe:1'], signal, true);
+      return chunks[0];
+    }
     const filter = chunks.length === 1 ? '[0:a:0]anull'
       : chunks.map((_, i) => `[${i}:a:0]`).join('') + `concat=n=${chunks.length}:v=0:a=1`;
-    const output = join(dir, 'audio.flac');
+    const encoding = format === 'opus'
+      ? ['-c:a', 'libopus', '-ar', '48000', '-b:a', '64k', '-f', 'ogg']
+      : format === 'wav' ? ['-c:a', 'pcm_s24le', '-f', 'wav'] : ['-c:a', 'flac', '-f', 'flac'];
+    const output = join(dir, 'audio');
     await spawnFfmpegToBuffer([
       ...args, '-filter_complex', `${filter}${pauseMs ? `,apad=pad_dur=${pauseMs / 1000}` : ''}[audio]`,
-      '-map', '[audio]', '-c:a', 'flac', '-f', 'flac', output,
+      '-map', '[audio]', ...encoding, output,
     ], signal);
-    return await readFile(output);
+    const asset = await readFile(output);
+    if (readProfile && !readProfile(asset)) throw new Error('Standalone narration output has no usable duration');
+    return asset;
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }

@@ -17,7 +17,7 @@ import {
   resolveReplicateVoiceInputKey,
 } from './voice-resolution';
 import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from './upstream-response';
-import { appendCbrSilence, assembleFlacPlaybackAudio, MP3_ENCODER_DELAY_SEC, normalizeToMp3 } from './audio-format';
+import { appendCbrSilence, assembleStandalonePlaybackAudio, MP3_ENCODER_DELAY_SEC, normalizeToMp3 } from './audio-format';
 import { effectiveVoiceCustomization, voiceCustomizationCacheKey, type VoiceCustomization } from './voice-customization';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'crypto';
@@ -902,7 +902,7 @@ async function runProviderRequest(
   signal: AbortSignal,
   upstreamSettings: ResolvedTtsUpstreamRuntimeSettings,
   wantOpenRouterTimings: boolean,
-  storageFormat: 'mp3' | 'flac',
+  storageFormat: 'mp3' | StandalonePlaybackFormat,
 ): Promise<TimedSpeech> {
   // Removed or stale provider IDs must never fall through to another service
   // with that provider's credential. Shared slugs are resolved before execution.
@@ -910,12 +910,12 @@ async function runProviderRequest(
     throw Object.assign(new Error('This speech provider is unavailable. Choose another provider in settings.'), { status: 422 });
   }
   const providerStartedAt = Date.now();
-  const lossless = storageFormat === 'flac';
+  const preservePieces = storageFormat !== 'mp3';
   const timed: UpstreamSpeech | null = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings)
-    : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings, lossless)
+    : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings, preservePieces)
     : null;
   const google = request.provider === 'google-ai-studio'
-    ? await runGoogleAiStudioRequest(request, signal, upstreamSettings, lossless) : undefined;
+    ? await runGoogleAiStudioRequest(request, signal, upstreamSettings, preservePieces) : undefined;
   let withoutResponseFormatKey: string | undefined;
   const raw = timed ? timed.audio
     : request.provider === 'kokoro-local'
@@ -930,9 +930,9 @@ async function runProviderRequest(
         });
   const providerMs = Date.now() - providerStartedAt;
 
-  if (storageFormat === 'flac') {
-    const audio = await assembleFlacPlaybackAudio(timed?.pieces ?? google ?? [raw],
-      request.voiceCustomization?.blockPauseMilliseconds ?? 0, signal);
+  if (storageFormat !== 'mp3') {
+    const audio = await assembleStandalonePlaybackAudio(timed?.pieces ?? google ?? [raw],
+      request.voiceCustomization?.blockPauseMilliseconds ?? 0, storageFormat, signal);
     if (withoutResponseFormatKey !== undefined) {
       openAiCompatibleResponseFormatUnsupported.set(withoutResponseFormatKey, true);
     }
@@ -1070,13 +1070,24 @@ export async function generateTimedTTS(
   return generateSpeech(request, signal, runtimeSettings, true);
 }
 
+type StandalonePlaybackFormat = 'flac' | 'wav' | 'opus';
+
 /** Playback storage only; the public speech API keeps its existing format. */
+export async function generateTimedStandalonePlayback(
+  request: ServerTTSRequest,
+  format: StandalonePlaybackFormat,
+  signal?: AbortSignal,
+  runtimeSettings?: TtsUpstreamRuntimeSettings,
+): Promise<TimedSpeech> {
+  return generateSpeech(request, signal, runtimeSettings, true, format);
+}
+
 export async function generateTimedPlaybackFlac(
   request: ServerTTSRequest,
   signal?: AbortSignal,
   runtimeSettings?: TtsUpstreamRuntimeSettings,
 ): Promise<TimedSpeech> {
-  return generateSpeech(request, signal, runtimeSettings, true, 'flac');
+  return generateTimedStandalonePlayback(request, 'flac', signal, runtimeSettings);
 }
 
 async function generateSpeech(
@@ -1084,7 +1095,7 @@ async function generateSpeech(
   signal: AbortSignal | undefined,
   runtimeSettings: TtsUpstreamRuntimeSettings | undefined,
   requestTimings: boolean,
-  storageFormat: 'mp3' | 'flac' = 'mp3',
+  storageFormat: 'mp3' | StandalonePlaybackFormat = 'mp3',
 ): Promise<TimedSpeech> {
   signal?.throwIfAborted();
   const upstreamSettings = resolveTtsUpstreamSettings(runtimeSettings);
@@ -1108,7 +1119,7 @@ async function generateSpeech(
     && openRouterSupportsWordTimings(resolved.model) && splitOpenRouterInput(resolved.text).length === 1;
   // An audio-only preview may not satisfy a timed request. Only the process
   // cache distinguishes these modes; saved document audio keys are untouched.
-  const cacheKey = storageFormat === 'flac' ? `flac:${audioKey}`
+  const cacheKey = storageFormat !== 'mp3' ? `${storageFormat}:${audioKey}`
     : wantOpenRouterTimings ? `timed:${audioKey}` : audioKey;
 
   const cached = ttsAudioCache.get(cacheKey);
