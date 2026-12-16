@@ -1,4 +1,5 @@
 import { AUDIOBOOK_PCM, decodeAudiobookPcm, getCbrSilenceSecond, MP3_FRAME_DURATION_MS, parseMp3FrameLengths } from '@openreader/tts/audio-format';
+import { isTtsStandaloneAudioFormat, type TtsStandaloneAudioFormat } from '@openreader/tts/types';
 import { createDocumentAudioReporter } from '../../storage/audio-usage';
 import { mkdtemp, open, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -30,7 +31,7 @@ const SIDECAR_READ_BATCH = 32;
 const AUDIO_PREFETCH_BATCH = 4;
 
 export type TtsPlaybackExportSegmentSource =
-  | { kind: 'audio'; audioKey: string; durationMs: number; audioFormat?: 'flac' }
+  | { kind: 'audio'; audioKey: string; durationMs: number; audioFormat?: TtsStandaloneAudioFormat }
   | { kind: 'silence'; durationMs: number };
 
 export function resolveTtsPlaybackExportSegmentSource(
@@ -41,7 +42,7 @@ export function resolveTtsPlaybackExportSegmentSource(
     return {
       kind: 'audio',
       audioKey: sidecar.audioKey,
-      ...(sidecar.audioFormat === 'flac' ? { audioFormat: 'flac' } : {}),
+      ...(isTtsStandaloneAudioFormat(sidecar.audioFormat) ? { audioFormat: sidecar.audioFormat } : {}),
       durationMs: Math.max(1, Number(sidecar.durationMs ?? 1_000)),
     };
   }
@@ -209,7 +210,7 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
     try {
       // Preserve the existing MP3 copy path. For mixed or FLAC-only books,
       // stream decoded samples to a temporary file and encode the export once.
-      const usePcm = [...sourcesByOrdinal.values()].some((source) => source.kind === 'audio' && source.audioFormat === 'flac');
+      const usePcm = [...sourcesByOrdinal.values()].some((source) => source.kind === 'audio' && source.audioFormat !== undefined);
       const pcmFrameBytes = AUDIOBOOK_PCM.bytesPerSample * AUDIOBOOK_PCM.channels;
       const inputPath = join(workDir, usePcm ? 'input.pcm' : 'input.mp3');
       const assembledFile = await open(inputPath, 'w');

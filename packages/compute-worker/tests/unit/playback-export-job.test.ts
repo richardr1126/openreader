@@ -83,7 +83,7 @@ const request = {
   speed: 1,
 };
 
-function sidecar(ordinal: number, status: 'completed' | 'error', audioKey: string, audioFormat: 'mp3' | 'flac' = 'mp3') {
+function sidecar(ordinal: number, status: 'completed' | 'error', audioKey: string, audioFormat: 'mp3' | 'flac' | 'wav' | 'opus' = 'mp3') {
   return {
     schemaVersion: 1 as const,
     status,
@@ -245,20 +245,25 @@ describe('TTS playback export job', () => {
     }
   }, 15_000);
 
-  test.each([1, 1.5])('exports mixed FLAC and MP3 with accurate chapter markers at %sx', async (speed) => {
+  test.each([
+    ['flac', 'flac', 1], ['flac', 'flac', 1.5],
+    ['wav', 'pcm_s24le', 1], ['wav', 'pcm_s24le', 1.5],
+    ['opus', 'libopus', 1], ['opus', 'libopus', 1.5],
+  ] as const)('exports mixed %s (%s) and MP3 with accurate chapter markers at %sx', async (format, encoder, speed) => {
     const original = await vi.importActual<typeof import('@openreader/tts/audio-format')>('@openreader/tts/audio-format');
     const dir = await mkdtemp(join(tmpdir(), 'openreader-mixed-export-'));
     try {
-      const flacPath = join(dir, 'first.flac');
+      const sourceKey = `audio/0.${format}`;
+      const sourcePath = join(dir, `first.${format}`);
       const fixture = spawnSync(getFFmpegPath(), ['-v', 'error', '-f', 'lavfi', '-i',
-        'sine=frequency=660:sample_rate=24000:duration=0.25', '-c:a', 'flac', flacPath]);
+        'sine=frequency=660:sample_rate=24000:duration=0.25', '-c:a', encoder, sourcePath]);
       expect(fixture.status, fixture.stderr.toString()).toBe(0);
-      const flac = await readFile(flacPath);
+      const audio = await readFile(sourcePath);
       const storage = pdfPlanStorage();
-      storage.objects.set('audio/0.flac', flac);
+      storage.objects.set(sourceKey, audio);
       storage.objects.set('audio/2', await original.getCbrSilenceSecond());
       const result = await handler(storage, new Map([
-        [0, sidecar(0, 'completed', 'audio/0.flac', 'flac')],
+        [0, sidecar(0, 'completed', sourceKey, format)],
         [1, sidecar(1, 'error', 'audio/1')],
         [2, sidecar(2, 'completed', 'audio/2')],
       ]))({ ...request, speed, format: 'm4b' }, 0);
@@ -267,7 +272,7 @@ describe('TTS playback export job', () => {
       const metadata = spawnSync(getFFmpegPath(), ['-v', 'error', '-i', path, '-f', 'ffmetadata', 'pipe:1'], { encoding: 'utf8' });
       expect(metadata.status, metadata.stderr).toBe(0);
       const starts = [...metadata.stdout.matchAll(/^START=(\d+)$/gm)].map((match) => Number(match[1]));
-      const pcm = await decodeAudiobookPcm(flac);
+      const pcm = await decodeAudiobookPcm(audio);
       const firstMs = pcm.length * 1000 / (AUDIOBOOK_PCM.channels * AUDIOBOOK_PCM.bytesPerSample * AUDIOBOOK_PCM.sampleRate);
       expect(starts).toEqual([0, Math.floor((firstMs + 1000) / speed)]);
       expect(result.artifact).toMatchObject({ generatedSegments: 2, skippedSegments: 1 });
