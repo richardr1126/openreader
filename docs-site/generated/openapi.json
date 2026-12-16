@@ -4014,6 +4014,13 @@
                     },
                     "cursorUrl": {
                       "type": "string"
+                    },
+                    "nativeAudioFormat": {
+                      "type": "string",
+                      "enum": [
+                        "wav",
+                        "opus"
+                      ]
                     }
                   },
                   "required": [
