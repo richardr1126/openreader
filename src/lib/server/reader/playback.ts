@@ -23,6 +23,7 @@ import type { ResolvedSegmentDocumentScope } from '@/lib/server/tts/segments-aut
 import { listClonedVoices } from '@/lib/server/tts/cloned-voices';
 import { resolveSpeechPreferences } from '@/lib/server/tts/speech-preferences';
 import type { ReaderBootstrapResolution } from './bootstrap';
+import { supportsFlacStorage } from '@/lib/server/tts/storage-capabilities';
 
 /**
  * A caller's choice of an enabled provider, its model, a voice from it and the
@@ -267,6 +268,9 @@ export async function resolveReaderPlaybackPlan(
   const parsed = await resolveDefaultPlaybackRequest(documentId, scope, settings, storedPreferences, documentLanguage);
   if ('error' in parsed) return { result: { status: 'error', message: parsed.error, retryable: true } };
   const runtimeConfig = await getResolvedRuntimeConfig();
+  if (storedPreferences.audioStorageFormat === 'flac' && request.nextUrl.searchParams.get('audio') === 'flac' && await supportsFlacStorage()) {
+    parsed.settings.audioStorageFormat = 'flac';
+  }
   const planningInput = await buildTtsPlaybackPlanningInput(parsed, scope);
   let operation;
   try {

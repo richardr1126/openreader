@@ -1,6 +1,16 @@
 import type { TtsPlaybackGrid } from './playback-grid';
 
 const MIME = 'audio/mp4; codecs="fLaC"';
+function flacMediaSource() {
+  const managed = (globalThis as typeof globalThis & { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource;
+  const standard = typeof MediaSource !== 'undefined' ? MediaSource : undefined;
+  return { Media: [standard, managed].find(candidate => candidate?.isTypeSupported(MIME)), managed };
+}
+
+export function supportsFlacPlayback(): boolean {
+  return Boolean(flacMediaSource().Media);
+}
+
 const LOOK_AHEAD_SECONDS = 12;
 const KEEP_BEHIND_SECONDS = 30;
 
@@ -40,9 +50,7 @@ export async function openFlacPlayback(input: {
   readGrid: () => TtsPlaybackGrid | null;
 }) {
   const { audio, audioUrl, ordinal, signal, readGrid } = input;
-  const managed = (globalThis as typeof globalThis & { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource;
-  const standard = typeof MediaSource !== 'undefined' ? MediaSource : undefined;
-  const Media = [standard, managed].find((candidate) => candidate?.isTypeSupported(MIME));
+  const { Media, managed } = flacMediaSource();
   if (!Media) throw new Error('This browser cannot play the generated FLAC stream.');
 
   const life = new AbortController();

@@ -17,6 +17,7 @@ export const queryKeys = {
   preferences: (sessionId: string) => ['preferences', sessionId] as const,
   onboarding: (sessionId: string) => ['onboarding', sessionId] as const,
   folders: (sessionId: string) => ['folders', sessionId] as const,
+  narrationStorageCapabilities: () => ['narration-storage-capabilities'] as const,
   sharedProviders: (sessionId: string) => ['tts-shared-providers', sessionId] as const,
   ttsVoices: (sessionId: string, providerRef: string, model: string) => ['tts-voices', sessionId, providerRef, model] as const,
   /** Every document's cached voices, for a change that can alter which audio a voice reuses. */

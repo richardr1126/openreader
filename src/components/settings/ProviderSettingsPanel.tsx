@@ -10,7 +10,10 @@ import { PdfBlockKindControls } from './PdfBlockKindControls';
 import { VOICE_CUSTOMIZATION_FIELDS } from '@openreader/tts/voice-customization';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { supportsFlacPlayback } from '@/lib/client/tts/flac-playback';
 import toast from 'react-hot-toast';
+import { queryKeys } from '@/lib/client/query-keys';
+import { useQuery } from '@tanstack/react-query';
 import { ChatBubbleIcon, CubeIcon, ServerStackIcon, SpeedometerIcon } from '@/components/icons/Icons';
 import { Button, InlineButton, Input, RangeInput, RowIcon, SaveBar, Section, Select, SelectOptionDetail, SettingRow, Textarea } from '@/components/ui';
 import { ProviderSelect } from '@/components/providers/ProviderSelect';
@@ -54,6 +57,7 @@ export function ProviderSettingsPanel({
     speechText,
     voiceCustomization,
     ttsSegmentMaxBlockLength,
+    audioStorageFormat,
     pdfSkipBlockKinds,
     updateConfig,
     isLoading: configLoading,
@@ -71,6 +75,16 @@ export function ProviderSettingsPanel({
   const [localSpeed, setLocalSpeed] = useState(voiceSpeed);
   const [localSpeechText, setLocalSpeechText] = useState(speechText);
   const [localCustomization, setLocalCustomization] = useState(voiceCustomization);
+  const [draftAudioFormat, setDraftAudioFormat] = useState<'mp3' | 'flac'>(audioStorageFormat);
+  const { data: flacAvailable } = useQuery({
+    queryKey: queryKeys.narrationStorageCapabilities(),
+    enabled: active,
+    queryFn: async ({ signal }) => {
+      if (!supportsFlacPlayback()) return false;
+      const response = await fetch('/api/tts/storage-capabilities', { signal, cache: 'no-store' });
+      return response.ok && (await response.json()).flac === true;
+    },
+  });
   const [localMaxSegmentLength, setLocalMaxSegmentLength] = useState(ttsSegmentMaxBlockLength);
   const [localPdfSkipKinds, setLocalPdfSkipKinds] = useState(pdfSkipBlockKinds);
   const [hydrated, setHydrated] = useState(false);
@@ -158,10 +172,11 @@ export function ProviderSettingsPanel({
     setLocalVoice(voice);
     setLocalSpeed(voiceSpeed);
     setLocalSpeechText(speechText);
+    setDraftAudioFormat(audioStorageFormat);
     setLocalCustomization(voiceCustomization);
     setLocalMaxSegmentLength(ttsSegmentMaxBlockLength);
     setLocalPdfSkipKinds(pdfSkipBlockKinds);
-  }, [providerRef, providerType, providerDefaultsFor, ttsInstructions, ttsModelOptions, ttsModel, voice, voiceSpeed, speechText, voiceCustomization, ttsSegmentMaxBlockLength, pdfSkipBlockKinds]);
+  }, [providerRef, providerType, providerDefaultsFor, ttsInstructions, ttsModelOptions, ttsModel, voice, voiceSpeed, speechText, voiceCustomization, ttsSegmentMaxBlockLength, pdfSkipBlockKinds, audioStorageFormat]);
 
   useEffect(() => {
     if (configLoading || (active && hydrated)) return;
@@ -264,6 +279,7 @@ export function ProviderSettingsPanel({
     || customizationChanged
     || localMaxSegmentLength !== ttsSegmentMaxBlockLength
     || pdfSkipKindsChanged
+    || draftAudioFormat !== audioStorageFormat
     || speechTextChanged
     || (providerModelPolicy.supportsNativeModelSpeed && localSpeed !== voiceSpeed);
 
@@ -285,6 +301,7 @@ export function ProviderSettingsPanel({
         ttsModelOptions: savedModelOptions,
         // Store only what changed. A default saved here would read as the
         // user's choice, so a later default change would never reach them.
+        ...(draftAudioFormat !== audioStorageFormat ? { audioStorageFormat: draftAudioFormat } : {}),
         ...(speechTextChanged ? { speechText: localSpeechText } : {}),
         ...(customizationChanged ? { voiceCustomization: localCustomization } : {}),
         ...(localMaxSegmentLength !== ttsSegmentMaxBlockLength ? { ttsSegmentMaxBlockLength: localMaxSegmentLength } : {}),
@@ -502,6 +519,15 @@ export function ProviderSettingsPanel({
       </Section>
 
       <AdvancedSettings>
+        <SettingRow label="Narration storage" icon={<CubeIcon />}
+          info="FLAC keeps the quality supplied by your speech provider and takes more space. This does not convert or delete existing audio.">
+          <select aria-label="Narration storage" className="rounded-md border border-line bg-base px-2 py-1 text-sm"
+            value={draftAudioFormat} onChange={event => setDraftAudioFormat(event.target.value === 'flac' ? 'flac' : 'mp3')}>
+            <option value="mp3">MP3 (default)</option>
+            <option value="flac" disabled={flacAvailable !== true}>FLAC (lossless)</option>
+          </select>
+          {flacAvailable === false && <p className="mt-1 text-xs text-soft">FLAC playback is unavailable on this setup. This reader uses MP3.</p>}
+        </SettingRow>
         <VoiceCustomizationControls value={localCustomization} local={effectiveProviderType === 'kokoro-local'}
           onChange={change => setLocalCustomization({ ...localCustomization, ...change })} />
         <MaxSegmentLengthControl value={localMaxSegmentLength} onChange={setLocalMaxSegmentLength} />

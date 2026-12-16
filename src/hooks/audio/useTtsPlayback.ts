@@ -367,6 +367,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         planId: plan.planId,
         planSignature: plan.planSignature,
         ordinal: Math.max(0, Math.floor(Number(selectedOrdinal))),
+        audioStorageFormat: sessionRequest.payload.settings.audioStorageFormat,
       };
       const requestController = new AbortController();
       playbackRequestAbortRef.current?.abort();

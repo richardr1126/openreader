@@ -154,6 +154,9 @@ export function sanitizePreferencesPatch(
       case 'htmlWordHighlightEnabled':
         if (typeof value === 'boolean') out[key] = value;
         break;
+      case 'audioStorageFormat':
+        if (value === 'mp3' || value === 'flac') out[key] = value;
+        break;
       case 'readerSharing':
         if (isReaderSharingDefault(value)) out[key] = value;
         break;

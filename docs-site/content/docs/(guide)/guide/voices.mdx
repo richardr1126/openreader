@@ -7,6 +7,8 @@ The **Voice** button in the player opens the voice panel for the current documen
 
 Set the default provider, model and voice for every document in **Settings → Model & Voice**.
 
+Under **Advanced → Narration storage**, choose how OpenReader stores newly generated reader audio. **MP3** is the default. **FLAC** avoids another lossy encode, but uses more storage and cannot restore detail already lost by the speech provider. The option requires FLAC support in both your browser and the compute worker. Changing it does not convert or delete existing audio. Audiobook download formats are separate.
+
 ## Choose a voice
 
 ![Settings → Model & Voice](/images/model-and-voice.png)

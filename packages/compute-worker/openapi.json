@@ -8333,6 +8333,35 @@
         }
       }
     },
+    "/v1/tts-playback/capabilities": {
+      "get": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "flac"
+                  ],
+                  "properties": {
+                    "flac": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/pdf-layout/jobs": {
       "post": {
         "requestBody": {

@@ -52,6 +52,7 @@ export interface AppConfigValues {
   highlightAppearance: HighlightAppearance;
   speechText: SpeechTextOptions;
   voiceCustomization: VoiceCustomization;
+  audioStorageFormat: 'mp3' | 'flac';
   ttsSegmentMaxBlockLength: number;
   pdfHighlightEnabled: boolean;
   pdfWordHighlightEnabled: boolean;
@@ -102,6 +103,7 @@ export function getAppConfigDefaults(): AppConfigValues {
     highlightAppearance: DEFAULT_HIGHLIGHT_APPEARANCE,
     speechText: DEFAULT_SPEECH_TEXT,
     voiceCustomization: AUTOMATIC_VOICE_CUSTOMIZATION,
+    audioStorageFormat: 'mp3',
     ttsSegmentMaxBlockLength: 450,
     pdfHighlightEnabled: true,
     pdfWordHighlightEnabled: true,

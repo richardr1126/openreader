@@ -78,6 +78,7 @@ export function parseTtsSegmentSettings(value: unknown): TTSSegmentSettings | nu
   if (!isTtsProviderType(rec.providerType)) return null;
   if (typeof rec.ttsModel !== 'string') return null;
   if (typeof rec.voice !== 'string') return null;
+  if (rec.audioStorageFormat !== undefined && rec.audioStorageFormat !== 'flac' && rec.audioStorageFormat !== 'mp3') return null;
   if (typeof rec.nativeSpeed !== 'number' || !Number.isFinite(rec.nativeSpeed)) return null;
   if (rec.ttsInstructions !== undefined && (typeof rec.ttsInstructions !== 'string' || rec.ttsInstructions.length > 16384)) return null;
   if (rec.ttsModelOptions !== undefined && (typeof rec.ttsModelOptions !== 'string' || rec.ttsModelOptions.length > 16384)) return null;
@@ -95,6 +96,7 @@ export function parseTtsSegmentSettings(value: unknown): TTSSegmentSettings | nu
     providerType: rec.providerType,
     ttsModel: rec.ttsModel,
     voice: rec.voice,
+    ...(rec.audioStorageFormat === 'flac' ? { audioStorageFormat: 'flac' } : {}),
     nativeSpeed: rec.nativeSpeed,
     ...(typeof rec.ttsInstructions === 'string' ? { ttsInstructions: rec.ttsInstructions } : {}),
     ...(modelOptions ? { ttsModelOptions: modelOptions } : {}),

@@ -41,10 +41,11 @@ export type PlaybackSessionStart = {
   planId: string;
   planSignature: string;
   ordinal: number;
+  audioStorageFormat?: 'mp3' | 'flac';
 };
 
 export const createTtsPlaybackSession = async (
-  { documentId, ...selection }: PlaybackSessionStart,
+  { documentId, audioStorageFormat, ...selection }: PlaybackSessionStart,
   signal?: AbortSignal,
 ): Promise<{
   sessionId: string;
@@ -55,7 +56,8 @@ export const createTtsPlaybackSession = async (
   cursorUrl: string;
   expiresAt: number;
 }> => {
-  const response = await fetch(`/api/v1/documents/${encodeURIComponent(documentId)}/playback/sessions`, {
+  const formatQuery = audioStorageFormat === 'flac' ? '?audio=flac' : '';
+  const response = await fetch(`/api/v1/documents/${encodeURIComponent(documentId)}/playback/sessions${formatQuery}`, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify(selection),
