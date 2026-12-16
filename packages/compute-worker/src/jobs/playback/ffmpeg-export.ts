@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { getFFmpegPath } from '@openreader/tts/ffmpeg-bin';
+import { AUDIOBOOK_PCM } from '@openreader/tts/audio-format';
 import { groupExportChapters } from './export-chapters';
 import type { TtsPlaybackSegmentInput } from './plan';
 import type { OutlineEntry } from '@openreader/tts/chapters';
@@ -111,6 +112,7 @@ function buildFfmetadata(input: { title: string; chapters: ExportChapter[] }): s
 
 export async function runFfmpegExport(input: {
   inputPath: string;
+  usePcm?: boolean;
   outputPath: string;
   workDir: string;
   format: 'mp3' | 'm4b';
@@ -121,7 +123,9 @@ export async function runFfmpegExport(input: {
   const executable = getFFmpegPath();
   const { inputPath, outputPath, workDir } = input;
   const metadataPath = join(workDir, 'chapters.ffmetadata');
-  const args = ['-hide_banner', '-loglevel', 'error', '-i', inputPath];
+  const args = ['-hide_banner', '-loglevel', 'error'];
+  if (input.usePcm) args.push('-f', 's24le', '-ar', String(AUDIOBOOK_PCM.sampleRate), '-ac', String(AUDIOBOOK_PCM.channels));
+  args.push('-i', inputPath);
   if (input.format === 'm4b') {
     await writeFile(metadataPath, buildFfmetadata({ title: input.title, chapters: input.chapters }), 'utf8');
     args.push('-f', 'ffmetadata', '-i', metadataPath);

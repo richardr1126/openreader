@@ -6,7 +6,7 @@ import {
   buildReplicateInput,
   buildTTSCacheKey,
   extractReplicateAudioUrl,
-  generateCustomEndpointFlac,
+  generateTimedPlaybackFlac,
   generateTTSBuffer,
   registerLocalTtsSynthesizer,
   resolveReplicateLanguageValue,
@@ -192,11 +192,39 @@ describe('OpenAI-compatible response negotiation', () => {
     };
     const mp3 = await generateTTSBuffer(request);
     expect(parseMp3FrameLengths(mp3).length).toBeGreaterThan(0);
-    const flac = await generateCustomEndpointFlac(request);
+    const { audio: flac } = await generateTimedPlaybackFlac(request);
     expect(flac.toString('ascii', 0, 4)).toBe('fLaC');
     expect(readFlacSampleCount(flac)).toBe(2400);
     expect(await generateTTSBuffer(request)).toEqual(mp3);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('joins split OpenRouter PCM in FLAC without MP3 frame padding', async () => {
+    const body = new Uint8Array(4800);
+    const fetchMock = vi.fn(async () => new Response(body));
+    vi.stubGlobal('fetch', fetchMock);
+    const { audio } = await generateTimedPlaybackFlac({
+      text: 'A source passage longer than one request. '.repeat(30),
+      voice: 'default', speed: 1, provider: 'openrouter',
+      model: 'heygen/heygen-voice-1', apiKey: 'synthetic-key',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(readFlacSampleCount(audio)).toBe(4800);
+  });
+
+  test('retains provider word timings in FLAC without adding MP3 encoder delay', async () => {
+    const wav = Buffer.from(pcmToWav(new Uint8Array(4800), 24000));
+    vi.stubGlobal('fetch', async () => Response.json({
+      audio: wav.toString('base64'),
+      media_type: 'audio/wav',
+      words: [{ text: 'Hi', start: 0, end: 0.1 }],
+    }));
+    const speech = await generateTimedPlaybackFlac({
+      text: 'Hi', voice: 'default', speed: 1, provider: 'openrouter',
+      model: 'fish-audio/s2.1-pro', apiKey: 'synthetic-key',
+    });
+    expect(readFlacSampleCount(speech.audio)).toBe(2400);
+    expect(speech.words).toEqual([{ word: 'Hi', start: 0, end: 0.1 }]);
   });
 
   test('only remembers a working fallback for the rejected request format', async () => {

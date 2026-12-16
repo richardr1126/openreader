@@ -1,4 +1,4 @@
-import { getCbrSilenceSecond, MP3_FRAME_DURATION_MS, parseMp3FrameLengths } from '@openreader/tts/audio-format';
+import { AUDIOBOOK_PCM, decodeAudiobookPcm, getCbrSilenceSecond, MP3_FRAME_DURATION_MS, parseMp3FrameLengths } from '@openreader/tts/audio-format';
 import { createDocumentAudioReporter } from '../../storage/audio-usage';
 import { mkdtemp, open, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -30,7 +30,7 @@ const SIDECAR_READ_BATCH = 32;
 const AUDIO_PREFETCH_BATCH = 4;
 
 export type TtsPlaybackExportSegmentSource =
-  | { kind: 'audio'; audioKey: string; durationMs: number }
+  | { kind: 'audio'; audioKey: string; durationMs: number; audioFormat?: 'flac' }
   | { kind: 'silence'; durationMs: number };
 
 export function resolveTtsPlaybackExportSegmentSource(
@@ -41,6 +41,7 @@ export function resolveTtsPlaybackExportSegmentSource(
     return {
       kind: 'audio',
       audioKey: sidecar.audioKey,
+      ...(sidecar.audioFormat === 'flac' ? { audioFormat: 'flac' } : {}),
       durationMs: Math.max(1, Number(sidecar.durationMs ?? 1_000)),
     };
   }
@@ -206,7 +207,11 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
     });
     let committed = false;
     try {
-      const inputPath = join(workDir, 'input.mp3');
+      // Preserve the existing MP3 copy path. For mixed or FLAC-only books,
+      // stream decoded samples to a temporary file and encode the export once.
+      const usePcm = [...sourcesByOrdinal.values()].some((source) => source.kind === 'audio' && source.audioFormat === 'flac');
+      const pcmFrameBytes = AUDIOBOOK_PCM.bytesPerSample * AUDIOBOOK_PCM.channels;
+      const inputPath = join(workDir, usePcm ? 'input.pcm' : 'input.mp3');
       const assembledFile = await open(inputPath, 'w');
       let silenceSecond: Buffer | null = null;
       let silenceDurationMs = 0;
@@ -218,6 +223,14 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
           const chunks = await Promise.all(plannedSegments.slice(index, index + AUDIO_PREFETCH_BATCH).map(async (segment) => {
             const source = sourcesByOrdinal.get(segment.ordinal);
             if (!source) throw new Error(`TTS playback export is missing a settled source for ordinal ${segment.ordinal}`);
+            if (usePcm) {
+              const chunk = source.kind === 'audio'
+                ? await decodeAudiobookPcm(Buffer.from(await input.storage.readObject(source.audioKey)), hooks?.signal)
+                : Buffer.alloc(AUDIOBOOK_PCM.sampleRate * pcmFrameBytes * SKIPPED_SEGMENT_PAUSE_MS / 1000);
+              if (!chunk.length || chunk.length % pcmFrameBytes !== 0) throw new Error('Invalid decoded audiobook audio');
+              durationsByOrdinal.set(segment.ordinal, chunk.length * 1000 / (pcmFrameBytes * AUDIOBOOK_PCM.sampleRate));
+              return chunk;
+            }
             if (source.kind === 'audio') {
               const chunk = stripId3Tag(Buffer.from(await input.storage.readObject(source.audioKey)));
               const duration = parseMp3FrameLengths(chunk).length * MP3_FRAME_DURATION_MS;
@@ -245,7 +258,7 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
         }
       } finally { await assembledFile.close(); }
       const chapters = buildExportChapters({ segments: plannedSegments, outline, chapterTitle, durationsByOrdinal, speed: parsed.speed });
-      const needsFfmpeg = parsed.format === 'm4b' || speedNeedsTranscode(parsed.speed);
+      const needsFfmpeg = usePcm || parsed.format === 'm4b' || speedNeedsTranscode(parsed.speed);
       await reportProgress({
         phase: needsFfmpeg ? 'transcoding' : 'uploading',
         completedSegments: plannedSegments.length,
@@ -254,7 +267,7 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
       });
       const outputPath = needsFfmpeg ? join(workDir, `audiobook.${parsed.format}`) : inputPath;
       if (needsFfmpeg) await runFfmpegExport({
-        inputPath, outputPath, workDir,
+        inputPath, outputPath, workDir, usePcm,
         format: parsed.format,
         speed: parsed.speed,
         title: chapterTitle

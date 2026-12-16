@@ -3,7 +3,7 @@ import { MP3_ENCODER_DELAY_SEC, normalizeToMp3, getCbrSilenceSecond, parseMp3Fra
 import { mapSpeechTextSegments, normalizeSpeechText, speechTextSection, remapSpeechAlignment } from '@openreader/tts/speech-text';
 import { voiceCustomizationCacheKey } from '@openreader/tts/voice-customization';
 import { stripId3Tag } from './ffmpeg-export';
-import { generateCustomEndpointFlac, generateTimedTTS } from '@openreader/tts/generate';
+import { generateTimedPlaybackFlac, generateTimedTTS } from '@openreader/tts/generate';
 import type { TtsStoredAudioFormat } from '@openreader/tts/types';
 import {
   buildTtsPlaybackAudioContentHash,
@@ -415,8 +415,8 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     };
     const runtime = { ...input.generationSettings, ttsUpstreamTimeoutMs: input.synthesisTimeoutMs };
     if (audioFormat === 'flac') {
-      const audioBuffer = await generateCustomEndpointFlac(speechRequest, signal, runtime);
-      return { audioBuffer, alignment: null };
+      const { audio, words } = await generateTimedPlaybackFlac(speechRequest, signal, runtime);
+      return { audioBuffer: audio, alignment: spokenAlignment(segment, words) };
     }
     const { audio, words } = await generateTimedTTS(speechRequest, signal, runtime);
     return { audioBuffer: audio, alignment: spokenAlignment(segment, words) };

@@ -74,6 +74,19 @@ export function exerciseOperations(ffmpeg, { requireFlac = false } = {}) {
       if (gap.length !== 24000 * 0.25 * 2 || gap.some((byte) => byte !== 0)) {
         throw new Error('FLAC playback gap did not decode to the expected silence');
       }
+      mustRun(ffmpeg, 'assemble split FLAC audio', ['-loglevel', 'error', '-y', '-i', file('input.wav'), '-i', file('input.wav'),
+        '-filter_complex', '[0:a:0][1:a:0]concat=n=2:v=0:a=1,apad=pad_dur=0.25[audio]', '-map', '[audio]',
+        '-c:a', 'flac', '-f', 'flac', file('joined.flac')]);
+      mustRun(ffmpeg, 'decode split FLAC audio', ['-loglevel', 'error', '-y', '-i', file('joined.flac'), '-f', 's16le', file('joined.raw')]);
+      const source = fs.readFileSync(file('before.raw'));
+      if (!fs.readFileSync(file('joined.raw')).equals(Buffer.concat([source, source, gap]))) {
+        throw new Error('FLAC assembly changed source samples or pause duration');
+      }
+      mustRun(ffmpeg, 'decode audiobook assembly', ['-loglevel', 'error', '-y', '-i', file('joined.flac'),
+        '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s24le', '-f', 's24le', file('audiobook.pcm')]);
+      mustRun(ffmpeg, 'encode audiobook from decoded assembly', ['-loglevel', 'error', '-y',
+        '-f', 's24le', '-ar', '44100', '-ac', '2', '-i', file('audiobook.pcm'), '-c:a', 'aac', '-f', 'mp4', file('lossless-source.m4b')]);
+      assertNonEmpty(file('lossless-source.m4b'), 'encode audiobook from decoded assembly');
     }
 
     // audio-format.ts: normalize to the stream profile, and the CBR silence second.

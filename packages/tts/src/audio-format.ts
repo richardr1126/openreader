@@ -315,6 +315,50 @@ export async function transcodeToFlac(buffer: Buffer, signal?: AbortSignal): Pro
   }
 }
 
+/** Decode each upstream piece directly, join it, and encode just the final FLAC.
+ * Do not concatenate complete audio containers or make an intermediate MP3. */
+export async function assembleFlacPlaybackAudio(chunks: Buffer[], pauseMs: number, signal?: AbortSignal): Promise<Buffer> {
+  if (!chunks.length || !Number.isFinite(pauseMs) || pauseMs < 0) throw new Error('Invalid FLAC segment source');
+  if (chunks.length === 1 && pauseMs === 0) return transcodeToFlac(chunks[0], signal);
+  const dir = await mkdtemp(join(tmpdir(), 'openreader-tts-flac-join-'));
+  try {
+    const args = ['-nostdin', '-loglevel', 'error', '-xerror', '-y'];
+    for (let i = 0; i < chunks.length; i++) {
+      const path = join(dir, String(i));
+      await writeFile(path, chunks[i]);
+      args.push('-i', path);
+    }
+    const filter = chunks.length === 1 ? '[0:a:0]anull'
+      : chunks.map((_, i) => `[${i}:a:0]`).join('') + `concat=n=${chunks.length}:v=0:a=1`;
+    const output = join(dir, 'audio.flac');
+    await spawnFfmpegToBuffer([
+      ...args, '-filter_complex', `${filter}${pauseMs ? `,apad=pad_dur=${pauseMs / 1000}` : ''}[audio]`,
+      '-map', '[audio]', '-c:a', 'flac', '-f', 'flac', output,
+    ], signal);
+    return await readFile(output);
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export const AUDIOBOOK_PCM = { sampleRate: 44100, channels: 2, bytesPerSample: 3 } as const;
+
+/** Export assembly format, never stored as a narration rendition. */
+export async function decodeAudiobookPcm(buffer: Buffer, signal?: AbortSignal): Promise<Buffer> {
+  const dir = await mkdtemp(join(tmpdir(), 'openreader-export-pcm-'));
+  try {
+    const path = join(dir, 'source');
+    await writeFile(path, buffer);
+    return await spawnFfmpegToBuffer([
+      '-nostdin', '-loglevel', 'error', '-xerror', '-i', path, '-map', '0:a:0',
+      '-ar', String(AUDIOBOOK_PCM.sampleRate), '-ac', String(AUDIOBOOK_PCM.channels),
+      '-c:a', 'pcm_s24le', '-f', 's24le', 'pipe:1',
+    ], signal);
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 /** A browser delivery wrapper, not a second cached audio encoding. */
 export async function remuxFlacPlaybackSegment(buffer: Buffer, signal?: AbortSignal): Promise<Buffer> {
   if (buffer.subarray(0, 4).toString('ascii') !== 'fLaC') {

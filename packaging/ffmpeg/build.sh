@@ -45,13 +45,13 @@ FFMPEG_OPTIONS=(
   --enable-libmp3lame
   --enable-protocol=file,pipe
   --enable-indev=lavfi
-  --enable-demuxer=aac,flac,matroska,mov,mp3,ogg,wav,ffmetadata
+  --enable-demuxer=aac,flac,matroska,mov,mp3,ogg,wav,pcm_s24le,ffmetadata
   --enable-decoder=aac,aac_fixed,flac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,pcm_alaw,pcm_mulaw
-  --enable-encoder=libmp3lame,aac,flac,pcm_s16le
-  --enable-muxer=mp3,mp4,ipod,wav,flac,pcm_s16le,ffmetadata
+  --enable-encoder=libmp3lame,aac,flac,pcm_s16le,pcm_s24le
+  --enable-muxer=mp3,mp4,ipod,wav,flac,pcm_s16le,pcm_s24le,ffmetadata
   --enable-parser=aac,flac,mpegaudio,opus,vorbis
   --enable-bsf=aac_adtstoasc
-  --enable-filter=abuffer,abuffersink,aformat,anull,anullsrc,aresample,atempo,sine
+  --enable-filter=abuffer,abuffersink,aformat,anull,anullsrc,apad,aresample,atempo,concat,sine
 )
 
 sha256_check() { # <sha256> <file>

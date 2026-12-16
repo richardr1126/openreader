@@ -17,7 +17,7 @@ import {
   resolveReplicateVoiceInputKey,
 } from './voice-resolution';
 import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from './upstream-response';
-import { appendCbrSilence, MP3_ENCODER_DELAY_SEC, normalizeToMp3, transcodeToFlac } from './audio-format';
+import { appendCbrSilence, assembleFlacPlaybackAudio, MP3_ENCODER_DELAY_SEC, normalizeToMp3 } from './audio-format';
 import { effectiveVoiceCustomization, voiceCustomizationCacheKey, type VoiceCustomization } from './voice-customization';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'crypto';
@@ -722,7 +722,8 @@ async function runGoogleAiStudioRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   settings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+  preservePieces: boolean,
+): Promise<Buffer[]> {
   if (!request.apiKey) throw Object.assign(new Error('Google AI Studio needs an API key.'), { status: 401 });
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.ttsUpstreamTimeoutMs)]);
   // The existing conservative speech split bounds each JSON/base64 response.
@@ -755,7 +756,7 @@ async function runGoogleAiStudioRequest(
         try { payload = JSON.parse(Buffer.concat(parts, size).toString('utf8')); }
         catch { throw new Error('Google AI Studio returned invalid audio metadata'); }
         const wav = googleSpeechAudio(payload);
-        const audio = pieces.length === 1 ? wav : await normalizeToMp3(wav, deadline);
+        const audio = preservePieces || pieces.length === 1 ? wav : await normalizeToMp3(wav, deadline);
         bytes += audio.byteLength;
         if (bytes > 32 * 1024 * 1024) throw new Error('Google AI Studio segment exceeded the audio size limit');
         chunks.push(audio);
@@ -767,27 +768,30 @@ async function runGoogleAiStudioRequest(
     }
   }
   if (!bytes) throw new Error('Google AI Studio returned no audio');
-  return Buffer.concat(chunks, bytes);
+  return preservePieces ? chunks : [Buffer.concat(chunks, bytes)];
 }
+
+type UpstreamSpeech = TimedSpeech & { pieces?: Buffer[] };
 
 async function runOpenRouterRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   settings: ResolvedTtsUpstreamRuntimeSettings,
   wantTimings = false,
-): Promise<TimedSpeech> {
+  preservePieces = false,
+): Promise<UpstreamSpeech> {
   const pieces = splitOpenRouterInput(request.text);
   if (pieces.length > 1) {
     const chunks: Buffer[] = []; let bytes = 0;
     for (const text of pieces) {
       signal.throwIfAborted();
       const { audio } = await runOpenRouterRequest({ ...request, text }, signal, settings);
-      const normalized = await normalizeToMp3(audio, signal);
+      const normalized = preservePieces ? audio : await normalizeToMp3(audio, signal);
       bytes += normalized.byteLength;
       if (bytes > 32 * 1024 * 1024) throw new Error('OpenRouter segment exceeded the audio size limit');
       chunks.push(normalized);
     }
-    return { audio: Buffer.concat(chunks, bytes) };
+    return preservePieces ? { audio: chunks[0], pieces: chunks } : { audio: Buffer.concat(chunks, bytes) };
   }
   if (!request.apiKey) throw Object.assign(new Error('OpenRouter needs an API key.'), { status: 401 });
   const capabilities = openRouterCapabilities(request.model);
@@ -906,15 +910,18 @@ async function runProviderRequest(
     throw Object.assign(new Error('This speech provider is unavailable. Choose another provider in settings.'), { status: 422 });
   }
   const providerStartedAt = Date.now();
-  const timed = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings)
-    : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings)
+  const lossless = storageFormat === 'flac';
+  const timed: UpstreamSpeech | null = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings)
+    : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings, lossless)
     : null;
+  const google = request.provider === 'google-ai-studio'
+    ? await runGoogleAiStudioRequest(request, signal, upstreamSettings, lossless) : undefined;
   let withoutResponseFormatKey: string | undefined;
   const raw = timed ? timed.audio
     : request.provider === 'kokoro-local'
     ? await runLocalRequest(request, signal)
-    : request.provider === 'google-ai-studio'
-      ? await runGoogleAiStudioRequest(request, signal, upstreamSettings)
+    : google
+      ? google[0]
     : request.provider === 'replicate'
         ? await runReplicateRequest(request, signal, upstreamSettings.ttsUpstreamMaxRetries)
         : await runOpenAiCompatibleRequest(request, signal, upstreamSettings).then(({ audio, fallbackFormatKey }) => {
@@ -924,11 +931,12 @@ async function runProviderRequest(
   const providerMs = Date.now() - providerStartedAt;
 
   if (storageFormat === 'flac') {
-    const audio = await transcodeToFlac(raw, signal);
+    const audio = await assembleFlacPlaybackAudio(timed?.pieces ?? google ?? [raw],
+      request.voiceCustomization?.blockPauseMilliseconds ?? 0, signal);
     if (withoutResponseFormatKey !== undefined) {
       openAiCompatibleResponseFormatUnsupported.set(withoutResponseFormatKey, true);
     }
-    return { audio };
+    return { audio, ...(timed?.words ? { words: timed.words } : {}) };
   }
 
   // OpenAI-compatible servers (and some Replicate models) may emit wav/ogg/etc.;
@@ -1062,17 +1070,13 @@ export async function generateTimedTTS(
   return generateSpeech(request, signal, runtimeSettings, true);
 }
 
-/** Local playback spike for a custom endpoint. Keep this out of the public TTS
- * API and the provider split paths until their audio can be assembled losslessly. */
-export async function generateCustomEndpointFlac(
+/** Playback storage only; the public speech API keeps its existing format. */
+export async function generateTimedPlaybackFlac(
   request: ServerTTSRequest,
   signal?: AbortSignal,
   runtimeSettings?: TtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
-  if (request.provider !== 'custom-openai' || request.voiceCustomization?.blockPauseMilliseconds) {
-    throw new Error('FLAC playback testing currently requires a custom provider without a block pause');
-  }
-  return (await generateSpeech(request, signal, runtimeSettings, false, 'flac')).audio;
+): Promise<TimedSpeech> {
+  return generateSpeech(request, signal, runtimeSettings, true, 'flac');
 }
 
 async function generateSpeech(

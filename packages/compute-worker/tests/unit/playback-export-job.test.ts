@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getFFmpegPath } from '@openreader/tts/ffmpeg-bin';
-import { MP3_FRAME_DURATION_MS, parseMp3FrameLengths } from '@openreader/tts/audio-format';
+import { AUDIOBOOK_PCM, decodeAudiobookPcm, MP3_FRAME_DURATION_MS, parseMp3FrameLengths } from '@openreader/tts/audio-format';
 
 import type { ArtifactStorage } from '../../src/infrastructure/storage';
 import { listMemoryChildPrefixes } from '../fixtures/memory-storage';
@@ -240,6 +240,37 @@ describe('TTS playback export job', () => {
       const starts = [...resultMeta.stdout.matchAll(/^START=(\d+)$/gm)].map((match) => Number(match[1]));
       const chapterTwo = Math.floor(2 * parseMp3FrameLengths(audio).length * MP3_FRAME_DURATION_MS / encodedSpeed);
       expect(starts).toEqual([0, chapterTwo]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  test.each([1, 1.5])('exports mixed FLAC and MP3 with accurate chapter markers at %sx', async (speed) => {
+    const original = await vi.importActual<typeof import('@openreader/tts/audio-format')>('@openreader/tts/audio-format');
+    const dir = await mkdtemp(join(tmpdir(), 'openreader-mixed-export-'));
+    try {
+      const flacPath = join(dir, 'first.flac');
+      const fixture = spawnSync(getFFmpegPath(), ['-v', 'error', '-f', 'lavfi', '-i',
+        'sine=frequency=660:sample_rate=24000:duration=0.25', '-c:a', 'flac', flacPath]);
+      expect(fixture.status, fixture.stderr.toString()).toBe(0);
+      const flac = await readFile(flacPath);
+      const storage = pdfPlanStorage();
+      storage.objects.set('audio/0.flac', flac);
+      storage.objects.set('audio/2', await original.getCbrSilenceSecond());
+      const result = await handler(storage, new Map([
+        [0, { ...sidecar(0, 'completed', 'audio/0.flac'), audioFormat: 'flac' as const }],
+        [1, sidecar(1, 'error', 'audio/1')],
+        [2, sidecar(2, 'completed', 'audio/2')],
+      ]))({ ...request, speed, format: 'm4b' }, 0);
+      const path = join(dir, 'book.m4b');
+      await writeFile(path, storage.objects.get(result.artifact.objectKey)!);
+      const metadata = spawnSync(getFFmpegPath(), ['-v', 'error', '-i', path, '-f', 'ffmetadata', 'pipe:1'], { encoding: 'utf8' });
+      expect(metadata.status, metadata.stderr).toBe(0);
+      const starts = [...metadata.stdout.matchAll(/^START=(\d+)$/gm)].map((match) => Number(match[1]));
+      const pcm = await decodeAudiobookPcm(flac);
+      const firstMs = pcm.length * 1000 / (AUDIOBOOK_PCM.channels * AUDIOBOOK_PCM.bytesPerSample * AUDIOBOOK_PCM.sampleRate);
+      expect(starts).toEqual([0, Math.floor((firstMs + 1000) / speed)]);
+      expect(result.artifact).toMatchObject({ generatedSegments: 2, skippedSegments: 1 });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
