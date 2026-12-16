@@ -83,6 +83,24 @@
    browser decoding are verified. MP3 defaults and existing caches do not
    change. Packaging or browser limits must be visible rather than silently
    converting a chosen format.
+
+### Native handoff check
+
+- The worker now serves signed WAV and Ogg/Opus bytes without transcoding or
+  writing another object, and keeps the format in the seek timeline. A
+  format-specific FFmpeg probe reports WAV/Opus separately from FLAC.
+- Reusing one audio element for a pre-fetched Blob still took 64 ms (WAV)
+  and 8 ms (Opus) to resolve play in Chromium, and 186/100 ms in Playwright
+  WebKit. In the same fixture, preloading a second native audio element
+  reduced the measured handoff to under 3 ms for both formats and browsers
+  at 1.5× with native pitch preservation. This measures play promise timing,
+  not the audible seam; verify output and the same gesture's ability to
+  start both elements in installed Safari before enabling this path.
+- For Opus, the native element initially reported 720 ms for a 700 ms
+  sample and settled near 714 ms in WebKit. Use the worker's trimmed sample
+  count as the canonical segment duration, not the element's reported
+  duration; the live playhead must re-anchor per segment rather than adding
+  these discrepancies at each handoff.
 - Three independently written 44.1 kHz mono FLAC clips were packet-copied into
   MP4 and Matroska containers with chapters. Decoded PCM hashes matched the
   concatenated inputs exactly. Chapters were at 0.0, 1.5, and 3.0 seconds.
