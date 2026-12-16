@@ -19,7 +19,12 @@ export interface TTSSegmentLocator {
   cfi?: string;
 }
 
-export type TtsStoredAudioFormat = 'mp3' | 'flac';
+export type TtsStandaloneAudioFormat = 'flac' | 'wav' | 'opus';
+export type TtsStoredAudioFormat = 'mp3' | TtsStandaloneAudioFormat;
+
+export function isTtsStandaloneAudioFormat(value: unknown): value is TtsStandaloneAudioFormat {
+  return value === 'flac' || value === 'wav' || value === 'opus';
+}
 
 export interface TTSSegmentSettings {
   /** Omitted for legacy/default MP3. This is not the upstream response format. */

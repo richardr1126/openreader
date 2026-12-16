@@ -8,6 +8,7 @@ import { normalizeSpeechText, speechTextEnabled } from './speech-text';
 import { effectiveVoiceCustomization, voiceCustomizationCacheKey } from './voice-customization';
 import { locatorIdentityKey, normalizeLocator } from './locator';
 import { ffprobeAudio } from './probe';
+import { isTtsStandaloneAudioFormat } from './types';
 import type {
   TTSSegmentLocator,
   TTSSegmentSettings,
@@ -41,7 +42,7 @@ function settingsCanonical(settings: TTSSegmentSettings): string {
     ...(modelOptions ? { modelOptions } : {}),
     language: settings.language || 'en',
     // Keep the exact pre-FLAC hash for both omitted and explicit MP3.
-    format: settings.audioStorageFormat === 'flac' ? 'flac' : 'mp3',
+    format: isTtsStandaloneAudioFormat(settings.audioStorageFormat) ? settings.audioStorageFormat : 'mp3',
     ...(speechTextEnabled(speechText) ? { speechText: { version: 1, ...speechText } } : {}),
     ...(customization ? { voiceCustomization: customization } : {}),
   });
@@ -128,7 +129,7 @@ export function buildTtsSegmentSettingsJson(settings: TTSSegmentSettings): TTSSe
     ttsInstructions: settings.ttsInstructions || '',
     ...(modelOptions ? { ttsModelOptions: modelOptions } : {}),
     language: settings.language || 'en',
-    ...(settings.audioStorageFormat === 'flac' ? { audioStorageFormat: settings.audioStorageFormat } : {}),
+    ...(isTtsStandaloneAudioFormat(settings.audioStorageFormat) ? { audioStorageFormat: settings.audioStorageFormat } : {}),
     ...(speechTextEnabled(speechText) ? { speechText } : {}),
     ...(customization ? { voiceCustomization: effectiveVoiceCustomization(settings.voiceCustomization, settings.providerType) } : {}),
   };
@@ -233,7 +234,7 @@ export function buildTtsPlaybackSegmentAudioKey(input: {
   audioFormat?: TtsStoredAudioFormat;
 }): string {
   const nsSegment = input.namespace ? `ns/${input.namespace}/` : '';
-  const extension = input.audioFormat === 'flac' ? 'flac' : 'mp3';
+  const extension = isTtsStandaloneAudioFormat(input.audioFormat) ? input.audioFormat : 'mp3';
   return `${input.storagePrefix}/tts_playback_segments_audio_v1/${nsSegment}users/${encodeURIComponent(input.userId)}/docs/${input.documentId}/${input.documentVersion}/${input.settingsHash}/${input.audioContentHash}.${extension}`;
 }
 

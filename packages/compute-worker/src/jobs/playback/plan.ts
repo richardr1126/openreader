@@ -11,7 +11,7 @@ import {
 } from '@openreader/tts/segment-plan';
 import { computeSegmentationSignature } from '@openreader/tts/segments';
 import { isTtsProviderType } from '@openreader/tts/provider-catalog';
-import type { TTSSegmentSettings } from '@openreader/tts/types';
+import { isTtsStandaloneAudioFormat, type TTSSegmentSettings } from '@openreader/tts/types';
 import { extractEpubSpine } from '../../inference/epub/spine-text';
 import { extractPdfOutlineFromBytes } from '../../inference/pdf/outline';
 import { playbackOutlineKey, type OutlineEntry } from '@openreader/tts/chapters';
@@ -63,7 +63,7 @@ export function parseTtsSettings(value: unknown): TTSSegmentSettings {
     ttsModel,
     voice: rec.voice,
     nativeSpeed: Number(nativeSpeed),
-    ...(rec.audioStorageFormat === 'flac' ? { audioStorageFormat: 'flac' as const } : {}),
+    ...(isTtsStandaloneAudioFormat(rec.audioStorageFormat) ? { audioStorageFormat: rec.audioStorageFormat } : {}),
     ttsInstructions,
     ...(typeof rec.ttsModelOptions === 'string' ? { ttsModelOptions: rec.ttsModelOptions } : {}),
     language: typeof rec.language === 'string' ? normalizeLanguageTag(rec.language) : 'en',

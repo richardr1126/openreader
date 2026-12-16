@@ -1,10 +1,10 @@
 import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
-import { MP3_ENCODER_DELAY_SEC, MP3_FRAME_SAMPLES, STREAM_AUDIO_PROFILE, normalizeToMp3, getCbrSilenceSecond, parseMp3FrameLengths, readFlacDurationMs, transcodeToFlac } from '@openreader/tts/audio-format';
+import { assembleStandalonePlaybackAudio, MP3_ENCODER_DELAY_SEC, MP3_FRAME_SAMPLES, STREAM_AUDIO_PROFILE, normalizeToMp3, getCbrSilenceSecond, parseMp3FrameLengths, readFlacDurationMs, readOggOpusSpeechAudio, readWaveSpeechAudio } from '@openreader/tts/audio-format';
 import { pcmToWav } from '@openreader/tts/openrouter';
 import { mapSpeechTextSegments, normalizeSpeechText, speechTextSection, remapSpeechAlignment } from '@openreader/tts/speech-text';
 import { voiceCustomizationCacheKey } from '@openreader/tts/voice-customization';
 import { stripId3Tag } from './ffmpeg-export';
-import { generateTimedPlaybackFlac, generateTimedTTS } from '@openreader/tts/generate';
+import { generateTimedStandalonePlayback, generateTimedTTS } from '@openreader/tts/generate';
 import type { TtsStoredAudioFormat } from '@openreader/tts/types';
 import {
   buildTtsPlaybackAudioContentHash,
@@ -246,9 +246,13 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     : providerDepth;
   const effectiveSettings = resolveEffectiveTtsSettings(settings, requestCreds);
   const audioFormat = effectiveSettings.audioStorageFormat ?? 'mp3';
-  const durationOf = (bytes: Buffer) => audioFormat === 'flac'
-    ? Promise.resolve(readFlacDurationMs(bytes))
-    : probeAudioDurationMsFromBuffer(bytes).catch(() => 0);
+  const durationOf = async (bytes: Buffer) => {
+    if (audioFormat === 'mp3') return probeAudioDurationMsFromBuffer(bytes).catch(() => 0);
+    if (audioFormat === 'flac') return readFlacDurationMs(bytes);
+    const info = audioFormat === 'opus' ? readOggOpusSpeechAudio(bytes) : readWaveSpeechAudio(bytes);
+    if (!info) throw new Error('Invalid stored narration sample count');
+    return Math.max(1, Math.round(info.samples * 1000 / info.sampleRateHz));
+  };
   // Cached segments remain playable after the saved choice is removed. Only
   // an actual synthesis needs the private reference, shared by this pipeline.
   let resolvedVoice: ReturnType<typeof resolveClonedVoice> | undefined;
@@ -363,11 +367,11 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   ): Promise<{ audioBuffer: Buffer; alignment: SegmentAlignment | null }> => {
     if (!segment.text.trim()) {
       const alignment = { sentenceIndex: segment.original.ordinal, sentence: segment.sourceText, words: [] };
-      if (audioFormat === 'flac') {
+      if (audioFormat !== 'mp3') {
         // Use the same short pause as two MP3 frames, but encode samples
         // directly. Intentionally omitted text is not a failed TTS request.
         const wav = pcmToWav(new Uint8Array(2 * MP3_FRAME_SAMPLES * 2), STREAM_AUDIO_PROFILE.sampleRateHz);
-        return { audioBuffer: await transcodeToFlac(Buffer.from(wav), signal), alignment };
+        return { audioBuffer: await assembleStandalonePlaybackAudio([Buffer.from(wav)], 0, audioFormat, signal), alignment };
       }
       const silence = stripId3Tag(await getCbrSilenceSecond(signal));
       const frames = parseMp3FrameLengths(silence);
@@ -383,13 +387,13 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         ...(voiceCustomizationCacheKey(effectiveSettings.voiceCustomization, requestCreds.providerType)
           ? { customization: effectiveSettings.voiceCustomization } : {}),
       }, signal, input.onModelDownloadProgress);
-      const audioBuffer = audioFormat === 'flac' ? await transcodeToFlac(wav, signal) : await normalizeToMp3(wav, signal, {
+      const audioBuffer = audioFormat !== 'mp3' ? await assembleStandalonePlaybackAudio([wav], 0, audioFormat, signal) : await normalizeToMp3(wav, signal, {
         provider: requestCreds.providerType,
         model: effectiveSettings.ttsModel,
         textLength: segment.text.length,
         providerMs: Date.now() - startedAt,
       });
-      const delay = audioFormat === 'flac' ? 0 : MP3_ENCODER_DELAY_SEC;
+      const delay = audioFormat === 'mp3' ? MP3_ENCODER_DELAY_SEC : 0;
       const heard = words.map((word) => ({
         word: word.word,
         start: word.start + delay,
@@ -409,7 +413,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         throw error;
       })),
       speed: effectiveSettings.nativeSpeed,
-      format: audioFormat === 'flac' ? 'wav' : 'mp3',
+      format: audioFormat === 'opus' ? 'opus' : audioFormat === 'mp3' ? 'mp3' : 'wav',
       model: effectiveSettings.ttsModel,
       instructions: effectiveSettings.ttsInstructions,
       modelOptions: effectiveSettings.ttsModelOptions,
@@ -420,8 +424,8 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       baseUrl: requestCreds.baseUrl ?? undefined,
     };
     const runtime = { ...input.generationSettings, ttsUpstreamTimeoutMs: input.synthesisTimeoutMs };
-    if (audioFormat === 'flac') {
-      const { audio, words } = await generateTimedPlaybackFlac(speechRequest, signal, runtime);
+    if (audioFormat !== 'mp3') {
+      const { audio, words } = await generateTimedStandalonePlayback(speechRequest, audioFormat, signal, runtime);
       return { audioBuffer: audio, alignment: spokenAlignment(segment, words) };
     }
     const { audio, words } = await generateTimedTTS(speechRequest, signal, runtime);

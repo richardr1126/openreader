@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     ],
   })),
   normalizeToMp3: vi.fn(async () => Buffer.from('kokoro-mp3')),
-  transcodeToFlac: vi.fn(async (_input: Buffer) => Buffer.from('kokoro-flac')),
+  assembleStandalonePlaybackAudio: vi.fn(async (_input: Buffer[], _pause: number, format: string) => Buffer.from(`kokoro-${format}`)),
   runAlignment: vi.fn(),
 }));
 
@@ -21,8 +21,10 @@ vi.mock('@openreader/tts/generate', () => ({ generateTimedTTS: mocks.generateTim
 vi.mock('@openreader/tts/audio-format', async (importOriginal) => ({
   ...await importOriginal<typeof import('@openreader/tts/audio-format')>(),
   normalizeToMp3: mocks.normalizeToMp3,
-  transcodeToFlac: mocks.transcodeToFlac,
+  assembleStandalonePlaybackAudio: mocks.assembleStandalonePlaybackAudio,
   readFlacDurationMs: vi.fn(() => 1_000),
+  readWaveSpeechAudio: vi.fn(() => ({ samples: 24000, sampleRateHz: 24000 })),
+  readOggOpusSpeechAudio: vi.fn(() => ({ samples: 48000, sampleRateHz: 48000 })),
 }));
 vi.mock('@openreader/tts/segments', async (importOriginal) => ({
   ...await importOriginal<typeof import('@openreader/tts/segments')>(),
@@ -57,6 +59,10 @@ describe('local Kokoro segment timing', () => {
     { format: 'mp3', text: 'Hello, world.', omitted: false },
     { format: 'flac', text: 'Hello, world.', omitted: false },
     { format: 'flac', text: '[12]', omitted: true },
+    { format: 'wav', text: 'Hello, world.', omitted: false },
+    { format: 'opus', text: 'Hello, world.', omitted: false },
+    { format: 'wav', text: '[12]', omitted: true },
+    { format: 'opus', text: '[12]', omitted: true },
   ] as const)('stores Kokoro $format without Whisper ($text)', async ({ format, text, omitted }) => {
     let sidecar: TtsPlaybackSegmentMetadata | null = null;
     const writes: TtsPlaybackSegmentMetadata[] = [];
@@ -71,7 +77,7 @@ describe('local Kokoro segment timing', () => {
         settingsJson: { providerRef: 'kokoro-local', providerType: 'kokoro-local', ttsModel: 'kokoro',
           voice: 'af_heart', nativeSpeed: 1.2, ttsInstructions: '', language: 'en',
           ...(omitted ? { speechText: { citations: true, brackets: 'off' } } : {}),
-          ...(format === 'flac' ? { audioStorageFormat: format } : {}) },
+          ...(format !== 'mp3' ? { audioStorageFormat: format } : {}) },
       },
       sessionInstanceId: 'instance-1', s3Prefix: 'openreader',
       segments: [{ ordinal: 3, text, locator: { readerType: 'html', location: '1' } }],
@@ -93,10 +99,12 @@ describe('local Kokoro segment timing', () => {
       expect(mocks.prepareKokoro).not.toHaveBeenCalled();
       expect(mocks.synthesizeKokoro).not.toHaveBeenCalled();
       expect(mocks.runAlignment).not.toHaveBeenCalled();
-      expect(mocks.transcodeToFlac).toHaveBeenCalledOnce();
-      expect(mocks.transcodeToFlac.mock.calls[0]?.[0].subarray(0, 4).toString()).toBe('RIFF');
+      expect(mocks.assembleStandalonePlaybackAudio).toHaveBeenCalledOnce();
+      expect(mocks.assembleStandalonePlaybackAudio.mock.calls[0]?.[0][0]?.subarray(0, 4).toString()).toBe('RIFF');
+      expect(putAudioObject).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(new RegExp(`\\.${format}$`)),
+        Buffer.from(`kokoro-${format}`), format);
       expect(writes.find(write => write.status === 'completed')).toMatchObject({
-        audioFormat: 'flac', alignment: { sentence: text, words: [] },
+        audioFormat: format, alignment: { sentence: text, words: [] },
       });
       expect(writes.some(write => write.status === 'error')).toBe(false);
       return;
@@ -112,7 +120,7 @@ describe('local Kokoro segment timing', () => {
     expect(putAudioObject).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(new RegExp(`\\.${format}$`)),
       Buffer.from(`kokoro-${format}`), format);
     expect(mocks.normalizeToMp3).toHaveBeenCalledTimes(format === 'mp3' ? 1 : 0);
-    expect(mocks.transcodeToFlac).toHaveBeenCalledTimes(format === 'flac' ? 1 : 0);
+    expect(mocks.assembleStandalonePlaybackAudio).toHaveBeenCalledTimes(format === 'mp3' ? 0 : 1);
     expect(mocks.runAlignment).not.toHaveBeenCalled();
 
     // Only the MP3 path has encoder delay.
