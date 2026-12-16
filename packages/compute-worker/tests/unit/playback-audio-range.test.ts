@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import { expect, test, vi } from 'vitest';
 import { createTtsPlaybackToken } from '@openreader/tts/playback-token';
-import { transcodeToFlac } from '@openreader/tts/audio-format';
+import { readOggOpusSpeechAudio, readWaveSpeechAudio, transcodeToFlac } from '@openreader/tts/audio-format';
 import { registerPlaybackAudioRoutes } from '../../src/api/routes/playback/audio';
 import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
 import type { PlaybackSessionReadModel } from '../../src/api/playback/session-read-model';
@@ -78,8 +78,10 @@ test.each([
   const readObject = vi.fn(async () => Uint8Array.from(source).buffer);
   registerPlaybackAudioRoutes({ app, storage: { readObject }, markActivity: vi.fn() } as never, {
     readSession: async () => session,
-    readPlanSegments: async () => [{ ordinal: 3, text: 'Audio.' }],
-    readSegmentState: async () => ({ status: 'completed', ordinal: 3, audioKey: 'stored-object', audioFormat: format }),
+    readPlanSegments: async () => [{ ordinal: 3, text: 'Audio.' }, { ordinal: 5, text: 'Failed audio.' }],
+    readSegmentState: async (_: unknown, ordinal: number) => ordinal === 5
+      ? { status: 'error', ordinal }
+      : { status: 'completed', ordinal, audioKey: 'stored-object', audioFormat: format },
   } as unknown as PlaybackSessionReadModel, {} as PlaybackSessionController);
   const secret = process.env.TTS_PLAYBACK_TOKEN_SECRET!;
   const token = createTtsPlaybackToken({ ...session, exp: session.expiresAt }, secret);
@@ -96,6 +98,12 @@ test.each([
     expect(result.headers['cache-control']).toBe('private, no-store');
     expect(result.rawPayload.equals(source)).toBe(true);
     expect(readObject).toHaveBeenCalledExactlyOnceWith('stored-object', expect.any(AbortSignal));
+    const gap = await app.inject({ url: `${url}?token=${token}&fragmentOrdinal=5` });
+    expect(gap.statusCode).toBe(200);
+    expect(gap.headers['content-type']).toBe(mime);
+    const readDuration = format === 'wav' ? readWaveSpeechAudio : readOggOpusSpeechAudio;
+    expect(readDuration(gap.rawPayload)?.samples).toBeGreaterThan(0);
+    expect(readObject).toHaveBeenCalledTimes(1);
   } finally {
     await app.close();
   }
