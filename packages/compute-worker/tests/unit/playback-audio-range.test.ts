@@ -66,6 +66,41 @@ test('wraps only an available FLAC segment from the signed plan without writing 
   }
 });
 
+test.each([
+  ['wav', 'audio/wav'],
+  ['opus', 'audio/ogg; codecs=opus'],
+] as const)('serves original %s bytes only through the signed fragment route', async (format, mime) => {
+  const app = Fastify();
+  const source = Buffer.from([1, 0, 3, 250, 2]);
+  const session = { sessionId: 'direct', userId: 'user', storageUserId: 'owner', documentId: 'doc',
+    status: 'running', expiresAt: Date.now() + 60_000, planObjectKey: 'plan.json', generationStartOrdinal: 3,
+    settingsJson: { audioStorageFormat: format } };
+  const readObject = vi.fn(async () => Uint8Array.from(source).buffer);
+  registerPlaybackAudioRoutes({ app, storage: { readObject }, markActivity: vi.fn() } as never, {
+    readSession: async () => session,
+    readPlanSegments: async () => [{ ordinal: 3, text: 'Audio.' }],
+    readSegmentState: async () => ({ status: 'completed', ordinal: 3, audioKey: 'stored-object', audioFormat: format }),
+  } as unknown as PlaybackSessionReadModel, {} as PlaybackSessionController);
+  const secret = process.env.TTS_PLAYBACK_TOKEN_SECRET!;
+  const token = createTtsPlaybackToken({ ...session, exp: session.expiresAt }, secret);
+  const other = createTtsPlaybackToken({ ...session, documentId: 'other', exp: session.expiresAt }, secret);
+  const url = '/v1/tts-playback/sessions/direct/audio';
+  try {
+    expect((await app.inject({ url: `${url}?token=${other}&fragmentOrdinal=3` })).statusCode).toBe(403);
+    expect((await app.inject({ url: `${url}?token=${token}&fragmentOrdinal=4` })).statusCode).toBe(404);
+    expect((await app.inject({ url: `${url}?token=${token}` })).statusCode).toBe(409);
+    expect(readObject).not.toHaveBeenCalled();
+    const result = await app.inject({ url: `${url}?token=${token}&fragmentOrdinal=3` });
+    expect(result.statusCode).toBe(200);
+    expect(result.headers['content-type']).toBe(mime);
+    expect(result.headers['cache-control']).toBe('private, no-store');
+    expect(result.rawPayload.equals(source)).toBe(true);
+    expect(readObject).toHaveBeenCalledExactlyOnceWith('stored-object', expect.any(AbortSignal));
+  } finally {
+    await app.close();
+  }
+});
+
 test.each([true, false])('cached bytes bypass slow refill; missing audio still waits (cached=%s)', async (cached) => {
   const app = Fastify({ forceCloseConnections: true });
   const session = { sessionId: 'slow-refill', userId: 'user', storageUserId: 'user', documentId: 'doc',

@@ -1,4 +1,5 @@
 import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
+import type { TtsStandaloneAudioFormat, TtsStoredAudioFormat } from '@openreader/tts/types';
 import type {
   TTSRequestError,
   TTSSegmentLocator,
@@ -41,7 +42,7 @@ export type PlaybackSessionStart = {
   planId: string;
   planSignature: string;
   ordinal: number;
-  audioStorageFormat?: 'mp3' | 'flac';
+  audioStorageFormat?: TtsStoredAudioFormat;
 };
 
 export const createTtsPlaybackSession = async (
@@ -175,7 +176,7 @@ export type TtsPlaybackSeekLayoutSegment = {
   startMs: number;
   endMs: number;
   durationMs: number;
-  audioFormat?: 'flac';
+  audioFormat?: TtsStandaloneAudioFormat;
   audioState: 'pending' | 'ready' | 'generating' | 'error' | 'silent-gap' | 'missing-prefix';
   durationSource: 'estimated' | 'exact';
   generated: boolean;

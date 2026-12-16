@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { estimateAddedPauseMs } from '@openreader/tts/voice-customization';
-import type { TTSSegmentSettings } from '@openreader/tts/types';
+import { isTtsStandaloneAudioFormat, type TTSSegmentSettings } from '@openreader/tts/types';
 import { estimateDurationMs, estimateMsPerCharForNativeSpeed } from '@openreader/tts/playback-cbr-layout';
 import { verifyTtsPlaybackToken } from '@openreader/tts/playback-token';
 import {
@@ -76,7 +76,7 @@ export function registerPlaybackAudioRoutes(
         required: ['token'],
       },
       response: {
-        200: { type: 'string', description: 'Progressive MP3 audio stream or a requested FLAC playback fragment' },
+        200: { type: 'string', description: 'Progressive MP3 audio stream or a requested FLAC, WAV, or Ogg/Opus playback fragment' },
         206: { type: 'string', description: 'Progressive MP3 audio byte range' },
         400: errorResponseSchema,
         403: errorResponseSchema,
@@ -153,15 +153,21 @@ export function registerPlaybackAudioRoutes(
         ? plan?.find(({ ordinal }) => ordinal === query.flacAnchorOrdinal) : undefined;
       const sourceSegment = gapAnchor
         ? await readModel.readSegmentState(initialSession, gapAnchor.ordinal) : segment;
-      if (sourceSegment.status !== 'completed' || sourceSegment.audioFormat !== 'flac') {
+      if (sourceSegment.status !== 'completed' || !isTtsStandaloneAudioFormat(sourceSegment.audioFormat)
+        || (query.flacAnchorOrdinal !== undefined && sourceSegment.audioFormat !== 'flac')) {
         reply.code(409);
-        return { error: 'FLAC playback fragment is not available' };
+        return { error: 'Playback fragment is not available' };
       }
       const controller = new AbortController();
       const abort = () => controller.abort();
       reply.raw.once('close', abort);
       try {
         const source = Buffer.from(await storage.readObject(sourceSegment.audioKey, controller.signal));
+        if (sourceSegment.audioFormat === 'wav' || sourceSegment.audioFormat === 'opus') {
+          markActivity('tts_playback_standalone_fragment');
+          const mime = sourceSegment.audioFormat === 'wav' ? 'audio/wav' : 'audio/ogg; codecs=opus';
+          return reply.type(mime).header('Cache-Control', 'private, no-store').send(source);
+        }
         let fragment: Buffer;
         if (gapAnchor) {
           const settings = (typeof initialSession.settingsJson === 'string'
@@ -179,11 +185,11 @@ export function registerPlaybackAudioRoutes(
         if (isMissingObjectError(error)) {
           await readModel.forgetCachedSidecar(initialSession, sourceSegment.ordinal);
           reply.code(409);
-          return { error: 'FLAC playback fragment is no longer available' };
+          return { error: 'Playback fragment is no longer available' };
         }
-        app.log.warn({ sessionId, ordinal: segment.ordinal, error: toErrorMessage(error) }, 'tts.playback.flac.fragment_failed');
+        app.log.warn({ sessionId, ordinal: segment.ordinal, format: sourceSegment.audioFormat, error: toErrorMessage(error) }, 'tts.playback.fragment_failed');
         reply.code(503);
-        return { error: 'Could not package the FLAC playback fragment' };
+        return { error: 'Could not serve the playback fragment' };
       } finally {
         reply.raw.off('close', abort);
       }
@@ -231,8 +237,8 @@ export function registerPlaybackAudioRoutes(
             }
             const settings = (typeof session.settingsJson === 'string'
               ? JSON.parse(session.settingsJson) : session.settingsJson) as TTSSegmentSettings | null;
-            if (settings?.audioStorageFormat === 'flac') {
-              return { kind: 'error', code: 409, message: 'This playback session uses FLAC fragments' };
+            if (isTtsStandaloneAudioFormat(settings?.audioStorageFormat)) {
+              return { kind: 'error', code: 409, message: 'This playback session uses standalone fragments' };
             }
             const estimateRate = estimateMsPerCharForNativeSpeed(settings?.nativeSpeed);
             const pauseEstimate = (text: string, upperBound = false) =>
@@ -407,7 +413,7 @@ export function registerPlaybackAudioRoutes(
             }
             const segmentState = await readModel.readSegmentState(session, ordinal);
             if (segmentState.status === 'completed') {
-              if (segmentState.audioFormat === 'flac') {
+              if (isTtsStandaloneAudioFormat(segmentState.audioFormat)) {
                 app.log.warn({ sessionId, ordinal }, 'tts.playback.audio.unexpected_flac_segment');
                 return;
               }

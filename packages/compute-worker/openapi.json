@@ -8195,12 +8195,12 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "Progressive MP3 audio stream or a requested FLAC playback fragment",
+            "description": "Progressive MP3 audio stream or a requested FLAC, WAV, or Ogg/Opus playback fragment",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "string",
-                  "description": "Progressive MP3 audio stream or a requested FLAC playback fragment"
+                  "description": "Progressive MP3 audio stream or a requested FLAC, WAV, or Ogg/Opus playback fragment"
                 }
               }
             }
@@ -8352,6 +8352,12 @@
                   ],
                   "properties": {
                     "flac": {
+                      "type": "boolean"
+                    },
+                    "wav": {
+                      "type": "boolean"
+                    },
+                    "opus": {
                       "type": "boolean"
                     }
                   }

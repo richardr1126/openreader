@@ -1450,7 +1450,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Progressive MP3 audio stream or a requested FLAC playback fragment */
+                /** @description Progressive MP3 audio stream or a requested FLAC, WAV, or Ogg/Opus playback fragment */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1580,6 +1580,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             flac: boolean;
+                            wav?: boolean;
+                            opus?: boolean;
                         };
                     };
                 };

@@ -1,4 +1,5 @@
 import type { components, paths } from './generated';
+import type { TtsStandaloneAudioFormat } from '@openreader/tts/types';
 
 /** Worker storage calls walk a user's stored objects before answering. */
 export const WORKER_STORAGE_TIMEOUT_MS = 10 * 60_000;
@@ -144,7 +145,7 @@ export type TtsPlaybackCompletedSegment = {
   ordinal: number;
   segmentKey: string | null;
   audioKey: string;
-  audioFormat?: 'flac';
+  audioFormat?: TtsStandaloneAudioFormat;
   durationMs: number;
   alignmentJson: string | null;
   alignmentSource: 'exact' | null;

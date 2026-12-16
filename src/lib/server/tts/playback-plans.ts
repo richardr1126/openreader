@@ -1,6 +1,6 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { estimateAddedPauseMs } from '@openreader/tts/voice-customization';
-import type { TTSSegmentSettings } from '@openreader/tts/types';
+import { isTtsStandaloneAudioFormat, type TTSSegmentSettings, type TtsStandaloneAudioFormat } from '@openreader/tts/types';
 import {
   buildPlaybackCbrLayout,
   estimateMsPerCharForNativeSpeed,
@@ -152,7 +152,7 @@ export type TtsPlaybackGridSegment = {
   locator: TTSSegmentLocator | null;
   alignment: TTSSentenceAlignment | null;
   alignmentSource: 'exact' | null;
-  audioFormat?: 'flac';
+  audioFormat?: TtsStandaloneAudioFormat;
   updatedAt?: number | null;
 };
 
@@ -171,7 +171,7 @@ export function buildPlaybackGrid(input: {
   completedSegments?: Map<number, {
     alignment: TTSSentenceAlignment | null;
     alignmentSource: 'exact' | null;
-    audioFormat?: 'flac';
+    audioFormat?: TtsStandaloneAudioFormat;
     updatedAt?: number | null;
   }>;
 }) {
@@ -194,7 +194,7 @@ export function buildPlaybackGrid(input: {
   // quantization). The grid maps by time, never bytes, so it omits the exact
   // frame-byte resolver the worker passes.
   const layout = buildPlaybackCbrLayout(slots, input.startOrdinal, msPerChar, {
-    frameDurationMs: settings?.audioStorageFormat === 'flac' ? undefined : MP3_FRAME_DURATION_MS,
+    frameDurationMs: isTtsStandaloneAudioFormat(settings?.audioStorageFormat) ? undefined : MP3_FRAME_DURATION_MS,
   });
   return {
     durationMs: layout.durationMs,
@@ -215,7 +215,7 @@ export function buildPlaybackGrid(input: {
         locator: slot.locator as TTSSegmentLocator | null,
         alignment: completed?.alignment ?? null,
         alignmentSource: completed?.alignmentSource ?? null,
-        ...(completed?.audioFormat === 'flac' ? { audioFormat: 'flac' as const } : {}),
+        ...(isTtsStandaloneAudioFormat(completed?.audioFormat) ? { audioFormat: completed.audioFormat } : {}),
         updatedAt: completed?.updatedAt ?? null,
       };
     }),
