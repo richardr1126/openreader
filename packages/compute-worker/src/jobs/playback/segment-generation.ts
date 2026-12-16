@@ -1,5 +1,6 @@
 import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
-import { MP3_ENCODER_DELAY_SEC, normalizeToMp3, getCbrSilenceSecond, parseMp3FrameLengths, readFlacDurationMs, transcodeToFlac } from '@openreader/tts/audio-format';
+import { MP3_ENCODER_DELAY_SEC, MP3_FRAME_SAMPLES, STREAM_AUDIO_PROFILE, normalizeToMp3, getCbrSilenceSecond, parseMp3FrameLengths, readFlacDurationMs, transcodeToFlac } from '@openreader/tts/audio-format';
+import { pcmToWav } from '@openreader/tts/openrouter';
 import { mapSpeechTextSegments, normalizeSpeechText, speechTextSection, remapSpeechAlignment } from '@openreader/tts/speech-text';
 import { voiceCustomizationCacheKey } from '@openreader/tts/voice-customization';
 import { stripId3Tag } from './ffmpeg-export';
@@ -361,12 +362,17 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     signal: AbortSignal,
   ): Promise<{ audioBuffer: Buffer; alignment: SegmentAlignment | null }> => {
     if (!segment.text.trim()) {
-      if (audioFormat === 'flac') throw new Error('Filtered silence is not yet supported by FLAC generation');
+      const alignment = { sentenceIndex: segment.original.ordinal, sentence: segment.sourceText, words: [] };
+      if (audioFormat === 'flac') {
+        // Use the same short pause as two MP3 frames, but encode samples
+        // directly. Intentionally omitted text is not a failed TTS request.
+        const wav = pcmToWav(new Uint8Array(2 * MP3_FRAME_SAMPLES * 2), STREAM_AUDIO_PROFILE.sampleRateHz);
+        return { audioBuffer: await transcodeToFlac(Buffer.from(wav), signal), alignment };
+      }
       const silence = stripId3Tag(await getCbrSilenceSecond(signal));
       const frames = parseMp3FrameLengths(silence);
       const size = frames.slice(0, 2).reduce((sum, length) => sum + length, 0);
-      return { audioBuffer: silence.subarray(0, size),
-        alignment: { sentenceIndex: segment.original.ordinal, sentence: segment.sourceText, words: [] } };
+      return { audioBuffer: silence.subarray(0, size), alignment };
     }
     if (requestCreds.providerType === 'kokoro-local') {
       const startedAt = Date.now();

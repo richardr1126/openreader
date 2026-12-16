@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     ],
   })),
   normalizeToMp3: vi.fn(async () => Buffer.from('kokoro-mp3')),
-  transcodeToFlac: vi.fn(async () => Buffer.from('kokoro-flac')),
+  transcodeToFlac: vi.fn(async (_input: Buffer) => Buffer.from('kokoro-flac')),
   runAlignment: vi.fn(),
 }));
 
@@ -53,7 +53,11 @@ describe('local Kokoro segment timing', () => {
     vi.clearAllMocks();
   });
 
-  test.each(['mp3', 'flac'] as const)('stores Kokoro %s with its own word timings and never runs Whisper', async (format) => {
+  test.each([
+    { format: 'mp3', text: 'Hello, world.', omitted: false },
+    { format: 'flac', text: 'Hello, world.', omitted: false },
+    { format: 'flac', text: '[12]', omitted: true },
+  ] as const)('stores Kokoro $format without Whisper ($text)', async ({ format, text, omitted }) => {
     let sidecar: TtsPlaybackSegmentMetadata | null = null;
     const writes: TtsPlaybackSegmentMetadata[] = [];
     const putAudioObject = vi.fn(async () => undefined);
@@ -66,10 +70,11 @@ describe('local Kokoro segment timing', () => {
         generationExtent: 'window', planning: {},
         settingsJson: { providerRef: 'kokoro-local', providerType: 'kokoro-local', ttsModel: 'kokoro',
           voice: 'af_heart', nativeSpeed: 1.2, ttsInstructions: '', language: 'en',
+          ...(omitted ? { speechText: { citations: true, brackets: 'off' } } : {}),
           ...(format === 'flac' ? { audioStorageFormat: format } : {}) },
       },
       sessionInstanceId: 'instance-1', s3Prefix: 'openreader',
-      segments: [{ ordinal: 3, text: 'Hello, world.', locator: { readerType: 'html', location: '1' } }],
+      segments: [{ ordinal: 3, text, locator: { readerType: 'html', location: '1' } }],
       putAudioObject, audioObjectExists: vi.fn(async () => false),
       playbackStorage: { artifacts: {
         readSegmentMetadata: async () => sidecar,
@@ -84,6 +89,18 @@ describe('local Kokoro segment timing', () => {
       onModelDownloadProgress,
     });
 
+    if (omitted) {
+      expect(mocks.prepareKokoro).not.toHaveBeenCalled();
+      expect(mocks.synthesizeKokoro).not.toHaveBeenCalled();
+      expect(mocks.runAlignment).not.toHaveBeenCalled();
+      expect(mocks.transcodeToFlac).toHaveBeenCalledOnce();
+      expect(mocks.transcodeToFlac.mock.calls[0]?.[0].subarray(0, 4).toString()).toBe('RIFF');
+      expect(writes.find(write => write.status === 'completed')).toMatchObject({
+        audioFormat: 'flac', alignment: { sentence: text, words: [] },
+      });
+      expect(writes.some(write => write.status === 'error')).toBe(false);
+      return;
+    }
     expect(mocks.synthesizeKokoro).toHaveBeenCalledWith(
       { text: 'Hello, world.', voice: 'af_heart', speed: 1.2 },
       expect.any(AbortSignal),
