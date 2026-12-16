@@ -7,7 +7,7 @@
 //   packages/compute-worker/src/jobs/playback/ffmpeg-export.ts  m4b and mp3 export
 // Keep this list in step when a caller changes its ffmpeg arguments.
 //
-// Usage: node packaging/ffmpeg/smoke-test.mjs <path-to-ffmpeg> [--require-flac]
+// Usage: node packaging/ffmpeg/smoke-test.mjs <path-to-ffmpeg> [--require-flac] [--require-opus]
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -44,7 +44,7 @@ export function assertLgplBuild(ffmpeg) {
 }
 
 /** Runs the audio operations in scratch storage. Legacy pinned builds need no FLAC encoder. */
-export function exerciseOperations(ffmpeg, { requireFlac = false } = {}) {
+export function exerciseOperations(ffmpeg, { requireFlac = false, requireOpus = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openreader-ffmpeg-smoke-'));
   const file = (name) => path.join(dir, name);
   try {
@@ -89,6 +89,20 @@ export function exerciseOperations(ffmpeg, { requireFlac = false } = {}) {
       assertNonEmpty(file('lossless-source.m4b'), 'encode audiobook from decoded assembly');
     }
 
+    if (requireOpus) {
+      mustRun(ffmpeg, 'assemble and encode Ogg/Opus', [
+        '-loglevel', 'error', '-xerror', '-y', '-i', file('input.wav'), '-i', file('input.wav'),
+        '-filter_complex', '[0:a:0][1:a:0]concat=n=2:v=0:a=1,apad=pad_dur=0.25[audio]',
+        '-map', '[audio]', '-c:a', 'libopus', '-ar', '48000', '-b:a', '64k', '-f', 'ogg', file('joined.opus'),
+      ]);
+      mustRun(ffmpeg, 'decode Ogg/Opus and check end trim', [
+        '-loglevel', 'error', '-xerror', '-y', '-i', file('joined.opus'), '-c:a', 'pcm_s16le', '-f', 's16le', file('opus.raw'),
+      ]);
+      if (fs.statSync(file('opus.raw')).size !== 48000 * 6.25 * 2) {
+        throw new Error('Ogg/Opus assembly did not preserve the expected trimmed duration');
+      }
+    }
+
     // audio-format.ts: normalize to the stream profile, and the CBR silence second.
     mustRun(ffmpeg, 'stream transcode', ['-loglevel', 'error', '-y', '-i', file('input.wav'), '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', '-ac', '1', '-write_xing', '0', '-f', 'mp3', file('segment.mp3')]);
     assertNonEmpty(file('segment.mp3'), 'stream transcode');
@@ -124,15 +138,16 @@ export function smokeTestFfmpeg(ffmpeg, options) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const [ffmpeg, flag, ...rest] = process.argv.slice(2);
-  if (!ffmpeg || (flag !== undefined && flag !== '--require-flac') || rest.length > 0) {
-    console.error('Usage: node packaging/ffmpeg/smoke-test.mjs <path-to-ffmpeg> [--require-flac]');
+  const [ffmpeg, ...flags] = process.argv.slice(2);
+  if (!ffmpeg || flags.some(flag => flag !== '--require-flac' && flag !== '--require-opus')) {
+    console.error('Usage: node packaging/ffmpeg/smoke-test.mjs <path-to-ffmpeg> [--require-flac] [--require-opus]');
     process.exit(2);
   }
   try {
-    smokeTestFfmpeg(ffmpeg, { requireFlac: flag === '--require-flac' });
-    const flac = flag === '--require-flac' ? ', including lossless FLAC round-trip' : '';
-    console.log(`[ffmpeg] ${ffmpeg}: LGPL build, OpenReader operations pass${flac}`);
+    const requireFlac = flags.includes('--require-flac'), requireOpus = flags.includes('--require-opus');
+    smokeTestFfmpeg(ffmpeg, { requireFlac, requireOpus });
+    const extra = [requireFlac && 'FLAC round-trip', requireOpus && 'Ogg/Opus timing'].filter(Boolean).join(' and ');
+    console.log(`[ffmpeg] ${ffmpeg}: LGPL build, OpenReader operations pass${extra ? `, including ${extra}` : ''}`);
   } catch (error) {
     console.error(`[ffmpeg] ${error instanceof Error ? error.message : error}`);
     process.exit(1);
