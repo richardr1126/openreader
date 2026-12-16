@@ -6,12 +6,17 @@
   stays the default with the same cache identity and object address. Keep
   **one** stored copy of each newly generated audio segment in the format the
   user chooses. No second stored playback rendition or background rewrite of
-  old caches. No change to the format list or default without confirmation.
+  old caches. The PR scope includes WAV and Ogg/Opus alongside FLAC; they
+  must not be silently dropped just because the FLAC path is ready first.
+  Ogg/Vorbis is separate from Ogg/Opus and remains an input compatibility
+  case, not an additional storage choice assumed by this plan.
 - For the final audiobook, copy compatible packets and add chapter markers
   when the export target and speed allow. Otherwise encode once to the
   requested target. No unconditional AAC encode.
 - Test the reader's real progressive playback, seeks, speed changes, and word
-  timing in Safari and Chromium before offering a format. If a test invalidates
+  timing in Safari and Chromium for each selectable format. Verify matching
+  provider output is not re-encoded unnecessarily, and test skipped/failed
+  segments and chapter accuracy in a downloaded export. If a test invalidates
   this design, bring back the evidence before changing the design.
 
 ## First checks (2026-12-15)
@@ -48,9 +53,36 @@
   buffered FLAC and Opus fragments. Safari alone did so with PCM packaged
   from WAV, and neither supported the tested Vorbis fragmented path. All
   three complete source files (WAV, Ogg Opus, Ogg Vorbis) played in both.
-  Opus is the next candidate, not a shipping decision: naive concatenation
+  The first Opus experiment also showed that naive concatenation
   of independently encoded Opus segments introduced about 6.5 ms of extra
-  samples in a short fixture. Keep WAV and Vorbis as accepted TTS inputs.
+  samples in a short fixture. That is a transport problem, not a reason to
+  rule out Opus storage.
+- As a second transport check, Chromium and Playwright WebKit each decoded
+  two standalone WAV or Ogg/Opus clips, scheduled them consecutively, and
+  rendered exactly 576,000 samples at 48 kHz. The rendered samples exactly
+  matched the two decoded inputs, including at the join. This is an offline
+  browser fixture, not yet the reader's live transport. The next test must
+  preserve the existing playback clock and word timings across actual
+  independently encoded sentences, including after a seek.
+
+## WAV and Ogg/Opus implementation order
+
+1. Use one bounded queue for standalone fragments. Decode complete segments
+   individually so the Ogg pre-skip and end trim apply to each segment. Keep
+   format-specific code at the worker byte/metadata boundary, not in the
+   reader's seek or highlight logic. A skipped slot should schedule silence
+   for its canonical duration; an unready slot should buffer, not skip.
+2. Measure actual decoded duration against worker metadata. Verify late seeks,
+   highlight clocks, rate changes, and backward seeks without decoding the
+   whole book. Exercise Safari's user-gesture and background playback paths.
+3. Preserve matching provider payloads when valid. Encode only to the selected
+   stored format for mismatches or when multiple responses require joining.
+   Keep one object per generated segment and cover mixed-format export using
+   decoded chapter cues, not just container metadata.
+4. Expose formats only after the serving worker's actual encoder/muxer and
+   browser decoding are verified. MP3 defaults and existing caches do not
+   change. Packaging or browser limits must be visible rather than silently
+   converting a chosen format.
 - Three independently written 44.1 kHz mono FLAC clips were packet-copied into
   MP4 and Matroska containers with chapters. Decoded PCM hashes matched the
   concatenated inputs exactly. Chapters were at 0.0, 1.5, and 3.0 seconds.
