@@ -67,10 +67,11 @@ saying the target is not pinned.
 component the operation needs, the smoke test fails; enable that component in
 `build.sh` and publish a new revision.
 
-**FLAC availability.** The build configuration includes the FLAC encoder and
-muxer, but the shipped binary is still controlled by `manifest.json`. Do not
-assume a local build changes the existing pin. Keep progressive MP3 playback
-independent of whether the binary supports optional lossless archive output.
+**Narration format availability.** The build configuration includes FLAC and
+Ogg/Opus encoding and muxing, but the shipped binary is still controlled by
+`manifest.json`. A local build does not change that pin. The worker probes
+the installed binary for each optional format; MP3 does not depend on those
+probes succeeding.
 
 **Building locally.** `build.sh` needs the platform it names. For example, the
 `linux-arm64` target on an Apple Silicon Mac with Docker:
