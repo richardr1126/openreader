@@ -83,7 +83,7 @@ const request = {
   speed: 1,
 };
 
-function sidecar(ordinal: number, status: 'completed' | 'error', audioKey: string) {
+function sidecar(ordinal: number, status: 'completed' | 'error', audioKey: string, audioFormat: 'mp3' | 'flac' = 'mp3') {
   return {
     schemaVersion: 1 as const,
     status,
@@ -96,7 +96,7 @@ function sidecar(ordinal: number, status: 'completed' | 'error', audioKey: strin
     segmentKey: null,
     textLength: 4,
     audioKey,
-    audioFormat: 'mp3' as const,
+    audioFormat,
     durationMs: status === 'completed' ? 500 : null,
     alignment: null,
     error: status === 'error' ? { message: 'unspeakable' } : null,
@@ -258,7 +258,7 @@ describe('TTS playback export job', () => {
       storage.objects.set('audio/0.flac', flac);
       storage.objects.set('audio/2', await original.getCbrSilenceSecond());
       const result = await handler(storage, new Map([
-        [0, { ...sidecar(0, 'completed', 'audio/0.flac'), audioFormat: 'flac' as const }],
+        [0, sidecar(0, 'completed', 'audio/0.flac', 'flac')],
         [1, sidecar(1, 'error', 'audio/1')],
         [2, sidecar(2, 'completed', 'audio/2')],
       ]))({ ...request, speed, format: 'm4b' }, 0);
