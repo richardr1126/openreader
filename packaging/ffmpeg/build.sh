@@ -47,8 +47,8 @@ FFMPEG_OPTIONS=(
   --enable-indev=lavfi
   --enable-demuxer=aac,flac,matroska,mov,mp3,ogg,wav,ffmetadata
   --enable-decoder=aac,aac_fixed,flac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,pcm_alaw,pcm_mulaw
-  --enable-encoder=libmp3lame,aac,pcm_s16le
-  --enable-muxer=mp3,mp4,ipod,wav,pcm_s16le,ffmetadata
+  --enable-encoder=libmp3lame,aac,flac,pcm_s16le
+  --enable-muxer=mp3,mp4,ipod,wav,flac,pcm_s16le,ffmetadata
   --enable-parser=aac,flac,mpegaudio,opus,vorbis
   --enable-bsf=aac_adtstoasc
   --enable-filter=abuffer,abuffersink,aformat,anull,anullsrc,aresample,atempo,sine
@@ -150,7 +150,7 @@ case "$TARGET" in
     if otool -L "$exe" | grep -E '^[[:space:]]' | grep -v -E '/usr/lib/|/System/Library/'; then
       fail "ffmpeg links a library outside the macOS system"
     fi
-    node "$HERE/smoke-test.mjs" "$exe"
+    node "$HERE/smoke-test.mjs" "$exe" --require-flac
     package "$exe" "$BUILD/arm64"
     ;;
 
@@ -162,7 +162,7 @@ case "$TARGET" in
     build_ffmpeg "$BUILD" "" "-static"
     exe="$BUILD/ffmpeg-${FFMPEG_VERSION}/ffmpeg"
     if readelf -d "$exe" | grep -q NEEDED; then fail "ffmpeg is not fully static"; fi
-    node "$HERE/smoke-test.mjs" "$exe"
+    node "$HERE/smoke-test.mjs" "$exe" --require-flac
     package "$exe" "$BUILD"
     ;;
 

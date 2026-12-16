@@ -100,7 +100,7 @@ jobs:
       - name: Smoke test
         run: |
           tar -xzf artifact/ffmpeg-*-lgpl-${{ matrix.target }}.tar.gz -C artifact
-          node packaging/ffmpeg/smoke-test.mjs artifact/ffmpeg-*-lgpl-${{ matrix.target }}/bin/ffmpeg*
+          node packaging/ffmpeg/smoke-test.mjs artifact/ffmpeg-*-lgpl-${{ matrix.target }}/bin/ffmpeg* --require-flac
 
   release:
     needs: verify

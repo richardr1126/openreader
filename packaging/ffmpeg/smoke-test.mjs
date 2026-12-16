@@ -7,7 +7,7 @@
 //   packages/compute-worker/src/jobs/playback/ffmpeg-export.ts  m4b and mp3 export
 // Keep this list in step when a caller changes its ffmpeg arguments.
 //
-// Usage: node packaging/ffmpeg/smoke-test.mjs <path-to-ffmpeg>
+// Usage: node packaging/ffmpeg/smoke-test.mjs <path-to-ffmpeg> [--require-flac]
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -43,13 +43,38 @@ export function assertLgplBuild(ffmpeg) {
   if (found.length > 0) throw new Error(`ffmpeg is not an LGPL build: configured with ${found.join(', ')}`);
 }
 
-/** Runs every operation OpenReader performs, in a scratch directory. */
-export function exerciseOperations(ffmpeg) {
+/** Runs the audio operations in scratch storage. Legacy pinned builds need no FLAC encoder. */
+export function exerciseOperations(ffmpeg, { requireFlac = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openreader-ffmpeg-smoke-'));
   const file = (name) => path.join(dir, name);
   try {
     // A provider's WAV response.
     mustRun(ffmpeg, 'generate wav', ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=24000:duration=3', '-c:a', 'pcm_s16le', file('input.wav')]);
+
+    if (requireFlac) {
+      mustRun(ffmpeg, 'FLAC encode', ['-loglevel', 'error', '-y', '-i', file('input.wav'), '-map', '0:a:0', '-vn', '-c:a', 'flac', '-f', 'flac', file('segment.flac')]);
+      assertNonEmpty(file('segment.flac'), 'FLAC encode');
+      mustRun(ffmpeg, 'decode original PCM', ['-loglevel', 'error', '-y', '-i', file('input.wav'), '-f', 's16le', file('before.raw')]);
+      mustRun(ffmpeg, 'decode archived PCM', ['-loglevel', 'error', '-y', '-i', file('segment.flac'), '-f', 's16le', file('after.raw')]);
+      assertNonEmpty(file('before.raw'), 'decode original PCM');
+      if (!fs.readFileSync(file('before.raw')).equals(fs.readFileSync(file('after.raw')))) {
+        throw new Error('FLAC encode/decode changed the PCM samples');
+      }
+      const fragmentedMp4 = ['-strict', 'experimental', '-f', 'mp4', '-movflags', '+empty_moov+default_base_moof'];
+      mustRun(ffmpeg, 'FLAC playback remux', ['-loglevel', 'error', '-y', '-i', file('segment.flac'), '-map', '0:a:0',
+        '-c:a', 'copy', ...fragmentedMp4, file('playback.mp4')]);
+      mustRun(ffmpeg, 'decode FLAC playback', ['-loglevel', 'error', '-y', '-i', file('playback.mp4'), '-f', 's16le', file('playback.raw')]);
+      if (!fs.readFileSync(file('before.raw')).equals(fs.readFileSync(file('playback.raw')))) {
+        throw new Error('FLAC playback remux changed the PCM samples');
+      }
+      mustRun(ffmpeg, 'FLAC playback gap', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono',
+        '-t', '0.25', '-c:a', 'flac', '-sample_fmt', 's16', '-bits_per_raw_sample', '16', ...fragmentedMp4, file('gap.mp4')]);
+      mustRun(ffmpeg, 'decode FLAC playback gap', ['-loglevel', 'error', '-y', '-i', file('gap.mp4'), '-f', 's16le', file('gap.raw')]);
+      const gap = fs.readFileSync(file('gap.raw'));
+      if (gap.length !== 24000 * 0.25 * 2 || gap.some((byte) => byte !== 0)) {
+        throw new Error('FLAC playback gap did not decode to the expected silence');
+      }
+    }
 
     // audio-format.ts: normalize to the stream profile, and the CBR silence second.
     mustRun(ffmpeg, 'stream transcode', ['-loglevel', 'error', '-y', '-i', file('input.wav'), '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', '-ac', '1', '-write_xing', '0', '-f', 'mp3', file('segment.mp3')]);
@@ -80,20 +105,21 @@ export function exerciseOperations(ffmpeg) {
   }
 }
 
-export function smokeTestFfmpeg(ffmpeg) {
+export function smokeTestFfmpeg(ffmpeg, options) {
   assertLgplBuild(ffmpeg);
-  exerciseOperations(ffmpeg);
+  exerciseOperations(ffmpeg, options);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const ffmpeg = process.argv[2];
-  if (!ffmpeg) {
-    console.error('Usage: node packaging/ffmpeg/smoke-test.mjs <path-to-ffmpeg>');
+  const [ffmpeg, flag, ...rest] = process.argv.slice(2);
+  if (!ffmpeg || (flag !== undefined && flag !== '--require-flac') || rest.length > 0) {
+    console.error('Usage: node packaging/ffmpeg/smoke-test.mjs <path-to-ffmpeg> [--require-flac]');
     process.exit(2);
   }
   try {
-    smokeTestFfmpeg(ffmpeg);
-    console.log(`[ffmpeg] ${ffmpeg}: LGPL build, all OpenReader operations pass`);
+    smokeTestFfmpeg(ffmpeg, { requireFlac: flag === '--require-flac' });
+    const flac = flag === '--require-flac' ? ', including lossless FLAC round-trip' : '';
+    console.log(`[ffmpeg] ${ffmpeg}: LGPL build, OpenReader operations pass${flac}`);
   } catch (error) {
     console.error(`[ffmpeg] ${error instanceof Error ? error.message : error}`);
     process.exit(1);

@@ -23,8 +23,11 @@ No GPL or nonfree ffmpeg is ever shipped.
 - `fetch.mjs`: downloads one target, verifies its SHA-256, and writes
   `ffmpeg`/`ffmpeg.exe`, `LICENSE.txt` and `SOURCE.txt` into `--out`. When the
   target runs on the current machine it also runs the smoke test.
-- `smoke-test.mjs`: rejects GPL or nonfree builds and runs every ffmpeg
-  operation OpenReader performs. Keep it in step with the callers it lists.
+- `smoke-test.mjs`: rejects GPL or nonfree builds and verifies audio
+  operations. Fresh builds and release verification pass `--require-flac` to
+  check that encoding to FLAC and decoding preserves the original PCM bytes.
+  The default smoke test still accepts the pinned binaries that can decode
+  FLAC but cannot encode it.
 
 ## Consumers
 
@@ -62,6 +65,11 @@ saying the target is not pinned.
 **Adding an ffmpeg operation.** Add it to `smoke-test.mjs`. If the build lacks a
 component the operation needs, the smoke test fails; enable that component in
 `build.sh` and publish a new revision.
+
+**FLAC availability.** The build configuration includes the FLAC encoder and
+muxer, but the shipped binary is still controlled by `manifest.json`. Do not
+assume a local build changes the existing pin. Keep progressive MP3 playback
+independent of whether the binary supports optional lossless archive output.
 
 **Building locally.** `build.sh` needs the platform it names. For example, the
 `linux-arm64` target on an Apple Silicon Mac with Docker:
