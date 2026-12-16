@@ -1,4 +1,4 @@
-import { getCbrSilenceSecond } from '@openreader/tts/audio-format';
+import { getCbrSilenceSecond, MP3_FRAME_DURATION_MS, parseMp3FrameLengths } from '@openreader/tts/audio-format';
 import { createDocumentAudioReporter } from '../../storage/audio-usage';
 import { mkdtemp, open, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -171,7 +171,6 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
         }
         const source = resolveTtsPlaybackExportSegmentSource(segment.ordinal, sidecars[batchIndex] ?? null);
         sourcesByOrdinal.set(segment.ordinal, source);
-        durationsByOrdinal.set(segment.ordinal, source.durationMs);
         if (source.kind === 'audio') generatedSegments += 1;
         else skippedSegments += 1;
       });
@@ -210,6 +209,7 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
       const inputPath = join(workDir, 'input.mp3');
       const assembledFile = await open(inputPath, 'w');
       let silenceSecond: Buffer | null = null;
+      let silenceDurationMs = 0;
       try {
         for (let index = 0; index < plannedSegments.length; index += AUDIO_PREFETCH_BATCH) {
           if (index % SIDECAR_READ_BATCH === 0) await assertCurrentSource();
@@ -219,10 +219,19 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
             const source = sourcesByOrdinal.get(segment.ordinal);
             if (!source) throw new Error(`TTS playback export is missing a settled source for ordinal ${segment.ordinal}`);
             if (source.kind === 'audio') {
-              return stripId3Tag(Buffer.from(await input.storage.readObject(source.audioKey)));
+              const chunk = stripId3Tag(Buffer.from(await input.storage.readObject(source.audioKey)));
+              const duration = parseMp3FrameLengths(chunk).length * MP3_FRAME_DURATION_MS;
+              durationsByOrdinal.set(segment.ordinal, duration || source.durationMs);
+              return chunk;
             } else {
-              silenceSecond ??= stripId3Tag(Buffer.from(await getCbrSilenceSecond()));
-              if (silenceSecond.length === 0) throw new Error('TTS playback export could not create skipped-segment silence');
+              if (!silenceSecond) {
+                silenceSecond = stripId3Tag(Buffer.from(await getCbrSilenceSecond()));
+                silenceDurationMs = parseMp3FrameLengths(silenceSecond).length * MP3_FRAME_DURATION_MS;
+                if (silenceDurationMs === 0) throw new Error('TTS playback export could not create skipped-segment silence');
+              }
+              // Even a nominal second of silence occupies whole MP3 frames.
+              // Count the audio we actually write, not the nominal pause.
+              durationsByOrdinal.set(segment.ordinal, silenceDurationMs);
               return silenceSecond;
             }
           }));

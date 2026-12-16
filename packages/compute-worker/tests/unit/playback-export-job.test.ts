@@ -1,17 +1,28 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getFFmpegPath } from '@openreader/tts/ffmpeg-bin';
+import { MP3_FRAME_DURATION_MS, parseMp3FrameLengths } from '@openreader/tts/audio-format';
 
 import type { ArtifactStorage } from '../../src/infrastructure/storage';
 import { listMemoryChildPrefixes } from '../fixtures/memory-storage';
 import { createTtsPlaybackExportHandler, deleteSupersededExportOutputs } from '../../src/jobs/playback/export-job';
 
-const { getCbrSilenceSecond } = vi.hoisted(() => ({
-  getCbrSilenceSecond: vi.fn(async () => Buffer.from('pause')),
-}));
+const { getCbrSilenceSecond, pause } = vi.hoisted(() => {
+  const frame = Buffer.alloc(417);
+  Buffer.from([0xff, 0xfb, 0x90, 0xc4]).copy(frame);
+  const pause = Buffer.concat(Array.from({ length: 40 }, () => frame));
+  return { getCbrSilenceSecond: vi.fn(async () => pause), pause };
+});
 
 vi.mock('../../src/storage/audio-usage', () => ({ createDocumentAudioReporter: () => ({ measure: async () => undefined }) }));
 
-vi.mock('@openreader/tts/audio-format', () => ({ getCbrSilenceSecond }));
+vi.mock('@openreader/tts/audio-format', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@openreader/tts/audio-format')>(),
+  getCbrSilenceSecond,
+}));
 
 class MemoryStorage implements ArtifactStorage {
   async putFile(key: string, path: string): Promise<void> {
@@ -137,7 +148,9 @@ describe('TTS playback export job', () => {
     expect(result.artifact).toMatchObject({
       status: 'ready', generatedSegments: 2, skippedSegments: 1, plannedSegments: 3,
     });
-    expect(storage.objects.get(result.artifact.objectKey)?.toString()).toBe('onepausetwo');
+    expect(storage.objects.get(result.artifact.objectKey)).toEqual(Buffer.concat([
+      Buffer.from('one'), pause, Buffer.from('two'),
+    ]));
     expect(onProgress).toHaveBeenNthCalledWith(1, expect.objectContaining({
       phase: 'assembling', completedSegments: 0, plannedSegments: 3,
     }));
@@ -203,6 +216,34 @@ describe('TTS playback export job', () => {
       s3Prefix: 'test',
     } as never);
   }
+
+  test.each([[1, 1], [1.005, 1], [1.5, 1.5]])('writes M4B chapter markers from assembled frame durations at %sx', async (speed, encodedSpeed) => {
+    const original = await vi.importActual<typeof import('@openreader/tts/audio-format')>('@openreader/tts/audio-format');
+    const audio = await original.getCbrSilenceSecond();
+    getCbrSilenceSecond.mockResolvedValueOnce(Buffer.from(audio));
+    const storage = pdfPlanStorage();
+    storage.objects.set('audio/0', audio);
+    storage.objects.set('audio/2', audio);
+    const result = await handler(storage, new Map([
+      [0, sidecar(0, 'completed', 'audio/0')],
+      [1, sidecar(1, 'error', 'audio/1')],
+      [2, sidecar(2, 'completed', 'audio/2')],
+    ]))({ ...request, speed, format: 'm4b' }, 0);
+    const dir = await mkdtemp(join(tmpdir(), 'openreader-chapter-time-'));
+    try {
+      const file = join(dir, 'test.m4b');
+      await writeFile(file, storage.objects.get(result.artifact.objectKey)!);
+      const resultMeta = spawnSync(getFFmpegPath(), [
+        '-v', 'error', '-i', file, '-f', 'ffmetadata', 'pipe:1',
+      ], { encoding: 'utf8' });
+      expect(resultMeta.status, resultMeta.stderr).toBe(0);
+      const starts = [...resultMeta.stdout.matchAll(/^START=(\d+)$/gm)].map((match) => Number(match[1]));
+      const chapterTwo = Math.floor(2 * parseMp3FrameLengths(audio).length * MP3_FRAME_DURATION_MS / encodedSpeed);
+      expect(starts).toEqual([0, chapterTwo]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
 
   test('exports one settled chapter while later chapters are still generating', async () => {
     const storage = pdfPlanStorage();

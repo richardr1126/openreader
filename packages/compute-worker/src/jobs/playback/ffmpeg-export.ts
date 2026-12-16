@@ -70,13 +70,16 @@ export function buildExportChapters(input: {
   chapterTitle?: string | null;
   speed: number;
 }): ExportChapter[] {
-  const speed = Math.max(0.5, Math.min(3, Number.isFinite(input.speed) ? input.speed : 1));
+  const requestedSpeed = Math.max(0.5, Math.min(3, Number.isFinite(input.speed) ? input.speed : 1));
+  const speed = speedNeedsTranscode(requestedSpeed) ? requestedSpeed : 1;
   const chapters: ExportChapter[] = [];
   let cursorMs = 0;
   for (const group of groupExportChapters(input.segments, input.outline)) {
     const startMs = cursorMs;
     for (const ordinal of group.ordinals) {
-      cursorMs += Math.max(1, Math.floor(input.durationsByOrdinal.get(ordinal) ?? 1000));
+      // Individual MP3 frames have fractional millisecond durations. Round
+      // only the chapter boundaries, not every segment in a long book.
+      cursorMs += Math.max(1, input.durationsByOrdinal.get(ordinal) ?? 1000);
     }
     chapters.push({
       title: input.chapterTitle ?? group.title,
