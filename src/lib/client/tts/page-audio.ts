@@ -5,10 +5,12 @@
  * starts later without a gesture, as a connected app's does, is then allowed.
  */
 const elements = new WeakMap<Document, HTMLAudioElement>();
+const reserves = new WeakMap<Document, HTMLAudioElement>();
 const unlocked = new WeakSet<HTMLAudioElement>();
 
-export function pageAudio(): HTMLAudioElement {
-  const existing = elements.get(document);
+export function pageAudio(role: 'primary' | 'reserve' = 'primary'): HTMLAudioElement {
+  const pool = role === 'reserve' ? reserves : elements;
+  const existing = pool.get(document);
   if (existing) return existing;
   const audio = new Audio();
   audio.preload = 'auto';
@@ -19,7 +21,7 @@ export function pageAudio(): HTMLAudioElement {
   }
   // Audible playback proves permission; muted playback needs none.
   audio.addEventListener('playing', () => { if (audio.volume > 0) unlocked.add(audio); });
-  elements.set(document, audio);
+  pool.set(document, audio);
   return audio;
 }
 

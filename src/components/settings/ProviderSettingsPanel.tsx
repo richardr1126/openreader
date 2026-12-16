@@ -11,6 +11,8 @@ import { VOICE_CUSTOMIZATION_FIELDS } from '@openreader/tts/voice-customization'
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supportsFlacPlayback } from '@/lib/client/tts/flac-playback';
+import { supportsNativeNarration } from '@/lib/client/tts/standalone-playback';
+import { isTtsStandaloneAudioFormat, type TtsStoredAudioFormat } from '@openreader/tts/types';
 import toast from 'react-hot-toast';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useQuery } from '@tanstack/react-query';
@@ -75,14 +77,18 @@ export function ProviderSettingsPanel({
   const [localSpeed, setLocalSpeed] = useState(voiceSpeed);
   const [localSpeechText, setLocalSpeechText] = useState(speechText);
   const [localCustomization, setLocalCustomization] = useState(voiceCustomization);
-  const [draftAudioFormat, setDraftAudioFormat] = useState<'mp3' | 'flac'>(audioStorageFormat);
-  const { data: flacAvailable } = useQuery({
+  const [draftAudioFormat, setDraftAudioFormat] = useState<TtsStoredAudioFormat>(audioStorageFormat);
+  const { data: availableFormats } = useQuery({
     queryKey: queryKeys.narrationStorageCapabilities(),
     enabled: active,
     queryFn: async ({ signal }) => {
-      if (!supportsFlacPlayback()) return false;
       const response = await fetch('/api/tts/storage-capabilities', { signal, cache: 'no-store' });
-      return response.ok && (await response.json()).flac === true;
+      const worker = response.ok ? await response.json() : {};
+      return {
+        flac: worker.flac === true && supportsFlacPlayback(),
+        wav: worker.wav === true && supportsNativeNarration('wav'),
+        opus: worker.opus === true && supportsNativeNarration('opus'),
+      };
     },
   });
   const [localMaxSegmentLength, setLocalMaxSegmentLength] = useState(ttsSegmentMaxBlockLength);
@@ -520,13 +526,19 @@ export function ProviderSettingsPanel({
 
       <AdvancedSettings>
         <SettingRow label="Narration storage" icon={<CubeIcon />}
-          info="FLAC keeps the quality supplied by your speech provider and takes more space. This does not convert or delete existing audio.">
+          info="Choose one format for newly generated audio. Matching provider audio can be kept without re-encoding. Existing audio is not converted or deleted.">
           <select aria-label="Narration storage" className="rounded-md border border-line bg-base px-2 py-1 text-sm"
-            value={draftAudioFormat} onChange={event => setDraftAudioFormat(event.target.value === 'flac' ? 'flac' : 'mp3')}>
+            value={draftAudioFormat} onChange={event => {
+              const value = event.target.value;
+              setDraftAudioFormat(isTtsStandaloneAudioFormat(value) ? value : 'mp3');
+            }}>
             <option value="mp3">MP3 (default)</option>
-            <option value="flac" disabled={flacAvailable !== true}>FLAC (lossless)</option>
+            <option value="flac" disabled={availableFormats?.flac !== true}>FLAC (lossless)</option>
+            <option value="wav" disabled={availableFormats?.wav !== true}>WAV (uncompressed)</option>
+            <option value="opus" disabled={availableFormats?.opus !== true}>Opus (Ogg)</option>
           </select>
-          {flacAvailable === false && <p className="mt-1 text-xs text-soft">FLAC playback is unavailable on this setup. This reader uses MP3.</p>}
+          {availableFormats && draftAudioFormat !== 'mp3' && !availableFormats[draftAudioFormat]
+            && <p className="mt-1 text-xs text-soft">This format is unavailable on this setup. This reader uses MP3.</p>}
         </SettingRow>
         <VoiceCustomizationControls value={localCustomization} local={effectiveProviderType === 'kokoro-local'}
           onChange={change => setLocalCustomization({ ...localCustomization, ...change })} />

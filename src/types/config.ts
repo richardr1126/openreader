@@ -4,6 +4,7 @@ import type { ParsedPdfBlockKind } from '@/types/parsed-pdf';
 import { AUTOMATIC_VOICE_CUSTOMIZATION, type VoiceCustomization } from '@openreader/tts/voice-customization';
 import { DEFAULT_SPEECH_TEXT, type SpeechTextOptions } from '@openreader/tts/speech-text';
 import type { TtsProviderType } from '@openreader/tts/provider-catalog';
+import type { TtsStoredAudioFormat } from '@openreader/tts/types';
 import type { FavoriteVoice } from '@/lib/shared/voice-favorites';
 import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import { DEFAULT_TYPOGRAPHY, DEFAULT_HIGHLIGHT_APPEARANCE, type ReaderTypography, type HighlightAppearance } from '@/lib/shared/reader-appearance';
@@ -52,7 +53,7 @@ export interface AppConfigValues {
   highlightAppearance: HighlightAppearance;
   speechText: SpeechTextOptions;
   voiceCustomization: VoiceCustomization;
-  audioStorageFormat: 'mp3' | 'flac';
+  audioStorageFormat: TtsStoredAudioFormat;
   ttsSegmentMaxBlockLength: number;
   pdfHighlightEnabled: boolean;
   pdfWordHighlightEnabled: boolean;

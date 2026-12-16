@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 
 import {
   documentTimeToMediaTime,
@@ -17,6 +17,7 @@ import { createPlaybackTimelineLoader } from '@/lib/client/tts/playback-refresh'
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
 import { positionPlaybackMedia } from '@/lib/client/tts/playback-control';
 import { openFlacPlayback } from '@/lib/client/tts/flac-playback';
+import { createNativeNarrationQueue, type NativeNarrationFormat } from '@/lib/client/tts/standalone-playback';
 import { measurePlaybackBuffer } from '@openreader/tts/playback-buffer';
 
 export type PlaybackSessionState = {
@@ -27,6 +28,7 @@ export type PlaybackSessionState = {
   timelineUrl: string;
   eventTicketUrl: string;
   cursorUrl: string;
+  nativeAudioFormat?: NativeNarrationFormat;
 };
 
 function locatorProjectionKey(locator: TTSSegmentLocator | null): string {
@@ -57,6 +59,9 @@ type UsePlaybackProjectionInput = {
   setSelectedOrdinal: (ordinal: number | null) => void;
   syncPlaybackLocator?: (locator: TTSSegmentLocator | null) => void;
   shouldProject?: () => boolean;
+  ensureReserve: () => HTMLAudioElement;
+  onNativeSwap: (audio: HTMLAudioElement) => void;
+  onNativeFailure: (error: unknown) => void;
 };
 
 export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
@@ -69,10 +74,16 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     setSelectedOrdinal,
     syncPlaybackLocator,
     shouldProject,
+    ensureReserve,
+    onNativeSwap,
+    onNativeFailure,
   } = input;
   const playbackProjectionRafRef = useRef<number | null>(null);
   const mediaPositionAbortRef = useRef<AbortController | null>(null);
   const flacTransportRef = useRef<Awaited<ReturnType<typeof openFlacPlayback>> | null>(null);
+  const nativeQueue = useRef<ReturnType<typeof createNativeNarrationQueue> | null>(null);
+  const nativeEnded = useRef(false);
+  const nativePending = useRef<Promise<boolean> | null>(null);
   const disposeFlacTransport = useCallback(() => {
     flacTransportRef.current?.dispose();
     flacTransportRef.current = null;
@@ -87,6 +98,35 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
   // A later snapshot can mark audio ready after an old response padded a gap.
   const playbackStreamReadyDurationSecRef = useRef(0);
   const playbackTimelineRef = useRef<TtsPlaybackGrid | null>(null);
+  const nextNative = useCallback(() => {
+    const rows = playbackTimelineRef.current?.segments;
+    const index = rows?.findIndex(row => row.ordinal === playbackStreamStartOrdinalRef.current) ?? -1;
+    return index >= 0 ? rows?.[index + 1] : undefined;
+  }, []);
+  const pumpNative = useCallback(() => {
+    const queue = nativeQueue.current;
+    const next = nextNative();
+    if (!queue || !next || (next.audioState !== 'ready' && next.audioState !== 'error')) return;
+    queue.preload(next);
+    if (!nativeEnded.current || nativePending.current || shouldProject?.() === false) return;
+    const move = queue.advance(next);
+    nativePending.current = move;
+    void move.catch(error => { if (nativePending.current === move) onNativeFailure(error); }).finally(() => {
+      if (nativePending.current !== move) return;
+      nativePending.current = null;
+      if (!nativeEnded.current) {
+        const following = nextNative();
+        if (following?.audioState === 'ready' || following?.audioState === 'error') queue.preload(following);
+      }
+    });
+  }, [nextNative, onNativeFailure, shouldProject]);
+  const advanceNativeAtEnd = useCallback(() => {
+    if (!nativeQueue.current || !nextNative()) return false;
+    nativeEnded.current = true;
+    pumpNative();
+    return true;
+  }, [nextNative, pumpNative]);
+  const isWaitingForNativeNext = useCallback(() => nativeEnded.current, []);
   const playbackCursorOrdinalRef = useRef<number | null>(null);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
   const playbackTimeSecRef = useRef(0);
@@ -114,6 +154,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
         // attached to the same audible segment as the overview arrives.
         if (anchor) playbackStreamBaseSecRef.current = anchor.startMs / 1000;
         flacTransportRef.current?.pump();
+        pumpNative();
       },
       load: async (url, signal) => {
         const response = await fetch(url, { cache: 'no-store', signal });
@@ -122,7 +163,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
       },
     });
     return timelineLoaderRef.current;
-  }, [playbackRunIdRef, playbackSessionRef]);
+  }, [playbackRunIdRef, playbackSessionRef, pumpNative]);
 
   const publishPlaybackTimeSec = useCallback((value: number, options?: { force?: boolean }) => {
     const next = Math.max(0, Number.isFinite(value) ? value : 0);
@@ -133,9 +174,12 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     setPlaybackTimeSec(next);
   }, []);
 
-  const documentTimeForAudio = useCallback((audio: HTMLAudioElement): number => (
-    mediaTimeToDocumentTime(audio.currentTime, playbackStreamBaseSecRef.current)
-  ), []);
+  const documentTimeForAudio = useCallback((audio: HTMLAudioElement): number => {
+    const seconds = mediaTimeToDocumentTime(audio.currentTime, playbackStreamBaseSecRef.current);
+    if (!nativeQueue.current) return seconds;
+    const slot = playbackTimelineRef.current?.segments.find(row => row.ordinal === playbackStreamStartOrdinalRef.current);
+    return slot ? Math.min(seconds, slot.endMs / 1000) : seconds;
+  }, []);
 
   const setAudioDocumentTime = useCallback(async (
     audio: HTMLAudioElement,
@@ -163,8 +207,31 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
       || targetBeforeBuffer
       || (targetOrdinal !== playbackStreamStartOrdinalRef.current && !canReuseBuffer));
     try {
+      const session = playbackSessionRef.current;
+      if (session?.nativeAudioFormat) {
+        if (!nativeQueue.current) nativeQueue.current = createNativeNarrationQueue({
+          format: session.nativeAudioFormat,
+          audioUrl: session.audioUrl,
+          elements: [audio, ensureReserve()],
+          isPlaying: () => shouldProject?.() !== false,
+          onActive: (activeAudio, clip) => {
+            nativeEnded.current = false;
+            playbackStreamBaseSecRef.current = clip.startMs / 1000;
+            playbackStreamStartOrdinalRef.current = clip.ordinal;
+            playbackCursorOrdinalRef.current = clip.ordinal;
+            onNativeSwap(activeAudio);
+          },
+        });
+        const slot = playbackTimelineRef.current?.segments.find(row => row.ordinal === targetOrdinal);
+        if (!slot) return false;
+        nativeEnded.current = false;
+        playbackStreamBaseSecRef.current = slot.startMs / 1000;
+        playbackStreamStartOrdinalRef.current = slot.ordinal;
+        const positioned = await nativeQueue.current.position(audio, slot, target - slot.startMs / 1000, controller.signal);
+        if (positioned) pumpNative();
+        return positioned;
+      }
       if (reopen) {
-        const session = playbackSessionRef.current;
         if (session) {
           disposeFlacTransport();
           base = Math.max(0, targetStartSec);
@@ -201,7 +268,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     } finally {
       if (mediaPositionAbortRef.current === controller) mediaPositionAbortRef.current = null;
     }
-  }, [cancelMediaPosition, disposeFlacTransport, playbackSessionRef]);
+  }, [cancelMediaPosition, disposeFlacTransport, ensureReserve, onNativeSwap, playbackSessionRef, pumpNative, shouldProject]);
 
   const refreshPlaybackTimeline = useCallback(async (
     timelineUrl: string, signal?: AbortSignal,
@@ -312,6 +379,10 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
   const resetPlaybackProjection = useCallback((options?: { preservePosition?: boolean }) => {
     cancelMediaPosition();
     disposeFlacTransport();
+    nativeQueue.current?.dispose();
+    nativeQueue.current = null;
+    nativeEnded.current = false;
+    nativePending.current = null;
     stopPlaybackProjectionLoop();
     timelineLoaderRef.current?.reset();
     playbackTimelineRef.current = null;
@@ -323,8 +394,17 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     if (!options?.preservePosition) publishPlaybackTimeSec(0, { force: true });
   }, [cancelMediaPosition, disposeFlacTransport, publishPlaybackTimeSec, stopPlaybackProjectionLoop]);
 
+  useEffect(() => () => {
+    cancelMediaPosition();
+    disposeFlacTransport();
+    nativeQueue.current?.dispose();
+  }, [cancelMediaPosition, disposeFlacTransport]);
+
   return {
     playbackCursorOrdinalRef,
+    advanceNativeAtEnd,
+    isWaitingForNativeNext,
+    pumpNative,
     playbackTimeSec,
     documentTimeForAudio,
     projectPlaybackTime,

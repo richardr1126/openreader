@@ -98,6 +98,8 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   const playbackActiveRef = useRef(false);
   const playbackRequestAbortRef = useRef<AbortController | null>(null);
   const playbackRecoveryRef = useRef<ReturnType<typeof createPlaybackRecovery> | null>(null);
+  const nativeMediaEvents = useRef<((audio: HTMLAudioElement) => void) | null>(null);
+  const nativeFailure = useRef<((error: unknown) => void) | null>(null);
   const latestSeekLayoutRef = useRef(playbackSeekLayout);
   useEffect(() => {
     const activeSessionId = playbackSessionRef.current?.sessionId;
@@ -116,11 +118,21 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     audioRef: unlockedAudioRef,
     clearAudioSource,
     ensureAudio,
+    ensureReserve,
+    activateAudio,
     unlockAudioOnUserGesture,
   } = usePlaybackAudioElement({ audioContext, audioSpeed });
+  const onNativeSwap = useCallback((audio: HTMLAudioElement) => {
+    activateAudio(audio);
+    nativeMediaEvents.current?.(audio);
+  }, [activateAudio]);
+  const onNativeFailure = useCallback((error: unknown) => nativeFailure.current?.(error), []);
 
   const {
     playbackCursorOrdinalRef,
+    advanceNativeAtEnd,
+    isWaitingForNativeNext,
+    pumpNative,
     playbackTimeSec,
     documentTimeForAudio,
     projectPlaybackTime,
@@ -141,6 +153,9 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     setCurrentWordIndex,
     setSelectedOrdinal,
     syncPlaybackLocator,
+    ensureReserve,
+    onNativeSwap,
+    onNativeFailure,
     shouldProject: (): boolean => isPlayingRef.current && !hasPendingSeek(),
   });
   useEffect(() => {
@@ -270,6 +285,8 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     stopPlaybackRecovery();
     stopPlaybackForegroundSync();
     playbackActiveRef.current = false;
+    nativeMediaEvents.current = null;
+    nativeFailure.current = null;
     playbackSessionRef.current = null;
     if (options?.clearSeekLayout) {
       latestSeekLayoutRef.current = null;
@@ -393,6 +410,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         timelineUrl: session.timelineUrl,
         eventTicketUrl: session.eventTicketUrl,
         cursorUrl: session.cursorUrl,
+        ...(session.nativeAudioFormat ? { nativeAudioFormat: session.nativeAudioFormat } : {}),
       };
       latestSeekLayoutRef.current = null;
       setPlaybackPhase('ready');
@@ -444,9 +462,13 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         // prepared session instead of completing the old start or restarting.
       }
       const recover = () => { setPlaybackPhase('buffering'); checkRecovery(); };
-      installPlaybackMediaEvents({ audio,
-        isCurrent: () => runId === playbackRunIdRef.current,
+      const installEvents = (audio: HTMLAudioElement) => {
+        const activeSession = playbackSessionRef.current;
+        const isCurrent = () => runId === playbackRunIdRef.current && unlockedAudioRef.current === audio;
+        installPlaybackMediaEvents({ audio,
+        isCurrent,
         isPlaying: () => isPlayingRef.current,
+        onIntermediateEnd: advanceNativeAtEnd,
         shouldRecoverEnd: () => {
           if (hasPendingSeek()) return true;
           const last = latestSeekLayoutRef.current?.segments.at(-1)?.ordinal;
@@ -478,6 +500,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         },
         onPlaying: () => {
           if (hasPendingSeek()) return;
+          pumpNative();
           if (!startupReported) {
             startupReported = true;
             const totalMs = performance.now() - startupStartedAt;
@@ -493,13 +516,11 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         },
       });
 
-      playbackActiveRef.current = true;
-      cancelPendingSeek();
-      const activeSession = playbackSessionRef.current;
+      playbackRecoveryRef.current?.stop();
       playbackRecoveryRef.current = createTtsMediaRecovery({
         audio,
         sessionUrl: session.audioUrl,
-        isCurrent: () => runId === playbackRunIdRef.current && isPlayingRef.current
+        isCurrent: () => isCurrent() && isPlayingRef.current
           && playbackActiveRef.current && playbackSessionRef.current === activeSession
           && !hasPendingSeek(),
         getDocumentTime: () => documentTimeForAudio(audio),
@@ -509,6 +530,10 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
           const ordinal = playbackCursorOrdinalRef.current;
           if (ordinal !== null) setPlaybackStreamAnchor(ordinal, seconds);
         },
+        ...(session.nativeAudioFormat ? {
+          reposition: (ordinal: number, documentTime: number, start: number) =>
+            setAudioDocumentTime(audio, documentTime, ordinal, start, { reopenStream: true }),
+        } : {}),
         onBuffering: () => {
           setPlaybackPhase('buffering');
         },
@@ -533,6 +558,16 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
           });
         },
       });
+      };
+      nativeMediaEvents.current = installEvents;
+      nativeFailure.current = (error) => {
+        if (runId !== playbackRunIdRef.current || !isPlayingRef.current) return;
+        if ((error as { name?: unknown })?.name === 'NotAllowedError') onBlocked();
+        else recover();
+      };
+      playbackActiveRef.current = true;
+      cancelPendingSeek();
+      installEvents(audio);
       publishPlaybackTimeSec(initialStartSec + startOffsetSec, { force: true });
       projectPlaybackTime(initialStartSec + startOffsetSec);
       const started = await resumePlaybackMedia(() => audio.play(), () => (
@@ -566,6 +601,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     }
   }, [
     audioSpeed,
+    advanceNativeAtEnd,
     clearAudioSource,
     controller,
     checkRecovery,
@@ -585,6 +621,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     playbackSegmentsRef,
     playbackTimeSec,
     projectPlaybackTime,
+    pumpNative,
     publishPlaybackTimeSec,
     refreshPlaybackOverview,
     resetPlaybackSession,
@@ -599,6 +636,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     startPlaybackForegroundSync,
     startPlaybackProjectionLoop,
     stopPlaybackProjectionLoop,
+    unlockedAudioRef,
   ]);
 
   // Resuming or seeking reuses the prepared session. A cache clear in another
@@ -681,13 +719,15 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     }
 
     const pendingSeekOrdinal = getPendingSeekOrdinal();
+    const format = controller.buildPlaybackSessionRequest()?.payload.settings.audioStorageFormat;
+    const needsReserve = format === 'wav' || format === 'opus';
     const audio = unlockedAudioRef.current;
     const ordinal = pendingSeekOrdinal ?? selectedOrdinalRef.current;
     const needsPosition = audio && (playbackPhase === 'failed'
       || Math.abs(documentTimeForAudio(audio) - playbackTimeSec) > 0.5);
     if (ordinal !== null && playbackActiveRef.current && playbackSessionRef.current
       && (pendingSeekOrdinal !== null || needsPosition)) {
-      unlockAudioOnUserGesture(playbackActiveRef.current);
+      unlockAudioOnUserGesture(playbackActiveRef.current, needsReserve);
       setPlaybackPhase('buffering');
       isPlayingRef.current = true;
       setIsPlaying(true);
@@ -701,7 +741,17 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     }
 
     if (pendingSeekOrdinal !== null) cancelPendingSeek();
-    unlockAudioOnUserGesture(playbackActiveRef.current);
+    unlockAudioOnUserGesture(playbackActiveRef.current, needsReserve);
+
+    if (playbackActiveRef.current && isWaitingForNativeNext()) {
+      isPlayingRef.current = true;
+      setIsPlaying(true);
+      setPlaybackPhase('buffering');
+      activatePreparedSession();
+      startPlaybackForegroundSync(playbackRunIdRef.current);
+      pumpNative();
+      return;
+    }
 
     if (audio && playbackActiveRef.current && audio.src) {
       resumeActivePlayback(audio);
@@ -712,15 +762,18 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     setIsPlaying(true);
   }, [
     activatePreparedSession,
+    controller,
     cancelPendingSeek,
     getPendingSeekOrdinal,
     getPendingSeekOffsetSec,
     documentTimeForAudio,
     isPlayingRef,
+    isWaitingForNativeNext,
     pauseActivePlayback,
     playbackRunIdRef,
     playbackPhase,
     playbackTimeSec,
+    pumpNative,
     selectedOrdinalRef,
     resumeActivePlayback,
     setIsPlaying,

@@ -1,5 +1,5 @@
 import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
-import type { TtsStandaloneAudioFormat, TtsStoredAudioFormat } from '@openreader/tts/types';
+import { isTtsStandaloneAudioFormat, type TtsStandaloneAudioFormat, type TtsStoredAudioFormat } from '@openreader/tts/types';
 import type {
   TTSRequestError,
   TTSSegmentLocator,
@@ -56,8 +56,9 @@ export const createTtsPlaybackSession = async (
   eventTicketUrl: string;
   cursorUrl: string;
   expiresAt: number;
+  nativeAudioFormat?: 'wav' | 'opus';
 }> => {
-  const formatQuery = audioStorageFormat === 'flac' ? '?audio=flac' : '';
+  const formatQuery = isTtsStandaloneAudioFormat(audioStorageFormat) ? `?audio=${audioStorageFormat}` : '';
   const response = await fetch(`/api/v1/documents/${encodeURIComponent(documentId)}/playback/sessions${formatQuery}`, {
     method: 'POST',
     headers: JSON_HEADERS,
