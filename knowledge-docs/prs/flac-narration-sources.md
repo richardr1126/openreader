@@ -134,3 +134,16 @@
   packet-copy playback remux, and a correctly sized silence fragment. The
   expanded operations passed against local FFmpeg; the current packaged macOS
   binary still passes the legacy checks only. No new binary was published.
+- Provider storage now keeps split Google/OpenRouter pieces separate until
+  they are decoded and joined for one final FLAC encode. It also preserves
+  complete provider word timings without MP3 priming. OpenRouter PCM and
+  timed Fish-over-OpenRouter are covered with synthetic upstream responses,
+  not live credentials or full-reader tests on each provider.
+- The worker exported a mixed FLAC/MP3 fixture with a skipped segment to
+  real M4B files and verified the chapter boundaries at 1× and 1.5×. Mixed
+  inputs are decoded in bounded batches to a temporary PCM stream before
+  one final encode. The MP3-only copy path is unchanged. Full export UI
+  and actual audiobook-player chapter navigation still need verification.
+- Rebuilt Linux ARM64 LGPL FFmpeg locally with the additional assembly
+  filters and PCM support; the packaged smoke passed. All 2,279 Vitest tests
+  passed. No published binaries, pins, or releases changed.
