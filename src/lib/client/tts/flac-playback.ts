@@ -98,6 +98,14 @@ export async function openFlacPlayback(input: {
     buffer.timestampOffset = start;
     await awaitMediaEvent(buffer, 'updateend', operationSignal, () => buffer!.appendBuffer(bytes));
     nextOrdinal += 1;
+    const currentGrid = readGrid();
+    // An open MediaSource waits for more audio even at the end of its last
+    // buffered range. Close only after appending the canonical final row, not
+    // at the end of a partial window or while the next row is pending.
+    if (source.readyState === 'open' && currentGrid?.segments.at(-1)?.ordinal === row.ordinal
+      && currentGrid.segments.at(-1)?.endMs === currentGrid.durationMs) {
+      source.endOfStream();
+    }
   }
 
   function pump() {
