@@ -8167,6 +8167,24 @@
           },
           {
             "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "in": "query",
+            "name": "fragmentOrdinal",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "in": "query",
+            "name": "flacAnchorOrdinal",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string"
             },
             "in": "path",
@@ -8177,12 +8195,12 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "Progressive MP3 audio stream",
+            "description": "Progressive MP3 audio stream or a requested FLAC playback fragment",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "string",
-                  "description": "Progressive MP3 audio stream"
+                  "description": "Progressive MP3 audio stream or a requested FLAC playback fragment"
                 }
               }
             }

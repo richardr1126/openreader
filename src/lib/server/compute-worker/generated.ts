@@ -1439,6 +1439,8 @@ export interface paths {
                 query: {
                     token: string;
                     fromOrdinal?: number;
+                    fragmentOrdinal?: number;
+                    flacAnchorOrdinal?: number;
                 };
                 header?: never;
                 path: {
@@ -1448,7 +1450,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Progressive MP3 audio stream */
+                /** @description Progressive MP3 audio stream or a requested FLAC playback fragment */
                 200: {
                     headers: {
                         [name: string]: unknown;

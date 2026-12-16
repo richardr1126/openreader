@@ -11,6 +11,7 @@ export type TtsPlaybackGridSegment = {
   startMs: number;
   endMs: number;
   durationMs: number;
+  audioFormat?: 'flac';
   audioState: 'pending' | 'ready' | 'generating' | 'error' | 'silent-gap' | 'missing-prefix';
   durationSource: 'estimated' | 'exact';
   generated: boolean;
@@ -97,6 +98,7 @@ export function normalizePlaybackGrid(value: unknown): TtsPlaybackGrid {
           : row.generated === true ? 'exact' : 'estimated',
         generated: row.generated === true || row.audioState === 'ready',
         estimated: row.estimated === true || row.durationSource === 'estimated',
+        ...(row.audioFormat === 'flac' ? { audioFormat: 'flac' as const } : {}),
         locator: row.locator && typeof row.locator === 'object'
           ? normalizeLocator(row.locator as TTSSegmentLocator)
           : null,

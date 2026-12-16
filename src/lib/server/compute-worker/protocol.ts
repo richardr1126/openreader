@@ -144,6 +144,7 @@ export type TtsPlaybackCompletedSegment = {
   ordinal: number;
   segmentKey: string | null;
   audioKey: string;
+  audioFormat?: 'flac';
   durationMs: number;
   alignmentJson: string | null;
   alignmentSource: 'exact' | null;

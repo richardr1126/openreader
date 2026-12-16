@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { parseMp3FrameLengths, readFlacSampleCount } from '@openreader/tts/audio-format';
+import { pcmToWav } from '@openreader/tts/openrouter';
 
 import {
   buildReplicateInput,
   buildTTSCacheKey,
   extractReplicateAudioUrl,
+  generateCustomEndpointFlac,
   generateTTSBuffer,
   registerLocalTtsSynthesizer,
   resolveReplicateLanguageValue,
@@ -172,6 +175,62 @@ describe('provider request text', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('OpenAI-compatible response negotiation', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('stores provider WAV directly as FLAC without replacing the default MP3 cache', async () => {
+    const wav = pcmToWav(new Uint8Array(4800), 24000);
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array(wav)));
+    vi.stubGlobal('fetch', fetchMock);
+    const request = {
+      text: 'Same utterance in two independent caches.',
+      voice: 'test', speed: 1, model: 'test', provider: 'custom-openai',
+      apiKey: '', baseUrl: 'https://tts-flac-check.invalid/v1', format: 'wav',
+    };
+    const mp3 = await generateTTSBuffer(request);
+    expect(parseMp3FrameLengths(mp3).length).toBeGreaterThan(0);
+    const flac = await generateCustomEndpointFlac(request);
+    expect(flac.toString('ascii', 0, 4)).toBe('fLaC');
+    expect(readFlacSampleCount(flac)).toBe(2400);
+    expect(await generateTTSBuffer(request)).toEqual(mp3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('only remembers a working fallback for the rejected request format', async () => {
+    const requests: (string | undefined)[] = [];
+    const audio = pcmToWav(new Uint8Array(4800), 24000);
+    let validDefaultResponse = false;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = await new Request(input, init).json() as { response_format?: string };
+      requests.push(body.response_format);
+      if (body.response_format === 'mp3') {
+        return Response.json({ error: { message: 'unsupported response format' } }, { status: 422 });
+      }
+      if (body.response_format === undefined && !validDefaultResponse) {
+        // A response that was accepted by the SDK but that the audio decoder
+        // could not read is not proof that omitting the field works.
+        return Response.json({ unexpected: true });
+      }
+      // Deliberately send a generic MIME type: compatible servers are not
+      // required to label the WAV body correctly for the playback pipeline.
+      return new Response(new Uint8Array(audio), { headers: { 'Content-Type': 'application/octet-stream' } });
+    });
+    const request = {
+      voice: 'compatible-voice', speed: 1, model: 'compatible-format-check',
+      provider: 'custom-openai', apiKey: '', baseUrl: 'https://tts-format-check.invalid/v1',
+    };
+    await expect(generateTTSBuffer({ ...request, text: 'First attempt.' })).rejects.toThrow();
+    expect(requests).toEqual(['mp3', undefined]);
+
+    validDefaultResponse = true;
+    const played = await generateTTSBuffer({ ...request, text: 'Second attempt.' });
+    expect(parseMp3FrameLengths(played).length).toBeGreaterThan(0);
+    await generateTTSBuffer({ ...request, text: 'Use the working default.' });
+    await generateTTSBuffer({ ...request, text: 'WAV is accepted explicitly.', format: 'wav' });
+    expect(requests).toEqual(['mp3', undefined, 'mp3', undefined, undefined, 'wav']);
   });
 });
 

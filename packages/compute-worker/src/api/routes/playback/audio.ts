@@ -1,13 +1,15 @@
 import { Readable } from 'node:stream';
 import { estimateAddedPauseMs } from '@openreader/tts/voice-customization';
 import type { TTSSegmentSettings } from '@openreader/tts/types';
-import { estimateMsPerCharForNativeSpeed } from '@openreader/tts/playback-cbr-layout';
+import { estimateDurationMs, estimateMsPerCharForNativeSpeed } from '@openreader/tts/playback-cbr-layout';
 import { verifyTtsPlaybackToken } from '@openreader/tts/playback-token';
 import {
   cumulativeCbrFrameBytes,
   getCbrSilenceFrameLengths,
   getCbrSilenceSecond,
   MP3_FRAME_DURATION_MS,
+  makeFlacPlaybackSilence,
+  remuxFlacPlaybackSegment,
 } from '@openreader/tts/audio-format';
 import { requireEnv } from '../../../infrastructure/config';
 import { generationFloorForCursor } from '../../../playback/generation-window';
@@ -68,11 +70,13 @@ export function registerPlaybackAudioRoutes(
         properties: {
           token: { type: 'string' },
           fromOrdinal: { type: 'integer', minimum: 0 },
+          fragmentOrdinal: { type: 'integer', minimum: 0 },
+          flacAnchorOrdinal: { type: 'integer', minimum: 0 },
         },
         required: ['token'],
       },
       response: {
-        200: { type: 'string', description: 'Progressive MP3 audio stream' },
+        200: { type: 'string', description: 'Progressive MP3 audio stream or a requested FLAC playback fragment' },
         206: { type: 'string', description: 'Progressive MP3 audio byte range' },
         400: errorResponseSchema,
         403: errorResponseSchema,
@@ -84,7 +88,7 @@ export function registerPlaybackAudioRoutes(
     },
   }, async (request, reply) => {
     const params = request.params as { sessionId?: string };
-    const query = request.query as { token?: string; fromOrdinal?: number | string };
+    const query = request.query as { token?: string; fromOrdinal?: number | string; fragmentOrdinal?: number; flacAnchorOrdinal?: number };
     const sessionId = params.sessionId?.trim() ?? '';
     if (!sessionId || !query.token) {
       reply.code(400);
@@ -115,6 +119,74 @@ export function registerPlaybackAudioRoutes(
     ) {
       reply.code(403);
       return { error: 'Playback token scope mismatch' };
+    }
+
+    if (query.flacAnchorOrdinal !== undefined && query.fragmentOrdinal === undefined) {
+      reply.code(400);
+      return { error: 'FLAC silence requires a fragment ordinal' };
+    }
+    if (query.fragmentOrdinal !== undefined) {
+      // Resolve the asset through the same signed session, plan, and cache
+      // epoch as MP3 delivery. The client never supplies an object key.
+      // Unlike an audio element's MP3 request, the fragment fetch needs CORS.
+      // The scoped URL token authorizes the read; no cookies are involved.
+      reply.header('Access-Control-Allow-Origin', '*');
+      if (Date.now() > initialSession.expiresAt
+        || !['queued', 'running', 'succeeded'].includes(initialSession.status)) {
+        reply.code(409);
+        return { error: 'Playback session is no longer active' };
+      }
+      if (query.fromOrdinal !== undefined) {
+        reply.code(400);
+        return { error: 'Select either a stream start or a segment fragment' };
+      }
+      const plan = initialSession.planObjectKey
+        ? await readModel.readPlanSegments(initialSession.planObjectKey) : null;
+      const slot = plan?.find(({ ordinal }) => ordinal === query.fragmentOrdinal);
+      if (!slot) {
+        reply.code(404);
+        return { error: 'Playback segment is not in the canonical plan' };
+      }
+      const segment = await readModel.readSegmentState(initialSession, query.fragmentOrdinal);
+      const gapAnchor = segment.status === 'error' && query.flacAnchorOrdinal !== undefined
+        && query.flacAnchorOrdinal < query.fragmentOrdinal
+        ? plan?.find(({ ordinal }) => ordinal === query.flacAnchorOrdinal) : undefined;
+      const sourceSegment = gapAnchor
+        ? await readModel.readSegmentState(initialSession, gapAnchor.ordinal) : segment;
+      if (sourceSegment.status !== 'completed' || sourceSegment.audioFormat !== 'flac') {
+        reply.code(409);
+        return { error: 'FLAC playback fragment is not available' };
+      }
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      reply.raw.once('close', abort);
+      try {
+        const source = Buffer.from(await storage.readObject(sourceSegment.audioKey, controller.signal));
+        let fragment: Buffer;
+        if (gapAnchor) {
+          const settings = (typeof initialSession.settingsJson === 'string'
+            ? JSON.parse(initialSession.settingsJson) : initialSession.settingsJson) as TTSSegmentSettings | null;
+          const durationMs = estimateDurationMs(slot.text, estimateMsPerCharForNativeSpeed(settings?.nativeSpeed))
+            + estimateAddedPauseMs(slot.text, settings?.voiceCustomization, settings?.providerType ?? '');
+          fragment = await makeFlacPlaybackSilence(source, durationMs, controller.signal);
+        } else {
+          fragment = await remuxFlacPlaybackSegment(source, controller.signal);
+        }
+        markActivity('tts_playback_flac_fragment');
+        return reply.type('audio/mp4').header('Cache-Control', 'private, no-store').send(fragment);
+      } catch (error) {
+        if (controller.signal.aborted) return reply;
+        if (isMissingObjectError(error)) {
+          await readModel.forgetCachedSidecar(initialSession, sourceSegment.ordinal);
+          reply.code(409);
+          return { error: 'FLAC playback fragment is no longer available' };
+        }
+        app.log.warn({ sessionId, ordinal: segment.ordinal, error: toErrorMessage(error) }, 'tts.playback.flac.fragment_failed');
+        reply.code(503);
+        return { error: 'Could not package the FLAC playback fragment' };
+      } finally {
+        reply.raw.off('close', abort);
+      }
     }
 
     let closed = false;
@@ -159,6 +231,9 @@ export function registerPlaybackAudioRoutes(
             }
             const settings = (typeof session.settingsJson === 'string'
               ? JSON.parse(session.settingsJson) : session.settingsJson) as TTSSegmentSettings | null;
+            if (settings?.audioStorageFormat === 'flac') {
+              return { kind: 'error', code: 409, message: 'This playback session uses FLAC fragments' };
+            }
             const estimateRate = estimateMsPerCharForNativeSpeed(settings?.nativeSpeed);
             const pauseEstimate = (text: string, upperBound = false) =>
               estimateAddedPauseMs(text, settings?.voiceCustomization, settings?.providerType ?? '', upperBound);
@@ -332,6 +407,10 @@ export function registerPlaybackAudioRoutes(
             }
             const segmentState = await readModel.readSegmentState(session, ordinal);
             if (segmentState.status === 'completed') {
+              if (segmentState.audioFormat === 'flac') {
+                app.log.warn({ sessionId, ordinal }, 'tts.playback.audio.unexpected_flac_segment');
+                return;
+              }
               audioKey = segmentState.audioKey;
               break;
             }

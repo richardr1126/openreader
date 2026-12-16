@@ -188,7 +188,7 @@ export function sniffAudioFormat(buffer: Buffer): SniffedAudioFormat {
   return 'unknown';
 }
 
-function spawnFfmpegToBuffer(args: string[], signal?: AbortSignal): Promise<Buffer> {
+function spawnFfmpegToBuffer(args: string[], signal?: AbortSignal, discardOutput = false): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new Error('ABORTED'));
@@ -215,7 +215,7 @@ function spawnFfmpegToBuffer(args: string[], signal?: AbortSignal): Promise<Buff
     signal?.addEventListener('abort', onAbort, { once: true });
 
     child.stdout.on('data', (chunk: Buffer) => {
-      stdoutChunks.push(chunk);
+      if (!discardOutput) stdoutChunks.push(chunk);
     });
     child.stderr.on('data', (chunk) => {
       stderr += String(chunk);
@@ -270,6 +270,87 @@ export async function transcodeToMp3(buffer: Buffer, signal?: AbortSignal): Prom
       await rm(workDir, { recursive: true, force: true }).catch(() => {});
     }
   }
+}
+
+/** Native FLAC sample count from STREAMINFO. Zero means missing/unknown. */
+export function readFlacSampleCount(buffer: Buffer): number {
+  if (buffer.length <= 42 || buffer.toString('ascii', 0, 4) !== 'fLaC'
+    || (buffer[4] & 0x7f) !== 0 || buffer.readUIntBE(5, 3) !== 34) return 0;
+  // Low nibble at byte 21 followed by four bytes, safely within Number's range.
+  return (buffer[21] & 0x0f) * 0x100000000 + buffer.readUInt32BE(22);
+}
+
+export function readFlacDurationMs(buffer: Buffer): number {
+  const samples = readFlacSampleCount(buffer);
+  if (!samples) throw new Error('FLAC segment has no sample count');
+  const rate = buffer.readUIntBE(18, 3) >>> 4;
+  if (!rate) throw new Error('FLAC segment has no sample rate');
+  return Math.max(1, Math.round(samples * 1000 / rate));
+}
+
+/** Store speech as FLAC without an intermediate MP3 encode. Use a seekable
+ * output so FLAC has a real total-sample count in STREAMINFO. */
+export async function transcodeToFlac(buffer: Buffer, signal?: AbortSignal): Promise<Buffer> {
+  const workDir = await mkdtemp(join(tmpdir(), 'openreader-tts-flac-'));
+  try {
+    const inputPath = join(workDir, 'source');
+    const outputPath = join(workDir, 'segment.flac');
+    await writeFile(inputPath, buffer);
+    if (readFlacSampleCount(buffer) > 0) {
+      // A native FLAC with seekable duration needs no encode. Still validate
+      // the frames before treating an upstream response as reusable.
+      await spawnFfmpegToBuffer([
+        '-nostdin', '-loglevel', 'error', '-xerror', '-i', inputPath, '-map', '0:a:0',
+        '-c:a', 'pcm_s16le', '-f', 's16le', 'pipe:1',
+      ], signal, true);
+      return buffer;
+    }
+    await spawnFfmpegToBuffer([
+      '-nostdin', '-loglevel', 'error', '-y', '-i', inputPath, '-map', '0:a:0',
+      '-c:a', 'flac', '-f', 'flac', outputPath,
+    ], signal);
+    return await readFile(outputPath);
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** A browser delivery wrapper, not a second cached audio encoding. */
+export async function remuxFlacPlaybackSegment(buffer: Buffer, signal?: AbortSignal): Promise<Buffer> {
+  if (buffer.subarray(0, 4).toString('ascii') !== 'fLaC') {
+    throw new Error('The stored FLAC segment has an invalid header');
+  }
+  const workDir = await mkdtemp(join(tmpdir(), 'openreader-tts-flac-read-'));
+  try {
+    const source = join(workDir, 'segment.flac');
+    await writeFile(source, buffer);
+    return await spawnFfmpegToBuffer([
+      '-nostdin', '-loglevel', 'error', '-i', source, '-map', '0:a:0',
+      '-c:a', 'copy', '-strict', 'experimental', '-f', 'mp4',
+      '-movflags', '+empty_moov+default_base_moof', 'pipe:1',
+    ], signal);
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Fill a failed playback slot without writing another stored audio object. */
+export async function makeFlacPlaybackSilence(reference: Buffer, durationMs: number, signal?: AbortSignal): Promise<Buffer> {
+  if (!readFlacSampleCount(reference) || !Number.isFinite(durationMs) || durationMs < 1 || durationMs > 120_000) {
+    throw new Error('Invalid FLAC silence duration or stream profile');
+  }
+  const rate = reference.readUIntBE(18, 3) >>> 4;
+  const channels = ((reference[20] >>> 1) & 7) + 1;
+  const bits = (((reference[20] & 1) << 4) | (reference[21] >>> 4)) + 1;
+  if (rate < 8_000 || rate > 96_000 || channels > 2 || (bits !== 16 && bits !== 24)) {
+    throw new Error('This FLAC stream profile does not support silence fragments');
+  }
+  return spawnFfmpegToBuffer([
+    '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', `anullsrc=r=${rate}:cl=${channels === 1 ? 'mono' : 'stereo'}`,
+    '-t', String(durationMs / 1000), '-c:a', 'flac', '-sample_fmt', bits === 16 ? 's16' : 's32',
+    '-bits_per_raw_sample', String(bits), '-strict', 'experimental', '-f', 'mp4',
+    '-movflags', '+empty_moov+default_base_moof', 'pipe:1',
+  ], signal);
 }
 
 let cachedSilenceSecond: Promise<Buffer> | null = null;

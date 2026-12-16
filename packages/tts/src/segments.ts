@@ -11,6 +11,7 @@ import { ffprobeAudio } from './probe';
 import type {
   TTSSegmentLocator,
   TTSSegmentSettings,
+  TtsStoredAudioFormat,
 } from './types';
 
 function stableStringify(value: unknown): string {
@@ -39,7 +40,8 @@ function settingsCanonical(settings: TTSSegmentSettings): string {
     instructions: settings.ttsInstructions || '',
     ...(modelOptions ? { modelOptions } : {}),
     language: settings.language || 'en',
-    format: 'mp3',
+    // Keep the exact pre-FLAC hash for both omitted and explicit MP3.
+    format: settings.audioStorageFormat === 'flac' ? 'flac' : 'mp3',
     ...(speechTextEnabled(speechText) ? { speechText: { version: 1, ...speechText } } : {}),
     ...(customization ? { voiceCustomization: customization } : {}),
   });
@@ -126,6 +128,7 @@ export function buildTtsSegmentSettingsJson(settings: TTSSegmentSettings): TTSSe
     ttsInstructions: settings.ttsInstructions || '',
     ...(modelOptions ? { ttsModelOptions: modelOptions } : {}),
     language: settings.language || 'en',
+    ...(settings.audioStorageFormat === 'flac' ? { audioStorageFormat: settings.audioStorageFormat } : {}),
     ...(speechTextEnabled(speechText) ? { speechText } : {}),
     ...(customization ? { voiceCustomization: effectiveVoiceCustomization(settings.voiceCustomization, settings.providerType) } : {}),
   };
@@ -227,9 +230,11 @@ export function buildTtsPlaybackSegmentAudioKey(input: {
   documentVersion: number;
   settingsHash: string;
   audioContentHash: string;
+  audioFormat?: TtsStoredAudioFormat;
 }): string {
   const nsSegment = input.namespace ? `ns/${input.namespace}/` : '';
-  return `${input.storagePrefix}/tts_playback_segments_audio_v1/${nsSegment}users/${encodeURIComponent(input.userId)}/docs/${input.documentId}/${input.documentVersion}/${input.settingsHash}/${input.audioContentHash}.mp3`;
+  const extension = input.audioFormat === 'flac' ? 'flac' : 'mp3';
+  return `${input.storagePrefix}/tts_playback_segments_audio_v1/${nsSegment}users/${encodeURIComponent(input.userId)}/docs/${input.documentId}/${input.documentVersion}/${input.settingsHash}/${input.audioContentHash}.${extension}`;
 }
 
 export async function probeAudioDurationMsFromBuffer(buffer: Buffer, signal?: AbortSignal): Promise<number> {

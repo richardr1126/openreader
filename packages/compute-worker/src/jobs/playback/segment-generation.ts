@@ -1,9 +1,10 @@
 import type { WorkerGenerationSettings } from '@openreader/runtime-config/compute-limit-broker';
-import { MP3_ENCODER_DELAY_SEC, normalizeToMp3, getCbrSilenceSecond, parseMp3FrameLengths } from '@openreader/tts/audio-format';
+import { MP3_ENCODER_DELAY_SEC, normalizeToMp3, getCbrSilenceSecond, parseMp3FrameLengths, readFlacDurationMs, transcodeToFlac } from '@openreader/tts/audio-format';
 import { mapSpeechTextSegments, normalizeSpeechText, speechTextSection, remapSpeechAlignment } from '@openreader/tts/speech-text';
 import { voiceCustomizationCacheKey } from '@openreader/tts/voice-customization';
 import { stripId3Tag } from './ffmpeg-export';
-import { generateTimedTTS } from '@openreader/tts/generate';
+import { generateCustomEndpointFlac, generateTimedTTS } from '@openreader/tts/generate';
+import type { TtsStoredAudioFormat } from '@openreader/tts/types';
 import {
   buildTtsPlaybackAudioContentHash,
   buildTtsPlaybackSegmentAudioKey,
@@ -175,7 +176,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   s3Prefix: string;
   segments: TtsPlaybackSegmentInput[];
   sourceSegments?: TtsPlaybackSegmentInput[];
-  putAudioObject: (key: string, body: Buffer) => Promise<void>;
+  putAudioObject: (key: string, body: Buffer, format: TtsStoredAudioFormat) => Promise<void>;
   deleteAudioObject?: (key: string) => Promise<void>;
   audioObjectExists: (key: string) => Promise<boolean>;
   playbackStorage?: TtsPlaybackStorage;
@@ -243,6 +244,10 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     ? Math.max(1, providerDepth - 1)
     : providerDepth;
   const effectiveSettings = resolveEffectiveTtsSettings(settings, requestCreds);
+  const audioFormat = effectiveSettings.audioStorageFormat ?? 'mp3';
+  const durationOf = (bytes: Buffer) => audioFormat === 'flac'
+    ? Promise.resolve(readFlacDurationMs(bytes))
+    : probeAudioDurationMsFromBuffer(bytes).catch(() => 0);
   // Cached segments remain playable after the saved choice is removed. Only
   // an actual synthesis needs the private reference, shared by this pipeline.
   let resolvedVoice: ReturnType<typeof resolveClonedVoice> | undefined;
@@ -356,6 +361,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
     signal: AbortSignal,
   ): Promise<{ audioBuffer: Buffer; alignment: SegmentAlignment | null }> => {
     if (!segment.text.trim()) {
+      if (audioFormat === 'flac') throw new Error('Filtered silence is not yet supported by FLAC generation');
       const silence = stripId3Tag(await getCbrSilenceSecond(signal));
       const frames = parseMp3FrameLengths(silence);
       const size = frames.slice(0, 2).reduce((sum, length) => sum + length, 0);
@@ -371,20 +377,21 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         ...(voiceCustomizationCacheKey(effectiveSettings.voiceCustomization, requestCreds.providerType)
           ? { customization: effectiveSettings.voiceCustomization } : {}),
       }, signal, input.onModelDownloadProgress);
-      const audioBuffer = await normalizeToMp3(wav, signal, {
+      const audioBuffer = audioFormat === 'flac' ? await transcodeToFlac(wav, signal) : await normalizeToMp3(wav, signal, {
         provider: requestCreds.providerType,
         model: effectiveSettings.ttsModel,
         textLength: segment.text.length,
         providerMs: Date.now() - startedAt,
       });
+      const delay = audioFormat === 'flac' ? 0 : MP3_ENCODER_DELAY_SEC;
       const heard = words.map((word) => ({
         word: word.word,
-        start: word.start + MP3_ENCODER_DELAY_SEC,
-        end: word.end + MP3_ENCODER_DELAY_SEC,
+        start: word.start + delay,
+        end: word.end + delay,
       }));
       return { audioBuffer, alignment: spokenAlignment(segment, heard) };
     }
-    const { audio, words } = await generateTimedTTS({
+    const speechRequest = {
       text: segment.text,
       ...await (resolvedVoice ??= resolveClonedVoice({ settings: effectiveSettings, userId: input.request.userId,
         prefix: input.s3Prefix, readObject: async key => {
@@ -396,7 +403,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         throw error;
       })),
       speed: effectiveSettings.nativeSpeed,
-      format: 'mp3',
+      format: audioFormat === 'flac' ? 'wav' : 'mp3',
       model: effectiveSettings.ttsModel,
       instructions: effectiveSettings.ttsInstructions,
       modelOptions: effectiveSettings.ttsModelOptions,
@@ -405,7 +412,13 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       ...(effectiveSettings.voiceCustomization ? { voiceCustomization: effectiveSettings.voiceCustomization } : {}),
       apiKey: requestCreds.apiKey,
       baseUrl: requestCreds.baseUrl ?? undefined,
-    }, signal, { ...input.generationSettings, ttsUpstreamTimeoutMs: input.synthesisTimeoutMs });
+    };
+    const runtime = { ...input.generationSettings, ttsUpstreamTimeoutMs: input.synthesisTimeoutMs };
+    if (audioFormat === 'flac') {
+      const audioBuffer = await generateCustomEndpointFlac(speechRequest, signal, runtime);
+      return { audioBuffer, alignment: null };
+    }
+    const { audio, words } = await generateTimedTTS(speechRequest, signal, runtime);
     return { audioBuffer: audio, alignment: spokenAlignment(segment, words) };
   };
 
@@ -446,7 +459,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       segmentKey: segment.segmentKey,
       textLength: segment.text.length,
       audioKey: metadata.audioKey,
-      audioFormat: 'mp3',
+      audioFormat,
       durationMs: metadata.durationMs ?? null,
       alignment: metadata.alignment ?? null,
       error: metadata.error ?? null,
@@ -573,6 +586,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       documentVersion: input.request.documentVersion,
       settingsHash: input.request.settingsHash,
       audioContentHash: segment.audioContentHash,
+      audioFormat,
     });
 
     const waitForForeignOwner = async (
@@ -610,7 +624,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       if (needsRebuild && input.readAudioObject) {
         try {
           storedAudio = await input.readAudioObject(audioKey);
-          if (durationMs == null) durationMs = await probeAudioDurationMsFromBuffer(storedAudio).catch(() => 0);
+          if (durationMs == null) durationMs = await durationOf(storedAudio);
         } catch {
           // A future generation pass retries this best-effort sidecar self-heal.
         }
@@ -781,7 +795,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
           if (leaseLost.signal.aborted || !ownsLease(await readOwnership())) return await adoptWinnerOrRetry();
           let uploaded = false;
           try {
-            await input.putAudioObject(audioKey, audioBuffer);
+            await input.putAudioObject(audioKey, audioBuffer, audioFormat);
             uploaded = true;
           } catch (error) {
             if (!input.attempt || !input.readAudioObject || !isPreconditionFailed(error)) throw error;
@@ -799,7 +813,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
             }
             return null;
           }
-          const durationMs = await probeAudioDurationMsFromBuffer(audioBuffer).catch(() => 0);
+          const durationMs = await durationOf(audioBuffer);
           if (!await shouldContinueWrites(planOrdinal)) return null;
           await stopHeartbeat();
           leaseSettled = await persistSegmentMetadata(segment, 'completed', {

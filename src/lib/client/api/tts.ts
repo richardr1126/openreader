@@ -173,6 +173,7 @@ export type TtsPlaybackSeekLayoutSegment = {
   startMs: number;
   endMs: number;
   durationMs: number;
+  audioFormat?: 'flac';
   audioState: 'pending' | 'ready' | 'generating' | 'error' | 'silent-gap' | 'missing-prefix';
   durationSource: 'estimated' | 'exact';
   generated: boolean;

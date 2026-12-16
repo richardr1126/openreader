@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     ],
   })),
   normalizeToMp3: vi.fn(async () => Buffer.from('kokoro-mp3')),
+  transcodeToFlac: vi.fn(async () => Buffer.from('kokoro-flac')),
   runAlignment: vi.fn(),
 }));
 
@@ -20,6 +21,8 @@ vi.mock('@openreader/tts/generate', () => ({ generateTimedTTS: mocks.generateTim
 vi.mock('@openreader/tts/audio-format', async (importOriginal) => ({
   ...await importOriginal<typeof import('@openreader/tts/audio-format')>(),
   normalizeToMp3: mocks.normalizeToMp3,
+  transcodeToFlac: mocks.transcodeToFlac,
+  readFlacDurationMs: vi.fn(() => 1_000),
 }));
 vi.mock('@openreader/tts/segments', async (importOriginal) => ({
   ...await importOriginal<typeof import('@openreader/tts/segments')>(),
@@ -50,7 +53,7 @@ describe('local Kokoro segment timing', () => {
     vi.clearAllMocks();
   });
 
-  test('stores the model\'s own word timings with the audio and never runs Whisper', async () => {
+  test.each(['mp3', 'flac'] as const)('stores Kokoro %s with its own word timings and never runs Whisper', async (format) => {
     let sidecar: TtsPlaybackSegmentMetadata | null = null;
     const writes: TtsPlaybackSegmentMetadata[] = [];
     const putAudioObject = vi.fn(async () => undefined);
@@ -62,7 +65,8 @@ describe('local Kokoro segment timing', () => {
         documentVersion: 1, readerType: 'html', settingsHash: 'settings-1', planObjectKey: 'plan-key',
         generationExtent: 'window', planning: {},
         settingsJson: { providerRef: 'kokoro-local', providerType: 'kokoro-local', ttsModel: 'kokoro',
-          voice: 'af_heart', nativeSpeed: 1.2, ttsInstructions: '', language: 'en' },
+          voice: 'af_heart', nativeSpeed: 1.2, ttsInstructions: '', language: 'en',
+          ...(format === 'flac' ? { audioStorageFormat: format } : {}) },
       },
       sessionInstanceId: 'instance-1', s3Prefix: 'openreader',
       segments: [{ ordinal: 3, text: 'Hello, world.', locator: { readerType: 'html', location: '1' } }],
@@ -88,11 +92,13 @@ describe('local Kokoro segment timing', () => {
     expect(mocks.prepareKokoro).toHaveBeenCalledWith(onModelDownloadProgress, 'af_heart');
     expect(mocks.prepareKokoro.mock.invocationCallOrder[0]).toBeLessThan(mocks.synthesizeKokoro.mock.invocationCallOrder[0]!);
     expect(mocks.generateTimedTTS).not.toHaveBeenCalled();
-    expect(putAudioObject).toHaveBeenCalledWith(expect.any(String), Buffer.from('kokoro-mp3'));
+    expect(putAudioObject).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(new RegExp(`\\.${format}$`)),
+      Buffer.from(`kokoro-${format}`), format);
+    expect(mocks.normalizeToMp3).toHaveBeenCalledTimes(format === 'mp3' ? 1 : 0);
+    expect(mocks.transcodeToFlac).toHaveBeenCalledTimes(format === 'flac' ? 1 : 0);
     expect(mocks.runAlignment).not.toHaveBeenCalled();
 
-    // The first completed write already carries the timings, moved by the
-    // MP3 encoder's delay so they match the stored audio.
+    // Only the MP3 path has encoder delay.
     const completed = writes.find((write) => write.status === 'completed');
     expect(completed?.alignment).toMatchObject({
       sentence: 'Hello, world.',
@@ -103,7 +109,9 @@ describe('local Kokoro segment timing', () => {
       ],
     });
     const words = completed!.alignment!.words;
-    expect(words[0]!.startSec).toBeCloseTo(0.05 + MP3_ENCODER_DELAY_SEC);
-    expect(words[1]!.endSec).toBeCloseTo(0.9 + MP3_ENCODER_DELAY_SEC);
+    const delay = format === 'mp3' ? MP3_ENCODER_DELAY_SEC : 0;
+    expect(completed?.audioFormat).toBe(format);
+    expect(words[0]!.startSec).toBeCloseTo(0.05 + delay);
+    expect(words[1]!.endSec).toBeCloseTo(0.9 + delay);
   });
 });

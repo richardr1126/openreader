@@ -16,6 +16,7 @@ import type { TTSSentenceAlignment } from '@/types/tts';
 import { createPlaybackTimelineLoader } from '@/lib/client/tts/playback-refresh';
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
 import { positionPlaybackMedia } from '@/lib/client/tts/playback-control';
+import { openFlacPlayback } from '@/lib/client/tts/flac-playback';
 import { measurePlaybackBuffer } from '@openreader/tts/playback-buffer';
 
 export type PlaybackSessionState = {
@@ -71,6 +72,11 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
   } = input;
   const playbackProjectionRafRef = useRef<number | null>(null);
   const mediaPositionAbortRef = useRef<AbortController | null>(null);
+  const flacTransportRef = useRef<Awaited<ReturnType<typeof openFlacPlayback>> | null>(null);
+  const disposeFlacTransport = useCallback(() => {
+    flacTransportRef.current?.dispose();
+    flacTransportRef.current = null;
+  }, []);
   const cancelMediaPosition = useCallback(() => {
     mediaPositionAbortRef.current?.abort();
     mediaPositionAbortRef.current = null;
@@ -107,6 +113,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
         // the media clock or its source ordinal. Rebase to keep highlighting
         // attached to the same audible segment as the overview arrives.
         if (anchor) playbackStreamBaseSecRef.current = anchor.startMs / 1000;
+        flacTransportRef.current?.pump();
       },
       load: async (url, signal) => {
         const response = await fetch(url, { cache: 'no-store', signal });
@@ -155,22 +162,36 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     const reopen = Boolean(options?.reopenStream || target + 0.001 < base
       || targetBeforeBuffer
       || (targetOrdinal !== playbackStreamStartOrdinalRef.current && !canReuseBuffer));
-    if (reopen) {
-      const session = playbackSessionRef.current;
-      if (session) {
-        const url = new URL(session.audioUrl, window.location.href);
-        url.searchParams.set('fromOrdinal', String(Math.max(0, Math.floor(targetOrdinal))));
-        base = Math.max(0, targetStartSec);
-        playbackStreamBaseSecRef.current = base;
-        playbackStreamStartOrdinalRef.current = targetOrdinal;
-        playbackStreamReadyDurationSecRef.current = measurePlaybackBuffer({
-          segments: playbackTimelineRef.current?.segments ?? [], startOrdinal: targetOrdinal,
-        }).durationMs / 1000;
-        audio.src = url.toString();
-        audio.load();
-      }
-    }
     try {
+      if (reopen) {
+        const session = playbackSessionRef.current;
+        if (session) {
+          disposeFlacTransport();
+          base = Math.max(0, targetStartSec);
+          playbackStreamBaseSecRef.current = base;
+          playbackStreamStartOrdinalRef.current = targetOrdinal;
+          playbackStreamReadyDurationSecRef.current = measurePlaybackBuffer({
+            segments: playbackTimelineRef.current?.segments ?? [], startOrdinal: targetOrdinal,
+          }).durationMs / 1000;
+          const slot = playbackTimelineRef.current?.segments.find(({ ordinal }) => ordinal === targetOrdinal);
+          if (slot?.audioFormat === 'flac') {
+            const transport = await openFlacPlayback({
+              audio, audioUrl: session.audioUrl, ordinal: targetOrdinal, signal: controller.signal,
+              readGrid: () => playbackTimelineRef.current,
+            });
+            if (controller.signal.aborted) {
+              transport.dispose();
+              return false;
+            }
+            flacTransportRef.current = transport;
+          } else {
+            const url = new URL(session.audioUrl, window.location.href);
+            url.searchParams.set('fromOrdinal', String(Math.max(0, Math.floor(targetOrdinal))));
+            audio.src = url.toString();
+            audio.load();
+          }
+        }
+      }
       const positioned = await positionPlaybackMedia(audio, documentTimeToMediaTime(target, base), controller.signal);
       if (positioned) console.info('tts.playback.position', JSON.stringify({
         fromOrdinal: targetOrdinal, transport: reopen ? 'reopened' : 'reused',
@@ -180,7 +201,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     } finally {
       if (mediaPositionAbortRef.current === controller) mediaPositionAbortRef.current = null;
     }
-  }, [cancelMediaPosition, playbackSessionRef]);
+  }, [cancelMediaPosition, disposeFlacTransport, playbackSessionRef]);
 
   const refreshPlaybackTimeline = useCallback(async (
     timelineUrl: string, signal?: AbortSignal,
@@ -290,6 +311,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
 
   const resetPlaybackProjection = useCallback((options?: { preservePosition?: boolean }) => {
     cancelMediaPosition();
+    disposeFlacTransport();
     stopPlaybackProjectionLoop();
     timelineLoaderRef.current?.reset();
     playbackTimelineRef.current = null;
@@ -299,7 +321,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     lastProjectionRef.current = null;
     playbackCursorOrdinalRef.current = null;
     if (!options?.preservePosition) publishPlaybackTimeSec(0, { force: true });
-  }, [cancelMediaPosition, publishPlaybackTimeSec, stopPlaybackProjectionLoop]);
+  }, [cancelMediaPosition, disposeFlacTransport, publishPlaybackTimeSec, stopPlaybackProjectionLoop]);
 
   return {
     playbackCursorOrdinalRef,

@@ -152,6 +152,7 @@ export type TtsPlaybackGridSegment = {
   locator: TTSSegmentLocator | null;
   alignment: TTSSentenceAlignment | null;
   alignmentSource: 'exact' | null;
+  audioFormat?: 'flac';
   updatedAt?: number | null;
 };
 
@@ -170,6 +171,7 @@ export function buildPlaybackGrid(input: {
   completedSegments?: Map<number, {
     alignment: TTSSentenceAlignment | null;
     alignmentSource: 'exact' | null;
+    audioFormat?: 'flac';
     updatedAt?: number | null;
   }>;
 }) {
@@ -187,12 +189,12 @@ export function buildPlaybackGrid(input: {
     durationMs: input.completedDurations.get(segment.ordinal) ?? null,
     addedPauseMs: estimateAddedPauseMs(segment.text, settings?.voiceCustomization, settings?.providerType ?? ''),
   }));
-  // Quantize silence slots to whole MP3 frames so the grid's startMs values match
+  // For MP3, quantize silence slots to whole frames so the grid's startMs values match
   // the frame-accurate silence the worker emits (the byte map uses the same
   // quantization). The grid maps by time, never bytes, so it omits the exact
   // frame-byte resolver the worker passes.
   const layout = buildPlaybackCbrLayout(slots, input.startOrdinal, msPerChar, {
-    frameDurationMs: MP3_FRAME_DURATION_MS,
+    frameDurationMs: settings?.audioStorageFormat === 'flac' ? undefined : MP3_FRAME_DURATION_MS,
   });
   return {
     durationMs: layout.durationMs,
@@ -213,6 +215,7 @@ export function buildPlaybackGrid(input: {
         locator: slot.locator as TTSSegmentLocator | null,
         alignment: completed?.alignment ?? null,
         alignmentSource: completed?.alignmentSource ?? null,
+        ...(completed?.audioFormat === 'flac' ? { audioFormat: 'flac' as const } : {}),
         updatedAt: completed?.updatedAt ?? null,
       };
     }),

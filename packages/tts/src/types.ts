@@ -19,7 +19,11 @@ export interface TTSSegmentLocator {
   cfi?: string;
 }
 
+export type TtsStoredAudioFormat = 'mp3' | 'flac';
+
 export interface TTSSegmentSettings {
+  /** Omitted for legacy/default MP3. This is not the upstream response format. */
+  audioStorageFormat?: TtsStoredAudioFormat;
   providerRef: string;
   providerType: TtsProviderType;
   ttsModel: string;

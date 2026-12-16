@@ -17,7 +17,7 @@ import {
   resolveReplicateVoiceInputKey,
 } from './voice-resolution';
 import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from './upstream-response';
-import { appendCbrSilence, MP3_ENCODER_DELAY_SEC, normalizeToMp3 } from './audio-format';
+import { appendCbrSilence, MP3_ENCODER_DELAY_SEC, normalizeToMp3, transcodeToFlac } from './audio-format';
 import { effectiveVoiceCustomization, voiceCustomizationCacheKey, type VoiceCustomization } from './voice-customization';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'crypto';
@@ -97,10 +97,9 @@ const replicateBlockedUntilByScope = new LRUCache<string, number>({
 });
 const openAiCompatibleLanguageUnsupported = new LRUCache<string, true>({ max: 256 });
 // Tracks OpenAI-compatible servers that reject an explicit `response_format` (e.g.
-// wav-only servers that 400 on `response_format: mp3`). After the first rejection
-// we omit the field and let the server emit its default, which `normalizeToMp3`
-// then converts. In-memory + per-process: on serverless this may re-probe once per
-// cold instance, which is harmless; on long-running self-hosted it persists.
+// wav-only servers that 400 on `response_format: mp3`). A rejected format is
+// specific to that request format; the same server may accept WAV explicitly.
+// Remember it only if retrying without the field actually returns audio.
 const openAiCompatibleResponseFormatUnsupported = new LRUCache<string, true>({ max: 256 });
 
 const DEFAULT_TTS_CACHE_MAX_SIZE_BYTES = 256 * 1024 * 1024;
@@ -899,6 +898,7 @@ async function runProviderRequest(
   signal: AbortSignal,
   upstreamSettings: ResolvedTtsUpstreamRuntimeSettings,
   wantOpenRouterTimings: boolean,
+  storageFormat: 'mp3' | 'flac',
 ): Promise<TimedSpeech> {
   // Removed or stale provider IDs must never fall through to another service
   // with that provider's credential. Shared slugs are resolved before execution.
@@ -909,6 +909,7 @@ async function runProviderRequest(
   const timed = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings)
     : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings)
     : null;
+  let withoutResponseFormatKey: string | undefined;
   const raw = timed ? timed.audio
     : request.provider === 'kokoro-local'
     ? await runLocalRequest(request, signal)
@@ -916,8 +917,19 @@ async function runProviderRequest(
       ? await runGoogleAiStudioRequest(request, signal, upstreamSettings)
     : request.provider === 'replicate'
         ? await runReplicateRequest(request, signal, upstreamSettings.ttsUpstreamMaxRetries)
-        : await runOpenAiCompatibleRequest(request, signal, upstreamSettings);
+        : await runOpenAiCompatibleRequest(request, signal, upstreamSettings).then(({ audio, fallbackFormatKey }) => {
+          withoutResponseFormatKey = fallbackFormatKey;
+          return audio;
+        });
   const providerMs = Date.now() - providerStartedAt;
+
+  if (storageFormat === 'flac') {
+    const audio = await transcodeToFlac(raw, signal);
+    if (withoutResponseFormatKey !== undefined) {
+      openAiCompatibleResponseFormatUnsupported.set(withoutResponseFormatKey, true);
+    }
+    return { audio };
+  }
 
   // OpenAI-compatible servers (and some Replicate models) may emit wav/ogg/etc.;
   // Normalize to MP3 so playback storage and document export stay MP3-only.
@@ -927,6 +939,9 @@ async function runProviderRequest(
     textLength: request.text.length,
     providerMs,
   });
+  if (withoutResponseFormatKey !== undefined) {
+    openAiCompatibleResponseFormatUnsupported.set(withoutResponseFormatKey, true);
+  }
   const audio = request.provider === 'kokoro-local' ? normalized
     : await appendCbrSilence(normalized, request.voiceCustomization?.blockPauseMilliseconds ?? 0, signal);
   // Re-encoding delays the speech by the encoder's priming samples. The block
@@ -950,7 +965,7 @@ async function runOpenAiCompatibleRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   upstreamSettings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+): Promise<{ audio: Buffer; fallbackFormatKey?: string }> {
   const openai = new OpenAI({
     // The SDK constructor rejects an empty apiKey, but many OpenAI-compatible
     // servers (e.g. a local Supertonic/Kokoro) need no auth. Pass a placeholder to
@@ -964,7 +979,7 @@ async function runOpenAiCompatibleRequest(
     timeout: upstreamSettings.ttsUpstreamTimeoutMs,
   });
 
-  const formatKey = `${request.provider}|${request.baseUrl || ''}|${request.model as string}`;
+  const formatKey = JSON.stringify([request.provider, request.baseUrl ?? '', request.model, request.format]);
   const skipResponseFormat = openAiCompatibleResponseFormatUnsupported.has(formatKey);
 
   const createParams: ExtendedSpeechParams = {
@@ -1010,7 +1025,7 @@ async function runOpenAiCompatibleRequest(
   };
 
   try {
-    return await fetchWithLanguageFallback(createParams);
+    return { audio: await fetchWithLanguageFallback(createParams) };
   } catch (error) {
     const status = getUpstreamStatus(error);
     // A wav-only server rejects the explicit mp3 `response_format`. Retry once
@@ -1021,10 +1036,9 @@ async function runOpenAiCompatibleRequest(
       && createParams.response_format !== undefined;
     if (!canRetryWithoutFormat) throw error;
 
-    openAiCompatibleResponseFormatUnsupported.set(formatKey, true);
     const { response_format: _omitted, ...withoutFormat } = createParams;
     void _omitted;
-    return fetchWithLanguageFallback(withoutFormat as ExtendedSpeechParams);
+    return { audio: await fetchWithLanguageFallback(withoutFormat), fallbackFormatKey: formatKey };
   }
 }
 
@@ -1048,11 +1062,25 @@ export async function generateTimedTTS(
   return generateSpeech(request, signal, runtimeSettings, true);
 }
 
+/** Local playback spike for a custom endpoint. Keep this out of the public TTS
+ * API and the provider split paths until their audio can be assembled losslessly. */
+export async function generateCustomEndpointFlac(
+  request: ServerTTSRequest,
+  signal?: AbortSignal,
+  runtimeSettings?: TtsUpstreamRuntimeSettings,
+): Promise<Buffer> {
+  if (request.provider !== 'custom-openai' || request.voiceCustomization?.blockPauseMilliseconds) {
+    throw new Error('FLAC playback testing currently requires a custom provider without a block pause');
+  }
+  return (await generateSpeech(request, signal, runtimeSettings, false, 'flac')).audio;
+}
+
 async function generateSpeech(
   request: ServerTTSRequest,
   signal: AbortSignal | undefined,
   runtimeSettings: TtsUpstreamRuntimeSettings | undefined,
   requestTimings: boolean,
+  storageFormat: 'mp3' | 'flac' = 'mp3',
 ): Promise<TimedSpeech> {
   signal?.throwIfAborted();
   const upstreamSettings = resolveTtsUpstreamSettings(runtimeSettings);
@@ -1076,7 +1104,8 @@ async function generateSpeech(
     && openRouterSupportsWordTimings(resolved.model) && splitOpenRouterInput(resolved.text).length === 1;
   // An audio-only preview may not satisfy a timed request. Only the process
   // cache distinguishes these modes; saved document audio keys are untouched.
-  const cacheKey = wantOpenRouterTimings ? `timed:${audioKey}` : audioKey;
+  const cacheKey = storageFormat === 'flac' ? `flac:${audioKey}`
+    : wantOpenRouterTimings ? `timed:${audioKey}` : audioKey;
 
   const cached = ttsAudioCache.get(cacheKey);
   if (cached) return cached;
@@ -1108,7 +1137,7 @@ async function generateSpeech(
     consumers: 1,
     promise: (async () => {
       try {
-        const speech = await runProviderRequest(resolved, controller.signal, upstreamSettings, wantOpenRouterTimings);
+        const speech = await runProviderRequest(resolved, controller.signal, upstreamSettings, wantOpenRouterTimings, storageFormat);
         ttsAudioCache.set(cacheKey, speech);
         return speech;
       } finally {
