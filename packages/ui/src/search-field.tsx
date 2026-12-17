@@ -14,8 +14,11 @@ export function SearchField({
   return (
     <label
       className={cn(
-        'flex min-w-0 items-center gap-1.5 rounded-md border border-line bg-surface-sunken in-[.glass-pane]:glass-fill in-[.glass-pane]:border-transparent px-2 py-1',
+        'flex min-w-0 items-center gap-1.5 rounded-md border border-line bg-surface-sunken px-2 py-1',
         'focus-within:border-accent-line focus-within:ring-1 focus-within:ring-accent-line hover:border-accent-line',
+        // In glass the field is a glass control: no border, so its rim sits on its
+        // edge like the buttons beside it, and the accent rim marks hover and focus.
+        'in-[.glass-pane]:border-0 in-[.glass-pane]:glass-fill in-[.glass-pane]:hover:accent-fill in-[.glass-pane]:focus-within:accent-fill',
         motionColors,
         className,
       )}

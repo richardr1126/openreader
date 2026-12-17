@@ -4,11 +4,11 @@ import { variants } from './variants';
 import { motionPress } from './tokens';
 
 export const toolbarButtonStyles = variants({
-  base: cn('inline-flex h-7 items-center rounded-md border px-2 text-xs disabled:pointer-events-none disabled:opacity-50', motionPress),
+  base: cn('inline-flex h-7 items-center rounded-md px-2 text-xs disabled:pointer-events-none disabled:opacity-50', motionPress),
   variants: {
     active: {
-      true: 'border-transparent accent-fill text-accent',
-      false: 'border-transparent glass-fill text-foreground hover:accent-fill hover:text-accent',
+      true: 'accent-fill text-accent',
+      false: 'glass-fill text-foreground hover:accent-fill hover:text-accent',
     },
   },
   defaults: {
