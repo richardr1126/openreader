@@ -19,7 +19,7 @@ jobs:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - { target: darwin-universal, runner: macos-15 }
@@ -73,7 +73,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.runner }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - { target: darwin-universal, runner: macos-15-intel }
