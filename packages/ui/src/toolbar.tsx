@@ -72,8 +72,9 @@ export function ToolbarSegment({
     <button
       type={type}
       className={cn(
-        'inline-flex h-6 items-center justify-center rounded-sm text-xs transition-colors duration-fast ease-standard',
-        active ? 'bg-surface-sunken text-accent' : 'text-soft hover:bg-accent-wash hover:text-accent',
+        'inline-flex h-6 items-center justify-center rounded-sm text-xs transition-[color,background-color,box-shadow] duration-fast ease-standard',
+        // The chosen segment is "on" like a toolbar button: the accent wash under one accent rim.
+        active ? 'accent-fill text-accent' : 'text-soft hover:accent-fill hover:text-accent',
         className,
       )}
       {...props}
