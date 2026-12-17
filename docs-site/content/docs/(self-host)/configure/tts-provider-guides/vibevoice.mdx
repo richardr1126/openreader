@@ -1,0 +1,36 @@
+---
+title: VibeVoice
+description: Narrate locally with VibeVoice Realtime 0.5B on Apple silicon.
+---
+
+[VibeVoice Realtime 0.5B](https://github.com/microsoft/VibeVoice/blob/main/docs/vibevoice-realtime-0.5b.md) is a single-speaker text-to-speech model. On Apple silicon, run it with [MLX Audio](https://github.com/Neywa-Labs/mlx-audio) and connect it as an OpenAI-compatible server. OpenReader doesn't bundle or run the model itself.
+
+## Run the server
+
+With Python 3.12 on the Mac where you want inference to run:
+
+```bash
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'mlx-audio[server]==0.6.11'
+python -m mlx_audio.server --host 127.0.0.1 --port 8000
+```
+
+The tested [4-bit model](https://huggingface.co/mlx-community/VibeVoice-Realtime-0.5B-4bit) downloads on first use. Warm it up from a second terminal so the first download doesn't run against OpenReader's shorter **Check** deadline:
+
+```bash
+curl --fail --max-time 600 http://127.0.0.1:8000/v1/audio/speech \
+  --header 'Content-Type: application/json' \
+  --data '{"model":"mlx-community/VibeVoice-Realtime-0.5B-4bit","input":"This is a local speech test.","voice":"en-Emma_woman","response_format":"mp3"}' \
+  --output vibevoice-test.mp3
+```
+
+Leave the server running while listening or exporting. This loopback example is for Desktop or a non-containerized app and worker on the same Mac. For Docker or a separate worker, configure a [reachable provider address](/configure/tts-providers#self-hosted-provider-addresses) and keep the speech server private.
+
+## Connect OpenReader
+
+1. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI-compatible server**.
+2. Set **Base URL** to `http://127.0.0.1:8000/v1`. Leave **API key** blank.
+3. For **Default model**, choose **Other** and enter `mlx-community/VibeVoice-Realtime-0.5B-4bit`.
+4. Save. Open the saved provider and choose **Check** to generate a speech sample.
+5. In **Settings → Model & Voice**, select that provider. If **Custom model name** is blank, enter the same model ID. Select a voice such as `en-Emma_woman`, then save.

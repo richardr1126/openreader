@@ -5,6 +5,7 @@
     "kitten-tts-fastapi",
     "orpheus-fastapi",
     "supertonic",
+    "vibevoice",
     "openai",
     "replicate",
     "google-ai-studio",

@@ -402,6 +402,7 @@ function extractVoiceNames(payload: unknown): string[] | null {
 async function fetchCustomOpenAiVoicesFromEndpoint(
   url: string,
   apiKey: string,
+  model?: string,
 ): Promise<string[] | null | 'unreachable'> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => {
@@ -409,13 +410,21 @@ async function fetchCustomOpenAiVoicesFromEndpoint(
   }, 10_000);
 
   try {
-    const response = await fetch(url, {
+    const options = {
       signal: controller.signal,
       headers: {
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         'Content-Type': 'application/json',
       },
-    });
+    };
+    let response = await fetch(url, options);
+    // Existing servers usually expose one list. Model-aware servers such as
+    // MLX Audio reject the unqualified request and need the selected model.
+    if (model && (response.status === 400 || response.status === 422)) {
+      const scopedUrl = new URL(url);
+      scopedUrl.searchParams.set('model', model);
+      response = await fetch(scopedUrl.toString(), options);
+    }
 
     // Busy or down is not the same as having no voices endpoint.
     if (response.status === 429 || response.status === 503) return 'unreachable';
@@ -432,11 +441,15 @@ async function fetchCustomOpenAiVoicesFromEndpoint(
   }
 }
 
-async function fetchCustomOpenAiVoices(baseUrl: string, apiKey: string): Promise<string[] | null | 'unreachable'> {
+async function fetchCustomOpenAiVoices(baseUrl: string, apiKey: string, model: string): Promise<string[] | null | 'unreachable'> {
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
 
   for (const endpoint of CUSTOM_OPENAI_VOICE_ENDPOINTS) {
-    const voices = await fetchCustomOpenAiVoicesFromEndpoint(`${normalizedBaseUrl}${endpoint}`, apiKey);
+    const voices = await fetchCustomOpenAiVoicesFromEndpoint(
+      `${normalizedBaseUrl}${endpoint}`,
+      apiKey,
+      endpoint === '/audio/voices' ? model : undefined,
+    );
     if (voices !== null) {
       return voices;
     }
@@ -474,11 +487,11 @@ export async function resolveVoices({ provider, model, apiKey = '', baseUrl = ''
   const voiceSource = providerModelPolicy.voiceSource;
 
   if (voiceSource === 'custom-openai-api') {
-    // Without a voices endpoint, the canonical OpenAI voices stand in: every
-    // OpenAI-compatible endpoint accepts them.
+    // Without a voices endpoint, offer defaults; some servers require a
+    // model-specific voice ID entered by the user instead.
     const fallback = defaultVoices.length > 0 ? defaultVoices : [...OPENAI_DEFAULT_VOICES];
     if (!baseUrl) return { voices: fallback, status: 'defaults' };
-    const apiVoices = await fetchCustomOpenAiVoices(baseUrl, apiKey);
+    const apiVoices = await fetchCustomOpenAiVoices(baseUrl, apiKey, model);
     if (apiVoices === 'unreachable') return { voices: fallback, status: 'unreachable' };
     return apiVoices !== null ? { voices: apiVoices, status: 'listed' } : { voices: fallback, status: 'defaults' };
   }

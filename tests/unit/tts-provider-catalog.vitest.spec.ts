@@ -183,6 +183,33 @@ describe('tts provider catalog', () => {
     }
   });
 
+  test.each([400, 422])('retries model-aware custom voices after HTTP %i on the same endpoint', async (status) => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    const model = 'mlx-community/VibeVoice-Realtime-0.5B-4bit';
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.href);
+      expect(url.origin).toBe('https://example.com');
+      expect(url.pathname).toBe('/v1/audio/voices');
+      if (!url.searchParams.has('model')) return new Response(null, { status });
+      expect(url.searchParams.get('model')).toBe(model);
+      return Response.json({ data: [{ id: 'en-Emma_woman' }, { id: 'en-Carter_man' }] });
+    };
+
+    try {
+      await expect(resolveVoices({
+        provider: 'custom-openai', model, baseUrl: 'https://example.com/v1/',
+      })).resolves.toEqual({ voices: ['en-Emma_woman', 'en-Carter_man'], status: 'listed' });
+      expect(calls).toEqual([
+        'https://example.com/v1/audio/voices',
+        'https://example.com/v1/audio/voices?model=mlx-community%2FVibeVoice-Realtime-0.5B-4bit',
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   test('a busy or silent provider leaves its standard voices unconfirmed', async () => {
     const originalFetch = globalThis.fetch;
     try {
