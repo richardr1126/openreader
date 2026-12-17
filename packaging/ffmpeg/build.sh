@@ -206,7 +206,11 @@ case "$TARGET" in
     export PATH="$WORK/$toolchain/bin:$PATH"
     fetch_sources
     build_lame "$BUILD" "$triple-clang" "" --host="$triple"
-    build_opus "$BUILD" "$triple-clang" "" --host="$triple"
+    # libopus's autotools ARM CPU probe doesn't support llvm-mingw Windows.
+    # Keep the baseline encoder on Windows ARM64; native smoke verifies it.
+    opus_target_options=(--host="$triple")
+    if [ "$arch" = aarch64 ]; then opus_target_options+=(--disable-rtcd); fi
+    build_opus "$BUILD" "$triple-clang" "" "${opus_target_options[@]}"
     build_ffmpeg "$BUILD" "" "-static" --cc="$triple-clang" --cross-prefix="$triple-" \
       --arch="$arch" --target-os=mingw32 --enable-cross-compile
     exe="$BUILD/ffmpeg-${FFMPEG_VERSION}/ffmpeg$EXE"
