@@ -22,13 +22,14 @@ No GPL or nonfree ffmpeg is ever shipped.
   with `sources`. Run through the `ffmpeg` workflow.
 - `fetch.mjs`: downloads one target, verifies its SHA-256, and writes
   `ffmpeg`/`ffmpeg.exe`, `LICENSE.txt` and `SOURCE.txt` into `--out`. When the
-  target runs on the current machine it also runs the smoke test.
+  target runs on the current machine it requires the full smoke test,
+  including FLAC and Ogg/Opus encoding, even when reusing a staged binary.
 - `smoke-test.mjs`: rejects GPL or nonfree builds and verifies audio
   operations. Fresh builds and release verification pass `--require-flac --require-opus` to
   check that FLAC preserves the original PCM bytes and Ogg/Opus keeps the
   exact trimmed duration when multiple source clips and a pause are joined.
-  The default smoke test still accepts the pinned binaries that can decode
-  FLAC but cannot encode it.
+  Running the smoke-test CLI without those flags can still check older
+  binaries independently; shipping packages require both.
 
 ## Consumers
 
