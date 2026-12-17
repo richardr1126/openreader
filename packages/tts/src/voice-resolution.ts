@@ -417,17 +417,21 @@ async function fetchCustomOpenAiVoicesFromEndpoint(
         'Content-Type': 'application/json',
       },
     };
-    let response = await fetch(url, options);
-    // Existing servers usually expose one list. Model-aware servers such as
-    // MLX Audio reject the unqualified request and need the selected model.
-    if (model && (response.status === 400 || response.status === 422)) {
+    let requestUrl = url;
+    if (model) {
       const scopedUrl = new URL(url);
       scopedUrl.searchParams.set('model', model);
-      response = await fetch(scopedUrl.toString(), options);
+      requestUrl = scopedUrl.toString();
+    }
+    let response = await fetch(requestUrl, options);
+    // Older voice endpoints may reject the extra query parameter.
+    if (model && (response.status === 400 || response.status === 422)) {
+      await response.body?.cancel().catch(() => undefined);
+      response = await fetch(url, options);
     }
 
-    // Busy or down is not the same as having no voices endpoint.
-    if (response.status === 429 || response.status === 503) return 'unreachable';
+    // An auth or availability error is not a missing voices endpoint.
+    if ([401, 403, 429, 503].includes(response.status)) return 'unreachable';
     if (!response.ok) {
       return null;
     }
@@ -448,7 +452,7 @@ async function fetchCustomOpenAiVoices(baseUrl: string, apiKey: string, model: s
     const voices = await fetchCustomOpenAiVoicesFromEndpoint(
       `${normalizedBaseUrl}${endpoint}`,
       apiKey,
-      endpoint === '/audio/voices' ? model : undefined,
+      endpoint === '/styles' ? undefined : model.trim(),
     );
     if (voices !== null) {
       return voices;
