@@ -251,7 +251,7 @@ export function GalleryView({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div ref={scrollRef} className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-surface-sunken pt-(--library-top)">
+      <div ref={scrollRef} className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-surface-sunken pt-(--header-inset)">
         {banner}
         <div className="flex-1 flex items-center justify-center p-3 sm:p-6">
         {activeDoc ? (

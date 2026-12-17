@@ -61,7 +61,7 @@ export function IconsView({
     <div
       ref={scrollRef}
       onClick={handleBackgroundClick}
-      className="flex-1 min-h-0 overflow-y-auto pt-(--library-top) scroll-pt-(--library-top)"
+      className="flex-1 min-h-0 overflow-y-auto pt-(--header-inset) scroll-pt-(--header-inset)"
     >
       {banner}
       <div className="p-3">

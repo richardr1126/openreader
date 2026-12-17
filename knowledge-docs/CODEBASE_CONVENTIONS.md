@@ -249,9 +249,9 @@ compile-time `satisfies` check.
   reader) and the player bar lie over their screen, and its content scrolls
   under them: each publishes its height on `<body>` through
   `usePublishedHeight`, as `--header-inset` and `--reader-player-inset`, and
-  scroll areas pad by it so their ends stay clear. The library views pad by
-  `--library-top`, and a library banner is the first thing in the view's
-  scroll, so it scrolls away under the bar with the documents. Only what floats over content is glass: both
+  scroll areas pad by it so their ends stay clear. A library banner is the
+  first thing in its view's scroll, so it scrolls away under the bar with the
+  documents. Only what floats over content is glass: both
   bars look like the sidebar (`--surface` with its `--line-soft` edge) until
   content scrolls under them, then fade to glass. The HTML and PDF readers, the
   library views and Settings report that through `useRunsUnderBars`, which sets

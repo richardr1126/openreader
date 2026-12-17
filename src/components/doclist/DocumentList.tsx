@@ -161,7 +161,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           <DocumentListSkeleton viewMode={viewMode} iconSize={iconSize} />
         </div>
       ) : model.counts.all === 0 ? (
-        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto pt-(--library-top)">
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto pt-(--header-inset)">
           {banner}
           <div className="flex-1 flex items-center justify-center p-6">
             <DocumentUploader

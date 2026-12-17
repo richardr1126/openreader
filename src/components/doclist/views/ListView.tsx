@@ -223,7 +223,7 @@ export function ListView({
   };
 
   return (
-    <div ref={scrollRef} onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--library-top) scroll-pt-(--library-top)">
+    <div ref={scrollRef} onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--header-inset) scroll-pt-(--header-inset)">
       {banner}
       {/* Sticky offsets count from inside the scroller's padding, which already clears the top bar. */}
       <div className="sticky top-0 z-10 bg-surface border-b border-line-soft grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]">
