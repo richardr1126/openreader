@@ -50,6 +50,7 @@ export async function readCanonicalPlaybackTimeline(
   const completedSegments = new Map(segments.map((segment) => [segment.ordinal, {
     alignment: parseAlignment(segment.alignmentJson),
     alignmentSource: segment.alignmentSource,
+    audioFormat: segment.audioFormat,
     updatedAt: segment.updatedAt,
   }]));
   const layout = buildPlaybackGrid({

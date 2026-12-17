@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { expect, test, vi } from 'vitest';
 import { createTtsPlaybackToken } from '@openreader/tts/playback-token';
+import { readOggOpusSpeechAudio, readWaveSpeechAudio, transcodeToFlac } from '@openreader/tts/audio-format';
 import { registerPlaybackAudioRoutes } from '../../src/api/routes/playback/audio';
 import type { ComputeWorkerRouteContext } from '../../src/api/route-context';
 import type { PlaybackSessionReadModel } from '../../src/api/playback/session-read-model';
@@ -10,6 +11,114 @@ vi.mock('@openreader/tts/audio-format', async (importOriginal) => ({
   ...await importOriginal<typeof import('@openreader/tts/audio-format')>(),
   getCbrSilenceFrameLengths: async () => [417, 418],
 }));
+
+test('wraps only an available FLAC segment from the signed plan without writing an artifact', async () => {
+  const app = Fastify();
+  // A high-rate stereo source still needs to be a valid silence reference.
+  const sampleRate = 192_000;
+  const wav = Buffer.alloc(44 + sampleRate / 10 * 4);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(2, 22);
+  wav.writeUInt32LE(sampleRate, 24); wav.writeUInt32LE(sampleRate * 4, 28);
+  wav.writeUInt16LE(4, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
+  const flac = await transcodeToFlac(wav);
+  const session = { sessionId: 'flac-test', userId: 'user', storageUserId: 'user',
+    documentId: 'doc', status: 'running', expiresAt: Date.now() + 60_000, planObjectKey: 'plan.json',
+    settingsJson: { audioStorageFormat: 'flac', nativeSpeed: 0.5 } };
+  const readObject = vi.fn(async () => Uint8Array.from(flac).buffer);
+  const putObject = vi.fn();
+  registerPlaybackAudioRoutes({ app, storage: { readObject, putObject }, markActivity: vi.fn() } as never, {
+    readSession: async () => session,
+    readPlanSegments: async () => [{ ordinal: 0, text: 'a'.repeat(1000) }, { ordinal: 3, text: 'Audio.' }, { ordinal: 4, text: 'MP3.' },
+      { ordinal: 5, text: 'A failed sentence.' }, { ordinal: 6, text: 'Still generating.' }],
+    readSegmentState: async (_: unknown, ordinal: number) => ordinal === 5 || ordinal === 0 ? { status: 'error', ordinal }
+      : ordinal === 6 ? { status: 'pending', ordinal } : ({
+      status: 'completed', ordinal, audioKey: ordinal === 3 ? 'segment.flac' : 'legacy.mp3',
+      ...(ordinal === 3 ? { audioFormat: 'flac' } : {}),
+    }),
+  } as unknown as PlaybackSessionReadModel, {} as PlaybackSessionController);
+  const token = createTtsPlaybackToken({ ...session, exp: session.expiresAt }, process.env.TTS_PLAYBACK_TOKEN_SECRET!);
+  const u = '/v1/tts-playback/sessions/flac-test/audio';
+  try {
+    expect((await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=9` })).statusCode).toBe(404);
+    expect((await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=4` })).statusCode).toBe(409);
+    expect((await app.inject({ url: `${u}?token=invalid&fragmentOrdinal=3` })).statusCode).toBe(403);
+    expect((await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=5` })).statusCode).toBe(409);
+    expect((await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=5&flacAnchorOrdinal=0` })).statusCode).toBe(409);
+    expect((await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=5&flacAnchorOrdinal=4` })).statusCode).toBe(409);
+    expect((await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=0&flacAnchorOrdinal=0` })).statusCode).toBe(409);
+    expect((await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=3&flacAnchorOrdinal=3` })).statusCode).toBe(409);
+    expect((await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=6&flacAnchorOrdinal=3` })).statusCode).toBe(409);
+    expect(readObject).not.toHaveBeenCalled();
+    const res = await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=3` });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('audio/mp4');
+    expect(res.headers['access-control-allow-origin']).toBe('*');
+    expect(res.rawPayload.indexOf('fLaC')).toBeGreaterThan(0);
+    expect(res.rawPayload.indexOf('moof')).toBeGreaterThan(0);
+    expect(readObject).toHaveBeenCalledExactlyOnceWith('segment.flac', expect.any(AbortSignal));
+    readObject.mockClear();
+    const gap = await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=5&flacAnchorOrdinal=3` });
+    expect(gap.statusCode).toBe(200);
+    expect(gap.headers['content-type']).toBe('audio/mp4');
+    expect(gap.rawPayload.indexOf('moof')).toBeGreaterThan(0);
+    expect(readObject).toHaveBeenCalledExactlyOnceWith('segment.flac', expect.any(AbortSignal));
+    readObject.mockClear();
+    const leadingGap = await app.inject({ url: `${u}?token=${token}&fragmentOrdinal=0&flacAnchorOrdinal=3` });
+    expect(leadingGap.statusCode).toBe(200);
+    expect(leadingGap.headers['content-type']).toBe('audio/mp4');
+    expect(leadingGap.rawPayload.indexOf('moof')).toBeGreaterThan(0);
+    expect(readObject).toHaveBeenCalledExactlyOnceWith('segment.flac', expect.any(AbortSignal));
+    expect(putObject).not.toHaveBeenCalled();
+  } finally {
+    await app.close();
+  }
+});
+
+test.each([
+  ['wav', 'audio/wav'],
+  ['opus', 'audio/ogg; codecs=opus'],
+] as const)('serves original %s bytes only through the signed fragment route', async (format, mime) => {
+  const app = Fastify();
+  const source = Buffer.from([1, 0, 3, 250, 2]);
+  const session = { sessionId: 'direct', userId: 'user', storageUserId: 'owner', documentId: 'doc',
+    status: 'running', expiresAt: Date.now() + 60_000, planObjectKey: 'plan.json', generationStartOrdinal: 3,
+    settingsJson: { audioStorageFormat: format, nativeSpeed: 0.5 } };
+  const readObject = vi.fn(async () => Uint8Array.from(source).buffer);
+  registerPlaybackAudioRoutes({ app, storage: { readObject }, markActivity: vi.fn() } as never, {
+    readSession: async () => session,
+    readPlanSegments: async () => [{ ordinal: 3, text: 'Audio.' }, { ordinal: 5, text: 'a'.repeat(1000) }],
+    readSegmentState: async (_: unknown, ordinal: number) => ordinal === 5
+      ? { status: 'error', ordinal }
+      : { status: 'completed', ordinal, audioKey: 'stored-object', audioFormat: format },
+  } as unknown as PlaybackSessionReadModel, {} as PlaybackSessionController);
+  const secret = process.env.TTS_PLAYBACK_TOKEN_SECRET!;
+  const token = createTtsPlaybackToken({ ...session, exp: session.expiresAt }, secret);
+  const other = createTtsPlaybackToken({ ...session, documentId: 'other', exp: session.expiresAt }, secret);
+  const url = '/v1/tts-playback/sessions/direct/audio';
+  try {
+    expect((await app.inject({ url: `${url}?token=${other}&fragmentOrdinal=3` })).statusCode).toBe(403);
+    expect((await app.inject({ url: `${url}?token=${token}&fragmentOrdinal=4` })).statusCode).toBe(404);
+    expect((await app.inject({ url: `${url}?token=${token}` })).statusCode).toBe(409);
+    expect(readObject).not.toHaveBeenCalled();
+    const result = await app.inject({ url: `${url}?token=${token}&fragmentOrdinal=3` });
+    expect(result.statusCode).toBe(200);
+    expect(result.headers['content-type']).toBe(mime);
+    expect(result.headers['cache-control']).toBe('private, no-store');
+    expect(result.rawPayload.equals(source)).toBe(true);
+    expect(readObject).toHaveBeenCalledExactlyOnceWith('stored-object', expect.any(AbortSignal));
+    const gap = await app.inject({ url: `${url}?token=${token}&fragmentOrdinal=5` });
+    expect(gap.statusCode).toBe(200);
+    expect(gap.headers['content-type']).toBe(mime);
+    const readDuration = format === 'wav' ? readWaveSpeechAudio : readOggOpusSpeechAudio;
+    expect(readDuration(gap.rawPayload)).toEqual({ sampleRateHz: 48_000, samples: 156 * 48_000 });
+    expect(readObject).toHaveBeenCalledTimes(1);
+  } finally {
+    await app.close();
+  }
+});
 
 test.each([true, false])('cached bytes bypass slow refill; missing audio still waits (cached=%s)', async (cached) => {
   const app = Fastify({ forceCloseConnections: true });

@@ -23,6 +23,8 @@ import type { ResolvedSegmentDocumentScope } from '@/lib/server/tts/segments-aut
 import { listClonedVoices } from '@/lib/server/tts/cloned-voices';
 import { resolveSpeechPreferences } from '@/lib/server/tts/speech-preferences';
 import type { ReaderBootstrapResolution } from './bootstrap';
+import { getNarrationStorageCapabilities } from '@/lib/server/tts/storage-capabilities';
+import { isTtsStandaloneAudioFormat } from '@openreader/tts/types';
 
 /**
  * A caller's choice of an enabled provider, its model, a voice from it and the
@@ -267,6 +269,12 @@ export async function resolveReaderPlaybackPlan(
   const parsed = await resolveDefaultPlaybackRequest(documentId, scope, settings, storedPreferences, documentLanguage);
   if ('error' in parsed) return { result: { status: 'error', message: parsed.error, retryable: true } };
   const runtimeConfig = await getResolvedRuntimeConfig();
+  const preferredFormat = storedPreferences.audioStorageFormat;
+  if (isTtsStandaloneAudioFormat(preferredFormat)
+    && request.nextUrl.searchParams.getAll('audio').includes(preferredFormat)
+    && (await getNarrationStorageCapabilities())[preferredFormat]) {
+    parsed.settings.audioStorageFormat = preferredFormat;
+  }
   const planningInput = await buildTtsPlaybackPlanningInput(parsed, scope);
   let operation;
   try {

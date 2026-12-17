@@ -24,6 +24,7 @@ interface ConfigContextType {
   pdfShowsLayout: boolean;
   epubShowsLayout: boolean;
   pdfSkipBlockKinds: AppConfigValues['pdfSkipBlockKinds'];
+  audioStorageFormat: AppConfigValues['audioStorageFormat'];
   ttsSegmentMaxBlockLength: number;
   headerMargin: number;
   footerMargin: number;
@@ -108,6 +109,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       pdfShowsLayout: config.pdfShowsLayout,
       epubShowsLayout: config.epubShowsLayout,
       pdfSkipBlockKinds: config.pdfSkipBlockKinds,
+      audioStorageFormat: config.audioStorageFormat,
       ttsSegmentMaxBlockLength: config.ttsSegmentMaxBlockLength,
       headerMargin: config.headerMargin,
       footerMargin: config.footerMargin,

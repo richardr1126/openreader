@@ -29,6 +29,7 @@ describe('playback locator projection', () => {
       let projection!: ReturnType<typeof usePlaybackProjection>;
       function Probe() {
         projection = usePlaybackProjection({ playbackRunIdRef: { current: 1 }, playbackSessionRef: { current: session },
+          ensureReserve: () => new Audio(), onNativeSwap: vi.fn(), onNativeFailure: vi.fn(),
           selectedOrdinalRef: { current: 1 }, setCurrentSentenceAlignment: vi.fn(),
           setCurrentWordIndex: vi.fn(), setSelectedOrdinal: vi.fn() });
         return null;
@@ -111,6 +112,7 @@ describe('playback locator projection', () => {
     let projection!: ReturnType<typeof usePlaybackProjection>;
     function Probe() {
       projection = usePlaybackProjection({
+        ensureReserve: () => new Audio(), onNativeSwap: vi.fn(), onNativeFailure: vi.fn(),
         playbackRunIdRef: { current: 1 }, playbackSessionRef: { current: session },
         selectedOrdinalRef: { current: 1 },
         setCurrentSentenceAlignment: vi.fn(), setCurrentWordIndex: word, setSelectedOrdinal: vi.fn(),

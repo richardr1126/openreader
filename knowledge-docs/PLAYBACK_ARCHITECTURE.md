@@ -228,15 +228,25 @@ a voice in the document's language.
 The local Kokoro warning uses its narrower published voice catalogue rather
 than assuming every language in the full Kokoro catalogue is available locally.
 
-Audio is already normalized to a single **CBR** MP3 profile before storage —
+The default audio path normalizes to a single **CBR** MP3 profile before storage —
 `normalizeToMp3` re-encodes every segment to `STREAM_AUDIO_PROFILE` (44.1 kHz mono,
 128 kbps CBR, Xing header stripped) in `packages/tts/src/audio-format.ts`, which is
 what makes the whole-document stream byte↔time linear and seekable.
 
+The reader can instead request FLAC, WAV, or Ogg/Opus when both its browser
+and the worker's actual FFmpeg support the format. Keep one stored copy in
+the chosen format and preserve matching provider bytes when valid. The
+format participates in cache identity without changing existing MP3 keys.
+Standalone WAV and Opus clips are played separately so clip trim is retained;
+FLAC is packet-copied to fragmented MP4 without storing a second rendition.
+All formats use the same seek timeline. Failed slots use compatible silence;
+the worker bounds in-request FLAC remux and FLAC/Opus silence rendering.
+Extension clients using progressive delivery continue to request MP3.
+
 Playback stores generated stream audio in its own content-addressed prefix,
 independent of every pre-v5 prefix (only `runV4Decommission` knows those):
 
-`tts_playback_segments_audio_v1/[ns/<ns>/]users/<userId>/docs/<documentId>/<version>/<settingsHash>/<audioContentHash>.mp3`
+`tts_playback_segments_audio_v1/[ns/<ns>/]users/<userId>/docs/<documentId>/<version>/<settingsHash>/<audioContentHash>.<extension>`
 
 This sits beside the sidecar prefix rather than inside it on purpose: audio is
 keyed by content (`settingsHash + audioContentHash`) for cross-ordinal/session
@@ -678,6 +688,12 @@ chapter artifact needs only its own segments settled. Assembly also works when
 reading filled the cache without an export session: the worker validates the
 plan's scope and requires every requested sidecar to be settled, with
 cache-epoch and run checks through publication.
+
+An MP3-only export can copy compatible frames at 1×. Count the written
+frames, including silence, for chapter offsets rather than assuming nominal
+durations. Exports containing standalone audio decode in bounded batches to
+temporary PCM, then encode once to the requested export format. Export files
+are separate from stored narration.
 
 Request intent, `advanceAudiobook` and the v1 routes are in `PUBLIC_API.md`.
 `useAudiobookExport` is the one client owner of audiobook requests and their

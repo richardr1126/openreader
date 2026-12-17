@@ -1,4 +1,5 @@
 import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
+import { isTtsStandaloneAudioFormat, type TtsStandaloneAudioFormat, type TtsStoredAudioFormat } from '@openreader/tts/types';
 import type {
   TTSRequestError,
   TTSSegmentLocator,
@@ -41,10 +42,11 @@ export type PlaybackSessionStart = {
   planId: string;
   planSignature: string;
   ordinal: number;
+  audioStorageFormat?: TtsStoredAudioFormat;
 };
 
 export const createTtsPlaybackSession = async (
-  { documentId, ...selection }: PlaybackSessionStart,
+  { documentId, audioStorageFormat, ...selection }: PlaybackSessionStart,
   signal?: AbortSignal,
 ): Promise<{
   sessionId: string;
@@ -54,8 +56,10 @@ export const createTtsPlaybackSession = async (
   eventTicketUrl: string;
   cursorUrl: string;
   expiresAt: number;
+  nativeAudioFormat?: 'wav' | 'opus';
 }> => {
-  const response = await fetch(`/api/v1/documents/${encodeURIComponent(documentId)}/playback/sessions`, {
+  const formatQuery = isTtsStandaloneAudioFormat(audioStorageFormat) ? `?audio=${audioStorageFormat}` : '';
+  const response = await fetch(`/api/v1/documents/${encodeURIComponent(documentId)}/playback/sessions${formatQuery}`, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify(selection),
@@ -173,6 +177,7 @@ export type TtsPlaybackSeekLayoutSegment = {
   startMs: number;
   endMs: number;
   durationMs: number;
+  audioFormat?: TtsStandaloneAudioFormat;
   audioState: 'pending' | 'ready' | 'generating' | 'error' | 'silent-gap' | 'missing-prefix';
   durationSource: 'estimated' | 'exact';
   generated: boolean;
@@ -379,14 +384,15 @@ export const subscribeTtsExportArtifactEvents = (
 export const postTtsPlaybackCursor = async (
   cursorUrl: string,
   ordinal: number,
-  options: { keepalive?: boolean; signal?: AbortSignal; playbackActive?: boolean; sessionInstanceId: string; requireAcknowledgement?: boolean },
-): Promise<{ workerOpId: string | null } | null> => {
+  options: { keepalive?: boolean; signal?: AbortSignal; playbackActive?: boolean; sessionInstanceId: string; requireAcknowledgement?: boolean; renewAudio?: boolean },
+): Promise<{ workerOpId: string | null; audioUrl?: string; expiresAt?: number } | null> => {
   const response = await fetch(cursorUrl, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify({
       ordinal,
       sessionInstanceId: options.sessionInstanceId,
+      ...(options.renewAudio ? { renewAudio: true } : {}),
       ...(options.playbackActive === undefined
         ? {}
         : { playbackActive: options.playbackActive }),

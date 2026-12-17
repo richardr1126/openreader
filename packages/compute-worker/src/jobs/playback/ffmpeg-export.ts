@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { getFFmpegPath } from '@openreader/tts/ffmpeg-bin';
+import { AUDIOBOOK_PCM } from '@openreader/tts/audio-format';
 import { groupExportChapters } from './export-chapters';
 import type { TtsPlaybackSegmentInput } from './plan';
 import type { OutlineEntry } from '@openreader/tts/chapters';
@@ -70,13 +71,16 @@ export function buildExportChapters(input: {
   chapterTitle?: string | null;
   speed: number;
 }): ExportChapter[] {
-  const speed = Math.max(0.5, Math.min(3, Number.isFinite(input.speed) ? input.speed : 1));
+  const requestedSpeed = Math.max(0.5, Math.min(3, Number.isFinite(input.speed) ? input.speed : 1));
+  const speed = speedNeedsTranscode(requestedSpeed) ? requestedSpeed : 1;
   const chapters: ExportChapter[] = [];
   let cursorMs = 0;
   for (const group of groupExportChapters(input.segments, input.outline)) {
     const startMs = cursorMs;
     for (const ordinal of group.ordinals) {
-      cursorMs += Math.max(1, Math.floor(input.durationsByOrdinal.get(ordinal) ?? 1000));
+      // Individual MP3 frames have fractional millisecond durations. Round
+      // only the chapter boundaries, not every segment in a long book.
+      cursorMs += Math.max(1, input.durationsByOrdinal.get(ordinal) ?? 1000);
     }
     chapters.push({
       title: input.chapterTitle ?? group.title,
@@ -108,17 +112,22 @@ function buildFfmetadata(input: { title: string; chapters: ExportChapter[] }): s
 
 export async function runFfmpegExport(input: {
   inputPath: string;
+  usePcm?: boolean;
   outputPath: string;
   workDir: string;
   format: 'mp3' | 'm4b';
   speed: number;
   title: string;
   chapters: ExportChapter[];
+  signal?: AbortSignal;
 }): Promise<void> {
+  input.signal?.throwIfAborted();
   const executable = getFFmpegPath();
   const { inputPath, outputPath, workDir } = input;
   const metadataPath = join(workDir, 'chapters.ffmetadata');
-  const args = ['-hide_banner', '-loglevel', 'error', '-i', inputPath];
+  const args = ['-hide_banner', '-loglevel', 'error'];
+  if (input.usePcm) args.push('-f', 's24le', '-ar', String(AUDIOBOOK_PCM.sampleRate), '-ac', String(AUDIOBOOK_PCM.channels));
+  args.push('-i', inputPath);
   if (input.format === 'm4b') {
     await writeFile(metadataPath, buildFfmetadata({ title: input.title, chapters: input.chapters }), 'utf8');
     args.push('-f', 'ffmetadata', '-i', metadataPath);
@@ -130,14 +139,28 @@ export async function runFfmpegExport(input: {
     args.push('-vn', '-codec:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', outputPath);
   }
   const stderr: Buffer[] = [];
+  input.signal?.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(executable, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(executable, args, {
+      stdio: ['ignore', 'ignore', 'pipe'], signal: input.signal, killSignal: 'SIGKILL',
+    });
     child.stderr.on('data', (chunk: Buffer) => {
       stderr.push(Buffer.from(chunk));
       if (stderr.length > 16) stderr.shift();
     });
-    child.on('error', reject);
+    // Abort emits error before the process closes. Keep the input/output
+    // files alive until FFmpeg has stopped and closed its descriptors.
+    let childError: Error | undefined;
+    child.on('error', (error) => { childError = error; });
     child.on('close', (code: number | null) => {
+      if (input.signal?.aborted) {
+        reject(input.signal.reason);
+        return;
+      }
+      if (childError) {
+        reject(childError);
+        return;
+      }
       if (code !== 0) {
         reject(new Error(`ffmpeg audiobook export failed with code ${code}: ${Buffer.concat(stderr).toString('utf8').slice(-500)}`));
         return;

@@ -1,3 +1,5 @@
+import { supportsFlacPlayback } from '@/lib/client/tts/flac-playback';
+import { supportsNativeNarration } from '@/lib/client/tts/standalone-playback';
 import { parseApiError } from '@/lib/client/api/http';
 import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
 import type { OperationEventTicket } from '@/lib/shared/operation-events';
@@ -6,6 +8,8 @@ import type { ReaderBootstrapProgress, ReaderBootstrapResult } from '@/types/rea
 type WatchedBootstrap = ReaderBootstrapResult & { eventTicket?: OperationEventTicket };
 
 async function fetchBootstrap(documentId: string, params: URLSearchParams, signal?: AbortSignal): Promise<WatchedBootstrap> {
+  if (supportsFlacPlayback()) params.set('audio', 'flac');
+  for (const format of ['wav', 'opus'] as const) if (supportsNativeNarration(format)) params.append('audio', format);
   const response = await fetch(
     `/api/documents/${encodeURIComponent(documentId)}/reader-bootstrap${params.size ? `?${params}` : ''}`,
     { method: 'POST', cache: 'no-store', signal },

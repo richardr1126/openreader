@@ -17,7 +17,7 @@ import {
   resolveReplicateVoiceInputKey,
 } from './voice-resolution';
 import { getUpstreamRetryAfterSeconds, getUpstreamStatus } from './upstream-response';
-import { appendCbrSilence, MP3_ENCODER_DELAY_SEC, normalizeToMp3 } from './audio-format';
+import { appendCbrSilence, assembleStandalonePlaybackAudio, MP3_ENCODER_DELAY_SEC, normalizeToMp3 } from './audio-format';
 import { effectiveVoiceCustomization, voiceCustomizationCacheKey, type VoiceCustomization } from './voice-customization';
 import { LRUCache } from 'lru-cache';
 import { createHash } from 'crypto';
@@ -97,10 +97,9 @@ const replicateBlockedUntilByScope = new LRUCache<string, number>({
 });
 const openAiCompatibleLanguageUnsupported = new LRUCache<string, true>({ max: 256 });
 // Tracks OpenAI-compatible servers that reject an explicit `response_format` (e.g.
-// wav-only servers that 400 on `response_format: mp3`). After the first rejection
-// we omit the field and let the server emit its default, which `normalizeToMp3`
-// then converts. In-memory + per-process: on serverless this may re-probe once per
-// cold instance, which is harmless; on long-running self-hosted it persists.
+// wav-only servers that 400 on `response_format: mp3`). A rejected format is
+// specific to that request format; the same server may accept WAV explicitly.
+// Remember it only if retrying without the field actually returns audio.
 const openAiCompatibleResponseFormatUnsupported = new LRUCache<string, true>({ max: 256 });
 
 const DEFAULT_TTS_CACHE_MAX_SIZE_BYTES = 256 * 1024 * 1024;
@@ -723,7 +722,8 @@ async function runGoogleAiStudioRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   settings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+  preservePieces: boolean,
+): Promise<Buffer[]> {
   if (!request.apiKey) throw Object.assign(new Error('Google AI Studio needs an API key.'), { status: 401 });
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.ttsUpstreamTimeoutMs)]);
   // The existing conservative speech split bounds each JSON/base64 response.
@@ -756,7 +756,7 @@ async function runGoogleAiStudioRequest(
         try { payload = JSON.parse(Buffer.concat(parts, size).toString('utf8')); }
         catch { throw new Error('Google AI Studio returned invalid audio metadata'); }
         const wav = googleSpeechAudio(payload);
-        const audio = pieces.length === 1 ? wav : await normalizeToMp3(wav, deadline);
+        const audio = preservePieces || pieces.length === 1 ? wav : await normalizeToMp3(wav, deadline);
         bytes += audio.byteLength;
         if (bytes > 32 * 1024 * 1024) throw new Error('Google AI Studio segment exceeded the audio size limit');
         chunks.push(audio);
@@ -768,27 +768,30 @@ async function runGoogleAiStudioRequest(
     }
   }
   if (!bytes) throw new Error('Google AI Studio returned no audio');
-  return Buffer.concat(chunks, bytes);
+  return preservePieces ? chunks : [Buffer.concat(chunks, bytes)];
 }
+
+type UpstreamSpeech = TimedSpeech & { pieces?: Buffer[] };
 
 async function runOpenRouterRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   settings: ResolvedTtsUpstreamRuntimeSettings,
   wantTimings = false,
-): Promise<TimedSpeech> {
+  preservePieces = false,
+): Promise<UpstreamSpeech> {
   const pieces = splitOpenRouterInput(request.text);
   if (pieces.length > 1) {
     const chunks: Buffer[] = []; let bytes = 0;
     for (const text of pieces) {
       signal.throwIfAborted();
       const { audio } = await runOpenRouterRequest({ ...request, text }, signal, settings);
-      const normalized = await normalizeToMp3(audio, signal);
+      const normalized = preservePieces ? audio : await normalizeToMp3(audio, signal);
       bytes += normalized.byteLength;
       if (bytes > 32 * 1024 * 1024) throw new Error('OpenRouter segment exceeded the audio size limit');
       chunks.push(normalized);
     }
-    return { audio: Buffer.concat(chunks, bytes) };
+    return preservePieces ? { audio: chunks[0], pieces: chunks } : { audio: Buffer.concat(chunks, bytes) };
   }
   if (!request.apiKey) throw Object.assign(new Error('OpenRouter needs an API key.'), { status: 401 });
   const capabilities = openRouterCapabilities(request.model);
@@ -899,6 +902,7 @@ async function runProviderRequest(
   signal: AbortSignal,
   upstreamSettings: ResolvedTtsUpstreamRuntimeSettings,
   wantOpenRouterTimings: boolean,
+  storageFormat: 'mp3' | StandalonePlaybackFormat,
 ): Promise<TimedSpeech> {
   // Removed or stale provider IDs must never fall through to another service
   // with that provider's credential. Shared slugs are resolved before execution.
@@ -906,18 +910,34 @@ async function runProviderRequest(
     throw Object.assign(new Error('This speech provider is unavailable. Choose another provider in settings.'), { status: 422 });
   }
   const providerStartedAt = Date.now();
-  const timed = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings)
-    : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings)
+  const preservePieces = storageFormat !== 'mp3';
+  const timed: UpstreamSpeech | null = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings)
+    : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings, preservePieces)
     : null;
+  const google = request.provider === 'google-ai-studio'
+    ? await runGoogleAiStudioRequest(request, signal, upstreamSettings, preservePieces) : undefined;
+  let withoutResponseFormatKey: string | undefined;
   const raw = timed ? timed.audio
     : request.provider === 'kokoro-local'
     ? await runLocalRequest(request, signal)
-    : request.provider === 'google-ai-studio'
-      ? await runGoogleAiStudioRequest(request, signal, upstreamSettings)
+    : google
+      ? google[0]
     : request.provider === 'replicate'
         ? await runReplicateRequest(request, signal, upstreamSettings.ttsUpstreamMaxRetries)
-        : await runOpenAiCompatibleRequest(request, signal, upstreamSettings);
+        : await runOpenAiCompatibleRequest(request, signal, upstreamSettings).then(({ audio, fallbackFormatKey }) => {
+          withoutResponseFormatKey = fallbackFormatKey;
+          return audio;
+        });
   const providerMs = Date.now() - providerStartedAt;
+
+  if (storageFormat !== 'mp3') {
+    const audio = await assembleStandalonePlaybackAudio(timed?.pieces ?? google ?? [raw],
+      request.voiceCustomization?.blockPauseMilliseconds ?? 0, storageFormat, signal);
+    if (withoutResponseFormatKey !== undefined) {
+      openAiCompatibleResponseFormatUnsupported.set(withoutResponseFormatKey, true);
+    }
+    return { audio, ...(timed?.words ? { words: timed.words } : {}) };
+  }
 
   // OpenAI-compatible servers (and some Replicate models) may emit wav/ogg/etc.;
   // Normalize to MP3 so playback storage and document export stay MP3-only.
@@ -927,6 +947,9 @@ async function runProviderRequest(
     textLength: request.text.length,
     providerMs,
   });
+  if (withoutResponseFormatKey !== undefined) {
+    openAiCompatibleResponseFormatUnsupported.set(withoutResponseFormatKey, true);
+  }
   const audio = request.provider === 'kokoro-local' ? normalized
     : await appendCbrSilence(normalized, request.voiceCustomization?.blockPauseMilliseconds ?? 0, signal);
   // Re-encoding delays the speech by the encoder's priming samples. The block
@@ -950,7 +973,7 @@ async function runOpenAiCompatibleRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
   upstreamSettings: ResolvedTtsUpstreamRuntimeSettings,
-): Promise<Buffer> {
+): Promise<{ audio: Buffer; fallbackFormatKey?: string }> {
   const openai = new OpenAI({
     // The SDK constructor rejects an empty apiKey, but many OpenAI-compatible
     // servers (e.g. a local Supertonic/Kokoro) need no auth. Pass a placeholder to
@@ -964,7 +987,7 @@ async function runOpenAiCompatibleRequest(
     timeout: upstreamSettings.ttsUpstreamTimeoutMs,
   });
 
-  const formatKey = `${request.provider}|${request.baseUrl || ''}|${request.model as string}`;
+  const formatKey = JSON.stringify([request.provider, request.baseUrl ?? '', request.model, request.format]);
   const skipResponseFormat = openAiCompatibleResponseFormatUnsupported.has(formatKey);
 
   const createParams: ExtendedSpeechParams = {
@@ -1010,7 +1033,7 @@ async function runOpenAiCompatibleRequest(
   };
 
   try {
-    return await fetchWithLanguageFallback(createParams);
+    return { audio: await fetchWithLanguageFallback(createParams) };
   } catch (error) {
     const status = getUpstreamStatus(error);
     // A wav-only server rejects the explicit mp3 `response_format`. Retry once
@@ -1021,10 +1044,9 @@ async function runOpenAiCompatibleRequest(
       && createParams.response_format !== undefined;
     if (!canRetryWithoutFormat) throw error;
 
-    openAiCompatibleResponseFormatUnsupported.set(formatKey, true);
     const { response_format: _omitted, ...withoutFormat } = createParams;
     void _omitted;
-    return fetchWithLanguageFallback(withoutFormat as ExtendedSpeechParams);
+    return { audio: await fetchWithLanguageFallback(withoutFormat), fallbackFormatKey: formatKey };
   }
 }
 
@@ -1048,11 +1070,32 @@ export async function generateTimedTTS(
   return generateSpeech(request, signal, runtimeSettings, true);
 }
 
+type StandalonePlaybackFormat = 'flac' | 'wav' | 'opus';
+
+/** Playback storage only; the public speech API keeps its existing format. */
+export async function generateTimedStandalonePlayback(
+  request: ServerTTSRequest,
+  format: StandalonePlaybackFormat,
+  signal?: AbortSignal,
+  runtimeSettings?: TtsUpstreamRuntimeSettings,
+): Promise<TimedSpeech> {
+  return generateSpeech(request, signal, runtimeSettings, true, format);
+}
+
+export async function generateTimedPlaybackFlac(
+  request: ServerTTSRequest,
+  signal?: AbortSignal,
+  runtimeSettings?: TtsUpstreamRuntimeSettings,
+): Promise<TimedSpeech> {
+  return generateTimedStandalonePlayback(request, 'flac', signal, runtimeSettings);
+}
+
 async function generateSpeech(
   request: ServerTTSRequest,
   signal: AbortSignal | undefined,
   runtimeSettings: TtsUpstreamRuntimeSettings | undefined,
   requestTimings: boolean,
+  storageFormat: 'mp3' | StandalonePlaybackFormat = 'mp3',
 ): Promise<TimedSpeech> {
   signal?.throwIfAborted();
   const upstreamSettings = resolveTtsUpstreamSettings(runtimeSettings);
@@ -1076,7 +1119,8 @@ async function generateSpeech(
     && openRouterSupportsWordTimings(resolved.model) && splitOpenRouterInput(resolved.text).length === 1;
   // An audio-only preview may not satisfy a timed request. Only the process
   // cache distinguishes these modes; saved document audio keys are untouched.
-  const cacheKey = wantOpenRouterTimings ? `timed:${audioKey}` : audioKey;
+  const cacheKey = storageFormat !== 'mp3' ? `${storageFormat}:${audioKey}`
+    : wantOpenRouterTimings ? `timed:${audioKey}` : audioKey;
 
   const cached = ttsAudioCache.get(cacheKey);
   if (cached) return cached;
@@ -1108,7 +1152,7 @@ async function generateSpeech(
     consumers: 1,
     promise: (async () => {
       try {
-        const speech = await runProviderRequest(resolved, controller.signal, upstreamSettings, wantOpenRouterTimings);
+        const speech = await runProviderRequest(resolved, controller.signal, upstreamSettings, wantOpenRouterTimings, storageFormat);
         ttsAudioCache.set(cacheKey, speech);
         return speech;
       } finally {

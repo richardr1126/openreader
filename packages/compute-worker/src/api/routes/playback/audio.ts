@@ -1,14 +1,18 @@
 import { Readable } from 'node:stream';
 import { estimateAddedPauseMs } from '@openreader/tts/voice-customization';
-import type { TTSSegmentSettings } from '@openreader/tts/types';
-import { estimateMsPerCharForNativeSpeed } from '@openreader/tts/playback-cbr-layout';
+import { isTtsStandaloneAudioFormat, type TTSSegmentSettings } from '@openreader/tts/types';
+import { estimateDurationMs, estimateMsPerCharForNativeSpeed } from '@openreader/tts/playback-cbr-layout';
 import { verifyTtsPlaybackToken } from '@openreader/tts/playback-token';
 import {
   cumulativeCbrFrameBytes,
   getCbrSilenceFrameLengths,
   getCbrSilenceSecond,
   MP3_FRAME_DURATION_MS,
+  makeFlacPlaybackSilence,
+  makeOpusPlaybackSilence,
+  remuxFlacPlaybackSegment,
 } from '@openreader/tts/audio-format';
+import { pcmToWav } from '@openreader/tts/openrouter';
 import { requireEnv } from '../../../infrastructure/config';
 import { generationFloorForCursor } from '../../../playback/generation-window';
 import {
@@ -19,6 +23,7 @@ import {
   type PlanSlotInput,
 } from '../../playback-audio-layout';
 import type { PlaybackSessionController } from '../../playback/session-controller';
+import { createFragmentRenderBudget } from '../../playback/fragment-render-budget';
 import type { PlaybackSessionReadModel } from '../../playback/session-read-model';
 import type { ComputeWorkerRouteContext } from '../../route-context';
 import {
@@ -34,6 +39,23 @@ const errorResponseSchema = jsonSchema(apiErrorResponseSchema);
 // therefore a deterministic upper bound; the client ends playback at the last
 // generated segment's exact end rather than playing the trailing pad.
 const ADVERTISED_LENGTH_HEADROOM = 2;
+const standaloneMime = (format: 'wav' | 'opus') => format === 'wav' ? 'audio/wav' : 'audio/ogg; codecs=opus';
+const WAV_GAP_SAMPLE_RATE = 48_000;
+const MAX_WAV_DATA_BYTES = 0xffffffff - 36;
+const FRAGMENT_RENDER_TIMEOUT_MS = 20_000;
+
+/** Canonical failed slots can exceed two minutes. Stream their zero samples
+ * instead of allocating a WAV buffer for the full slot. */
+function* waveGap(dataBytes: number): Generator<Buffer> {
+  const header = Buffer.from(pcmToWav(new Uint8Array(2), WAV_GAP_SAMPLE_RATE).subarray(0, 44));
+  header.writeUInt32LE(36 + dataBytes, 4);
+  header.writeUInt32LE(dataBytes, 40);
+  yield header;
+  const zeros = Buffer.alloc(Math.min(dataBytes, 64 * 1024));
+  for (let remaining = dataBytes; remaining > 0; remaining -= zeros.length) {
+    yield zeros.subarray(0, Math.min(remaining, zeros.length));
+  }
+}
 
 function stripId3Tag(bytes: Buffer): Buffer {
   if (bytes.length < 10 || bytes.subarray(0, 3).toString('ascii') !== 'ID3') return bytes;
@@ -54,6 +76,9 @@ export function registerPlaybackAudioRoutes(
   controller: PlaybackSessionController,
 ): void {
   const { app, storage, markActivity } = context;
+  // This budget is shared by Opus silence and both FLAC render paths.
+  // Serving existing WAV/Opus bytes does not need a render slot.
+  const fragmentRenderBudget = createFragmentRenderBudget();
 
   app.get('/v1/tts-playback/sessions/:sessionId/audio', {
     schema: {
@@ -68,11 +93,13 @@ export function registerPlaybackAudioRoutes(
         properties: {
           token: { type: 'string' },
           fromOrdinal: { type: 'integer', minimum: 0 },
+          fragmentOrdinal: { type: 'integer', minimum: 0 },
+          flacAnchorOrdinal: { type: 'integer', minimum: 0 },
         },
         required: ['token'],
       },
       response: {
-        200: { type: 'string', description: 'Progressive MP3 audio stream' },
+        200: { type: 'string', description: 'Progressive MP3 audio stream or a requested FLAC, WAV, or Ogg/Opus playback fragment' },
         206: { type: 'string', description: 'Progressive MP3 audio byte range' },
         400: errorResponseSchema,
         403: errorResponseSchema,
@@ -84,7 +111,7 @@ export function registerPlaybackAudioRoutes(
     },
   }, async (request, reply) => {
     const params = request.params as { sessionId?: string };
-    const query = request.query as { token?: string; fromOrdinal?: number | string };
+    const query = request.query as { token?: string; fromOrdinal?: number | string; fragmentOrdinal?: number; flacAnchorOrdinal?: number };
     const sessionId = params.sessionId?.trim() ?? '';
     if (!sessionId || !query.token) {
       reply.code(400);
@@ -115,6 +142,135 @@ export function registerPlaybackAudioRoutes(
     ) {
       reply.code(403);
       return { error: 'Playback token scope mismatch' };
+    }
+
+    if (query.flacAnchorOrdinal !== undefined && query.fragmentOrdinal === undefined) {
+      reply.code(400);
+      return { error: 'FLAC silence requires a fragment ordinal' };
+    }
+    if (query.fragmentOrdinal !== undefined) {
+      // Resolve the asset through the same signed session, plan, and cache
+      // epoch as MP3 delivery. The client never supplies an object key.
+      // Unlike an audio element's MP3 request, the fragment fetch needs CORS.
+      // The scoped URL token authorizes the read; no cookies are involved.
+      reply.header('Access-Control-Allow-Origin', '*');
+      if (Date.now() > initialSession.expiresAt
+        || !['queued', 'running', 'succeeded'].includes(initialSession.status)) {
+        reply.code(409);
+        return { error: 'Playback session is no longer active' };
+      }
+      if (query.fromOrdinal !== undefined) {
+        reply.code(400);
+        return { error: 'Select either a stream start or a segment fragment' };
+      }
+      const plan = initialSession.planObjectKey
+        ? await readModel.readPlanSegments(initialSession.planObjectKey) : null;
+      const slot = plan?.find(({ ordinal }) => ordinal === query.fragmentOrdinal);
+      if (!slot) {
+        reply.code(404);
+        return { error: 'Playback segment is not in the canonical plan' };
+      }
+      const segment = await readModel.readSegmentState(initialSession, query.fragmentOrdinal);
+      const gapAnchor = segment.status === 'error' && query.flacAnchorOrdinal !== undefined
+        && query.flacAnchorOrdinal !== query.fragmentOrdinal
+        ? plan?.find(({ ordinal }) => ordinal === query.flacAnchorOrdinal) : undefined;
+      if (query.flacAnchorOrdinal !== undefined && !gapAnchor) {
+        reply.code(409);
+        return { error: 'Playback fragment is not available' };
+      }
+      const sourceSegment = gapAnchor
+        ? await readModel.readSegmentState(initialSession, gapAnchor.ordinal) : segment;
+      const settings = (typeof initialSession.settingsJson === 'string'
+        ? JSON.parse(initialSession.settingsJson) : initialSession.settingsJson) as TTSSegmentSettings | null;
+      const requestedFormat = settings?.audioStorageFormat;
+      const durationMs = segment.status === 'error'
+        ? estimateDurationMs(slot.text, estimateMsPerCharForNativeSpeed(settings?.nativeSpeed))
+          + estimateAddedPauseMs(slot.text, settings?.voiceCustomization, settings?.providerType ?? '')
+        : 0;
+      if (segment.status === 'error' && (!Number.isFinite(durationMs) || durationMs < 1)) {
+        reply.code(409);
+        return { error: 'Invalid playback silence duration' };
+      }
+      if (segment.status === 'error' && query.flacAnchorOrdinal === undefined
+        && (requestedFormat === 'wav' || requestedFormat === 'opus')) {
+        if (requestedFormat === 'wav') {
+          const bytes = Math.round(durationMs * WAV_GAP_SAMPLE_RATE / 1000) * 2;
+          if (bytes > MAX_WAV_DATA_BYTES) {
+            reply.code(409);
+            return { error: 'Invalid playback silence duration' };
+          }
+          markActivity('tts_playback_standalone_fragment');
+          return reply.type(standaloneMime('wav')).header('Cache-Control', 'private, no-store')
+            .header('Content-Length', String(44 + bytes)).send(Readable.from(waveGap(bytes)));
+        }
+        const releaseRender = fragmentRenderBudget.tryAcquire();
+        if (!releaseRender) {
+          reply.code(503);
+          return { error: 'Playback rendering is busy. Try again.' };
+        }
+        const signal = new AbortController();
+        const abort = () => signal.abort();
+        reply.raw.once('close', abort);
+        try {
+          const silence = await makeOpusPlaybackSilence(durationMs,
+            AbortSignal.any([signal.signal, AbortSignal.timeout(FRAGMENT_RENDER_TIMEOUT_MS)]));
+          markActivity('tts_playback_standalone_fragment');
+          return reply.type(standaloneMime(requestedFormat)).header('Cache-Control', 'private, no-store').send(silence);
+        } catch (error) {
+          if (signal.signal.aborted) return reply;
+          app.log.warn({ sessionId, ordinal: segment.ordinal, error: toErrorMessage(error) }, 'tts.playback.silence_failed');
+          reply.code(503);
+          return { error: 'Could not build playback silence' };
+        } finally {
+          releaseRender();
+          reply.raw.off('close', abort);
+        }
+      }
+      if (sourceSegment.status !== 'completed' || !isTtsStandaloneAudioFormat(sourceSegment.audioFormat)
+        || (query.flacAnchorOrdinal !== undefined && sourceSegment.audioFormat !== 'flac')) {
+        reply.code(409);
+        return { error: 'Playback fragment is not available' };
+      }
+      const needsRender = sourceSegment.audioFormat === 'flac';
+      const releaseRender = needsRender ? fragmentRenderBudget.tryAcquire() : undefined;
+      if (needsRender && !releaseRender) {
+        reply.code(503);
+        return { error: 'Playback rendering is busy. Try again.' };
+      }
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      reply.raw.once('close', abort);
+      try {
+        const signal = needsRender
+          ? AbortSignal.any([controller.signal, AbortSignal.timeout(FRAGMENT_RENDER_TIMEOUT_MS)])
+          : controller.signal;
+        const source = Buffer.from(await storage.readObject(sourceSegment.audioKey, signal));
+        if (sourceSegment.audioFormat === 'wav' || sourceSegment.audioFormat === 'opus') {
+          markActivity('tts_playback_standalone_fragment');
+          return reply.type(standaloneMime(sourceSegment.audioFormat)).header('Cache-Control', 'private, no-store').send(source);
+        }
+        let fragment: Buffer;
+        if (gapAnchor) {
+          fragment = await makeFlacPlaybackSilence(source, durationMs, signal);
+        } else {
+          fragment = await remuxFlacPlaybackSegment(source, signal);
+        }
+        markActivity('tts_playback_flac_fragment');
+        return reply.type('audio/mp4').header('Cache-Control', 'private, no-store').send(fragment);
+      } catch (error) {
+        if (controller.signal.aborted) return reply;
+        if (isMissingObjectError(error)) {
+          await readModel.forgetCachedSidecar(initialSession, sourceSegment.ordinal);
+          reply.code(409);
+          return { error: 'Playback fragment is no longer available' };
+        }
+        app.log.warn({ sessionId, ordinal: segment.ordinal, format: sourceSegment.audioFormat, error: toErrorMessage(error) }, 'tts.playback.fragment_failed');
+        reply.code(503);
+        return { error: 'Could not serve the playback fragment' };
+      } finally {
+        releaseRender?.();
+        reply.raw.off('close', abort);
+      }
     }
 
     let closed = false;
@@ -159,6 +315,9 @@ export function registerPlaybackAudioRoutes(
             }
             const settings = (typeof session.settingsJson === 'string'
               ? JSON.parse(session.settingsJson) : session.settingsJson) as TTSSegmentSettings | null;
+            if (isTtsStandaloneAudioFormat(settings?.audioStorageFormat)) {
+              return { kind: 'error', code: 409, message: 'This playback session uses standalone fragments' };
+            }
             const estimateRate = estimateMsPerCharForNativeSpeed(settings?.nativeSpeed);
             const pauseEstimate = (text: string, upperBound = false) =>
               estimateAddedPauseMs(text, settings?.voiceCustomization, settings?.providerType ?? '', upperBound);
@@ -332,6 +491,10 @@ export function registerPlaybackAudioRoutes(
             }
             const segmentState = await readModel.readSegmentState(session, ordinal);
             if (segmentState.status === 'completed') {
+              if (isTtsStandaloneAudioFormat(segmentState.audioFormat)) {
+                app.log.warn({ sessionId, ordinal }, 'tts.playback.audio.unexpected_flac_segment');
+                return;
+              }
               audioKey = segmentState.audioKey;
               break;
             }

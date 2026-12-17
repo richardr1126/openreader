@@ -13,6 +13,7 @@ export const SYNCED_PREFERENCE_KEYS = [
   'pdfShowsLayout',
   'epubShowsLayout',
   'pdfSkipBlockKinds',
+  'audioStorageFormat',
   'ttsSegmentMaxBlockLength',
   'headerMargin',
   'footerMargin',

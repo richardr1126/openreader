@@ -368,7 +368,9 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           s3Prefix: input.s3Prefix,
           segments: generationSegments,
           sourceSegments: plannedSegments,
-          putAudioObject: (key, body) => input.storage.putObject(key, body, 'audio/mpeg', generationSignal, attempt ? null : undefined),
+          putAudioObject: (key, body, format) => input.storage.putObject(key, body,
+            format === 'flac' ? 'audio/flac' : format === 'wav' ? 'audio/wav'
+              : format === 'opus' ? 'audio/ogg' : 'audio/mpeg', generationSignal, attempt ? null : undefined),
           deleteAudioObject: input.storage.deleteObject,
           audioObjectExists: input.storage.objectExists,
           playbackStorage,

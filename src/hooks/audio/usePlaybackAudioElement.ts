@@ -20,6 +20,7 @@ type UsePlaybackAudioElementInput = {
 export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
   const { audioContext, audioSpeed } = input;
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const reserveRef = useRef<HTMLAudioElement | null>(null);
   const audioSpeedRef = useRef(audioSpeed);
   const unlockAttemptRef = useRef(0);
 
@@ -35,20 +36,34 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
 
   const clearAudioSource = useCallback(() => {
     unlockAttemptRef.current += 1;
-    const audio = audioRef.current;
-    if (!audio) return;
-    try {
-      audio.onplay = audio.onpause = audio.onended = audio.onerror = null;
-      audio.ontimeupdate = audio.onwaiting = audio.onstalled = audio.onplaying = null;
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-    } catch {
-      // Ignore teardown errors from partially initialized browser media.
+    for (const audio of new Set([audioRef.current, reserveRef.current])) {
+      if (!audio) continue;
+      try {
+        audio.onplay = audio.onpause = audio.onended = audio.onerror = null;
+        audio.ontimeupdate = audio.onwaiting = audio.onstalled = audio.onplaying = null;
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      } catch {
+        // Ignore teardown errors from partially initialized browser media.
+      }
     }
   }, []);
 
-  const unlockAudioOnUserGesture = useCallback((preserveCurrentSource: boolean) => {
+  const ensureReserve = useCallback(() => {
+    const primary = pageAudio();
+    const other = audioRef.current === primary ? pageAudio('reserve') : primary;
+    reserveRef.current = other;
+    applyPlaybackRate(other, audioSpeedRef.current);
+    return other;
+  }, []);
+
+  const activateAudio = useCallback((audio: HTMLAudioElement) => {
+    if (audioRef.current !== audio) reserveRef.current = audioRef.current;
+    audioRef.current = audio;
+  }, []);
+
+  const unlockAudioOnUserGesture = useCallback((preserveCurrentSource: boolean, needsReserve = false) => {
     unlockAttemptRef.current += 1;
     const attempt = unlockAttemptRef.current;
 
@@ -58,9 +73,9 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
       // AudioContext unlocking is best-effort.
     }
 
-    try {
-      const audio = ensureAudio();
-      if (preserveCurrentSource && audio.src && audio.src !== SILENT_WAV_DATA_URI) return;
+    const primary = ensureAudio();
+    for (const audio of needsReserve ? [primary, ensureReserve()] : [primary]) try {
+      if (preserveCurrentSource && audio.src && audio.src !== SILENT_WAV_DATA_URI) continue;
       audio.src = SILENT_WAV_DATA_URI;
       audio.volume = 0;
 
@@ -82,7 +97,7 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     } catch {
       // Browsers that reject the silent playback attempt can retry on Play.
     }
-  }, [audioContext, ensureAudio]);
+  }, [audioContext, ensureAudio, ensureReserve]);
 
   // The single owner of the element's rate. Every src change or load() resets
   // playbackRate to defaultPlaybackRate, so both are kept in sync; seeks and
@@ -90,6 +105,7 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
   useEffect(() => {
     audioSpeedRef.current = audioSpeed;
     if (audioRef.current) applyPlaybackRate(audioRef.current, audioSpeed);
+    if (reserveRef.current && reserveRef.current !== audioRef.current) applyPlaybackRate(reserveRef.current, audioSpeed);
   }, [audioSpeed]);
 
   useEffect(() => clearAudioSource, [clearAudioSource]);
@@ -98,6 +114,8 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     audioRef,
     clearAudioSource,
     ensureAudio,
+    ensureReserve,
+    activateAudio,
     unlockAudioOnUserGesture,
   };
 }

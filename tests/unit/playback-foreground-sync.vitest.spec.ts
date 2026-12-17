@@ -61,6 +61,24 @@ describe('foreground playback command ordering', () => {
     expect(mocks.postCursor.mock.calls.map((call) => call[1])).toEqual([10, 84]);
     expect(mocks.postCursor.mock.calls[1][2]).toMatchObject({ playbackActive: true });
   });
+
+  test('renews audio on the same session without letting the request undo a newer seek', async () => {
+    const f = await fixture();
+    let release!: (value: { workerOpId: null }) => void;
+    mocks.postCursor.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+      .mockResolvedValueOnce({ workerOpId: null, audioUrl: '/renewed', expiresAt: 90_000 });
+    const paused = f.controller.setWorkerPlaybackActive(false);
+    await act(async () => Promise.resolve());
+    const session = f.input.playbackSessionRef.current!;
+    const renewed = f.controller.renewPlaybackAudio(session);
+    f.input.playbackCursorOrdinalRef.current = 42;
+    await act(async () => { release({ workerOpId: null }); await paused; });
+    await expect(renewed).resolves.toMatchObject({ audioUrl: '/renewed' });
+    expect(mocks.postCursor).toHaveBeenLastCalledWith('/cursor', 42, { sessionInstanceId: 'instance', renewAudio: true });
+    f.input.playbackSessionRef.current = null;
+    await expect(f.controller.renewPlaybackAudio(session)).resolves.toBeNull();
+    expect(mocks.postCursor).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('foreground playback readiness', () => {
