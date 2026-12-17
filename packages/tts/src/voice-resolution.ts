@@ -430,8 +430,10 @@ async function fetchCustomOpenAiVoicesFromEndpoint(
       response = await fetch(url, options);
     }
 
-    // An auth or availability error is not a missing voices endpoint.
-    if ([401, 403, 429, 503].includes(response.status)) return 'unreachable';
+    // An overloaded provider must not be probed again through another route.
+    if (response.status === 429 || response.status === 503) return 'unreachable';
+    // Other responses are endpoint-specific. Continue normal discovery using
+    // the same credentials, without retrying a denied route unscoped.
     if (!response.ok) {
       return null;
     }
