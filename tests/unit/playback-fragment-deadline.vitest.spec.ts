@@ -18,11 +18,11 @@ class FakeAudio extends EventTarget {
   asElement() { return this as unknown as HTMLAudioElement; }
 }
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-function native() {
+function native(format: 'wav' | 'opus' = 'wav') {
   const a = new FakeAudio();
   const b = new FakeAudio();
   const queue = createNativeNarrationQueue({
-    format: 'wav',
+    format,
     audioUrl: 'https://audio.example.test/fragment?fromOrdinal=9',
     elements: [a.asElement(), b.asElement()],
     onActive: vi.fn(),
@@ -49,6 +49,31 @@ test('a canceled native preparation releases its object URL and retries the same
   expect(await queue.position(a.asElement(), clip, 0.25, new AbortController().signal)).toBe(true);
   expect(fetch).toHaveBeenCalledTimes(2);
   queue.dispose();
+});
+
+test.each(['wav', 'opus'] as const)('a replacement %s seek to the same clip does not reuse a canceled fetch', async (format) => {
+  installLocation();
+  const { a, queue } = native(format);
+  let bodyStarted!: () => void;
+  const loading = new Promise<void>(resolve => { bodyStarted = resolve; });
+  const fetch = vi.fn()
+    .mockResolvedValueOnce({ ok: true, blob: () => { bodyStarted(); return never(); } })
+    .mockResolvedValueOnce(new Response('media'));
+  vi.stubGlobal('fetch', fetch);
+  a.onLoad = () => { a.readyState = 2; };
+  const first = new AbortController();
+  const original = queue.position(a.asElement(), clip, 0.125, first.signal);
+  await loading;
+  first.abort();
+  const replacement = queue.position(a.asElement(), clip, 0.75, new AbortController().signal);
+  try {
+    await expect(original).resolves.toBe(false);
+    await expect(replacement).resolves.toBe(true);
+    expect(a.currentTime).toBe(0.75);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    queue.dispose();
+  }
 });
 
 test.each(['headers', 'body', 'position'])('native fragment deadline includes %s', async (stage) => {

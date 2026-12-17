@@ -13,7 +13,14 @@ export function supportsNativeNarration(format: NativeNarrationFormat): boolean 
 }
 
 type Clip = { ordinal: number; startMs: number; durationMs: number };
-type Slot = { audio: HTMLAudioElement; clip?: Clip; controller?: AbortController; url?: string; ready?: Promise<boolean> };
+type Slot = {
+  audio: HTMLAudioElement;
+  clip?: Clip;
+  controller?: AbortController;
+  preparationSignal?: AbortSignal;
+  url?: string;
+  ready?: Promise<boolean>;
+};
 
 /** Keep exactly one active clip and one native-decoded clip ahead. Each clip
  * keeps its canonical start time. Element duration is never added to the
@@ -35,6 +42,7 @@ export function createNativeNarrationQueue(input: {
   function clear(slot: Slot) {
     slot.controller?.abort();
     slot.controller = undefined;
+    slot.preparationSignal = undefined;
     slot.clip = undefined;
     slot.ready = undefined;
     if (!slot.url) return;
@@ -50,7 +58,7 @@ export function createNativeNarrationQueue(input: {
 
   function prepare(slot: Slot, clip: Clip, signal?: AbortSignal): Promise<boolean> {
     if (disposed || signal?.aborted) return Promise.resolve(false);
-    if (slot.clip?.ordinal === clip.ordinal && slot.ready && !slot.controller?.signal.aborted) {
+    if (slot.clip?.ordinal === clip.ordinal && slot.ready && !slot.preparationSignal?.aborted) {
       slot.clip = clip;
       return slot.ready;
     }
@@ -58,6 +66,7 @@ export function createNativeNarrationQueue(input: {
     const controller = new AbortController();
     const requestSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     slot.controller = controller;
+    slot.preparationSignal = requestSignal;
     slot.clip = clip;
     const task = async (deadlineSignal: AbortSignal) => {
       const endpoint = new URL(await (input.getAudioUrl?.() ?? input.audioUrl), window.location.href);
@@ -75,7 +84,10 @@ export function createNativeNarrationQueue(input: {
       return positionPlaybackMedia(slot.audio, 0, deadlineSignal);
     };
     const ready = withPlaybackFragmentDeadline(requestSignal, task).then((result) => {
-      if (!result && slot.controller === controller) clear(slot);
+      if (slot.controller === controller) {
+        if (result && !requestSignal.aborted) slot.preparationSignal = undefined;
+        else clear(slot);
+      }
       return result;
     }).catch((error: unknown) => {
       const canceled = requestSignal.aborted && requestSignal.reason === error;
