@@ -21,7 +21,6 @@ export function useIsNarrow(): boolean {
 
 export function LibraryFrame({
   toolbar,
-  banner,
   sidebar,
   children,
   sidebarOpen,
@@ -29,8 +28,6 @@ export function LibraryFrame({
   className,
 }: {
   toolbar: ReactNode;
-  /** Strip above the content, beside the sidebar. */
-  banner?: ReactNode;
   sidebar: ReactNode;
   children: ReactNode;
   sidebarOpen: boolean;
@@ -46,10 +43,8 @@ export function LibraryFrame({
         {/* On wide screens the sidebar floats inset from the window, or docks to
             its edge; on narrow ones it opens as a drawer instead. */}
         {!isNarrow && sidebarOpen && <div className="h-full p-2 pr-0 pt-[calc(var(--header-inset,0px)+0.5rem)] docked:p-0 docked:pt-(--header-inset)">{sidebar}</div>}
-        {/* The views scroll under the top bar and start below it, unless a
-            banner already does. */}
-        <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden [--library-top:var(--header-inset,0px)] has-data-library-banner:[--library-top:0px]">
-          {banner}
+        {/* The views scroll under the top bar and start below it. */}
+        <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden [--library-top:var(--header-inset,0px)]">
           {children}
         </div>
       </div>

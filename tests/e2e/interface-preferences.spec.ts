@@ -101,6 +101,34 @@ test('the bars are solid, and glass only while content scrolls under them', asyn
   await expect.poll(() => topBar.evaluate(glass)).toBe(true);
 });
 
+test('the library scrolls its banner and documents up under the glass top bar', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 200 });
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, ['sample.md', 'sample.pdf', 'sample.epub', 'french-sample.txt', 'turkish-sample.txt']
+    .map((file) => resolve('tests/files', file)));
+  await expect(page.locator('[data-doc-tile]')).toHaveCount(5);
+  const topBar = page.locator('[data-app-header] > .titlebar');
+  const glass = (element: HTMLElement) => getComputedStyle(element).backdropFilter !== 'none';
+  const barBottom = async () => { const box = (await topBar.boundingBox())!; return box.y + box.height; };
+  const banner = page.getByRole('complementary', { name: 'New look', exact: true });
+  // The banner opens the view's own scroll, so it goes up under the bar with the documents.
+  const scroller = banner.locator('xpath=..');
+  await expect(banner).toBeVisible();
+  await expect.poll(() => topBar.evaluate(glass)).toBe(false);
+
+  await scroller.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => topBar.evaluate(glass)).toBe(true);
+  await expect.poll(async () => (await banner.boundingBox())!.y).toBeLessThan(await barBottom());
+
+  // The list's column headings stick right under the bar, with no rows showing above them.
+  await page.getByRole('button', { name: 'List view', exact: true }).click();
+  await expect(scroller.locator(':scope > .sticky')).toBeVisible();
+  await scroller.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => topBar.evaluate(glass)).toBe(true);
+  await expect.poll(async () => Math.round((await scroller.locator(':scope > .sticky').boundingBox())!.y))
+    .toBe(Math.round(await barBottom()));
+});
+
 test('the text reader keeps a readable column, and its zoom is the saved reading width', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await enterAnonymousLibrary(page);

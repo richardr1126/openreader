@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import { useDrag, useDrop } from 'react-dnd';
 import type { DocumentListDocument } from '@/types/documents';
@@ -23,6 +23,8 @@ interface GalleryViewProps {
   folderNameById?: Record<string, string>;
   actions: DocumentActions;
   onMergeIntoFolder: (sources: DocumentListDocument[], target: DocumentListDocument) => void;
+  /** An announcement at the top of the scroll, so it scrolls away under the top bar. */
+  banner?: ReactNode;
 }
 
 function formatDateTime(value: number | undefined): string {
@@ -187,6 +189,7 @@ export function GalleryView({
   folderNameById,
   actions,
   onMergeIntoFolder,
+  banner,
 }: GalleryViewProps) {
   const { setVisibleOrder } = useDocumentSelection();
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -248,8 +251,9 @@ export function GalleryView({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto bg-surface-sunken pt-(--library-top)">
-        <div className="min-h-full flex items-center justify-center p-3 sm:p-6">
+      <div ref={scrollRef} className="flex-1 min-h-0 flex flex-col overflow-y-auto bg-surface-sunken pt-(--library-top)">
+        {banner}
+        <div className="flex-1 flex items-center justify-center p-3 sm:p-6">
         {activeDoc ? (
           <div className="w-full max-w-[920px] flex flex-col md:flex-row items-center md:items-start justify-center gap-4 md:gap-6">
             <div className="flex flex-col items-center gap-3 w-[180px] sm:w-[260px] md:w-[320px] shrink-0">

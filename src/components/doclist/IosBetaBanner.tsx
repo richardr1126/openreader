@@ -15,13 +15,13 @@ export function IosBetaBanner({ show, onDismiss }: { show: boolean; onDismiss: (
   return (
     <div
       {...presenceProps}
-      data-library-banner
+     
       className="shrink-0 transition-opacity duration-slow ease-standard starting:opacity-0 data-[closing]:opacity-0"
     >
       <div className="min-h-0 overflow-hidden">
         <aside
           aria-label="OpenReader for iPhone, iPad, and Mac beta"
-          className="m-2 mb-0 mt-[calc(var(--header-inset,0px)+0.5rem)] flex items-center gap-2.5 rounded-md border border-line-soft bg-surface px-3 py-1.5 sm:gap-3"
+          className="m-2 mb-0 flex items-center gap-2.5 rounded-md border border-line-soft bg-surface px-3 py-1.5 sm:gap-3"
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-wash text-accent" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">

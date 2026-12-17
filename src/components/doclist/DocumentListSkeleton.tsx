@@ -31,7 +31,7 @@ function IconsSkeleton({ iconSize }: { iconSize: IconSize }) {
 function ListSkeleton() {
   return (
     <div className="h-full min-h-0 overflow-y-auto pt-(--library-top)">
-      <div className="sticky top-(--library-top) z-10 bg-surface border-b border-line-soft grid grid-cols-[minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[minmax(0,1fr)_56px_96px_140px_32px]">
+      <div className="sticky top-0 z-10 bg-surface border-b border-line-soft grid grid-cols-[minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[minmax(0,1fr)_56px_96px_140px_32px]">
         <div className="h-8 flex items-center px-2">
           <div className="h-2.5 w-12 rounded bg-surface-sunken" />
         </div>

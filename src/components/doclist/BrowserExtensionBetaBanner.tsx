@@ -6,8 +6,8 @@ import { IconButton } from '@openreader/ui';
 
 export function BrowserExtensionBetaBanner({ onDismiss }: { onDismiss: () => void }) {
   return (
-    <aside aria-label="OpenReader Browser Extension beta" data-library-banner
-      className="m-2 mb-0 mt-[calc(var(--header-inset,0px)+0.5rem)] flex shrink-0 items-center gap-2.5 rounded-md border border-line-soft bg-surface px-3 py-1.5 sm:gap-3">
+    <aside aria-label="OpenReader Browser Extension beta"
+      className="m-2 mb-0 flex shrink-0 items-center gap-2.5 rounded-md border border-line-soft bg-surface px-3 py-1.5 sm:gap-3">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent-wash text-accent" aria-hidden="true">
         <BrowserIcon className="size-4" />
       </span>

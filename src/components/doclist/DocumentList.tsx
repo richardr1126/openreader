@@ -71,6 +71,19 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
     }
   };
 
+  // One announcement at a time, newest first. It opens the view's scroll, so
+  // it scrolls away under the top bar with the documents.
+  const banner = bannerReady && !newLookBannerDismissed ? (
+    <NewLookBanner onDismiss={() => controller.updateListState({ newLookBannerDismissed: true }, true)} />
+  ) : bannerReady && extensionAvailable && !browserExtensionBannerDismissed ? (
+    <BrowserExtensionBetaBanner onDismiss={() => controller.updateListState({ browserExtensionBannerDismissed: true }, true)} />
+  ) : (
+    <IosBetaBanner
+      show={bannerReady && newLookBannerDismissed && !iosBannerDismissed && (browserExtensionBannerDismissed || !extensionAvailabilityPending)}
+      onDismiss={() => controller.updateListState({ iosBannerDismissed: true }, true)}
+    />
+  );
+
   return (
     <FinderWindow
       toolbar={
@@ -99,17 +112,6 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           leftSlot={brand}
         />
       }
-      // One announcement at a time, newest first.
-      banner={bannerReady && !newLookBannerDismissed ? (
-        <NewLookBanner onDismiss={() => controller.updateListState({ newLookBannerDismissed: true }, true)} />
-      ) : bannerReady && extensionAvailable && !browserExtensionBannerDismissed ? (
-        <BrowserExtensionBetaBanner onDismiss={() => controller.updateListState({ browserExtensionBannerDismissed: true }, true)} />
-      ) : (
-        <IosBetaBanner
-          show={bannerReady && newLookBannerDismissed && !iosBannerDismissed && (browserExtensionBannerDismissed || !extensionAvailabilityPending)}
-          onDismiss={() => controller.updateListState({ iosBannerDismissed: true }, true)}
-        />
-      )}
       sidebar={
         <FinderSidebar
           filter={sidebarFilter}
@@ -159,11 +161,14 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           <DocumentListSkeleton viewMode={viewMode} iconSize={iconSize} />
         </div>
       ) : model.counts.all === 0 ? (
-        <div className="flex-1 min-h-0 flex items-center justify-center p-6">
-          <DocumentUploader
-            className="py-12 w-full max-w-2xl"
-            folderId={controller.activeFolderId}
-          />
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto pt-(--library-top)">
+          {banner}
+          <div className="flex-1 flex items-center justify-center p-6">
+            <DocumentUploader
+              className="py-12 w-full max-w-2xl"
+              folderId={controller.activeFolderId}
+            />
+          </div>
         </div>
       ) : (
         <DocumentUploader
@@ -182,6 +187,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               iconSize={iconSize}
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
+              banner={banner}
             />
           )}
           {viewMode === 'list' && (
@@ -195,6 +201,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               })}
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
+              banner={banner}
             />
           )}
           {viewMode === 'gallery' && (
@@ -203,6 +210,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               folderNameById={model.folderNameById}
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
+              banner={banner}
             />
           )}
           {viewMode !== 'gallery'

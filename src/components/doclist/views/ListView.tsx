@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import { useDrag, useDrop } from 'react-dnd';
 import type {
@@ -25,6 +25,8 @@ interface ListViewProps {
   onSortChange: (sortBy: SortBy, direction: SortDirection) => void;
   actions: DocumentActions;
   onMergeIntoFolder: (sources: DocumentListDocument[], target: DocumentListDocument) => void;
+  /** An announcement at the top of the scroll, so it scrolls away under the top bar. */
+  banner?: ReactNode;
 }
 
 function formatDate(ms: number): string {
@@ -204,6 +206,7 @@ export function ListView({
   onSortChange,
   actions,
   onMergeIntoFolder,
+  banner,
 }: ListViewProps) {
   const { setVisibleOrder, clear, selectAll, selectionSize } = useDocumentSelection();
   const allSelected = documents.length > 0 && selectionSize === documents.length;
@@ -221,7 +224,9 @@ export function ListView({
 
   return (
     <div ref={scrollRef} onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--library-top) scroll-pt-(--library-top)">
-      <div className="sticky top-(--library-top) z-10 bg-surface border-b border-line-soft grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]">
+      {banner}
+      {/* Sticky offsets count from inside the scroller's padding, which already clears the top bar. */}
+      <div className="sticky top-0 z-10 bg-surface border-b border-line-soft grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]">
         <span className="flex items-center justify-center">
           <SelectCheck
             checked={allSelected}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import type { DocumentListDocument, IconSize } from '@/types/documents';
 import type { DocumentActions } from '../document-actions';
@@ -13,6 +13,8 @@ interface IconsViewProps {
   iconSize: IconSize;
   actions: DocumentActions;
   onMergeIntoFolder: (sources: DocumentListDocument[], target: DocumentListDocument) => void;
+  /** An announcement at the top of the scroll, so it scrolls away under the top bar. */
+  banner?: ReactNode;
 }
 
 export function IconsView({
@@ -20,6 +22,7 @@ export function IconsView({
   iconSize,
   actions,
   onMergeIntoFolder,
+  banner,
 }: IconsViewProps) {
   const { setVisibleOrder, clear } = useDocumentSelection();
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -58,22 +61,25 @@ export function IconsView({
     <div
       ref={scrollRef}
       onClick={handleBackgroundClick}
-      className="flex-1 min-h-0 overflow-y-auto p-3 pt-[calc(var(--library-top,0px)+0.75rem)] scroll-pt-(--library-top)"
+      className="flex-1 min-h-0 overflow-y-auto pt-(--library-top) scroll-pt-(--library-top)"
     >
-      <div
-        ref={gridRef}
-        className="grid"
-        style={iconsGridStyle(iconSize, documents.length, { suppressSingleRowStretch })}
-      >
-        {documents.map((doc) => (
-          <DocumentTile
-            key={`${doc.type}-${doc.id}`}
-            doc={doc}
-            iconSize={iconSize}
-            actions={actions}
-            onMergeIntoFolder={onMergeIntoFolder}
-          />
-        ))}
+      {banner}
+      <div className="p-3">
+        <div
+          ref={gridRef}
+          className="grid"
+          style={iconsGridStyle(iconSize, documents.length, { suppressSingleRowStretch })}
+        >
+          {documents.map((doc) => (
+            <DocumentTile
+              key={`${doc.type}-${doc.id}`}
+              doc={doc}
+              iconSize={iconSize}
+              actions={actions}
+              onMergeIntoFolder={onMergeIntoFolder}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
