@@ -419,6 +419,12 @@ html:not([data-under-bottom]) [data-bar='bottom'] {
   backdrop-filter: none;
   box-shadow: none;
 }
+/* A bar's controls keep their glass rim. Without it a control that is off
+   shows only its top glint, an open shape beside the closed accent rim of one
+   that is on, and the two read as different sizes. */
+html [data-bar] > * {
+  --glass-line: inherit;
+}
 html:not([data-under-top]) [data-bar='top']::after,
 html:not([data-under-bottom]) [data-bar='bottom']::after {
   opacity: 1;
