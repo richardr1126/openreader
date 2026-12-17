@@ -119,7 +119,9 @@ export async function runFfmpegExport(input: {
   speed: number;
   title: string;
   chapters: ExportChapter[];
+  signal?: AbortSignal;
 }): Promise<void> {
+  input.signal?.throwIfAborted();
   const executable = getFFmpegPath();
   const { inputPath, outputPath, workDir } = input;
   const metadataPath = join(workDir, 'chapters.ffmetadata');
@@ -137,14 +139,28 @@ export async function runFfmpegExport(input: {
     args.push('-vn', '-codec:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', outputPath);
   }
   const stderr: Buffer[] = [];
+  input.signal?.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(executable, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(executable, args, {
+      stdio: ['ignore', 'ignore', 'pipe'], signal: input.signal, killSignal: 'SIGKILL',
+    });
     child.stderr.on('data', (chunk: Buffer) => {
       stderr.push(Buffer.from(chunk));
       if (stderr.length > 16) stderr.shift();
     });
-    child.on('error', reject);
+    // Abort emits error before the process closes. Keep the input/output
+    // files alive until FFmpeg has stopped and closed its descriptors.
+    let childError: Error | undefined;
+    child.on('error', (error) => { childError = error; });
     child.on('close', (code: number | null) => {
+      if (input.signal?.aborted) {
+        reject(input.signal.reason);
+        return;
+      }
+      if (childError) {
+        reject(childError);
+        return;
+      }
       if (code !== 0) {
         reject(new Error(`ffmpeg audiobook export failed with code ${code}: ${Buffer.concat(stderr).toString('utf8').slice(-500)}`));
         return;

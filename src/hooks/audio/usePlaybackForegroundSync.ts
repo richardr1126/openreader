@@ -70,6 +70,17 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
     return write;
   }, [playbackCursorOrdinalRef, playbackSessionRef]);
 
+  const renewPlaybackAudio = useCallback((session: PlaybackSessionState) => {
+    const write = playbackCommandWriteRef.current.then(() => {
+      if (playbackSessionRef.current !== session) return null;
+      return postTtsPlaybackCursor(session.cursorUrl, playbackCursorOrdinalRef.current ?? 0, {
+        sessionInstanceId: session.sessionInstanceId, renewAudio: true,
+      });
+    });
+    playbackCommandWriteRef.current = write.then(() => undefined, () => undefined);
+    return write.then(result => playbackSessionRef.current === session ? result : null);
+  }, [playbackCursorOrdinalRef, playbackSessionRef]);
+
   const updateWorkerPlaybackCursor = useCallback((ordinal?: number) => {
     const requestedOrdinal = ordinal ?? playbackCursorOrdinalRef.current;
     if (requestedOrdinal == null || !Number.isFinite(requestedOrdinal)) return;
@@ -243,6 +254,7 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
   return {
     modelDownload,
     setWorkerPlaybackActive,
+    renewPlaybackAudio,
     startPlaybackForegroundSync,
     stopPlaybackForegroundSync,
     updateWorkerPlaybackCursor,

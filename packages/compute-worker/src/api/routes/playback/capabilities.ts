@@ -2,6 +2,22 @@ import { assembleFlacPlaybackAudio, assembleStandalonePlaybackAudio, decodeAudio
 import { pcmToWav } from '@openreader/tts/openrouter';
 import type { ComputeWorkerRouteContext } from '../../route-context';
 
+const NEGATIVE_PROBE_TTL_MS = 30_000;
+
+function cacheCapabilityProbe(check: () => Promise<boolean>): () => Promise<boolean> {
+  let cached: Promise<boolean> | undefined;
+  let retryAt = 0;
+  return () => {
+    if (cached && Date.now() < retryAt) return cached;
+    retryAt = Infinity;
+    cached = check().then((supported) => {
+      if (!supported) retryAt = Date.now() + NEGATIVE_PROBE_TTL_MS;
+      return supported;
+    });
+    return cached;
+  };
+}
+
 export async function probeFlacPlayback(signal = AbortSignal.timeout(5_000)): Promise<boolean> {
   try {
     const sample = Buffer.from(pcmToWav(new Uint8Array(480), 24000));
@@ -28,7 +44,9 @@ export async function probeStandalonePlayback(
 export function registerPlaybackCapabilitiesRoute({ app }: ComputeWorkerRouteContext): void {
   // The packaged FFmpeg binary is selected at boot. Probe the actual binary,
   // not its version number or the presence of a system FFmpeg on the app host.
-  let probe: Promise<{ flac: boolean; wav: boolean; opus: boolean }> | undefined;
+  const flacProbe = cacheCapabilityProbe(probeFlacPlayback);
+  const wavProbe = cacheCapabilityProbe(() => probeStandalonePlayback('wav'));
+  const opusProbe = cacheCapabilityProbe(() => probeStandalonePlayback('opus'));
   app.get('/v1/tts-playback/capabilities', {
     schema: {
       security: [{ bearerAuth: [] }],
@@ -39,8 +57,7 @@ export function registerPlaybackCapabilitiesRoute({ app }: ComputeWorkerRouteCon
       },
     },
   }, async (_, reply) => {
-    probe ??= Promise.all([probeFlacPlayback(), probeStandalonePlayback('wav'), probeStandalonePlayback('opus')])
-      .then(([flac, wav, opus]) => ({ flac, wav, opus }));
-    return reply.header('Cache-Control', 'no-store').send(await probe);
+    const [flac, wav, opus] = await Promise.all([flacProbe(), wavProbe(), opusProbe()]);
+    return reply.header('Cache-Control', 'no-store').send({ flac, wav, opus });
   });
 }

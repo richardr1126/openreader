@@ -384,14 +384,15 @@ export const subscribeTtsExportArtifactEvents = (
 export const postTtsPlaybackCursor = async (
   cursorUrl: string,
   ordinal: number,
-  options: { keepalive?: boolean; signal?: AbortSignal; playbackActive?: boolean; sessionInstanceId: string; requireAcknowledgement?: boolean },
-): Promise<{ workerOpId: string | null } | null> => {
+  options: { keepalive?: boolean; signal?: AbortSignal; playbackActive?: boolean; sessionInstanceId: string; requireAcknowledgement?: boolean; renewAudio?: boolean },
+): Promise<{ workerOpId: string | null; audioUrl?: string; expiresAt?: number } | null> => {
   const response = await fetch(cursorUrl, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify({
       ordinal,
       sessionInstanceId: options.sessionInstanceId,
+      ...(options.renewAudio ? { renewAudio: true } : {}),
       ...(options.playbackActive === undefined
         ? {}
         : { playbackActive: options.playbackActive }),

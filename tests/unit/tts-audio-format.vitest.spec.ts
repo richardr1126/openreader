@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { appendCbrSilence, getCbrSilenceSecond, MP3_FRAME_DURATION_MS, parseMp3FrameLengths, sniffAudioFormat } from '@openreader/tts/audio-format';
+import { appendCbrSilence, getCbrSilenceSecond, MP3_FRAME_DURATION_MS, parseMp3FrameLengths, readFlacSampleCount, sniffAudioFormat, transcodeToFlac } from '@openreader/tts/audio-format';
+import { pcmToWav } from '@openreader/tts/openrouter';
 
 function bytes(...values: number[]): Buffer {
   return Buffer.from(values);
 }
+
+it('validates the native FLAC sample count when reusing provider bytes', async () => {
+  const flac = await transcodeToFlac(Buffer.from(pcmToWav(new Uint8Array(4_800), 24_000)));
+  expect(readFlacSampleCount(flac)).toBe(2_400);
+  expect(await transcodeToFlac(flac)).toBe(flac);
+  const wrongDuration = Buffer.from(flac);
+  wrongDuration.writeUInt32BE(4_800, 22);
+  await expect(transcodeToFlac(wrongDuration)).rejects.toThrow(/sample count does not match/);
+});
 
 describe('added stream-profile pauses', () => {
   it('keeps zero byte-identical and appends frame-valid silence with bounded duration', async () => {

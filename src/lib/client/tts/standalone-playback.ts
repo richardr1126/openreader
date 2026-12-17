@@ -1,4 +1,5 @@
 import { positionPlaybackMedia } from './playback-control';
+import { withPlaybackFragmentDeadline } from './playback-fragment-deadline';
 
 export type NativeNarrationFormat = 'wav' | 'opus';
 
@@ -20,6 +21,7 @@ type Slot = { audio: HTMLAudioElement; clip?: Clip; controller?: AbortController
 export function createNativeNarrationQueue(input: {
   format: NativeNarrationFormat;
   audioUrl: string;
+  getAudioUrl?: () => Promise<string>;
   elements: readonly [HTMLAudioElement, HTMLAudioElement];
   onActive: (audio: HTMLAudioElement, clip: Clip) => void;
   isPlaying: () => boolean;
@@ -57,23 +59,28 @@ export function createNativeNarrationQueue(input: {
     const requestSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     slot.controller = controller;
     slot.clip = clip;
-    const task = async () => {
-      const endpoint = new URL(input.audioUrl, window.location.href);
+    const task = async (deadlineSignal: AbortSignal) => {
+      const endpoint = new URL(await (input.getAudioUrl?.() ?? input.audioUrl), window.location.href);
+      deadlineSignal.throwIfAborted();
       endpoint.searchParams.delete('fromOrdinal');
       endpoint.searchParams.set('fragmentOrdinal', String(clip.ordinal));
-      const res = await fetch(endpoint, { credentials: 'omit', cache: 'no-store', signal: requestSignal });
+      const res = await fetch(endpoint, { credentials: 'omit', cache: 'no-store', signal: deadlineSignal });
       if (!res.ok) throw new Error(`Narration segment is unavailable (${res.status})`);
       const blob = await res.blob();
-      requestSignal.throwIfAborted();
+      deadlineSignal.throwIfAborted();
       const url = URL.createObjectURL(blob.type ? blob : new Blob([blob], { type: mime[input.format] }));
       slot.url = url;
       slot.audio.src = url;
       slot.audio.load();
-      return positionPlaybackMedia(slot.audio, 0, requestSignal);
+      return positionPlaybackMedia(slot.audio, 0, deadlineSignal);
     };
-    const ready = task().catch((error: unknown) => {
+    const ready = withPlaybackFragmentDeadline(requestSignal, task).then((result) => {
+      if (!result && slot.controller === controller) clear(slot);
+      return result;
+    }).catch((error: unknown) => {
+      const canceled = requestSignal.aborted && requestSignal.reason === error;
       if (slot.controller === controller) clear(slot);
-      if (requestSignal.aborted && error instanceof DOMException && error.name === 'AbortError') return false;
+      if (canceled) return false;
       throw error;
     });
     slot.ready = ready;
@@ -82,14 +89,27 @@ export function createNativeNarrationQueue(input: {
 
   return {
     async position(audio: HTMLAudioElement, clip: Clip, offsetSec: number, signal: AbortSignal) {
-      ++sequence;
+      const turn = ++sequence;
       const index = slots.findIndex(slot => slot.audio === audio);
       if (index < 0) return false;
       const slot = slots[index]!;
       active = index;
       clear(slots[1 - active]!);
-      if (!await prepare(slot, clip, signal) || signal.aborted || disposed) return false;
-      return positionPlaybackMedia(audio, Math.min(Math.max(0, offsetSec), Math.max(0, clip.durationMs / 1000 - 0.001)), signal);
+      const ready = prepare(slot, clip, signal);
+      if (!await ready || signal.aborted || disposed || turn !== sequence) {
+        if (turn === sequence && slot.ready === ready) clear(slot);
+        return false;
+      }
+      try {
+        const positioned = await withPlaybackFragmentDeadline(signal, deadlineSignal =>
+          positionPlaybackMedia(audio, Math.min(Math.max(0, offsetSec), Math.max(0, clip.durationMs / 1000 - 0.001)), deadlineSignal));
+        if (!positioned && turn === sequence && slot.ready === ready) clear(slot);
+        return positioned;
+      } catch (error) {
+        if (turn === sequence && slot.ready === ready) clear(slot);
+        if (signal.aborted && signal.reason === error) return false;
+        throw error;
+      }
     },
     preload(clip: Clip) {
       if (slots[active]?.clip?.ordinal === clip.ordinal) return;

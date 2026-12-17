@@ -1,4 +1,5 @@
-import type { TtsPlaybackGrid } from './playback-grid';
+import type { TtsPlaybackGrid, TtsPlaybackGridSegment } from './playback-grid';
+import { withPlaybackFragmentDeadline } from './playback-fragment-deadline';
 
 const MIME = 'audio/mp4; codecs="fLaC"';
 function flacMediaSource() {
@@ -37,6 +38,38 @@ function awaitMediaEvent(
   });
 }
 
+function nearestReadyFlac(grid: TtsPlaybackGrid | null, target: number) {
+  return grid?.segments.reduce<TtsPlaybackGridSegment | undefined>((nearest, item) => {
+    if (item.audioState !== 'ready' || item.audioFormat !== 'flac') return nearest;
+    return !nearest || Math.abs(item.ordinal - target) < Math.abs(nearest.ordinal - target) ? item : nearest;
+  }, undefined);
+}
+
+async function waitForFlacReference(
+  readGrid: () => TtsPlaybackGrid | null, target: number, signal: AbortSignal,
+) {
+  for (;;) {
+    signal.throwIfAborted();
+    const grid = readGrid();
+    const reference = nearestReadyFlac(grid, target);
+    if (reference || grid?.status === 'succeeded' || grid?.status === 'failed' || grid?.status === 'canceled') return reference;
+    // Read the grid that existing foreground events update; never request a
+    // separate window or start a second status poll.
+    await new Promise<void>((resolve, reject) => {
+      const finish = () => {
+        signal.removeEventListener('abort', cancel);
+        resolve();
+      };
+      const cancel = () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      };
+      const timer = setTimeout(finish, 100);
+      signal.addEventListener('abort', cancel, { once: true });
+    });
+  }
+}
+
 /**
  * Bounded FLAC playback transport. The server repackages the existing audio
  * packets; neither this controller nor the worker writes a second rendition.
@@ -45,6 +78,7 @@ function awaitMediaEvent(
 export async function openFlacPlayback(input: {
   audio: HTMLAudioElement;
   audioUrl: string;
+  getAudioUrl?: () => Promise<string>;
   ordinal: number;
   signal: AbortSignal;
   readGrid: () => TtsPlaybackGrid | null;
@@ -81,7 +115,7 @@ export async function openFlacPlayback(input: {
     const grid = readGrid();
     const anchor = grid?.segments.find((item) => item.ordinal === ordinal);
     const row = grid?.segments.find((item) => item.ordinal === nextOrdinal);
-    const failedSlot = !required && row?.audioState === 'error';
+    const failedSlot = row?.audioState === 'error';
     if (!grid || !anchor || !row || (!failedSlot && (row.audioFormat !== 'flac' || row.audioState !== 'ready'))) {
       if (required) throw new Error('The requested FLAC segment is not ready.');
       return;
@@ -94,10 +128,18 @@ export async function openFlacPlayback(input: {
       await awaitMediaEvent(buffer, 'updateend', operationSignal, () => buffer!.remove(0, releaseBefore));
     }
 
-    const endpoint = new URL(audioUrl, window.location.href);
+    const silencingReference = failedSlot
+      ? required ? await waitForFlacReference(readGrid, row.ordinal, operationSignal) : nearestReadyFlac(grid, row.ordinal)
+      : undefined;
+    if (failedSlot && !silencingReference) {
+      if (required) throw new Error('No ready FLAC segment is available to fill the failed playback segment.');
+      return;
+    }
+    const endpoint = new URL(await (input.getAudioUrl?.() ?? audioUrl), window.location.href);
+    operationSignal.throwIfAborted();
     endpoint.searchParams.delete('fromOrdinal');
     endpoint.searchParams.set('fragmentOrdinal', String(row.ordinal));
-    if (failedSlot) endpoint.searchParams.set('flacAnchorOrdinal', String(anchor.ordinal));
+    if (silencingReference && silencingReference.ordinal !== row.ordinal) endpoint.searchParams.set('flacAnchorOrdinal', String(silencingReference.ordinal));
     const response = await fetch(endpoint, { cache: 'no-store', credentials: 'omit', signal: operationSignal });
     if (!response.ok) throw new Error(`Could not load FLAC playback fragment (${response.status})`);
     const bytes = await response.arrayBuffer();
@@ -118,7 +160,7 @@ export async function openFlacPlayback(input: {
 
   function pump() {
     if (pending || life.signal.aborted) return;
-    pending = appendNext(life.signal, false).catch((error: unknown) => {
+    pending = withPlaybackFragmentDeadline(life.signal, deadlineSignal => appendNext(deadlineSignal, false)).catch((error: unknown) => {
       if (!life.signal.aborted) console.warn('Could not buffer the next FLAC fragment', error);
     }).finally(() => { pending = null; });
   }
@@ -126,9 +168,11 @@ export async function openFlacPlayback(input: {
   try {
     signal.addEventListener('abort', cancel, { once: true });
     if (Media === managed) audio.disableRemotePlayback = true;
-    await awaitMediaEvent(source, 'sourceopen', signalForOpen, () => { audio.src = url; });
-    buffer = source.addSourceBuffer(MIME);
-    await appendNext(signalForOpen, true);
+    await withPlaybackFragmentDeadline(signalForOpen, async deadlineSignal => {
+      await awaitMediaEvent(source, 'sourceopen', deadlineSignal, () => { audio.src = url; });
+      buffer = source.addSourceBuffer(MIME);
+      await appendNext(deadlineSignal, true);
+    });
     audio.addEventListener('timeupdate', pump);
     audio.addEventListener('waiting', pump);
     pump();

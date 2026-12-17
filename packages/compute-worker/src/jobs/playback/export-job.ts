@@ -275,6 +275,7 @@ export function createTtsPlaybackExportHandler(input: JobHandlerContext) {
           ? `OpenReader ${parsed.documentId.slice(0, 12)} - ${chapterTitle}`
           : `OpenReader ${parsed.documentId.slice(0, 12)}`,
         chapters,
+        signal: hooks?.signal,
       });
       await assertCurrentSource();
       await reportProgress({ phase: 'uploading', completedSegments: plannedSegments.length,

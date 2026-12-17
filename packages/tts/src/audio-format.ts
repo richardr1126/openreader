@@ -188,7 +188,9 @@ export function sniffAudioFormat(buffer: Buffer): SniffedAudioFormat {
   return 'unknown';
 }
 
-function spawnFfmpegToBuffer(args: string[], signal?: AbortSignal, discardOutput = false): Promise<Buffer> {
+function spawnFfmpegToBuffer(
+  args: string[], signal?: AbortSignal, consumeOutput?: (chunk: Buffer) => void,
+): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new Error('ABORTED'));
@@ -215,7 +217,8 @@ function spawnFfmpegToBuffer(args: string[], signal?: AbortSignal, discardOutput
     signal?.addEventListener('abort', onAbort, { once: true });
 
     child.stdout.on('data', (chunk: Buffer) => {
-      if (!discardOutput) stdoutChunks.push(chunk);
+      if (consumeOutput) consumeOutput(chunk);
+      else stdoutChunks.push(chunk);
     });
     child.stderr.on('data', (chunk) => {
       stderr += String(chunk);
@@ -286,6 +289,19 @@ export function readFlacDurationMs(buffer: Buffer): number {
   const rate = buffer.readUIntBE(18, 3) >>> 4;
   if (!rate) throw new Error('FLAC segment has no sample rate');
   return Math.max(1, Math.round(samples * 1000 / rate));
+}
+
+/** Keep the written profile and the gap-fragment encoder in lockstep. */
+function readPlaybackFlacProfile(buffer: Buffer) {
+  const samples = readFlacSampleCount(buffer);
+  if (!samples) throw new Error('FLAC segment has no sample count');
+  const rate = buffer.readUIntBE(18, 3) >>> 4;
+  const channels = ((buffer[20] >>> 1) & 7) + 1;
+  const bits = (((buffer[20] & 1) << 4) | (buffer[21] >>> 4)) + 1;
+  if (rate < 8_000 || rate > 192_000 || channels > 2 || (bits !== 16 && bits !== 24)) {
+    throw new Error('This FLAC stream profile does not support playback fragments');
+  }
+  return { samples, rate, channels, bits };
 }
 
 /** Sample counts for standalone speech files, before any browser resampling. */
@@ -376,17 +392,24 @@ export async function transcodeToFlac(buffer: Buffer, signal?: AbortSignal): Pro
     if (readFlacSampleCount(buffer) > 0) {
       // A native FLAC with seekable duration needs no encode. Still validate
       // the frames before treating an upstream response as reusable.
+      const { samples, channels } = readPlaybackFlacProfile(buffer);
+      let decodedBytes = 0;
       await spawnFfmpegToBuffer([
         '-nostdin', '-loglevel', 'error', '-xerror', '-i', inputPath, '-map', '0:a:0',
         '-c:a', 'pcm_s16le', '-f', 's16le', 'pipe:1',
-      ], signal, true);
+      ], signal, (chunk) => { decodedBytes += chunk.length; });
+      if (decodedBytes !== samples * channels * 2) {
+        throw new Error('FLAC STREAMINFO sample count does not match decoded audio');
+      }
       return buffer;
     }
     await spawnFfmpegToBuffer([
       '-nostdin', '-loglevel', 'error', '-y', '-i', inputPath, '-map', '0:a:0',
       '-c:a', 'flac', '-f', 'flac', outputPath,
     ], signal);
-    return await readFile(outputPath);
+    const asset = await readFile(outputPath);
+    readPlaybackFlacProfile(asset);
+    return asset;
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -416,7 +439,7 @@ export async function assembleStandalonePlaybackAudio(
     if (reuse) {
       // Container inspection is not packet validation. Decode to validate, but
       // return the original asset rather than encoding or writing a second copy.
-      await spawnFfmpegToBuffer([...args, '-map', '0:a:0', '-c:a', 'pcm_s16le', '-f', 's16le', 'pipe:1'], signal, true);
+      await spawnFfmpegToBuffer([...args, '-map', '0:a:0', '-c:a', 'pcm_s16le', '-f', 's16le', 'pipe:1'], signal, () => {});
       return chunks[0];
     }
     const filter = chunks.length === 1 ? '[0:a:0]anull'
@@ -431,6 +454,7 @@ export async function assembleStandalonePlaybackAudio(
     ], signal);
     const asset = await readFile(output);
     if (readProfile && !readProfile(asset)) throw new Error('Standalone narration output has no usable duration');
+    if (format === 'flac') readPlaybackFlacProfile(asset);
     return asset;
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -476,21 +500,25 @@ export async function remuxFlacPlaybackSegment(buffer: Buffer, signal?: AbortSig
 
 /** Fill a failed playback slot without writing another stored audio object. */
 export async function makeFlacPlaybackSilence(reference: Buffer, durationMs: number, signal?: AbortSignal): Promise<Buffer> {
-  if (!readFlacSampleCount(reference) || !Number.isFinite(durationMs) || durationMs < 1 || durationMs > 120_000) {
-    throw new Error('Invalid FLAC silence duration or stream profile');
-  }
-  const rate = reference.readUIntBE(18, 3) >>> 4;
-  const channels = ((reference[20] >>> 1) & 7) + 1;
-  const bits = (((reference[20] & 1) << 4) | (reference[21] >>> 4)) + 1;
-  if (rate < 8_000 || rate > 96_000 || channels > 2 || (bits !== 16 && bits !== 24)) {
-    throw new Error('This FLAC stream profile does not support silence fragments');
-  }
+  if (!Number.isFinite(durationMs) || durationMs < 1) throw new Error('Invalid FLAC silence duration');
+  const { rate, channels, bits } = readPlaybackFlacProfile(reference);
   return spawnFfmpegToBuffer([
     '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', `anullsrc=r=${rate}:cl=${channels === 1 ? 'mono' : 'stereo'}`,
     '-t', String(durationMs / 1000), '-c:a', 'flac', '-sample_fmt', bits === 16 ? 's16' : 's32',
     '-bits_per_raw_sample', String(bits), '-strict', 'experimental', '-f', 'mp4',
     '-movflags', '+empty_moov+default_base_moof', 'pipe:1',
   ], signal);
+}
+
+/** Encode zero samples directly; don't materialize an intermediate WAV for a long gap. */
+export async function makeOpusPlaybackSilence(durationMs: number, signal?: AbortSignal): Promise<Buffer> {
+  if (!Number.isFinite(durationMs) || durationMs < 1) throw new Error('Invalid Opus silence duration');
+  const asset = await spawnFfmpegToBuffer([
+    '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono',
+    '-t', String(durationMs / 1000), '-c:a', 'libopus', '-ar', '48000', '-b:a', '64k', '-f', 'ogg', 'pipe:1',
+  ], signal);
+  if (!readOggOpusSpeechAudio(asset)) throw new Error('Opus silence output has no usable duration');
+  return asset;
 }
 
 let cachedSilenceSecond: Promise<Buffer> | null = null;

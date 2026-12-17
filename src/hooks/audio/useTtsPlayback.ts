@@ -29,6 +29,7 @@ import { usePlaybackForegroundSync } from '@/hooks/audio/usePlaybackForegroundSy
 import { usePlaybackForegroundLifecycle } from '@/hooks/audio/usePlaybackForegroundLifecycle';
 import { restingPlayheadSec } from '@/lib/client/tts/playback-timeline-track';
 import {
+  createPlaybackProjectionSession,
   usePlaybackProjection,
   type PlaybackSessionState,
 } from '@/hooks/audio/usePlaybackProjection';
@@ -167,6 +168,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   const {
     modelDownload,
     setWorkerPlaybackActive,
+    renewPlaybackAudio,
     startPlaybackForegroundSync,
     stopPlaybackForegroundSync,
     updateWorkerPlaybackCursor,
@@ -403,16 +405,10 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       if (!session.sessionInstanceId) throw new Error('Prepared TTS playback session was missing its instance identity');
       startupTiming.prepareMs = performance.now() - startupStartedAt;
 
-      playbackSessionRef.current = {
-        sessionId: session.sessionId,
-        sessionInstanceId: session.sessionInstanceId,
-        planId: plan.planId,
-        audioUrl: session.audioUrl,
-        timelineUrl: session.timelineUrl,
-        eventTicketUrl: session.eventTicketUrl,
-        cursorUrl: session.cursorUrl,
-        ...(session.nativeAudioFormat ? { nativeAudioFormat: session.nativeAudioFormat } : {}),
-      };
+      const activePlayback = createPlaybackProjectionSession(
+        session, plan.planId, sessionPayload.audioStorageFormat, renewPlaybackAudio,
+      );
+      playbackSessionRef.current = activePlayback;
       latestSeekLayoutRef.current = null;
       setPlaybackPhase('ready');
 
@@ -531,7 +527,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
             const ordinal = playbackCursorOrdinalRef.current;
             if (ordinal !== null) setPlaybackStreamAnchor(ordinal, seconds);
           },
-          ...(session.nativeAudioFormat ? {
+          ...(activePlayback.fragmentAudioFormat ? {
             reposition: (ordinal: number, documentTime: number, start: number) =>
               setAudioDocumentTime(audio, documentTime, ordinal, start, { reopenStream: true }),
           } : {}),
@@ -624,6 +620,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     projectPlaybackTime,
     pumpNative,
     publishPlaybackTimeSec,
+    renewPlaybackAudio,
     refreshPlaybackOverview,
     resetPlaybackSession,
     seedPlaybackTimeline,
