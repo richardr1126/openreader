@@ -23,6 +23,7 @@ import {
   type PlanSlotInput,
 } from '../../playback-audio-layout';
 import type { PlaybackSessionController } from '../../playback/session-controller';
+import { createFragmentRenderBudget } from '../../playback/fragment-render-budget';
 import type { PlaybackSessionReadModel } from '../../playback/session-read-model';
 import type { ComputeWorkerRouteContext } from '../../route-context';
 import {
@@ -41,6 +42,7 @@ const ADVERTISED_LENGTH_HEADROOM = 2;
 const standaloneMime = (format: 'wav' | 'opus') => format === 'wav' ? 'audio/wav' : 'audio/ogg; codecs=opus';
 const WAV_GAP_SAMPLE_RATE = 48_000;
 const MAX_WAV_DATA_BYTES = 0xffffffff - 36;
+const FRAGMENT_RENDER_TIMEOUT_MS = 20_000;
 
 /** Canonical failed slots can exceed two minutes. Stream their zero samples
  * instead of allocating a WAV buffer for the full slot. */
@@ -74,6 +76,9 @@ export function registerPlaybackAudioRoutes(
   controller: PlaybackSessionController,
 ): void {
   const { app, storage, markActivity } = context;
+  // This budget is shared by Opus silence and both FLAC render paths.
+  // Serving existing WAV/Opus bytes does not need a render slot.
+  const fragmentRenderBudget = createFragmentRenderBudget();
 
   app.get('/v1/tts-playback/sessions/:sessionId/audio', {
     schema: {
@@ -198,11 +203,17 @@ export function registerPlaybackAudioRoutes(
           return reply.type(standaloneMime('wav')).header('Cache-Control', 'private, no-store')
             .header('Content-Length', String(44 + bytes)).send(Readable.from(waveGap(bytes)));
         }
+        const releaseRender = fragmentRenderBudget.tryAcquire();
+        if (!releaseRender) {
+          reply.code(503);
+          return { error: 'Playback rendering is busy. Try again.' };
+        }
         const signal = new AbortController();
         const abort = () => signal.abort();
         reply.raw.once('close', abort);
         try {
-          const silence = await makeOpusPlaybackSilence(durationMs, signal.signal);
+          const silence = await makeOpusPlaybackSilence(durationMs,
+            AbortSignal.any([signal.signal, AbortSignal.timeout(FRAGMENT_RENDER_TIMEOUT_MS)]));
           markActivity('tts_playback_standalone_fragment');
           return reply.type(standaloneMime(requestedFormat)).header('Cache-Control', 'private, no-store').send(silence);
         } catch (error) {
@@ -211,6 +222,7 @@ export function registerPlaybackAudioRoutes(
           reply.code(503);
           return { error: 'Could not build playback silence' };
         } finally {
+          releaseRender();
           reply.raw.off('close', abort);
         }
       }
@@ -219,20 +231,29 @@ export function registerPlaybackAudioRoutes(
         reply.code(409);
         return { error: 'Playback fragment is not available' };
       }
+      const needsRender = sourceSegment.audioFormat === 'flac';
+      const releaseRender = needsRender ? fragmentRenderBudget.tryAcquire() : undefined;
+      if (needsRender && !releaseRender) {
+        reply.code(503);
+        return { error: 'Playback rendering is busy. Try again.' };
+      }
       const controller = new AbortController();
       const abort = () => controller.abort();
       reply.raw.once('close', abort);
       try {
-        const source = Buffer.from(await storage.readObject(sourceSegment.audioKey, controller.signal));
+        const signal = needsRender
+          ? AbortSignal.any([controller.signal, AbortSignal.timeout(FRAGMENT_RENDER_TIMEOUT_MS)])
+          : controller.signal;
+        const source = Buffer.from(await storage.readObject(sourceSegment.audioKey, signal));
         if (sourceSegment.audioFormat === 'wav' || sourceSegment.audioFormat === 'opus') {
           markActivity('tts_playback_standalone_fragment');
           return reply.type(standaloneMime(sourceSegment.audioFormat)).header('Cache-Control', 'private, no-store').send(source);
         }
         let fragment: Buffer;
         if (gapAnchor) {
-          fragment = await makeFlacPlaybackSilence(source, durationMs, controller.signal);
+          fragment = await makeFlacPlaybackSilence(source, durationMs, signal);
         } else {
-          fragment = await remuxFlacPlaybackSegment(source, controller.signal);
+          fragment = await remuxFlacPlaybackSegment(source, signal);
         }
         markActivity('tts_playback_flac_fragment');
         return reply.type('audio/mp4').header('Cache-Control', 'private, no-store').send(fragment);
@@ -247,6 +268,7 @@ export function registerPlaybackAudioRoutes(
         reply.code(503);
         return { error: 'Could not serve the playback fragment' };
       } finally {
+        releaseRender?.();
         reply.raw.off('close', abort);
       }
     }

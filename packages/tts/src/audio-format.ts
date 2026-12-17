@@ -199,6 +199,7 @@ function spawnFfmpegToBuffer(
 
     let finished = false;
     const child = spawn(getFFmpegPath(), args);
+    let processError: Error | null = null;
     const stdoutChunks: Buffer[] = [];
     let stderr = '';
     const settle = (error: Error | null) => {
@@ -209,10 +210,10 @@ function spawnFfmpegToBuffer(
       else resolve(Buffer.concat(stdoutChunks));
     };
     const onAbort = () => {
+      processError = new Error('ABORTED');
       try {
         child.kill('SIGKILL');
       } catch {}
-      settle(new Error('ABORTED'));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -224,9 +225,9 @@ function spawnFfmpegToBuffer(
       stderr += String(chunk);
     });
     child.on('close', (code) => {
-      settle(code === 0 ? null : new Error(`ffmpeg transcode exited with code ${code}: ${stderr.slice(-500)}`));
+      settle(processError ?? (code === 0 ? null : new Error(`ffmpeg transcode exited with code ${code}: ${stderr.slice(-500)}`)));
     });
-    child.on('error', (err) => settle(err));
+    child.on('error', (err) => { processError ??= err; });
   });
 }
 

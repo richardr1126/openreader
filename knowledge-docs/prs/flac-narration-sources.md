@@ -217,3 +217,16 @@
 - Installed Safari cannot open an automated session with its current
   settings. No browser settings were changed. Installed Safari full-reader
   verification is distinct from the Playwright WebKit checks.
+
+## Worker rollout and fragment rendering
+
+- Standalone FLAC remuxes, FLAC gaps and Opus gaps share a two-slot,
+  per-worker render budget. Stored WAV/Opus bytes and WAV gap streaming are
+  not rendered. A render times out and aborts after 20 seconds; its slot is
+  not released until the process exits. Saturation returns a retryable 503.
+- Use a coordinated cutover for an external worker pool. The old worker
+  serves only progressive MP3, and its 1× MP3 exporter copies bytes without
+  inspecting the stored codec. On a shared queue, updating the API host
+  alone does not retire old consumers. Drain and replace the old pool before
+  enabling the new app, and drain or cancel new-format jobs before rollback.
+  This is a deployment constraint, not runtime support for mixed versions.
