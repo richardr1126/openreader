@@ -183,6 +183,136 @@ describe('tts provider catalog', () => {
     }
   });
 
+  test.each(['/audio/voices', '/voices'])('discovers scoped custom voices at %s', async (endpoint) => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.href);
+      if (url.pathname !== `/v1${endpoint}`) return new Response(null, { status: 404 });
+      expect(url.searchParams.get('model')).toBe('acme/selected-model');
+      return Response.json({ voices: ['selected-voice'] });
+    };
+    try {
+      await expect(resolveVoices({
+        provider: 'custom-openai', model: 'acme/selected-model', baseUrl: 'https://example.com/v1/',
+      })).resolves.toEqual({ voices: ['selected-voice'], status: 'listed' });
+      expect(calls).toEqual([
+        'https://example.com/v1/audio/voices?model=acme%2Fselected-model',
+        ...(endpoint === '/voices' ? ['https://example.com/v1/voices?model=acme%2Fselected-model'] : []),
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test.each([400, 422])('retries legacy custom voices unscoped after HTTP %i', async (status) => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = async (input, { headers } = {}) => {
+      const url = new URL(String(input));
+      calls.push(url.href);
+      expect(new Headers(headers).get('Authorization')).toBe('Bearer test-token');
+      if (url.searchParams.has('model')) return new Response(null, { status });
+      return Response.json({ voices: ['legacy-voice'] });
+    };
+    try {
+      await expect(resolveVoices({
+        provider: 'custom-openai', model: 'acme/selected-model', baseUrl: 'https://example.com/v1/', apiKey: 'test-token',
+      })).resolves.toEqual({ voices: ['legacy-voice'], status: 'listed' });
+      expect(calls).toEqual([
+        'https://example.com/v1/audio/voices?model=acme%2Fselected-model',
+        'https://example.com/v1/audio/voices',
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test.each([429, 503])('stops custom voice discovery when overloaded (HTTP %i)', async (status) => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = async (input) => {
+      calls.push(String(input));
+      return new Response(null, { status });
+    };
+    try {
+      await expect(resolveVoices({
+        provider: 'custom-openai', model: 'acme/model', baseUrl: 'https://example.com/v1',
+      })).resolves.toMatchObject({ status: 'unreachable' });
+      expect(calls).toEqual(['https://example.com/v1/audio/voices?model=acme%2Fmodel']);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test.each([401, 403])('keeps normal discovery after an endpoint returns HTTP %i', async (status) => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = async (input, { headers } = {}) => {
+      const url = new URL(String(input));
+      calls.push(url.href);
+      expect(new Headers(headers).get('Authorization')).toBe('Bearer test-token');
+      if (url.pathname === '/v1/audio/voices') return new Response(null, { status });
+      return Response.json({ voices: ['configured-voice'] });
+    };
+    try {
+      await expect(resolveVoices({
+        provider: 'custom-openai', model: 'acme/model', baseUrl: 'https://example.com/v1', apiKey: 'test-token',
+      })).resolves.toEqual({ voices: ['configured-voice'], status: 'listed' });
+      expect(calls).toEqual([
+        'https://example.com/v1/audio/voices?model=acme%2Fmodel',
+        'https://example.com/v1/voices?model=acme%2Fmodel',
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('uses unscoped voices without a selected model', async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = async (input) => {
+      calls.push(String(input));
+      return Response.json({ voices: ['server-voice'] });
+    };
+    try {
+      await expect(resolveVoices({
+        provider: 'custom-openai', model: ' ', baseUrl: 'https://example.com/v1',
+      })).resolves.toEqual({ voices: ['server-voice'], status: 'listed' });
+      expect(calls).toEqual(['https://example.com/v1/audio/voices']);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test.each([true, false])('preserves existing endpoint and network handling (network failure: %s)', async (networkFailure) => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input));
+      calls.push(url.href);
+      if (networkFailure) throw new TypeError('fetch failed');
+      if (url.pathname === '/v1/styles') return Response.json({ styles: ['style-voice'] });
+      return new Response(null, { status: 404 });
+    };
+    try {
+      const result = await resolveVoices({
+        provider: 'custom-openai', model: 'acme/model', baseUrl: 'https://example.com/v1',
+      });
+      const first = 'https://example.com/v1/audio/voices?model=acme%2Fmodel';
+      if (networkFailure) {
+        expect(result.status).toBe('unreachable');
+        expect(calls).toEqual([first]);
+      } else {
+        expect(result).toEqual({ voices: ['style-voice'], status: 'listed' });
+        expect(calls).toEqual([first, 'https://example.com/v1/voices?model=acme%2Fmodel', 'https://example.com/v1/styles']);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   test('a busy or silent provider leaves its standard voices unconfirmed', async () => {
     const originalFetch = globalThis.fetch;
     try {
