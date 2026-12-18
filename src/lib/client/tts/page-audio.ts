@@ -1,14 +1,16 @@
 /**
- * The page's one playback element. Safari allows sound per element, and only
- * once a user gesture has loaded or played it, so the element is shared by every
- * reader the tab opens and the first gesture anywhere unlocks it. Playback that
- * starts later without a gesture, as a connected app's does, is then allowed.
+ * The page's shared playback elements. Progressive streams use the primary;
+ * native fragments keep one additional element for preloading. Safari grants
+ * audible playback per element, so reuse these elements across readers and
+ * unlock the reserve only when the selected format needs it.
  */
 const elements = new WeakMap<Document, HTMLAudioElement>();
+const reserves = new WeakMap<Document, HTMLAudioElement>();
 const unlocked = new WeakSet<HTMLAudioElement>();
 
-export function pageAudio(): HTMLAudioElement {
-  const existing = elements.get(document);
+export function pageAudio(role: 'primary' | 'reserve' = 'primary'): HTMLAudioElement {
+  const pool = role === 'reserve' ? reserves : elements;
+  const existing = pool.get(document);
   if (existing) return existing;
   const audio = new Audio();
   audio.preload = 'auto';
@@ -19,7 +21,7 @@ export function pageAudio(): HTMLAudioElement {
   }
   // Audible playback proves permission; muted playback needs none.
   audio.addEventListener('playing', () => { if (audio.volume > 0) unlocked.add(audio); });
-  elements.set(document, audio);
+  pool.set(document, audio);
   return audio;
 }
 

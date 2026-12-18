@@ -191,6 +191,10 @@ export class ComputeWorkerClient {
     return this.requestJson('GET', '/v1/worker-settings', undefined, { signal: AbortSignal.timeout(5_000) });
   }
 
+  getPlaybackCapabilities(): Promise<{ flac?: boolean; wav?: boolean; opus?: boolean }> {
+    return this.requestJson('GET', '/v1/tts-playback/capabilities', undefined, { signal: AbortSignal.timeout(6_000) });
+  }
+
   createModelDownloadOperation(model: DownloadableModel): Promise<ComputeOperation> {
     return this.requestJson('POST', `/v1/models/${model}/download`);
   }

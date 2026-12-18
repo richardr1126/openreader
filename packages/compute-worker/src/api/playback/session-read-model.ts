@@ -1,4 +1,5 @@
 import type { ArtifactStorage } from '../../infrastructure/storage';
+import { isTtsStandaloneAudioFormat, type TtsStandaloneAudioFormat } from '@openreader/tts/types';
 import { toErrorMessage } from '../../infrastructure/errors';
 import type {
   TtsPlaybackSegmentMetadata,
@@ -10,7 +11,7 @@ import type {
 export type PlaybackSessionRow = TtsPlaybackSessionState;
 
 export type PlaybackSegmentState =
-  | { status: 'completed'; ordinal: number; audioKey: string; durationMs: number }
+  | { status: 'completed'; ordinal: number; audioKey: string; durationMs: number; audioFormat?: TtsStandaloneAudioFormat }
   | { status: 'error'; ordinal: number; durationMs: number }
   | { status: 'pending'; ordinal: number };
 
@@ -23,6 +24,7 @@ export type PlaybackSegmentManifestRow = {
   ordinal: number;
   segmentKey: string | null;
   audioKey: string;
+  audioFormat?: TtsStandaloneAudioFormat;
   durationMs: number;
   alignmentJson: string | null;
   alignmentSource: 'exact' | null;
@@ -96,6 +98,7 @@ function toManifestRows(
       ordinal: sidecar.ordinal,
       segmentKey: sidecar.segmentKey,
       audioKey: sidecar.audioKey,
+      ...(isTtsStandaloneAudioFormat(sidecar.audioFormat) ? { audioFormat: sidecar.audioFormat } : {}),
       durationMs: Math.max(1, Number(sidecar.durationMs ?? 1000)),
       ...serializeTimelineAlignment({ sidecar }),
       updatedAt: sidecar.updatedAt ?? null,
@@ -326,6 +329,7 @@ export function createPlaybackSessionReadModel(input: {
           status: 'completed',
           ordinal: sidecar.ordinal,
           audioKey: sidecar.audioKey,
+          ...(isTtsStandaloneAudioFormat(sidecar.audioFormat) ? { audioFormat: sidecar.audioFormat } : {}),
           durationMs: Math.max(1, Number(sidecar.durationMs ?? 1000)),
         };
       }

@@ -19,7 +19,7 @@ jobs:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - { target: darwin-universal, runner: macos-15 }
@@ -42,7 +42,7 @@ jobs:
       - name: Build on macOS
         if: startsWith(matrix.target, 'darwin-')
         run: |
-          brew install nasm gnupg
+          brew install nasm gnupg pkgconf
           bash packaging/ffmpeg/build.sh ${{ matrix.target }} "$RUNNER_TEMP/ffmpeg"
 
       # Static musl builds, so the binary runs on any Linux distribution.
@@ -50,13 +50,13 @@ jobs:
         if: startsWith(matrix.target, 'linux-')
         run: |
           docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/ffmpeg:/work" alpine:3.22 sh -c '
-            apk add -q bash build-base curl gnupg nodejs tar xz $([ "$(uname -m)" = x86_64 ] && echo nasm) &&
+            apk add -q bash build-base curl gnupg nodejs pkgconf tar xz $([ "$(uname -m)" = x86_64 ] && echo nasm) &&
             bash /repo/packaging/ffmpeg/build.sh ${{ matrix.target }} /work'
 
       - name: Cross-compile for Windows, or collect the sources
         if: startsWith(matrix.target, 'win32-') || matrix.target == 'sources'
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq nasm
+          sudo apt-get update -qq && sudo apt-get install -y -qq nasm pkg-config
           bash packaging/ffmpeg/build.sh ${{ matrix.target }} "$RUNNER_TEMP/ffmpeg"
 
       - uses: actions/upload-artifact@v7
@@ -73,7 +73,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.runner }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - { target: darwin-universal, runner: macos-15-intel }
@@ -100,7 +100,7 @@ jobs:
       - name: Smoke test
         run: |
           tar -xzf artifact/ffmpeg-*-lgpl-${{ matrix.target }}.tar.gz -C artifact
-          node packaging/ffmpeg/smoke-test.mjs artifact/ffmpeg-*-lgpl-${{ matrix.target }}/bin/ffmpeg*
+          node packaging/ffmpeg/smoke-test.mjs artifact/ffmpeg-*-lgpl-${{ matrix.target }}/bin/ffmpeg* --require-flac --require-opus
 
   release:
     needs: verify
@@ -122,9 +122,9 @@ jobs:
         run: |
           (cd release && sha256sum -- * > checksums.sha256)
           {
-            echo "LGPL FFmpeg $(node -p "require('./packaging/ffmpeg/manifest.json').ffmpegVersion") with LAME, built by packaging/ffmpeg/build.sh at ${GITHUB_SHA}."
+            echo "LGPL FFmpeg $(node -p "require('./packaging/ffmpeg/manifest.json').ffmpegVersion") with LAME and libopus, built by packaging/ffmpeg/build.sh at ${GITHUB_SHA}."
             echo
-            echo "The FFmpeg and LAME source tarballs, the FFmpeg signature, build.sh and smoke-test.mjs attached here are the corresponding source."
+            echo "The FFmpeg, LAME and Opus source tarballs, the FFmpeg signature, build.sh and smoke-test.mjs attached here are the corresponding source."
             echo
             echo '```'
             cat release/checksums.sha256

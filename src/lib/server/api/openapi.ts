@@ -291,7 +291,8 @@ export const publicApiSpec = {
         '202': response('The canonical session and its direct worker audio URL.', object({
           sessionId: string, sessionInstanceId: string, expiresAt: integer,
           audioUrl: string, timelineUrl: string, eventTicketUrl: string, cursorUrl: string,
-        })),
+          nativeAudioFormat: enumeration('wav', 'opus'),
+        }, ['sessionId', 'sessionInstanceId', 'expiresAt', 'audioUrl', 'timelineUrl', 'eventTicketUrl', 'cursorUrl'])),
         '409': { ...errorResponse, description: 'PLAYBACK_PLAN_CHANGED: re-prepare the current document plan.' },
       }, {
         requestBody: body(object({ planId: string, planSignature: string, ordinal: { ...integer, minimum: 0 } })),

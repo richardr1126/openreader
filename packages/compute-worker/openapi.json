@@ -8171,6 +8171,24 @@
           },
           {
             "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "in": "query",
+            "name": "fragmentOrdinal",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "in": "query",
+            "name": "flacAnchorOrdinal",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string"
             },
             "in": "path",
@@ -8181,12 +8199,12 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "Progressive MP3 audio stream",
+            "description": "Progressive MP3 audio stream or a requested FLAC, WAV, or Ogg/Opus playback fragment",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "string",
-                  "description": "Progressive MP3 audio stream"
+                  "description": "Progressive MP3 audio stream or a requested FLAC, WAV, or Ogg/Opus playback fragment"
                 }
               }
             }
@@ -8312,6 +8330,41 @@
                     "error"
                   ],
                   "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tts-playback/capabilities": {
+      "get": {
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "flac"
+                  ],
+                  "properties": {
+                    "flac": {
+                      "type": "boolean"
+                    },
+                    "wav": {
+                      "type": "boolean"
+                    },
+                    "opus": {
+                      "type": "boolean"
+                    }
+                  }
                 }
               }
             }

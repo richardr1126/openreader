@@ -72,6 +72,20 @@ describe('tts segment helpers', () => {
       maxBlockLength: 800,
     })).not.toBe(base);
     expect(buildTtsPlaybackSettingsHash({ ...settings, voice: 'verse' }, baseSegmentation)).not.toBe(base);
+    expect(buildTtsPlaybackSettingsHash({ ...settings, audioStorageFormat: 'mp3' }, baseSegmentation)).toBe(base);
+    expect(buildTtsPlaybackSettingsHash({ ...settings, audioStorageFormat: 'flac' }, baseSegmentation)).not.toBe(base);
+    expect(buildTtsSegmentSettingsJson({ ...settings, audioStorageFormat: 'mp3' })).toEqual(buildTtsSegmentSettingsJson(settings));
+  });
+
+  test('keeps the legacy MP3 object address and separates the FLAC extension', () => {
+    const key = {
+      storagePrefix: 'openreader', namespace: null, userId: 'user', documentId: 'doc',
+      documentVersion: 1, settingsHash: 'settings', audioContentHash: 'content',
+    };
+    const implicit = buildTtsPlaybackSegmentAudioKey(key);
+    expect(buildTtsPlaybackSegmentAudioKey({ ...key, audioFormat: 'mp3' })).toBe(implicit);
+    expect(implicit).toBe('openreader/tts_playback_segments_audio_v1/users/user/docs/doc/1/settings/content.mp3');
+    expect(buildTtsPlaybackSegmentAudioKey({ ...key, audioFormat: 'flac' })).toBe(implicit.replace(/\.mp3$/, '.flac'));
   });
 
   test('builds SQLite settings JSON with worker-readable keys', () => {

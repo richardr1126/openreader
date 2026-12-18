@@ -72,6 +72,20 @@ TTS_PLAYBACK_TOKEN_SECRET=<shared>
 
 With `COMPUTE_WORKER_URL` set, the app does not start its own worker. If this one is down, playback and document processing fail until it is back.
 
+### Upgrading a shared worker pool
+
+Don't mix worker versions when upgrading to FLAC, WAV, and Ogg/Opus narration
+storage. Pause new playback and audiobook jobs, drain existing jobs, and stop
+the old workers so they can no longer serve audio or claim jobs from the
+shared queue. Deploy matching app and worker versions before reopening traffic.
+An older worker cannot serve the new audio fragments or safely export them
+as MP3.
+
+For a rollback, finish or cancel jobs that use the new formats while the
+compatible workers are still running. Then roll the app and workers back
+together. Start a new MP3 playback session for narration created in a newer
+format; existing MP3 narration can still be reused.
+
 <Callout type="warn">
 
 If the app is on HTTPS, the worker's public address must be too, or browsers block the audio.

@@ -7,6 +7,15 @@ The **Voice** button in the player opens the voice panel for the current documen
 
 Set the default provider, model and voice for every document in **Settings → Model & Voice**.
 
+Under **Advanced → Narration storage**, choose how OpenReader stores newly generated reader audio:
+
+- **MP3** is the default and has the broadest playback support.
+- **FLAC** preserves the provider's audio quality with lossless compression.
+- **WAV** stores uncompressed audio and typically uses the most space.
+- **Opus (Ogg)** keeps speech files small and can store matching provider output without re-encoding.
+
+Choose a format supported by your browser and compute worker. Changing the setting does not convert or delete existing audio. Lossless storage cannot restore detail already lost at the provider. Audiobook download formats are separate.
+
 ## Choose a voice
 
 ![Settings → Model & Voice](/images/model-and-voice.png)

@@ -2,6 +2,7 @@
 export function installPlaybackMediaEvents(input: {
   audio: HTMLAudioElement;
   isCurrent: () => boolean; isPlaying: () => boolean; shouldRecoverEnd: () => boolean;
+  onIntermediateEnd?: () => boolean;
   /** The document's real audio is over; the stream's remainder is length padding. */
   reachedEnd: () => boolean;
   onPause: () => void; onBuffering: () => void; onRecover: () => void;
@@ -27,6 +28,7 @@ export function installPlaybackMediaEvents(input: {
   };
   audio.onended = () => {
     if (finished || !input.isCurrent()) return;
+    if (input.onIntermediateEnd?.()) return;
     if (input.shouldRecoverEnd()) input.onRecover(); else finish();
   };
   audio.onerror = () => { if (input.isCurrent() && input.isPlaying()) input.onRecover(); };

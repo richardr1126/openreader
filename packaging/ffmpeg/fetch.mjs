@@ -23,6 +23,11 @@ function hostTarget() {
   return `${process.platform}-${process.arch}`;
 }
 
+function verifyRunnableBinary(target, binary) {
+  if (target !== hostTarget()) return;
+  smokeTestFfmpeg(binary, { requireFlac: true, requireOpus: true });
+}
+
 function parseArgs(argv) {
   const args = { target: hostTarget(), out: null };
   for (let i = 0; i < argv.length; i += 1) {
@@ -54,10 +59,11 @@ async function main() {
     `FFmpeg ${manifest.ffmpegVersion} for ${target}, ${manifest.license}`,
     `Built by packaging/ffmpeg/build.sh: ${url}`,
     `SHA-256 of that archive: ${sha256}`,
-    `Corresponding source (FFmpeg and LAME sources, build script): ${releaseUrl}`,
+    `Corresponding source (FFmpeg, LAME and libopus sources, build script): ${releaseUrl}`,
     '',
   ].join('\n');
   if (fs.existsSync(binaryOut) && fs.existsSync(sourceOut) && fs.readFileSync(sourceOut, 'utf8') === provenance) {
+    verifyRunnableBinary(target, binaryOut);
     console.log(`[ffmpeg] ${target} already in ${out}`);
     return;
   }
@@ -79,8 +85,8 @@ async function main() {
   }
 
   if (target === hostTarget()) {
-    smokeTestFfmpeg(binaryOut);
-    console.log(`[ffmpeg] ${target}: LGPL build, all OpenReader operations pass`);
+    verifyRunnableBinary(target, binaryOut);
+    console.log(`[ffmpeg] ${target}: LGPL build, including FLAC and Ogg/Opus encoding`);
   } else {
     console.log(`[ffmpeg] ${target}: verified by SHA-256 (cannot run on ${hostTarget()} for the smoke test)`);
   }

@@ -69,6 +69,7 @@ export function createTtsMediaRecovery(input: {
   getOrdinal: () => number | null;
   getLayout: () => TtsPlaybackSeekLayout | null;
   setStreamBase: (seconds: number) => void;
+  reposition?: (ordinal: number, documentTime: number, startSeconds: number) => Promise<boolean>;
   onBuffering: () => void;
   onBlocked: () => void;
   onExhausted: () => void;
@@ -91,6 +92,13 @@ export function createTtsMediaRecovery(input: {
       }) ? { slot, documentTime } : null;
     },
     reconnect: ({ slot, documentTime }) => {
+      if (input.reposition) {
+        input.onBuffering();
+        void input.reposition(slot.ordinal, documentTime, slot.startMs / 1000)
+          .then(ok => ok && input.isCurrent() ? resumePlaybackMedia(() => input.audio.play(), input.isCurrent) : undefined)
+          .then(result => { if (result?.status === 'blocked') input.onBlocked(); }).catch(() => undefined);
+        return;
+      }
       const url = new URL(input.sessionUrl, window.location.href);
       url.searchParams.set('fromOrdinal', String(slot.ordinal));
       input.setStreamBase(slot.startMs / 1000);

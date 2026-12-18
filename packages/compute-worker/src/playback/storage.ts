@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { TTSSentenceAlignment } from '../operations/contracts';
+import type { TtsStoredAudioFormat } from '@openreader/tts/types';
 import { isNotFound, isPreconditionFailed, type ArtifactStorage } from '../infrastructure/storage';
 import { createJsonCodec } from '../infrastructure/json-codec';
 import { isKvCasConflictError, type KvStoreLike } from '../infrastructure/nats-adapters';
@@ -59,7 +60,7 @@ export interface TtsPlaybackSegmentMetadata {
   segmentKey: string | null;
   textLength: number;
   audioKey: string;
-  audioFormat: 'mp3';
+  audioFormat: TtsStoredAudioFormat;
   durationMs: number | null;
   alignment: TTSSentenceAlignment | null;
   error: unknown | null;

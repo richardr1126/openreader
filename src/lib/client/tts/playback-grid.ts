@@ -1,6 +1,7 @@
 import type { TTSSegmentLocator } from '@/types/client';
 import type { TTSSentenceAlignment } from '@/types/tts';
 import { normalizeLocator } from '@openreader/tts/locator';
+import { isTtsStandaloneAudioFormat, type TtsStandaloneAudioFormat } from '@openreader/tts/types';
 
 /** Highlight slightly ahead of the audio clock so a word lights as it is heard. */
 export const WORD_HIGHLIGHT_LEAD_SEC = 0.12;
@@ -11,6 +12,7 @@ export type TtsPlaybackGridSegment = {
   startMs: number;
   endMs: number;
   durationMs: number;
+  audioFormat?: TtsStandaloneAudioFormat;
   audioState: 'pending' | 'ready' | 'generating' | 'error' | 'silent-gap' | 'missing-prefix';
   durationSource: 'estimated' | 'exact';
   generated: boolean;
@@ -97,6 +99,7 @@ export function normalizePlaybackGrid(value: unknown): TtsPlaybackGrid {
           : row.generated === true ? 'exact' : 'estimated',
         generated: row.generated === true || row.audioState === 'ready',
         estimated: row.estimated === true || row.durationSource === 'estimated',
+        ...(isTtsStandaloneAudioFormat(row.audioFormat) ? { audioFormat: row.audioFormat } : {}),
         locator: row.locator && typeof row.locator === 'object'
           ? normalizeLocator(row.locator as TTSSegmentLocator)
           : null,

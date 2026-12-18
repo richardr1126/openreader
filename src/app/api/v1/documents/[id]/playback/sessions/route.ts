@@ -62,8 +62,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const { sessionId, sessionInstanceId, expiresAt, audioUrl } = started.session;
     if (!sessionInstanceId) throw new Error('The worker did not prepare an active playback instance');
     const base = `/api/v1/documents/${documentId}/playback/sessions/${encodeURIComponent(sessionId)}`;
+    const format = parsed.settings.audioStorageFormat;
     return NextResponse.json({
       sessionId, sessionInstanceId, expiresAt, audioUrl,
+      ...(format === 'wav' || format === 'opus' ? { nativeAudioFormat: format } : {}),
       timelineUrl: base + '/timeline',
       eventTicketUrl: base + '/event-ticket',
       cursorUrl: base + '/cursor',

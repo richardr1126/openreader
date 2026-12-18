@@ -16,6 +16,7 @@ import { registerEmailDeliveryRoutes } from './routes/email-deliveries';
 import { registerModelRoutes } from './routes/models';
 import { registerMaintenanceRoutes } from './routes/maintenance';
 import { registerPlaybackAudioRoutes } from './routes/playback/audio';
+import { registerPlaybackCapabilitiesRoute } from './routes/playback/capabilities';
 import {
   registerPlaybackExportJobRoutes,
   registerPlaybackExportRoutes,
@@ -47,6 +48,7 @@ export function registerComputeWorkerRoutes(context: ComputeWorkerRouteContext) 
   registerPlaybackExportSessionRoutes(context, playbackReadModel);
   const cleanup = registerCleanupRoutes(context, playbackReadModel);
   registerPlaybackAudioRoutes(context, playbackReadModel, playbackController);
+  registerPlaybackCapabilitiesRoute(context);
   registerDocumentJobRoutes(context);
   registerPlaybackJobRoutes(context, playbackController);
   registerVoicePreviewRoutes(context);
