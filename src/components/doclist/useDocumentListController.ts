@@ -70,9 +70,11 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   const folderState = useFolders();
   const preferencesKey = queryKeys.preferences(sessionId);
 
+  /** Choices made while the saved ones load, which would otherwise replace them. */
+  const [earlyChoices, setEarlyChoices] = useState<Partial<NormalizedDocumentListState> | null>(null);
   const listState = useMemo(
-    () => normalizeDocumentListState(preferencesQuery.data?.preferences.documentListState),
-    [preferencesQuery.data?.preferences.documentListState],
+    () => ({ ...normalizeDocumentListState(preferencesQuery.data?.preferences.documentListState), ...earlyChoices }),
+    [earlyChoices, preferencesQuery.data?.preferences.documentListState],
   );
 
   useEffect(() => {
@@ -132,6 +134,12 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     persistImmediately = false,
   ) => {
     if (patch.sidebarFilter !== undefined) sidebarNavigation.current++;
+    if (!queryClient.getQueryData(preferencesKey)) {
+      setEarlyChoices((current) => ({ ...current, ...patch }));
+      return;
+    }
+    // A refresh already on its way would put the old choice back.
+    void queryClient.cancelQueries({ queryKey: preferencesKey });
     queryClient.setQueryData<PreferencesResponse>(preferencesKey, (previous) => ({
       preferences: {
         ...(previous?.preferences ?? {}),
@@ -154,6 +162,14 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       persistLatestListState();
     }, 250);
   }, [persistLatestListState, preferencesKey, queryClient]);
+
+  useEffect(() => {
+    if (!earlyChoices || !preferencesQuery.data) return;
+    // Handed over once, together with the saved state they are added to.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEarlyChoices(null);
+    updateListState(earlyChoices);
+  }, [earlyChoices, preferencesQuery.data, updateListState]);
 
   useEffect(() => () => {
     if (!preferenceWriteTimer.current) return;

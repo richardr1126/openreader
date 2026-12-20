@@ -52,11 +52,6 @@ test('scrolling loads the rest of the library in every view, and search reaches 
   const list = page.getByRole('link', { name: /^Chapter \d+\.txt$/ });
   const last = page.getByRole('link', { name: files.at(-1)!.name, exact: true });
   const loadingMore = page.getByText('Loading more documents');
-  const scrollToLast = () => expect(async () => {
-    await tiles.last().scrollIntoViewIfNeeded();
-    await expect(last).toBeInViewport({ timeout: 500 });
-  }).toPass({ timeout: 20_000 });
-
   // A fresh library shows its first page while the next one is held back.
   let release = () => {};
   const nextPages = /\/api\/v1\/documents\?.*cursor=/;
@@ -76,20 +71,40 @@ test('scrolling loads the rest of the library in every view, and search reaches 
   await search.clear();
   await expect(list).toHaveCount(LIBRARY_PAGE_SIZE);
   release();
-  await scrollToLast();
+  await tiles.nth(LIBRARY_PAGE_SIZE - 1).scrollIntoViewIfNeeded();
+  await expect.poll(() => tiles.count()).toBeGreaterThan(LIBRARY_PAGE_SIZE);
+  await tiles.nth(LIBRARY_PAGE_SIZE * 2 - 1).scrollIntoViewIfNeeded();
   await expect(list).toHaveText(files.map(file => file.name));
   await expect(loadingMore).toHaveCount(0);
   await page.unroute(nextPages);
 
   // A failed page says so and waits for Retry.
   await page.route(nextPages, (route) => route.abort());
+  // A view chosen while the saved one is still loading is not undone by it.
+  let sendPreferences = () => {};
+  const preferencesHeld = new Promise<void>((done) => { sendPreferences = done; });
+  const preferences = '**/api/user/state/preferences';
+  await page.route(preferences, async (route) => {
+    if (route.request().method() === 'GET') await preferencesHeld;
+    await route.continue();
+  });
   await page.reload();
-  await page.getByRole('button', { name: 'List view', exact: true }).click();
+  const listView = page.getByRole('button', { name: 'List view', exact: true });
+  await expect(async () => {
+    await listView.click();
+    await expect(listView).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
+  }).toPass();
+  sendPreferences();
+  await expect(tiles).toHaveCount(LIBRARY_PAGE_SIZE);
+  await expect(listView).toHaveAttribute('aria-pressed', 'true');
+  await page.unroute(preferences);
   await expect(page.getByText('Couldn’t load more documents.')).toBeAttached();
   await expect(list).toHaveCount(LIBRARY_PAGE_SIZE);
   await page.unroute(nextPages);
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await scrollToLast();
+  await tiles.nth(LIBRARY_PAGE_SIZE - 1).scrollIntoViewIfNeeded();
+  await expect.poll(() => tiles.count()).toBeGreaterThan(LIBRARY_PAGE_SIZE);
+  await tiles.nth(LIBRARY_PAGE_SIZE * 2 - 1).scrollIntoViewIfNeeded();
   await expect(list).toHaveText(files.map(file => file.name));
 
   // The gallery's row keeps its place as it grows, and follows the arrow keys.
@@ -98,21 +113,21 @@ test('scrolling loads the rest of the library in every view, and search reaches 
   const heading = (name: string) => page.getByRole('heading', { name, exact: true });
   await expect(heading(files[0].name)).toBeVisible();
   const row = tiles.first().locator('..');
-  const end = await row.evaluate((element) => {
-    element.scrollLeft = element.scrollWidth;
-    return element.scrollLeft;
-  });
-  expect(end).toBeGreaterThan(0);
+  await row.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+  const endOfFirstPage = tiles.nth(LIBRARY_PAGE_SIZE - 1);
+  await expect(endOfFirstPage).toBeInViewport();
   release();
-  await expect.poll(() => tiles.count()).toBeGreaterThan(LIBRARY_PAGE_SIZE);
-  expect(await row.evaluate((element) => element.scrollLeft)).toBeGreaterThanOrEqual(end - 1);
+  await expect(tiles).toHaveCount(LIBRARY_PAGE_SIZE * 2);
+  await expect(endOfFirstPage).toBeInViewport();
   // The arrow keys are the view's only while no button has the focus.
   await heading(files[0].name).click();
-  await expect(async () => {
+  for (const file of files.slice(1, LIBRARY_PAGE_SIZE * 2)) {
     await page.keyboard.press('ArrowRight');
-    await expect(heading(files.at(-1)!.name)).toBeVisible({ timeout: 50 });
-  }).toPass({ timeout: 30_000, intervals: [10] });
+    await expect(heading(file.name)).toBeVisible();
+  }
   await expect(tiles).toHaveCount(total);
+  await page.keyboard.press('ArrowRight');
+  await expect(heading(files.at(-1)!.name)).toBeVisible();
   await expect(tiles.last()).toBeInViewport();
 });
 
