@@ -10,6 +10,8 @@ import { fetchExternal } from '@openreader/runtime-config/external-fetch';
  */
 
 const SEARCH_CHARS = 32 * 1024;
+/** Room past the opening for the description or tag of an image that starts at its very end. */
+const IMAGE_START_CHARS = 8 * 1024;
 const MAX_CANDIDATES = 6;
 const FETCH_TIMEOUT_MS = 8_000;
 /** Shared by every image tried, so a slow host cannot hold the job. */
@@ -29,7 +31,7 @@ const SMALL_SQUARE = 512;
 type ImageFormat = 'jpeg' | 'png' | 'gif' | 'webp';
 export type MarkdownImage = { src: string; alt: string };
 
-// Each pattern takes what else may end an address: in the opening, `OR_CUT`
+// Each pattern takes what else may end an address: in the searched text, `OR_CUT`
 // lets one that runs past the end still be found, to be read whole afterwards.
 const OR_CUT = '|$';
 // A destination may hold one level of parentheses, as Wikipedia's often do.
@@ -71,11 +73,12 @@ function referenceDefinitions(text: string): Map<string, string> {
  * address is read whole from the full text, as an embedded image runs long.
  */
 export function markdownImages(text: string): MarkdownImage[] {
-  const opening = text.slice(0, SEARCH_CHARS);
+  const opening = text.slice(0, SEARCH_CHARS + IMAGE_START_CHARS);
   const found: Array<MarkdownImage & { index: number }> = [];
   const collect = (pattern: (orCut: string) => string, flags: string, read: (match: RegExpExecArray) => MarkdownImage | null) => {
     const whole = new RegExp(pattern(''), `${flags}y`);
     for (const { index } of opening.matchAll(new RegExp(pattern(OR_CUT), `${flags}g`))) {
+      if (index >= SEARCH_CHARS) break;
       whole.lastIndex = index;
       const match = whole.exec(text);
       const image = match && read(match);

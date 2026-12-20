@@ -37,6 +37,18 @@ describe('Markdown cover image', () => {
     expect(sources('![Art][My  Label]\n\n[my label]: <https://a.test/first.png>\n[MY LABEL]: https://a.test/second.png')).toEqual(['https://a.test/first.png']);
   });
 
+  test('finds an image that starts anywhere in the opening, and none that starts after it', () => {
+    const src = 'https://a.test/edge.png';
+    const alt = 'a'.repeat(900);
+    for (const image of [`![${alt}](<${src}>)`, `![${alt}](${src})`, `<img alt="${alt}" src="${src}">`, `![${alt}][edge]\n\n[edge]: ${src}`]) {
+      for (const inside of [1, 2, 905, 912, 925]) {
+        expect(sources(`${'x'.repeat(32 * 1024 - inside)}${image}`)).toEqual([src]);
+      }
+      expect(sources(`${'x'.repeat(32 * 1024)}${image}`)).toEqual([]);
+    }
+    expect(sources(`${'x'.repeat(32 * 1024 - '![cover](<'.length)}![cover](<${src}>)`)).toEqual([src]);
+  });
+
   test('reads an embedded image whole, however long its address', () => {
     const data = `data:image/png;base64,${'A'.repeat(200_000)}`;
     for (const image of [`![cover](${data})`, `![cover](<${data}>)`, `<img alt="cover" src="${data}">`]) {
