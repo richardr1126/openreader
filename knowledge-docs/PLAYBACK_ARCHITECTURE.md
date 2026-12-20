@@ -381,6 +381,11 @@ right behavior for "where playback probably is now".
 
 Client playback state is split across three owners.
 
+Playback EQ is an account preference, not part of the audio cache. A rollback
+to a server version that predates EQ can drop the EQ preference when that
+version normalizes or saves preferences. It does not change stored narration,
+documents, or audiobook exports; users can set the EQ again after upgrading.
+
 `TTSContext` is the app-level coordinator. It exposes playback state/actions and
 owns document/config inputs that are outside the media controller:
 
