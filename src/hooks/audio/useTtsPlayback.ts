@@ -638,7 +638,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     pumpNative,
     publishPlaybackTimeSec,
     renewPlaybackAudio,
-    refreshPlaybackOverview,
+    refreshPlaybackOverview, readPlaybackStartIntent,
     resetPlaybackSession,
     seedPlaybackTimeline,
     setIsPlaying,
