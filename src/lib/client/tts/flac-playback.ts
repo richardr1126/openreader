@@ -1,11 +1,11 @@
 import type { TtsPlaybackGrid, TtsPlaybackGridSegment } from './playback-grid';
 import { withPlaybackFragmentDeadline } from './playback-fragment-deadline';
 
-const MIME = 'audio/mp4; codecs="fLaC"';
+export const FLAC_FRAGMENT_MIME = 'audio/mp4; codecs="fLaC"';
 function flacMediaSource() {
   const managed = (globalThis as typeof globalThis & { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource;
   const standard = typeof MediaSource !== 'undefined' ? MediaSource : undefined;
-  return { Media: [standard, managed].find(candidate => candidate?.isTypeSupported(MIME)), managed };
+  return { Media: [standard, managed].find(candidate => candidate?.isTypeSupported(FLAC_FRAGMENT_MIME)), managed };
 }
 
 export function supportsFlacPlayback(): boolean {
@@ -70,6 +70,15 @@ async function waitForFlacReference(
   }
 }
 
+/** A failed slot is silence encoded like a nearby ready slot in this plan. */
+export async function requireFlacSilenceAnchor(
+  readGrid: () => TtsPlaybackGrid | null, target: number, signal: AbortSignal,
+): Promise<number> {
+  const reference = await waitForFlacReference(readGrid, target, signal);
+  if (!reference) throw new Error('No ready FLAC segment is available to fill the failed playback segment.');
+  return reference.ordinal;
+}
+
 /**
  * Bounded FLAC playback transport. The server repackages the existing audio
  * packets; neither this controller nor the worker writes a second rendition.
@@ -129,17 +138,14 @@ export async function openFlacPlayback(input: {
     }
 
     const silencingReference = failedSlot
-      ? required ? await waitForFlacReference(readGrid, row.ordinal, operationSignal) : nearestReadyFlac(grid, row.ordinal)
+      ? required ? await requireFlacSilenceAnchor(readGrid, row.ordinal, operationSignal) : nearestReadyFlac(grid, row.ordinal)?.ordinal
       : undefined;
-    if (failedSlot && !silencingReference) {
-      if (required) throw new Error('No ready FLAC segment is available to fill the failed playback segment.');
-      return;
-    }
+    if (failedSlot && silencingReference === undefined) return;
     const endpoint = new URL(await (input.getAudioUrl?.() ?? audioUrl), window.location.href);
     operationSignal.throwIfAborted();
     endpoint.searchParams.delete('fromOrdinal');
     endpoint.searchParams.set('fragmentOrdinal', String(row.ordinal));
-    if (silencingReference && silencingReference.ordinal !== row.ordinal) endpoint.searchParams.set('flacAnchorOrdinal', String(silencingReference.ordinal));
+    if (silencingReference !== undefined) endpoint.searchParams.set('flacAnchorOrdinal', String(silencingReference));
     const response = await fetch(endpoint, { cache: 'no-store', credentials: 'omit', signal: operationSignal });
     if (!response.ok) throw new Error(`Could not load FLAC playback fragment (${response.status})`);
     const bytes = await response.arrayBuffer();
@@ -170,7 +176,7 @@ export async function openFlacPlayback(input: {
     if (Media === managed) audio.disableRemotePlayback = true;
     await withPlaybackFragmentDeadline(signalForOpen, async deadlineSignal => {
       await awaitMediaEvent(source, 'sourceopen', deadlineSignal, () => { audio.src = url; });
-      buffer = source.addSourceBuffer(MIME);
+      buffer = source.addSourceBuffer(FLAC_FRAGMENT_MIME);
       await appendNext(deadlineSignal, true);
     });
     audio.addEventListener('timeupdate', pump);

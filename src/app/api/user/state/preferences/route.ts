@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@openreader/database';
 import { userPreferences } from '@openreader/database/schema';
 import { type SyncedPreferencesPatch } from '@/types/user-state';
@@ -73,22 +73,30 @@ function normalizeClientUpdatedAtMs(value: unknown): number {
   return normalized;
 }
 
+function preferenceRow(userId: string) {
+  return db.select({
+    dataJson: userPreferences.dataJson,
+    clientUpdatedAtMs: userPreferences.clientUpdatedAtMs,
+  }).from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1);
+}
+
+function unchangedPreferenceRow(userId: string, row: { dataJson: unknown; clientUpdatedAtMs: number }) {
+  // The client timestamp orders requests but isn't a unique revision. Two
+  // tabs can send the same millisecond, so match the data snapshot too.
+  return and(
+    eq(userPreferences.userId, userId),
+    eq(userPreferences.clientUpdatedAtMs, row.clientUpdatedAtMs),
+    eq(userPreferences.dataJson, row.dataJson),
+  );
+}
+
 export async function GET(req: NextRequest) {
   try {
     const normalizationContext = await loadPreferenceNormalizationContext();
     const scope = await resolveUserStateScope(req);
     if (scope instanceof Response) return scope;
 
-    const rows = await db
-      .select({
-        dataJson: userPreferences.dataJson,
-        clientUpdatedAtMs: userPreferences.clientUpdatedAtMs,
-      })
-      .from(userPreferences)
-      .where(eq(userPreferences.userId, scope.ownerUserId))
-      .limit(1);
-
-    const row = rows[0];
+    const [row] = await preferenceRow(scope.ownerUserId);
     const stored = parseStoredPreferences(row?.dataJson, normalizationContext);
     const storedPatch = stored.patch;
     const clientUpdatedAtMs = Number(row?.clientUpdatedAtMs ?? 0);
@@ -96,20 +104,12 @@ export async function GET(req: NextRequest) {
     if (row && stored.migrated) {
       const updatedAt = nowTimestampMs();
       await db
-        .insert(userPreferences)
-        .values({
-          userId: scope.ownerUserId,
+        .update(userPreferences)
+        .set({
           dataJson: serializePreferencesForDb(storedPatch),
-          clientUpdatedAtMs: clientUpdatedAtMs > 0 ? clientUpdatedAtMs : updatedAt,
           updatedAt,
         })
-        .onConflictDoUpdate({
-          target: [userPreferences.userId],
-          set: {
-            dataJson: serializePreferencesForDb(storedPatch),
-            updatedAt,
-          },
-        });
+        .where(unchangedPreferenceRow(scope.ownerUserId, row));
     }
 
     return NextResponse.json({
@@ -131,13 +131,18 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const normalizationContext = await loadPreferenceNormalizationContext();
     const scope = await resolveUserStateScope(req);
     if (scope instanceof Response) return scope;
 
     const body = (await req.json().catch(() => null)) as
-      | { patch?: unknown; clientUpdatedAtMs?: unknown }
+      | { patch?: unknown; clientUpdatedAtMs?: unknown; expectedAccountId?: unknown }
       | null;
+    // A delayed preference write must not follow a newer login cookie into a
+    // different account. This value can only reject, never select the owner.
+    if (body?.expectedAccountId !== undefined && body.expectedAccountId !== scope.ownerUserId) {
+      return NextResponse.json({ error: 'The signed-in account changed. Try again.' }, { status: 409 });
+    }
+    const normalizationContext = await loadPreferenceNormalizationContext();
     const patch = sanitizePreferencesPatch(
       body?.patch,
       normalizationContext,
@@ -149,47 +154,41 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'No valid preferences provided' }, { status: 400 });
     }
 
-    const existingRows = await db
-      .select({
-        dataJson: userPreferences.dataJson,
-        clientUpdatedAtMs: userPreferences.clientUpdatedAtMs,
-      })
-      .from(userPreferences)
-      .where(eq(userPreferences.userId, scope.ownerUserId))
-      .limit(1);
-    const existing = existingRows[0];
-    const existingUpdated = Number(existing?.clientUpdatedAtMs ?? 0);
-    const existingStored = parseStoredPreferences(existing?.dataJson, normalizationContext);
-    const existingPatch = existingStored.patch;
+    let mergedPatch: SyncedPreferencesPatch | undefined;
+    for (let attempt = 0; attempt < 5; ++attempt) {
+      const [existing] = await preferenceRow(scope.ownerUserId);
+      const existingUpdated = Number(existing?.clientUpdatedAtMs ?? 0);
+      const existingPatch = parseStoredPreferences(existing?.dataJson, normalizationContext).patch;
 
-    if (existing && clientUpdatedAtMs < existingUpdated) {
-      return NextResponse.json({
-        preferences: existingPatch,
-        clientUpdatedAtMs: existingUpdated,
-        applied: false,
-      });
-    }
+      if (existing && clientUpdatedAtMs < existingUpdated) {
+        return NextResponse.json({
+          preferences: existingPatch,
+          clientUpdatedAtMs: existingUpdated,
+          applied: false,
+        });
+      }
 
-    const mergedPatch = { ...existingPatch, ...patch };
-    const dataJson = serializePreferencesForDb(mergedPatch);
-    const updatedAt = nowTimestampMs();
-
-    await db
-      .insert(userPreferences)
-      .values({
-        userId: scope.ownerUserId,
-        dataJson,
+      const candidate = { ...existingPatch, ...patch };
+      const values = {
+        dataJson: serializePreferencesForDb(candidate),
         clientUpdatedAtMs,
-        updatedAt,
-      })
-      .onConflictDoUpdate({
-        target: [userPreferences.userId],
-        set: {
-          dataJson,
-          clientUpdatedAtMs,
-          updatedAt,
-        },
-      });
+        updatedAt: nowTimestampMs(),
+      };
+      // Preserve whole-key normalization and replacement, but never write a
+      // merge based on a superseded snapshot or a just-created row.
+      const updated = existing
+        ? await db.update(userPreferences).set(values).where(unchangedPreferenceRow(scope.ownerUserId, existing))
+          .returning({ userId: userPreferences.userId })
+        : await db.insert(userPreferences).values({ userId: scope.ownerUserId, ...values })
+          .onConflictDoNothing({ target: [userPreferences.userId] }).returning({ userId: userPreferences.userId });
+      if (updated.length) {
+        mergedPatch = candidate;
+        break;
+      }
+    }
+    if (!mergedPatch) {
+      return NextResponse.json({ error: 'Preferences changed while saving. Try again.' }, { status: 409 });
+    }
 
     // Choosing a sharing default answers any app waiting on it, and closes the question on every page.
     if (patch.readerSharing && patch.readerSharing !== 'ask' && isComputeWorkerAvailable()) {

@@ -8,6 +8,7 @@ import { normalizeVoiceCustomization } from '@openreader/tts/voice-customization
 import { normalizeSkipKinds } from '@/lib/shared/document-settings';
 import { isReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
+import { normalizePlaybackEq } from '@/lib/shared/playback-eq-settings';
 import { isTtsStandaloneAudioFormat } from '@openreader/tts/types';
 
 // Dropped on write. `iosBetaBannerDismissed` belonged to the first iOS banner;
@@ -154,6 +155,9 @@ export function sanitizePreferencesPatch(
       case 'htmlHighlightEnabled':
       case 'htmlWordHighlightEnabled':
         if (typeof value === 'boolean') out[key] = value;
+        break;
+      case 'playbackEq':
+        if (isRecord(value)) out[key] = normalizePlaybackEq(value);
         break;
       case 'audioStorageFormat':
         if (value === 'mp3' || isTtsStandaloneAudioFormat(value)) out[key] = value;

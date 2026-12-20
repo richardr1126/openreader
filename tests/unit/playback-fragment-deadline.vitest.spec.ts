@@ -14,6 +14,7 @@ class FakeAudio extends EventTarget {
   onLoad?: () => void;
   load() { if (this.src) this.onLoad?.(); }
   pause() {}
+  async play() {}
   removeAttribute() { this.src = ''; }
   asElement() { return this as unknown as HTMLAudioElement; }
 }
@@ -33,6 +34,46 @@ function native(format: 'wav' | 'opus' = 'wav') {
 function installLocation() {
   vi.stubGlobal('window', { location: { href: 'https://example.test/read' } });
 }
+
+test('FLAC hands off through signed plan-scoped silence to the next real clip', async () => {
+  installLocation();
+  const clips = [
+    { ...clip, ordinal: 0, audioState: 'ready', audioFormat: 'flac' },
+    { ...clip, ordinal: 1, startMs: 1000, audioState: 'error' },
+    { ...clip, ordinal: 2, startMs: 2000, audioState: 'ready', audioFormat: 'flac' },
+  ];
+  const fetch = vi.fn(async (_url: URL) => new Response('fragment', { headers: { 'Content-Type': 'audio/mp4' } }));
+  vi.stubGlobal('fetch', fetch);
+  const makeAudio = () => {
+    const audio = new FakeAudio();
+    audio.onLoad = () => { audio.readyState = 2; };
+    return audio.asElement();
+  };
+  const a = makeAudio();
+  const b = makeAudio();
+  const swap = vi.fn();
+  const queue = createNativeNarrationQueue({
+    format: 'flac', audioUrl: 'https://audio.example.test/play?token=fixture&fromOrdinal=9',
+    readGrid: () => ({ segments: clips } as TtsPlaybackGrid),
+    elements: [a, b], onActive: swap, isPlaying: () => true,
+  });
+  try {
+    expect(await queue.position(a, clips[0]!, 0.25, new AbortController().signal)).toBe(true);
+    expect(a.currentTime).toBe(0.25);
+    queue.preload(clips[1]!);
+    expect(await queue.advance(clips[1]!)).toBe(true);
+    expect(swap).toHaveBeenNthCalledWith(1, b, clips[1]);
+    expect(await queue.advance(clips[2]!)).toBe(true);
+    expect(swap).toHaveBeenNthCalledWith(2, a, clips[2]);
+    expect(fetch.mock.calls.map(([url]) => Object.fromEntries(url.searchParams))).toEqual([
+      { token: 'fixture', fragmentOrdinal: '0' },
+      { token: 'fixture', fragmentOrdinal: '1', flacAnchorOrdinal: '0' },
+      { token: 'fixture', fragmentOrdinal: '2' },
+    ]);
+  } finally {
+    queue.dispose();
+  }
+});
 
 test('a canceled native preparation releases its object URL and retries the same clip', async () => {
   installLocation();

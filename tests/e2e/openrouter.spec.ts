@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { signInAdmin } from './support/admin';
 import { enterAnonymousLibrary } from './support/onboarding';
 
-test('OpenRouter discovers models, gates instructions and layers user over provider model options', async ({ page, playwright }, testInfo) => {
+test('OpenRouter discovers models, gates instructions and layers user over provider model options', async ({ page, playwright, baseURL }, testInfo) => {
   await enterAnonymousLibrary(page);
-  const admin = await signInAdmin(playwright);
+  const admin = await signInAdmin(playwright, baseURL);
   const anonymousCookies = await page.context().cookies();
   await page.context().addCookies(admin.cookies);
   await page.goto('/app/settings?section=providers');
@@ -37,9 +37,12 @@ test('OpenRouter discovers models, gates instructions and layers user over provi
     const catalogResponse = await page.request.get('/api/tts/models');
     expect(catalogResponse.ok()).toBe(true);
     const { models } = await catalogResponse.json();
-    await page.getByRole('combobox', { name: 'Model', exact: true }).click();
-    await expect(page.getByRole('option')).toHaveCount(models.length + 1);
-    await page.getByRole('option', { name: /Fish Audio: S2.1 Pro Free/ }).click();
+    const modelPicker = page.getByRole('combobox', { name: 'Model', exact: true });
+    const modelOptions = page.getByRole('listbox').getByRole('option');
+    await modelPicker.click();
+    // The narration storage select also exposes native options on this page.
+    await expect(modelOptions).toHaveCount(models.length + 1);
+    await modelOptions.filter({ hasText: /Fish Audio: S2.1 Pro Free/ }).click();
     const instructions = page.getByRole('textbox', { name: 'Voice instructions', exact: true });
     await expect(instructions).toHaveValue('Calm librarian');
     await instructions.fill('Warm narration');
@@ -61,14 +64,14 @@ test('OpenRouter discovers models, gates instructions and layers user over provi
     await disclosure.click();
     await expect(options).toHaveValue(/"temperature": 0.7/);
     await expect(page.getByRole('button', { name: 'Sarah', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('combobox', { name: 'Model', exact: true }).click();
-    await page.getByRole('option', { name: 'Google: Gemini 3.8 Flash Lite TTS', exact: true }).click();
+    await modelPicker.click();
+    await modelOptions.filter({ has: page.getByText('Google: Gemini 3.8 Flash Lite TTS', { exact: true }) }).click();
     await expect(options).toHaveValue('');
     await expect(page.getByRole('textbox', { name: 'Voice instructions', exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Model speed', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Kore', exact: true })).toBeVisible();
-    await page.getByRole('combobox', { name: 'Model', exact: true }).click();
-    await page.getByRole('option', { name: 'hexgrad: Kokoro 82M', exact: true }).click();
+    await modelPicker.click();
+    await modelOptions.filter({ has: page.getByText('hexgrad: Kokoro 82M', { exact: true }) }).click();
     await expect(page.getByRole('textbox', { name: 'Voice instructions', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'af_heart', exact: true })).toBeVisible();
     await unsaved.getByRole('button', { name: 'Discard', exact: true }).click();

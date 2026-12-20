@@ -7,6 +7,7 @@ import { useAuthSession } from '@/hooks/useAuthSession';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { applyConfigPatch } from '@/lib/client/config/updates';
 import { useSharedProviders } from '@/hooks/useSharedProviders';
+import { usePlaybackEqPreferences } from '@/hooks/audio/usePlaybackEqPreferences';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
 import type { SyncedPreferencesPatch } from '@/types/user-state';
 
@@ -16,6 +17,9 @@ interface ConfigContextType {
   viewType: ViewType;
   voiceSpeed: number;
   audioPlayerSpeed: number;
+  playbackEq: AppConfigValues['playbackEq'];
+  updatePlaybackEq: (patch: Partial<AppConfigValues['playbackEq']>) => void;
+  playbackEqSaveFailed: boolean;
   voice: string;
   epubTheme: boolean;
   playbackShortcuts: boolean;
@@ -62,7 +66,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const sessionId = session?.user?.id ?? 'no-session';
   const { providers: sharedProviders, isLoading: sharedProvidersLoading } = useSharedProviders();
   const adminDefaultProviderRef = useRuntimeConfig().defaultTtsProvider;
-  const { query, mutation } = useUserPreferences(sessionId, !isSessionPending);
+  const { query, save } = useUserPreferences(sessionId, !isSessionPending);
 
   const config = useMemo<AppConfigValues>(() => ({
     ...APP_CONFIG_DEFAULTS,
@@ -87,13 +91,14 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       ttsModel: effectiveTtsModel,
       savedVoices: config.savedVoices,
     }, patch);
-    await mutation.mutateAsync(syncPatch as SyncedPreferencesPatch);
+    await save(syncPatch as SyncedPreferencesPatch);
   };
 
   const updateConfigKey = <K extends keyof AppConfigValues>(key: K, value: AppConfigValues[K]) => (
     updateConfig({ [key]: value } as Partial<AppConfigValues>)
   );
 
+  const eqPreferences = usePlaybackEqPreferences(sessionId, config.playbackEq, value => updateConfigKey('playbackEq', value));
   const isLoading = isSessionPending || query.isPending || sharedProvidersLoading;
 
   return (
@@ -101,6 +106,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       viewType: config.viewType,
       voiceSpeed: config.voiceSpeed,
       audioPlayerSpeed: config.audioPlayerSpeed,
+      ...eqPreferences,
       voice: config.voice,
       epubTheme: config.epubTheme,
       playbackShortcuts: config.playbackShortcuts,

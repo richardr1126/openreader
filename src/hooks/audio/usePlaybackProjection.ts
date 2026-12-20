@@ -17,7 +17,7 @@ import { createPlaybackTimelineLoader } from '@/lib/client/tts/playback-refresh'
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
 import { positionPlaybackMedia } from '@/lib/client/tts/playback-control';
 import { openFlacPlayback } from '@/lib/client/tts/flac-playback';
-import { createNativeNarrationQueue, type NativeNarrationFormat } from '@/lib/client/tts/standalone-playback';
+import { createNativeNarrationQueue, supportsStandaloneFlac, type NativeNarrationFormat } from '@/lib/client/tts/standalone-playback';
 import { createPlaybackAudioUrl } from '@/lib/client/tts/playback-audio-url';
 import { measurePlaybackBuffer } from '@openreader/tts/playback-buffer';
 
@@ -78,6 +78,11 @@ type UsePlaybackProjectionInput = {
   ensureReserve: () => HTMLAudioElement;
   onNativeSwap: (audio: HTMLAudioElement) => void;
   onNativeFailure: (error: unknown) => void;
+  prepareFragmentEffects?: (native: HTMLAudioElement, needsReserve: boolean) => HTMLAudioElement;
+  discardFragmentEffects: () => HTMLAudioElement;
+  hasRoutedEffects: () => boolean;
+  readPlaybackStartIntent: () => number;
+  prepareProgressiveEffects?: (native: HTMLAudioElement, url: string, seconds: number, signal: AbortSignal) => Promise<boolean>;
 };
 
 export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
@@ -93,6 +98,8 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     ensureReserve,
     onNativeSwap,
     onNativeFailure,
+    prepareProgressiveEffects,
+    prepareFragmentEffects, discardFragmentEffects, hasRoutedEffects, readPlaybackStartIntent,
   } = input;
   const playbackProjectionRafRef = useRef<number | null>(null);
   const mediaPositionAbortRef = useRef<AbortController | null>(null);
@@ -119,23 +126,26 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     const index = rows?.findIndex(row => row.ordinal === playbackStreamStartOrdinalRef.current) ?? -1;
     return index >= 0 ? rows?.[index + 1] : undefined;
   }, []);
-  const pumpNative = useCallback(() => {
+  const pumpNative = useCallback(function pumpNativeWhenReady() {
     const queue = nativeQueue.current;
     const next = nextNative();
     if (!queue || !next || (next.audioState !== 'ready' && next.audioState !== 'error')) return;
     queue.preload(next);
     if (!nativeEnded.current || nativePending.current || shouldProject?.() === false) return;
+    const intent = readPlaybackStartIntent();
     const move = queue.advance(next);
     nativePending.current = move;
     void move.catch(error => { if (nativePending.current === move) onNativeFailure(error); }).finally(() => {
       if (nativePending.current !== move) return;
       nativePending.current = null;
-      if (!nativeEnded.current) {
+      if (nativeEnded.current && readPlaybackStartIntent() !== intent) {
+        pumpNativeWhenReady();
+      } else if (!nativeEnded.current) {
         const following = nextNative();
         if (following?.audioState === 'ready' || following?.audioState === 'error') queue.preload(following);
       }
     });
-  }, [nextNative, onNativeFailure, shouldProject]);
+  }, [nextNative, onNativeFailure, readPlaybackStartIntent, shouldProject]);
   const advanceNativeAtEnd = useCallback(() => {
     if (!nativeQueue.current || !nextNative()) return false;
     nativeEnded.current = true;
@@ -202,7 +212,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     documentTimeSec: number,
     targetOrdinal: number,
     targetStartSec: number,
-    options?: { reopenStream?: boolean },
+    options?: { reopenStream?: boolean; tryEffects?: boolean },
   ) => {
     const startedAt = performance.now();
     cancelMediaPosition();
@@ -225,15 +235,21 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     try {
       const session = playbackSessionRef.current;
       const format = session?.fragmentAudioFormat;
-      const deadline = format ? AbortSignal.timeout(30_000) : undefined;
-      const signal = deadline ? AbortSignal.any([controller.signal, deadline]) : controller.signal;
-      if (session && format && format !== 'flac') {
+      // WebKit advances the MSE FLAC playhead but provides silence to Web Audio.
+      // Use the same signed fragments as standalone blobs only for the EQ path.
+      let media = options?.tryEffects && format && (format !== 'flac' || supportsStandaloneFlac(audio))
+        ? prepareFragmentEffects?.(audio, true) ?? audio
+        : audio;
+      let deadline = format ? AbortSignal.timeout(30_000) : undefined;
+      let signal = deadline ? AbortSignal.any([controller.signal, deadline]) : controller.signal;
+      if (session && format && (format !== 'flac' || nativeQueue.current || hasRoutedEffects())) {
         if (!nativeQueue.current) nativeQueue.current = createNativeNarrationQueue({
-          format,
+          ...(format === 'flac' ? { format, readGrid: () => playbackTimelineRef.current } : { format }),
           audioUrl: session.audioUrl,
           getAudioUrl: session.getAudioUrl,
-          elements: [audio, ensureReserve()],
+          elements: [media, ensureReserve()],
           isPlaying: () => shouldProject?.() !== false,
+          readPlaybackStartIntent,
           onActive: (activeAudio, clip) => {
             nativeEnded.current = false;
             playbackStreamBaseSecRef.current = clip.startMs / 1000;
@@ -247,12 +263,23 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
         nativeEnded.current = false;
         playbackStreamBaseSecRef.current = slot.startMs / 1000;
         playbackStreamStartOrdinalRef.current = slot.ordinal;
-        const positioned = await nativeQueue.current.position(audio, slot, target - slot.startMs / 1000, signal);
-        if (!controller.signal.aborted) deadline?.throwIfAborted();
-        if (positioned) pumpNative();
-        return positioned;
+        try {
+          const positioned = await nativeQueue.current.position(media, slot, target - slot.startMs / 1000, signal);
+          if (!controller.signal.aborted) deadline?.throwIfAborted();
+          if (positioned) pumpNative();
+          return positioned;
+        } catch (error) {
+          // A browser may advertise the codec but reject the fragment during
+          // startup. Recover on the untouched native element before it plays.
+          if (format !== 'flac' || !options?.tryEffects || controller.signal.aborted) throw error;
+          nativeQueue.current.dispose();
+          nativeQueue.current = null;
+          media = discardFragmentEffects();
+          deadline = AbortSignal.timeout(30_000);
+          signal = AbortSignal.any([controller.signal, deadline]);
+        }
       }
-      if (reopen) {
+      if (reopen || media !== audio) {
         if (session) {
           disposeFlacTransport();
           base = Math.max(0, targetStartSec);
@@ -263,7 +290,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
           }).durationMs / 1000;
           if (format === 'flac') {
             const transport = await openFlacPlayback({
-              audio, audioUrl: session.audioUrl, getAudioUrl: session.getAudioUrl, ordinal: targetOrdinal, signal,
+              audio: media, audioUrl: session.audioUrl, getAudioUrl: session.getAudioUrl, ordinal: targetOrdinal, signal,
               readGrid: () => playbackTimelineRef.current,
             });
             if (controller.signal.aborted) {
@@ -274,12 +301,16 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
           } else {
             const url = new URL(session.audioUrl, window.location.href);
             url.searchParams.set('fromOrdinal', String(Math.max(0, Math.floor(targetOrdinal))));
+            if (options?.tryEffects && prepareProgressiveEffects && await prepareProgressiveEffects(
+              audio, url.toString(), documentTimeToMediaTime(target, base), signal,
+            )) return true;
+            if (signal.aborted) return false;
             audio.src = url.toString();
             audio.load();
           }
         }
       }
-      const positioned = await positionPlaybackMedia(audio, documentTimeToMediaTime(target, base), signal);
+      const positioned = await positionPlaybackMedia(media, documentTimeToMediaTime(target, base), signal);
       if (!controller.signal.aborted) deadline?.throwIfAborted();
       if (positioned) console.info('tts.playback.position', JSON.stringify({
         fromOrdinal: targetOrdinal, transport: reopen ? 'reopened' : 'reused',
@@ -289,7 +320,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     } finally {
       if (mediaPositionAbortRef.current === controller) mediaPositionAbortRef.current = null;
     }
-  }, [cancelMediaPosition, disposeFlacTransport, ensureReserve, onNativeSwap, playbackSessionRef, pumpNative, shouldProject]);
+  }, [cancelMediaPosition, discardFragmentEffects, disposeFlacTransport, ensureReserve, hasRoutedEffects, onNativeSwap, playbackSessionRef, readPlaybackStartIntent, prepareFragmentEffects, prepareProgressiveEffects, pumpNative, shouldProject]);
 
   const refreshPlaybackTimeline = useCallback(async (
     timelineUrl: string, signal?: AbortSignal,

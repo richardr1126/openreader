@@ -197,7 +197,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
   const {
     isLoading: configIsLoading,
     voiceSpeed,
-    audioPlayerSpeed,
+    audioPlayerSpeed, playbackEq,
     voice: configVoice,
     providerRef: configProviderRef,
     providerType: configProviderType,
@@ -402,6 +402,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
   } = useTtsPlayback({
     audioContext: audioContext ?? null,
     audioSpeed,
+    playbackEq,
     canStartPlayback: isPlaying && (Boolean(sentences[currentIndex]) || Boolean(playbackAnchor?.hasContent || playbackAnchor?.text.trim())),
     isPlaying,
     isPlayingRef,

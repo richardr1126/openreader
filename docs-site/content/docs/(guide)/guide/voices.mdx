@@ -7,7 +7,7 @@ The **Voice** button in the player opens the voice panel for the current documen
 
 Set the default provider, model and voice for every document in **Settings → Model & Voice**.
 
-Under **Advanced → Narration storage**, choose how OpenReader stores newly generated reader audio:
+Under **Audio → Narration storage**, choose how OpenReader stores newly generated reader audio:
 
 - **MP3** is the default and has the broadest playback support.
 - **FLAC** preserves the provider's audio quality with lossless compression.
@@ -15,6 +15,8 @@ Under **Advanced → Narration storage**, choose how OpenReader stores newly gen
 - **Opus (Ogg)** keeps speech files small and can store matching provider output without re-encoding.
 
 Choose a format supported by your browser and compute worker. Changing the setting does not convert or delete existing audio. Lossless storage cannot restore detail already lost at the provider. Audiobook download formats are separate.
+
+Under **Audio → Playback EQ**, adjust lows, mids and highs for playback. **Reduce harsh S sounds** softens sharp high-frequency consonants without turning down all treble. EQ is off by default. You can also open **Reader Settings → Audio** to adjust the bands or the harsh-S filter while listening. Turning EQ on or off switches the playback path on the next Play. These controls do not modify the voice provider, cached narration, or exports. If the effect cannot initialize, playback uses the original sound.
 
 ## Choose a voice
 

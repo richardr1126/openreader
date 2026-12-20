@@ -5,6 +5,7 @@ export const SYNCED_PREFERENCE_KEYS = [
   'viewType',
   'voiceSpeed',
   'audioPlayerSpeed',
+  'playbackEq',
   'voice',
   'epubTheme',
   'playbackShortcuts',

@@ -135,3 +135,19 @@ test('the reader sharing default keeps only its three states', () => {
     expect(sanitizePreferencesPatch({ readerSharing }, makeContext(), { fillMissingProvider: false }).patch).not.toHaveProperty('readerSharing');
   }
 });
+
+describe('Playback EQ preferences', () => {
+  test('keeps EQ separate from the stored narration format', () => {
+    const { patch } = sanitizePreferencesPatch({
+      audioStorageFormat: 'opus',
+      playbackEq: { enabled: true, deess: true, lowDb: -20, midDb: 3, highDb: '9', newCodec: 'flac' },
+    }, makeContext(), { fillMissingProvider: false });
+    expect(patch.audioStorageFormat).toBe('opus');
+    expect(patch.playbackEq).toEqual({ enabled: true, deess: true, lowDb: -9, midDb: 3, highDb: 0 });
+  });
+
+  test('does not manufacture an EQ preference when one is absent or invalid', () => {
+    expect(sanitizePreferencesPatch({}, makeContext(), { fillMissingProvider: false }).patch).not.toHaveProperty('playbackEq');
+    expect(sanitizePreferencesPatch({ playbackEq: [] }, makeContext(), { fillMissingProvider: false }).patch).not.toHaveProperty('playbackEq');
+  });
+});

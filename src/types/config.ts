@@ -9,6 +9,8 @@ import type { FavoriteVoice } from '@/lib/shared/voice-favorites';
 import type { ReaderSharingDefault } from '@/lib/shared/reader-sharing';
 import { DEFAULT_TYPOGRAPHY, DEFAULT_HIGHLIGHT_APPEARANCE, type ReaderTypography, type HighlightAppearance } from '@/lib/shared/reader-appearance';
 
+import { DEFAULT_PLAYBACK_EQ, type PlaybackEqSettings } from '@/lib/shared/playback-eq-settings';
+
 export type ViewType = 'single' | 'dual' | 'scroll';
 
 export type SavedVoices = Record<string, string>;
@@ -26,6 +28,7 @@ export interface AppConfigValues {
   viewType: ViewType;
   voiceSpeed: number;
   audioPlayerSpeed: number;
+  playbackEq: PlaybackEqSettings;
   voice: string;
   epubTheme: boolean;
   /** Space, arrow and speed keys control playback in readers. */
@@ -81,6 +84,7 @@ export function getAppConfigDefaults(): AppConfigValues {
     viewType: 'single',
     voiceSpeed: 1,
     audioPlayerSpeed: 1,
+    playbackEq: DEFAULT_PLAYBACK_EQ,
     voice: '',
     epubTheme: false,
     playbackShortcuts: true,

@@ -94,10 +94,15 @@ describe('embedded development worker', () => {
     } finally {
       await terminateChild(child, 'SIGTERM', 6000, true);
       await exited;
-      await rm(root, { recursive: true, force: true });
-    }
-    for (const { pid } of starts) {
-      expect(() => process.kill(pid, 0)).toThrow();
+      try {
+        for (const { pid } of starts) {
+          expect(() => process.kill(pid, 0)).toThrow();
+        }
+      } finally {
+        // Windows can briefly retain a handle after the processes have exited.
+        // The filesystem retry must not give a leaking process time to exit.
+        await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
     }
   }, 30_000);
 });

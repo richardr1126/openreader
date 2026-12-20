@@ -5,6 +5,7 @@ import { OpenRouterOptionsControls, readableOpenRouterOptions } from './OpenRout
 import { useOpenRouterModels } from '@/hooks/useOpenRouterModels';
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
 import { AdvancedSettings } from './AdvancedSettings';
+import { PlaybackEqControls } from './PlaybackEqControls';
 import { MaxSegmentLengthControl } from './MaxSegmentLengthControl';
 import { PdfBlockKindControls } from './PdfBlockKindControls';
 import { VOICE_CUSTOMIZATION_FIELDS } from '@openreader/tts/voice-customization';
@@ -524,7 +525,8 @@ export function ProviderSettingsPanel({
         <PdfBlockKindControls value={localPdfSkipKinds} onChange={setLocalPdfSkipKinds} />
       </Section>
 
-      <AdvancedSettings>
+      <Section title="Audio" variant="group">
+        <PlaybackEqControls />
         <SettingRow label="Narration storage" icon={<CubeIcon />}
           info="Choose one format for newly generated audio. Matching provider audio can be kept without re-encoding. Existing audio is not converted or deleted.">
           <select aria-label="Narration storage" className="rounded-md border border-line bg-base px-2 py-1 text-sm"
@@ -540,6 +542,9 @@ export function ProviderSettingsPanel({
           {availableFormats && draftAudioFormat !== 'mp3' && !availableFormats[draftAudioFormat]
             && <p className="mt-1 text-xs text-soft">This format is unavailable on this setup. This reader uses MP3.</p>}
         </SettingRow>
+      </Section>
+
+      <AdvancedSettings>
         <VoiceCustomizationControls value={localCustomization} local={effectiveProviderType === 'kokoro-local'}
           onChange={change => setLocalCustomization({ ...localCustomization, ...change })} />
         <MaxSegmentLengthControl value={localMaxSegmentLength} onChange={setLocalMaxSegmentLength} />
