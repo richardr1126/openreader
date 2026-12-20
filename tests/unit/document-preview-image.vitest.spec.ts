@@ -33,6 +33,10 @@ describe('Markdown cover image', () => {
     expect(sources('![map](https://cdn.test/Map_(2020).jpg)')).toEqual(['https://cdn.test/Map_(2020).jpg']);
   });
 
+  test('finds a reference by its label, whatever its case or spacing, taking the first definition', () => {
+    expect(sources('![Art][My  Label]\n\n[my label]: <https://a.test/first.png>\n[MY LABEL]: https://a.test/second.png')).toEqual(['https://a.test/first.png']);
+  });
+
   test('reads an embedded image whole, however long its address', () => {
     const data = `data:image/png;base64,${'A'.repeat(200_000)}`;
     expect(sources(`# Title\n\n![cover](${data})\n`)).toEqual([data]);
@@ -116,9 +120,17 @@ describe('Markdown cover image', () => {
       await expect(renderMarkdownImageCover('![](https://a.test/logo.png)', size)).resolves.toMatchObject({ cover: '400x200' });
     });
 
+    test('falls back to a later logo when the first cannot be decoded', async () => {
+      serve({ 'https://a.test/logo-a.png': picture(400, 200, 'image/png'), 'https://a.test/logo-b.png': picture(500, 250, 'image/png') });
+      await expect(renderMarkdownImageCover('![](https://a.test/logo-a.png)\n![](https://a.test/logo-b.png)', async (bytes) => {
+        if (imageHeader(bytes)!.width === 400) throw new Error('decode');
+        return size(bytes);
+      })).resolves.toMatchObject({ cover: '500x250' });
+    });
+
     test('tries the next image when one cannot be fetched or decoded, and says why without its address', async () => {
       serve({
-        'https://a.test/gone.jpg': new Error('Cover image request failed (403)'),
+        'https://a.test/gone.jpg': new Error('Cover image request failed (404)'),
         'https://a.test/dns.jpg': Object.assign(new Error('getaddrinfo ENOTFOUND a.test'), { code: 'ENOTFOUND' }),
         'https://a.test/broken.jpg': picture(900, 500, 'image/jpeg'),
         'https://a.test/fine.jpg': picture(800, 500, 'image/jpeg'),
@@ -128,7 +140,7 @@ describe('Markdown cover image', () => {
         if (imageHeader(bytes)!.width === 900) throw new Error('decode');
         return size(bytes);
       });
-      expect(result).toEqual({ cover: '800x500', skipped: ['Cover image request failed (403)', 'ENOTFOUND', 'could not be decoded'] });
+      expect(result).toEqual({ cover: '800x500', skipped: ['Cover image request failed (404)', 'ENOTFOUND', 'could not be decoded'] });
       expect(result.skipped.join()).not.toContain('a.test');
     });
 
@@ -138,6 +150,31 @@ describe('Markdown cover image', () => {
         { body: options.accept.includes('image/avif') ? avif : picture(800, 500, 'image/webp') }
       ));
       await expect(renderMarkdownImageCover('![](https://cdn.test/f_auto/photo)', size)).resolves.toMatchObject({ cover: '800x500' });
+    });
+
+    test('asks once more for an image its host refuses at first, but not for a missing one', async () => {
+      vi.useFakeTimers();
+      try {
+        const answers = (first: number) => {
+          state.fetchExternal.mockReset();
+          state.fetchExternal.mockRejectedValueOnce(new Error(`Cover image request failed (${first})`)).mockResolvedValue({ body: picture(1200, 700, 'image/jpeg') });
+        };
+        const cover = async () => {
+          const result = renderMarkdownImageCover('![](https://a.test/hero.jpg)', size);
+          await vi.runAllTimersAsync();
+          return result;
+        };
+        answers(403);
+        await expect(cover()).resolves.toEqual({ cover: '1200x700', skipped: [] });
+        answers(404);
+        await expect(cover()).resolves.toEqual({ cover: null, skipped: ['Cover image request failed (404)'] });
+        expect(state.fetchExternal).toHaveBeenCalledOnce();
+        state.fetchExternal.mockReset().mockRejectedValue(new Error('Cover image request failed (403)'));
+        await expect(cover()).resolves.toMatchObject({ cover: null });
+        expect(state.fetchExternal).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     test('judges size and shape', () => {

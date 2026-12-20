@@ -14,6 +14,8 @@ const MAX_CANDIDATES = 6;
 const FETCH_TIMEOUT_MS = 8_000;
 /** Shared by every image tried, so a slow host cannot hold the job. */
 const TOTAL_TIMEOUT_MS = 15_000;
+/** Some image hosts refuse a first request and serve the same one a moment later. */
+const RETRY_DELAY_MS = 1_000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_SIDE = 16_384;
 /** A 400px cover needs far less; this keeps one decode near 64 MB of pixels. */
@@ -48,6 +50,18 @@ function unescapeMarkdown(value: string): string {
   return decodeEntities(value.replace(/\\([!-/:-@[-`{-~])/g, '$1'));
 }
 
+const referenceLabel = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Every reference definition's address by label, read in one pass; the first of a label wins. */
+function referenceDefinitions(text: string): Map<string, string> {
+  const definitions = new Map<string, string>();
+  for (const [, label, src] of text.matchAll(/^ {0,3}\[((?:\\.|[^\]\\\n]){1,1000})\]:[ \t]*<?(\S+?)>?(?=\s|$)/gm)) {
+    const key = referenceLabel(label);
+    if (!definitions.has(key)) definitions.set(key, src);
+  }
+  return definitions;
+}
+
 /**
  * The images in the document's opening, in order: Markdown images, reference
  * images and HTML `<img>`. An image must start within the opening, but its
@@ -70,10 +84,11 @@ export function markdownImages(text: string): MarkdownImage[] {
     alt: decodeEntities(/\salt\s*=\s*["']([^"']*)["']/i.exec(match[0])?.[1] ?? ''),
     src: decodeEntities(match[1].trim()),
   }));
+  let definitions: Map<string, string> | undefined;
   collect(REFERENCE_IMAGE, '', (match) => {
-    const label = (match[2] || match[1]).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const definition = label && new RegExp(`^ {0,3}\\[${label}\\]:[ \t]*<?(\\S+?)>?(?:\\s|$)`, 'im').exec(text);
-    return definition ? { alt: unescapeMarkdown(match[1]), src: unescapeMarkdown(definition[1]) } : null;
+    definitions ??= referenceDefinitions(text);
+    const src = definitions.get(referenceLabel(match[2] || match[1]));
+    return src ? { alt: unescapeMarkdown(match[1]), src: unescapeMarkdown(src) } : null;
   });
   const seen = new Set<string>();
   return found.sort((a, b) => a.index - b.index)
@@ -188,15 +203,14 @@ export async function renderMarkdownImageCover<T>(
       return null;
     }
   };
-  let weak: Buffer | null = null;
+  let weak: T | null = null;
   for (const image of markdownImages(text).slice(0, MAX_CANDIDATES)) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
+    if (deadline - Date.now() <= 0) {
       skipped.push('out of time');
       break;
     }
     try {
-      const bytes = await loadMarkdownCoverImage(image.src, Math.min(FETCH_TIMEOUT_MS, remaining));
+      const bytes = await loadWithRetry(image.src, deadline);
       const header = bytes && imageHeader(bytes);
       if (!bytes || !header) {
         skipped.push('not a usable picture');
@@ -208,13 +222,32 @@ export async function renderMarkdownImageCover<T>(
         if (cover) return { cover, skipped };
         continue;
       }
-      if (fit === 'weak') weak ??= bytes;
+      if (fit === 'weak') weak ??= await attempt(bytes);
       skipped.push(`${fit} at ${header.width}x${header.height}`);
     } catch (error) {
       skipped.push(failureReason(error));
     }
   }
-  return { cover: weak && await attempt(weak), skipped };
+  return { cover: weak, skipped };
+}
+
+/** Loads an image, asking once more when the failure may pass and there is time left. */
+async function loadWithRetry(src: string, deadline: number): Promise<Buffer | null> {
+  const load = () => loadMarkdownCoverImage(src, Math.min(FETCH_TIMEOUT_MS, deadline - Date.now()));
+  try {
+    return await load();
+  } catch (error) {
+    if (!mayPass(error) || deadline - Date.now() <= RETRY_DELAY_MS) throw error;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    return load();
+  }
+}
+
+/** A refusal, a server error or a dropped connection; not a missing image, a blocked address or a timeout. */
+function mayPass(error: unknown): boolean {
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return code === 'ECONNRESET' || code === 'EAI_AGAIN'
+    || /^Cover image request failed \((?:403|429|5\d\d)\)$/.test(String(message));
 }
 
 /** A failure's own message, or its code for a network error, whose message can name the host. */
