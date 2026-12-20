@@ -47,7 +47,7 @@ services:
       - openreader-docstore:/app/docstore
 
   kokoro-tts:
-    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.2.4
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
     environment:
       ONNX_NUM_THREADS: 8
       ONNX_INTER_OP_THREADS: 4

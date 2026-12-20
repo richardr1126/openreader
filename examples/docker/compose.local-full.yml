@@ -59,7 +59,7 @@ services:
       - "8081:8081"
 
   kokoro-tts:
-    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.2.4
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
     environment:
       ONNX_NUM_THREADS: 8
       ONNX_INTER_OP_THREADS: 4
@@ -72,7 +72,7 @@ services:
       - "8880:8880"
 
   seaweedfs:
-    image: chrislusf/seaweedfs:4.48
+    image: chrislusf/seaweedfs:4.58
     command: ["mini", "-dir=/data"]
     environment:
       # Data created by SeaweedFS 4.18 (OpenReader 5.3.0 and earlier) needs its
@@ -91,7 +91,7 @@ services:
       - seaweedfs-data:/data
 
   nats:
-    image: nats:2.14-alpine
+    image: nats:2.15-alpine
     command: ["-js", "-sd", "/data"]
     volumes:
       - nats-data:/data

@@ -16,13 +16,13 @@
     "@openreader/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "turndown": "^7.2.4"
+    "turndown": "^7.2.5"
   },
   "devDependencies": {
-    "@napi-rs/canvas": "^1.0.13",
+    "@napi-rs/canvas": "^1.2.1",
     "@tailwindcss/postcss": "^4.3.5",
-    "linkedom": "^0.18.14",
+    "linkedom": "^0.18.15",
     "tailwindcss": "^4.3.5",
-    "vite": "8.3.5"
+    "vite": "8.4.4"
   }
 }

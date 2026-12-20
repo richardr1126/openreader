@@ -1,13 +1,13 @@
 # Stage 1: extract seaweedfs weed binary (for optional embedded weed mini)
 # Keep in step with desktop/runtime-binaries.json. Bootstrap keeps an upgraded data
 # directory on the encryption key it already had (see embedded-seaweedfs.mjs).
-FROM chrislusf/seaweedfs:4.48 AS seaweedfs-builder
+FROM chrislusf/seaweedfs:4.58 AS seaweedfs-builder
 RUN cp "$(command -v weed)" /tmp/weed && \
     (wget -qO /tmp/SeaweedFS-LICENSE.txt "https://raw.githubusercontent.com/seaweedfs/seaweedfs/master/LICENSE" || \
      wget -qO /tmp/SeaweedFS-LICENSE.txt "https://raw.githubusercontent.com/seaweedfs/seaweedfs/main/LICENSE")
 
 # Stage 1b: extract nats-server binary for embedded single-container worker mode.
-FROM nats:2.11-alpine AS nats-builder
+FROM nats:2.15-alpine AS nats-builder
 RUN cp "$(command -v nats-server)" /tmp/nats-server
 
 # Stage 1c: fetch the pinned LGPL ffmpeg, verify its SHA-256, and smoke-test it.
