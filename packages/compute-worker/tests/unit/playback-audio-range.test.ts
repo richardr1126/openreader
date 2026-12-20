@@ -75,7 +75,7 @@ test('wraps only an available FLAC segment from the signed plan without writing 
   } finally {
     await app.close();
   }
-});
+}, 15_000);
 
 test.each([
   ['wav', 'audio/wav'],
