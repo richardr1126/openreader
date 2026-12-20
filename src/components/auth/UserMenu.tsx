@@ -76,11 +76,11 @@ export function UserMenu({
 
   if (variant === 'sidebar') {
     return (
-      <div className={`flex min-w-0 overflow-hidden rounded-md glass-fill ${className}`}>
+      <div className={`relative ${className}`}>
         <SidebarNavLink
           href="/app/settings?section=account"
           compact
-          className="min-w-0 flex-1 rounded-none border-0"
+          className="pr-9"
           title="Account settings"
           aria-label="Open account settings"
           icon={<UserIcon className="h-3.5 w-3.5" />}
@@ -91,7 +91,7 @@ export function UserMenu({
             onClick={handleSignOut}
             aria-label="Sign out"
             size="xs"
-            className="h-auto w-8 self-stretch rounded-none border-l border-line-soft hover:bg-danger-wash hover:text-danger"
+            className="absolute right-1 top-1/2 -translate-y-1/2 hover:bg-danger-wash hover:text-danger"
           >
             <LogoutIcon className="h-3.5 w-3.5 shrink-0" aria-hidden />
           </IconButton>
