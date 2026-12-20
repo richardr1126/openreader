@@ -24,6 +24,8 @@ export type ReaderSelection = HighlightRange & {
   plan?: object;
   /** The selection's bounds in the top-level viewport. */
   rect: { left: number; top: number; right: number; bottom: number };
+  /** Re-resolve the selection in the same reader surface at activation. */
+  readLive: () => ReaderSelection | null;
   clear: () => void;
 };
 
@@ -115,6 +117,19 @@ export function ReaderHighlightsProvider({
     setSelection(null);
   }, [highlightRange, unhighlightRange, playbackSegments]);
 
+  const onSelectionAction = useCallback((preview: ReaderSelection, remove: boolean) => {
+    if (preview.plan !== playbackSegments || !sourcesRef.current.has(preview.readLive)) return;
+    // The debounced preview positions the button, but can lag behind a drag.
+    const live = preview.readLive();
+    if (!live) {
+      setSelection(null);
+      return;
+    }
+    const liveCoverage = coveringOf(live);
+    if (remove ? !liveCoverage.overlaps : liveCoverage.covered) return;
+    apply(live, remove);
+  }, [apply, coveringOf, playbackSegments]);
+
   const toggleCurrentSentence = useCallback(() => {
     if (currentSentenceOrdinal === null) return;
     if (coveringOf({ start: currentSentenceOrdinal, end: currentSentenceOrdinal }).covered) {
@@ -149,7 +164,7 @@ export function ReaderHighlightsProvider({
     <ReaderHighlightsContext.Provider value={value}>
       {children}
       {enabled && selection?.plan === playbackSegments ? (
-        <SelectionAction selection={selection} coverage={coverage} onActivate={(remove) => apply(selection, remove)} />
+        <SelectionAction selection={selection} coverage={coverage} onActivate={(remove) => onSelectionAction(selection, remove)} />
       ) : null}
     </ReaderHighlightsContext.Provider>
   );
@@ -218,6 +233,7 @@ export function bindSelectionReporting(
     return {
       ...ordinals,
       rect: { left: bounds.left + x, top: bounds.top + y, right: bounds.right + x, bottom: bounds.bottom + y },
+      readLive: read,
       clear: () => selection?.removeAllRanges(),
     };
   };
