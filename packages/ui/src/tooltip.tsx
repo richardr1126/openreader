@@ -27,7 +27,8 @@ const VIEWPORT_MARGIN_PX = 8;
 let lastClosedAt = 0;
 
 function anchorOf(wrapper: HTMLElement | null): HTMLElement | null {
-  const child = wrapper?.firstElementChild;
+  // An open Base UI popover puts focus guards beside its trigger.
+  const child = wrapper?.querySelector(':scope > :not([data-base-ui-focus-guard])');
   return child instanceof HTMLElement ? child : null;
 }
 
@@ -196,7 +197,14 @@ export function Tooltip({
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', hide);
+    // The control's own popup may open after its label did.
+    const anchor = anchorOf(wrapperRef.current);
+    const yieldToPopup = () => anchor && anchorIsExpanded(anchor) && hide();
+    const expansion = new MutationObserver(yieldToPopup);
+    if (anchor) expansion.observe(anchor, { attributeFilter: ['aria-expanded'] });
+    yieldToPopup();
     return () => {
+      expansion.disconnect();
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('scroll', onScroll, true);

@@ -113,6 +113,7 @@ export function FinderToolbar({
   leftSlot,
 }: FinderToolbarProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sizesOpen, setSizesOpen] = useState(false);
   const currentSort = SORT_OPTIONS.find((o) => o.value === sortBy) ?? SORT_OPTIONS[0];
   const currentStatus = STATUS_OPTIONS.find((o) => o.value === statusFilter) ?? STATUS_OPTIONS[0];
   const directionLabel = sortDirection === 'asc' ? currentSort.asc : currentSort.desc;
@@ -125,7 +126,7 @@ export function FinderToolbar({
   return (
     <Toolbar>
       {searchOpen && (
-        <div className="flex w-full items-center gap-2 sm:hidden">
+        <div className="flex w-full items-center gap-2 md:hidden">
           <SearchField
             autoFocus
             value={query}
@@ -139,7 +140,7 @@ export function FinderToolbar({
           <ToolbarButton onClick={closeSearch}>Cancel</ToolbarButton>
         </div>
       )}
-      <div className={cn('items-center gap-1.5 sm:gap-2', searchOpen ? 'hidden sm:contents' : 'contents')}>
+      <div className={cn('items-center gap-1.5 sm:gap-2', searchOpen ? 'hidden md:contents' : 'contents')}>
         {leftSlot && (
           <div className="shrink-0 flex items-center gap-2 pr-1 sm:pr-2 sm:border-r sm:border-line">
             {leftSlot}
@@ -162,47 +163,57 @@ export function FinderToolbar({
         <ToolbarGroup>
           {VIEW_BUTTONS.map(({ value, label, Icon }) => {
             const active = viewMode === value;
-            const isIconsToggle = value === 'icons';
+            const segment = {
+              active,
+              'aria-pressed': active,
+              'aria-label': `${label} view`,
+              className: 'w-7',
+              children: <Icon className="w-4 h-4" />,
+            };
+            if (value !== 'icons') {
+              return (
+                <Tooltip key={value} label={`${label} view`}>
+                  <ToolbarSegment {...segment} onClick={() => onViewModeChange(value)} />
+                </Tooltip>
+              );
+            }
+            // Icons carries its sizes: shown on hover with a mouse, and on a press everywhere.
             return (
-              <div
+              <PopoverRoot
                 key={value}
-                className={isIconsToggle ? 'relative group/icons inline-flex items-center' : 'inline-flex items-center'}
+                open={active && sizesOpen}
+                onOpenChange={(open) => (active || !open) && setSizesOpen(open)}
               >
                 <Tooltip label={`${label} view`}>
-                  <ToolbarSegment
-                    onClick={() => onViewModeChange(value)}
-                    active={active}
-                    aria-pressed={active}
-                    aria-label={`${label} view`}
-                    className="w-7"
-                  >
-                    <Icon className="w-4 h-4" />
-                  </ToolbarSegment>
+                  <PopoverTrigger
+                    openOnHover
+                    delay={0}
+                    render={<ToolbarSegment {...segment} />}
+                    onClick={() => {
+                      if (active) return;
+                      onViewModeChange(value);
+                      setSizesOpen(true);
+                    }}
+                  />
                 </Tooltip>
-                {isIconsToggle && viewMode === 'icons' && (
-                  <div
-                    className="absolute top-full left-1/2 z-30 -translate-x-1/2 pt-1 opacity-0 pointer-events-none transition-opacity duration-fast group-hover/icons:opacity-100 group-hover/icons:pointer-events-auto group-focus-within/icons:opacity-100 group-focus-within/icons:pointer-events-auto"
-                  >
-                    <ToolbarGroup className="shadow-elev-2">
-                      {ICON_SIZES.map(({ value: sizeValue, label: sizeLabel }) => {
-                        const sizeActive = iconSize === sizeValue;
-                        return (
-                          <ToolbarSegment
-                            key={sizeValue}
-                            onClick={() => onIconSizeChange(sizeValue)}
-                            active={sizeActive}
-                            aria-pressed={sizeActive}
-                            aria-label={`Icon size ${sizeLabel}`}
-                            className="min-w-[26px] px-1.5 font-semibold tracking-wide"
-                          >
-                            {sizeLabel}
-                          </ToolbarSegment>
-                        );
-                      })}
-                    </ToolbarGroup>
-                  </div>
-                )}
-              </div>
+                <PopoverSurface flush placement="bottom" aria-label="Icon size" className="flex gap-0.5 p-0.5">
+                  {ICON_SIZES.map(({ value: sizeValue, label: sizeLabel }) => {
+                    const sizeActive = iconSize === sizeValue;
+                    return (
+                      <ToolbarSegment
+                        key={sizeValue}
+                        onClick={() => onIconSizeChange(sizeValue)}
+                        active={sizeActive}
+                        aria-pressed={sizeActive}
+                        aria-label={`Icon size ${sizeLabel}`}
+                        className="min-w-[26px] px-1.5 font-semibold tracking-wide"
+                      >
+                        {sizeLabel}
+                      </ToolbarSegment>
+                    );
+                  })}
+                </PopoverSurface>
+              </PopoverRoot>
             );
           })}
         </ToolbarGroup>
@@ -261,8 +272,8 @@ export function FinderToolbar({
           aria-label={`${itemCount} item${itemCount === 1 ? '' : 's'}, ${formatDocumentSize(totalSize)}`}
           className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-soft"
         >
-          <span className="sm:hidden">{itemCount}</span>
-          <span className="hidden sm:inline">{itemCount} item{itemCount === 1 ? '' : 's'}</span>
+          <span className="md:hidden">{itemCount}</span>
+          <span className="hidden md:inline">{itemCount} item{itemCount === 1 ? '' : 's'}</span>
           <span className="mx-1 text-faint">•</span>
           {formatDocumentSize(totalSize)}
         </span>
@@ -272,15 +283,15 @@ export function FinderToolbar({
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder="Search"
           aria-label="Search documents"
-          className="hidden h-7 w-[160px] md:w-[200px] sm:flex"
+          className="hidden h-7 w-[200px] md:flex"
           icon={<SearchIcon className="w-3.5 h-3.5" />}
         />
 
-        {/* Phones: search and view/sort tuck behind two icon buttons. */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
-          <ToolbarButton onClick={() => setSearchOpen(true)} aria-label="Search">
-            <SearchIcon className="w-4 h-4" />
-          </ToolbarButton>
+        {/* Search tucks behind a button until there is room for the field; on phones, view/sort does too. */}
+        <ToolbarButton onClick={() => setSearchOpen(true)} aria-label="Search" className="shrink-0 md:hidden">
+          <SearchIcon className="w-4 h-4" />
+        </ToolbarButton>
+        <div className="flex shrink-0 items-center sm:hidden">
           <PopoverRoot>
             <PopoverTrigger className={toolbarButtonStyles()} aria-label="View, sort, and filter options">
               <CurrentViewIcon className="w-4 h-4" />
