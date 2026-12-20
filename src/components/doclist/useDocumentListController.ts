@@ -76,6 +76,8 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
    */
   const [pendingChoices, setPendingChoices] = useState<{ owner: string | null; patch: Partial<NormalizedDocumentListState> } | null>(null);
   const choiceOwner = isSessionPending ? null : sessionId;
+  /** The waiting choices already applied, which a later handover must not apply again. */
+  const spentChoices = useRef<Partial<NormalizedDocumentListState> | null>(null);
   const earlyChoices = pendingChoices && (pendingChoices.owner === null || pendingChoices.owner === sessionId)
     ? pendingChoices.patch
     : null;
@@ -148,8 +150,9 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       });
       return;
     }
-    // A choice still waiting goes in beneath this newer one, so it can't later replace it.
-    if (earlyChoices) {
+    // A choice still waiting goes in beneath this newer one, and is spent so a handover not yet run skips it.
+    if (earlyChoices && spentChoices.current !== earlyChoices) {
+      spentChoices.current = earlyChoices;
       patch = { ...earlyChoices, ...patch };
       setPendingChoices(null);
     }
@@ -188,7 +191,7 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     }
     if (!preferencesQuery.data) return;
     setPendingChoices(null);
-    updateListState(earlyChoices);
+    if (spentChoices.current !== earlyChoices) updateListState(earlyChoices);
   }, [earlyChoices, pendingChoices, preferencesQuery.data, updateListState]);
 
   useEffect(() => () => {
