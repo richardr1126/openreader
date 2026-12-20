@@ -88,12 +88,13 @@ test('scrolling loads the rest of the library in every view, and search reaches 
     if (route.request().method() === 'GET') await preferencesHeld;
     await route.continue();
   });
+  // The page answers clicks once it has asked for the saved view.
+  const asked = page.waitForRequest((request) => request.method() === 'GET' && request.url().endsWith('/api/user/state/preferences'));
   await page.reload();
+  await asked;
   const listView = page.getByRole('button', { name: 'List view', exact: true });
-  await expect(async () => {
-    await listView.click();
-    await expect(listView).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
-  }).toPass();
+  await listView.click();
+  await expect(listView).toHaveAttribute('aria-pressed', 'true');
   sendPreferences();
   await expect(tiles).toHaveCount(LIBRARY_PAGE_SIZE);
   await expect(listView).toHaveAttribute('aria-pressed', 'true');
