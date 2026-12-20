@@ -131,13 +131,18 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const normalizationContext = await loadPreferenceNormalizationContext();
     const scope = await resolveUserStateScope(req);
     if (scope instanceof Response) return scope;
 
     const body = (await req.json().catch(() => null)) as
-      | { patch?: unknown; clientUpdatedAtMs?: unknown }
+      | { patch?: unknown; clientUpdatedAtMs?: unknown; expectedAccountId?: unknown }
       | null;
+    // A delayed preference write must not follow a newer login cookie into a
+    // different account. This value can only reject, never select the owner.
+    if (body?.expectedAccountId !== undefined && body.expectedAccountId !== scope.ownerUserId) {
+      return NextResponse.json({ error: 'The signed-in account changed. Try again.' }, { status: 409 });
+    }
+    const normalizationContext = await loadPreferenceNormalizationContext();
     const patch = sanitizePreferencesPatch(
       body?.patch,
       normalizationContext,

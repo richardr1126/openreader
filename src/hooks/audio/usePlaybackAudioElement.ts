@@ -58,7 +58,11 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
       }
     }
     if (routed.length > 0) {
-      if (routed.some(item => item.audio === audioRef.current)) audioRef.current = pageAudio();
+      if (routed.some(item => item.audio === audioRef.current)) {
+        const primary = pageAudio();
+        applyPlaybackRate(primary, audioSpeedRef.current);
+        audioRef.current = primary;
+      }
       routed.forEach(item => item.dispose());
       reserveRef.current = null;
     }

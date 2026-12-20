@@ -1,12 +1,14 @@
 'use client';
 
+import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getUserPreferences, putUserPreferences } from '@/lib/client/api/user-state';
 import { queryKeys } from '@/lib/client/query-keys';
 import { deriveQueryState } from '@/lib/client/query/query-state';
 import type { SyncedPreferencesPatch } from '@/types/user-state';
 
-const mutationTimestamps = new WeakMap<SyncedPreferencesPatch, number>();
+type PreferenceMutation = Readonly<{ patch: SyncedPreferencesPatch; expectedAccountId: string }>;
+const mutationTimestamps = new WeakMap<PreferenceMutation, number>();
 const latestTimestampBySession = new Map<string, number>();
 
 function nextMutationTimestamp(sessionId: string): number {
@@ -28,16 +30,17 @@ export function useUserPreferences(sessionId: string, enabled: boolean) {
   const mutation = useMutation({
     mutationKey: key,
     scope: { id: `preferences:${sessionId}` },
-    mutationFn: (patch: SyncedPreferencesPatch) => putUserPreferences(patch, {
-      clientUpdatedAtMs: mutationTimestamps.get(patch),
+    mutationFn: (request: PreferenceMutation) => putUserPreferences(request.patch, {
+      clientUpdatedAtMs: mutationTimestamps.get(request),
+      expectedAccountId: request.expectedAccountId,
     }),
-    onMutate: async (patch) => {
+    onMutate: async (request) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<Awaited<ReturnType<typeof getUserPreferences>>>(key);
       const clientUpdatedAtMs = nextMutationTimestamp(sessionId);
-      mutationTimestamps.set(patch, clientUpdatedAtMs);
+      mutationTimestamps.set(request, clientUpdatedAtMs);
       queryClient.setQueryData(key, {
-        preferences: { ...(previous?.preferences ?? {}), ...patch },
+        preferences: { ...(previous?.preferences ?? {}), ...request.patch },
         clientUpdatedAtMs,
         hasStoredPreferences: true,
       });
@@ -62,12 +65,19 @@ export function useUserPreferences(sessionId: string, enabled: boolean) {
         hasStoredPreferences: true,
       });
     },
-    onSettled: (_data, _error, patch) => {
-      mutationTimestamps.delete(patch);
+    onSettled: (_data, _error, request) => {
+      mutationTimestamps.delete(request);
       if (queryClient.isMutating({ mutationKey: key }) === 1) {
         return queryClient.invalidateQueries({ queryKey: key });
       }
     },
   });
-  return { query, queryState, mutation };
+  // The mutation may run later with a different authentication cookie. Keep
+  // the account that created the request, not the account rendered at send time.
+  const { mutate, mutateAsync } = mutation;
+  const save = useCallback((patch: SyncedPreferencesPatch) =>
+    mutateAsync({ patch, expectedAccountId: sessionId }), [mutateAsync, sessionId]);
+  const saveInBackground = useCallback((patch: SyncedPreferencesPatch) =>
+    mutate({ patch, expectedAccountId: sessionId }), [mutate, sessionId]);
+  return { query, queryState, save, saveInBackground };
 }

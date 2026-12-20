@@ -44,7 +44,7 @@ export async function getUserPreferences(options?: { signal?: AbortSignal }): Pr
 
 export async function putUserPreferences(
   patch: SyncedPreferencesPatch,
-  options?: { signal?: AbortSignal; clientUpdatedAtMs?: number; keepalive?: boolean },
+  options?: { signal?: AbortSignal; clientUpdatedAtMs?: number; keepalive?: boolean; expectedAccountId?: string },
 ): Promise<PreferencesResponse & { applied: boolean }> {
   const cleanPatch = sanitizePreferencesPatch(patch);
   const res = await fetch('/api/user/state/preferences', {
@@ -53,6 +53,7 @@ export async function putUserPreferences(
     body: JSON.stringify({
       patch: cleanPatch,
       clientUpdatedAtMs: options?.clientUpdatedAtMs ?? Date.now(),
+      expectedAccountId: options?.expectedAccountId,
     }),
     signal: options?.signal,
     keepalive: options?.keepalive,

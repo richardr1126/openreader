@@ -63,13 +63,12 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   } = useDocuments();
   const { data: session, isPending: isSessionPending } = useAuthSession();
   const sessionId = session?.user?.id ?? 'no-session';
-  const { query: preferencesQuery, mutation: preferencesMutation } = useUserPreferences(
+  const { query: preferencesQuery, saveInBackground: persistPreferences } = useUserPreferences(
     sessionId,
     !isSessionPending,
   );
   const folderState = useFolders();
   const preferencesKey = queryKeys.preferences(sessionId);
-  const persistPreferences = preferencesMutation.mutate;
 
   const listState = useMemo(
     () => normalizeDocumentListState(preferencesQuery.data?.preferences.documentListState),
@@ -118,11 +117,12 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     // server timestamp ordering resolve it against newer changes.
     void putUserPreferences(patch, {
       clientUpdatedAtMs: Math.max(Date.now(), Number(latest?.clientUpdatedAtMs ?? 0) + 1),
+      expectedAccountId: sessionId,
       keepalive: true,
     }).catch((error) => {
       console.error('Failed to persist document-list preferences during navigation:', error);
     });
-  }, [preferencesKey, queryClient]);
+  }, [preferencesKey, queryClient, sessionId]);
 
   const sidebarNavigation = useRef(0);
   useEffect(() => () => { sidebarNavigation.current++; }, []);

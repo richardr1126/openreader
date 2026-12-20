@@ -66,7 +66,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const sessionId = session?.user?.id ?? 'no-session';
   const { providers: sharedProviders, isLoading: sharedProvidersLoading } = useSharedProviders();
   const adminDefaultProviderRef = useRuntimeConfig().defaultTtsProvider;
-  const { query, mutation } = useUserPreferences(sessionId, !isSessionPending);
+  const { query, save } = useUserPreferences(sessionId, !isSessionPending);
 
   const config = useMemo<AppConfigValues>(() => ({
     ...APP_CONFIG_DEFAULTS,
@@ -91,7 +91,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       ttsModel: effectiveTtsModel,
       savedVoices: config.savedVoices,
     }, patch);
-    await mutation.mutateAsync(syncPatch as SyncedPreferencesPatch);
+    await save(syncPatch as SyncedPreferencesPatch);
   };
 
   const updateConfigKey = <K extends keyof AppConfigValues>(key: K, value: AppConfigValues[K]) => (
