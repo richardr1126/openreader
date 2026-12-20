@@ -148,6 +148,11 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       });
       return;
     }
+    // A choice still waiting goes in beneath this newer one, so it can't later replace it.
+    if (earlyChoices) {
+      patch = { ...earlyChoices, ...patch };
+      setPendingChoices(null);
+    }
     // A refresh already on its way would put the old choice back.
     void queryClient.cancelQueries({ queryKey: preferencesKey });
     queryClient.setQueryData<PreferencesResponse>(preferencesKey, (previous) => ({
@@ -171,7 +176,7 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       preferenceWriteTimer.current = null;
       persistLatestListState();
     }, 250);
-  }, [choiceOwner, persistLatestListState, preferencesKey, queryClient]);
+  }, [choiceOwner, earlyChoices, persistLatestListState, preferencesKey, queryClient]);
 
   useEffect(() => {
     if (!pendingChoices) return;

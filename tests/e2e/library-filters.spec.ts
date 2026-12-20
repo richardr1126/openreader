@@ -175,6 +175,9 @@ test('the phone options close from view when a wider screen hides their button',
   await page.setViewportSize({ width: 900, height: 678 });
   await expect(options).toBeHidden();
   await expect(viewMode).toBeHidden();
+  // Closed, not just out of sight.
+  await expect(page.getByRole('button', { name: 'View, sort, and filter options', exact: true, includeHidden: true }))
+    .toHaveAttribute('aria-expanded', 'false');
   // Folding back shows the button again, but not the menu.
   await page.setViewportSize({ width: 466, height: 678 });
   await expect(options).toBeVisible();
@@ -196,11 +199,11 @@ test('a view chosen while saved settings fail to load waits for a retry and is t
   await expect(retry).toBeVisible();
 
   await page.unroute(preferences);
-  const saved = page.waitForRequest((request) => request.method() !== 'GET'
-    && request.url().endsWith('/api/user/state/preferences')
-    && (request.postData() ?? '').includes('"viewMode":"list"'));
+  const saved = page.waitForResponse((response) => response.request().method() !== 'GET'
+    && response.url().endsWith('/api/user/state/preferences')
+    && (response.request().postData() ?? '').includes('"viewMode":"list"'));
   await retry.click();
-  await saved;
+  expect((await saved).ok()).toBe(true);
   await expect(page.getByRole('button', { name: 'List view', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
