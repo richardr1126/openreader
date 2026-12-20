@@ -112,8 +112,10 @@ test('a quick Highlight click saves the final selection, not its partial preview
     await page.clock.resume();
   }
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name: 'View highlights', exact: true }).click();
-  const list = page.getByRole('dialog', { name: 'Highlights', exact: true }).getByRole('list', { name: 'Highlights' });
+  await page.getByRole('button', { name: 'Bookmarks and highlights', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Bookmarks and highlights', exact: true });
+  await panel.getByRole('radio', { name: 'Highlights', exact: true }).click();
+  const list = panel.getByRole('list', { name: 'Highlights', exact: true });
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await expect(list.getByRole('button', { name: fixture.passage, exact: true })).toBeVisible();
 });
