@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
+import { chooseReaderMenu } from './support/reader';
 import { uploadLibraryFiles } from './support/upload';
 
 function eqSaved(page: Page, check: (value: Record<string, unknown>) => boolean) {
@@ -34,7 +35,7 @@ test('playback EQ shares one persistent preference between app and reader settin
   await page.getByRole('link', { name: 'Close settings', exact: true }).click();
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
   await page.getByRole('link', { name: 'sample.md', exact: true }).click();
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const dialog = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(dialog.getByRole('slider', { name: 'Low EQ gain', exact: true })).toHaveValue('2');
 
