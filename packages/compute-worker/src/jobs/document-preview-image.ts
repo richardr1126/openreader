@@ -110,9 +110,10 @@ export function markdownImages(text: string): MarkdownImage[] {
     const from = index + opened[0].length;
     const to = quoteEnd(from);
     if (to === text.length) return null;
-    const rest = /^[^>]*/.exec(text.slice(to, to + 2000))![0];
-    const alt = /\salt\s*=\s*["']([^"']*)["']/i.exec(`${opened[0]}${rest}`)?.[1] ?? '';
-    return { alt: decodeEntities(alt), src: decodeEntities(text.slice(from, to).trim()), end: to + rest.length };
+    // A tag that never closes must not take the images after it along.
+    const rest = /^[^>]*(?=>)/.exec(text.slice(to, to + 2000))?.[0];
+    const alt = /\salt\s*=\s*["']([^"']*)["']/i.exec(`${opened[0]}${rest ?? ''}`)?.[1] ?? '';
+    return { alt: decodeEntities(alt), src: decodeEntities(text.slice(from, to).trim()), end: rest === undefined ? index + 1 : to + rest.length };
   };
   const readMarkdown = (index: number): (MarkdownImage & { end: number }) | null => {
     const opened = matchAt(MARKDOWN_IMAGE, text, index);
