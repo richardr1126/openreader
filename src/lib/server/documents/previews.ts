@@ -1,3 +1,4 @@
+import { documentCoverWidth } from '@openreader/runtime-config/document-cover';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@openreader/database';
 import { documentPreviews } from '@openreader/database/schema';
@@ -7,7 +8,6 @@ import { documentKey } from '@/lib/server/documents/blobstore';
 import {
   DOCUMENT_PREVIEW_CONTENT_TYPE,
   DOCUMENT_PREVIEW_VARIANT,
-  DOCUMENT_PREVIEW_WIDTH,
   documentPreviewKey,
   headDocumentPreview,
   isMissingBlobError,
@@ -104,7 +104,7 @@ function toPreviewRow(raw: Record<string, unknown>): PreviewRow {
     sourceLastModifiedMs: Number(raw.sourceLastModifiedMs ?? 0),
     objectKey: String(raw.objectKey ?? ''),
     contentType: String(raw.contentType ?? DOCUMENT_PREVIEW_CONTENT_TYPE),
-    width: Number(raw.width ?? DOCUMENT_PREVIEW_WIDTH),
+    width: Number(raw.width),
     height: raw.height == null ? null : Number(raw.height),
     byteSize: raw.byteSize == null ? null : Number(raw.byteSize),
     eTag: raw.eTag == null ? null : String(raw.eTag),
@@ -143,7 +143,7 @@ async function ensurePreviewRowExists(doc: PreviewSourceDocument, namespaceKey: 
       sourceLastModifiedMs: doc.lastModified,
       objectKey: previewObjectKey(doc, namespace),
       contentType: DOCUMENT_PREVIEW_CONTENT_TYPE,
-      width: DOCUMENT_PREVIEW_WIDTH,
+      width: documentCoverWidth(doc.type),
       leaseUntilMs: 0,
       attemptCount: 0,
       createdAtMs: now,
@@ -166,7 +166,7 @@ async function markPreviewPending(
       sourceLastModifiedMs: doc.lastModified,
       objectKey: previewObjectKey(doc, namespace),
       contentType: DOCUMENT_PREVIEW_CONTENT_TYPE,
-      width: DOCUMENT_PREVIEW_WIDTH,
+      width: documentCoverWidth(doc.type),
       height: null,
       byteSize: null,
       eTag: null,
@@ -197,7 +197,7 @@ async function markPreviewReady(
       sourceLastModifiedMs: artifact.sourceLastModifiedMs,
       objectKey: artifact.objectKey,
       contentType: artifact.contentType || DOCUMENT_PREVIEW_CONTENT_TYPE,
-      width: artifact.width || DOCUMENT_PREVIEW_WIDTH,
+      width: artifact.width,
       height: artifact.height,
       byteSize: artifact.byteLength,
       eTag: artifact.eTag,
@@ -306,10 +306,7 @@ async function resolveWorkerPreview(
     action: 'document_preview',
     requestKey: `${doc.id}:${doc.lastModified}:${DOCUMENT_PREVIEW_VARIANT}`,
     subject: { userId: doc.userId, isAnonymous: false },
-    create: () => client.createDocumentPreviewOperation({
-      ...base,
-      targetWidth: DOCUMENT_PREVIEW_WIDTH,
-    }),
+    create: () => client.createDocumentPreviewOperation(base),
   });
   return {
     artifact: null,
@@ -352,7 +349,7 @@ export async function ensureDocumentPreview(doc: PreviewSourceDocument, namespac
       state: 'ready',
       status: 'ready',
       contentType: row.contentType || DOCUMENT_PREVIEW_CONTENT_TYPE,
-      width: row.width || DOCUMENT_PREVIEW_WIDTH,
+      width: row.width,
       height: row.height,
       byteSize: row.byteSize,
       eTag: row.eTag,
@@ -377,7 +374,7 @@ export async function ensureDocumentPreview(doc: PreviewSourceDocument, namespac
       state: 'ready',
       status: 'ready',
       contentType: row?.contentType || DOCUMENT_PREVIEW_CONTENT_TYPE,
-      width: row?.width || DOCUMENT_PREVIEW_WIDTH,
+      width: row?.width ?? resolved.artifact.width,
       height: row?.height ?? resolved.artifact.height,
       byteSize: row?.byteSize ?? resolved.artifact.byteLength,
       eTag: row?.eTag ?? resolved.artifact.eTag,

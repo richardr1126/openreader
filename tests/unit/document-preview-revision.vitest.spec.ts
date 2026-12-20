@@ -61,7 +61,7 @@ describe('replacing covers made by an earlier revision', () => {
     state.create.mockResolvedValueOnce({ status: 'queued', opId: 'again' });
     await expect(ensureDocumentPreview(doc(type, name), null)).resolves.toMatchObject({ state: 'pending', opId: 'again' });
 
-    const current = `${prefix}/text-card-r2-400.jpg`;
+    const current = `${prefix}/text-card-r3-640.jpg`;
     state.objects.add(current);
     state.resolve.mockResolvedValueOnce({ artifact: artifact(current), operation: null });
     await expect(ensureDocumentPreview(doc(type, name), null)).resolves.toMatchObject({ state: 'ready', objectKey: current });
@@ -83,7 +83,7 @@ describe('replacing covers made by an earlier revision', () => {
     state.resolve.mockResolvedValue({ artifact: artifact(firstRelease), operation: null });
     await expect(ensureDocumentPreview(doc('html', 'article.md'), null)).resolves.toMatchObject({ state: 'pending', status: 'failed' });
 
-    const current = `${prefix}/text-card-r2-400.jpg`;
+    const current = `${prefix}/text-card-r3-640.jpg`;
     state.objects.add(current);
     state.resolve.mockResolvedValue({ artifact: artifact(current), operation: null });
     await expect(ensureDocumentPreview(doc('html', 'article.md'), null)).resolves.toMatchObject({ state: 'ready', objectKey: current });

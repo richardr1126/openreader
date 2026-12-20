@@ -3,7 +3,6 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import JSZip from 'jszip';
 import { XMLParser } from 'fast-xml-parser';
 import { renderPage } from '../inference/pdf/render';
-import { documentPreviewWidth } from '../operations/keys';
 
 export type RenderedDocumentPreview = {
   bytes: Buffer;
@@ -14,6 +13,8 @@ export type RenderedDocumentPreview = {
 const PREVIEW_JPEG_QUALITY = 82;
 /** A cover is at most twice as tall as it is wide. */
 const MAX_COVER_ASPECT = 2;
+/** The 3:4 page a library tile shows a cover in. */
+export const coverPageHeight = (width: number) => Math.round(width * 4 / 3);
 
 function asArray<T>(value: T | T[] | undefined): T[] {
   if (!value) return [];
@@ -60,7 +61,12 @@ function findBestEpubCoverPath(opfPath: string, opfXml: string): string | null {
   return path.posix.normalize(path.posix.join(opfDir, href));
 }
 
-export async function renderImageBytesToJpeg(imageBytes: Buffer, targetWidth: number): Promise<RenderedDocumentPreview> {
+/**
+ * Draws an image as a cover. `fillPage` crops it to the page as a tile would,
+ * but from the full image: a wide picture only as wide as the cover would be
+ * stretched over the tile's height.
+ */
+export async function renderImageBytesToJpeg(imageBytes: Buffer, width: number, { fillPage = false } = {}): Promise<RenderedDocumentPreview> {
   const bitmap = await loadImage(imageBytes);
   const sourceWidth = bitmap.width;
   const sourceHeight = bitmap.height;
@@ -68,18 +74,20 @@ export async function renderImageBytesToJpeg(imageBytes: Buffer, targetWidth: nu
     throw new Error('Invalid source image dimensions');
   }
 
-  const width = documentPreviewWidth(targetWidth);
-  const scale = width / sourceWidth;
+  const pageHeight = coverPageHeight(width);
+  const scale = Math.max(width / sourceWidth, fillPage ? pageHeight / sourceHeight : 0);
+  const scaledWidth = Math.max(width, Math.round(sourceWidth * scale));
   const scaledHeight = Math.max(1, Math.round(sourceHeight * scale));
   // A very tall image keeps its top, so a sliver of an image cannot ask for a huge canvas.
-  const height = Math.min(scaledHeight, width * MAX_COVER_ASPECT);
+  const keptHeight = Math.min(scaledHeight, width * MAX_COVER_ASPECT);
+  const height = fillPage ? pageHeight : keptHeight;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0, width, scaledHeight);
+  ctx.drawImage(bitmap, (width - scaledWidth) / 2, (height - keptHeight) / 2, scaledWidth, scaledHeight);
   return {
     bytes: canvas.toBuffer('image/jpeg', PREVIEW_JPEG_QUALITY),
     width,
@@ -87,7 +95,7 @@ export async function renderImageBytesToJpeg(imageBytes: Buffer, targetWidth: nu
   };
 }
 
-export async function renderEpubCoverToJpeg(sourceBytes: Buffer, targetWidth: number): Promise<RenderedDocumentPreview> {
+export async function renderEpubCoverToJpeg(sourceBytes: Buffer, width: number): Promise<RenderedDocumentPreview> {
   const zip = await JSZip.loadAsync(sourceBytes);
   const containerFile = zip.file('META-INF/container.xml');
   if (!containerFile) throw new Error('EPUB container.xml not found');
@@ -115,11 +123,10 @@ export async function renderEpubCoverToJpeg(sourceBytes: Buffer, targetWidth: nu
   const coverFile = zip.file(coverPath) ?? zip.file(decodeURI(coverPath));
   if (!coverFile) throw new Error(`EPUB cover file missing at ${coverPath}`);
 
-  return renderImageBytesToJpeg(await coverFile.async('nodebuffer'), targetWidth);
+  return renderImageBytesToJpeg(await coverFile.async('nodebuffer'), width);
 }
 
-export async function renderPdfFirstPageToJpeg(sourceBytes: Buffer, targetWidth: number): Promise<RenderedDocumentPreview> {
-  const width = documentPreviewWidth(targetWidth);
+export async function renderPdfFirstPageToJpeg(sourceBytes: Buffer, width: number): Promise<RenderedDocumentPreview> {
   const isolatedBytes = Uint8Array.from(sourceBytes);
   const rendered = await renderPage({
     pdfBytes: isolatedBytes.buffer as ArrayBuffer,

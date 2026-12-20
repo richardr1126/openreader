@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import path from 'path';
 import { readFile } from 'fs/promises';
-import { createCanvas } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import {
   renderEpubCoverToJpeg,
   renderImageBytesToJpeg,
@@ -79,6 +79,25 @@ describe('document-previews-render', () => {
     const rendered = await renderImageBytesToJpeg(canvas.toBuffer('image/png'), 240);
     expect(rendered.width).toBe(240);
     expect(rendered.height).toBe(480);
+  });
+
+  test.each([[1200, 630], [600, 1600], [300, 150]])('fills a 3:4 page with a %ix%i article picture, keeping its middle', async (width, height) => {
+    const canvas = createCanvas(width, height);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#0000ff';
+    context.fillRect(0, 0, width, height);
+    const shownHeight = Math.min(height, width * 2);
+    context.fillStyle = '#ff0000';
+    context.fillRect(width / 2 - 20, shownHeight / 2 - 20, 40, 40);
+
+    const rendered = await renderImageBytesToJpeg(canvas.toBuffer('image/png'), 240, { fillPage: true });
+
+    expect([rendered.width, rendered.height]).toEqual([240, 320]);
+    const page = createCanvas(240, 320).getContext('2d');
+    page.drawImage(await loadImage(rendered.bytes), 0, 0);
+    const colorAt = (x: number, y: number) => [...page.getImageData(x, y, 1, 1).data].slice(0, 3).map((value) => Math.round(value / 255));
+    expect(colorAt(120, 160)).toEqual([1, 0, 0]);
+    for (const [x, y] of [[2, 2], [237, 2], [2, 317], [237, 317]]) expect(colorAt(x, y)).toEqual([0, 0, 1]);
   });
 
   test('renders a text document as a 3:4 page cover', () => {

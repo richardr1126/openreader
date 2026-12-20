@@ -1,7 +1,6 @@
 import { createCanvas, GlobalFonts, type SKRSContext2D } from '@napi-rs/canvas';
-import { documentPreviewWidth } from '../operations/keys';
 import { resolveWorkerPath } from '../worker-paths';
-import type { RenderedDocumentPreview } from './document-preview-render';
+import { coverPageHeight, type RenderedDocumentPreview } from './document-preview-render';
 
 /**
  * A text or Markdown document's cover: its opening drawn as a printed page that
@@ -155,10 +154,9 @@ function wrap(ctx: SKRSContext2D, text: string, maxWidth: number, maxLines: numb
   return lines;
 }
 
-export function renderTextPageToJpeg(sourceBytes: Buffer, format: 'markdown' | 'text', targetWidth: number): RenderedDocumentPreview {
+export function renderTextPageToJpeg(sourceBytes: Buffer, format: 'markdown' | 'text', width: number): RenderedDocumentPreview {
   ensureFont();
-  const width = documentPreviewWidth(targetWidth);
-  const height = Math.round(width * 4 / 3);
+  const height = coverPageHeight(width);
   const unit = width / 400;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');

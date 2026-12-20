@@ -5,13 +5,22 @@
  * revision: raising it makes only those covers again, as the old file is no
  * longer the one either side looks for.
  */
-export const TEXT_COVER_REVISION = 2;
+export const TEXT_COVER_REVISION = 3;
 
 export function isTextCoverType(type: string): boolean {
   return type === 'html' || type === 'markdown' || type === 'text';
 }
 
-export function documentCoverFileName(type: string, width = 400): string {
+/**
+ * A cover's width in pixels. The largest place one is shown, the gallery, is
+ * 320 CSS pixels wide, so 640 stays sharp on a high-density screen. PDF and
+ * EPUB covers keep the width they were released with.
+ */
+export function documentCoverWidth(type: string): number {
+  return isTextCoverType(type) ? 640 : 400;
+}
+
+export function documentCoverFileName(type: string, width = documentCoverWidth(type)): string {
   return isTextCoverType(type) ? `text-card-r${TEXT_COVER_REVISION}-${width}.jpg` : `card-${width}.jpg`;
 }
 

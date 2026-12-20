@@ -38,12 +38,13 @@ export function PopoverRoot({
 const popoverTriggerClass =
   'inline-flex items-center rounded-md text-foreground outline-hidden transition-colors duration-fast ease-standard hover:bg-accent-wash hover:text-accent data-[popup-open]:bg-accent-wash data-[popup-open]:text-accent';
 
+/** The popover's button. A kit button composed with `render` keeps its own look. */
 export const PopoverTrigger = forwardRef<HTMLButtonElement, ComponentProps<typeof Popover.Trigger>>(
   function PopoverTrigger({ className, ...props }, ref) {
     return (
       <Popover.Trigger
         ref={ref}
-        className={typeof className === 'function' ? className : cn(popoverTriggerClass, className)}
+        className={props.render || typeof className === 'function' ? className : cn(popoverTriggerClass, className)}
         {...props}
       />
     );

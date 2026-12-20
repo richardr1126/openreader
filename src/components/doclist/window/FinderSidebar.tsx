@@ -75,7 +75,7 @@ function FolderRow({
         icon={<FolderIcon className="w-3.5 h-3.5" />}
         label={folder.name}
         count={folder.count}
-        countClassName="group-hover/folder:-translate-x-6 group-focus-within/folder:-translate-x-6"
+        countClassName="group-hover/folder:-translate-x-6 group-focus-within/folder:-translate-x-6 [@media(hover:none)]:-translate-x-6"
         isDropTarget={isDropTarget}
       />
       <IconButton
@@ -84,7 +84,7 @@ function FolderRow({
           onDelete();
         }}
         size="xs"
-        className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/folder:opacity-100 group-focus-within/folder:opacity-100"
+        className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover/folder:opacity-100 group-focus-within/folder:opacity-100 [@media(hover:none)]:opacity-100"
         aria-label={`Delete ${folder.name}`}
         title={`Delete ${folder.name}`}
       >

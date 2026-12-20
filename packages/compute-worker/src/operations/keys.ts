@@ -4,7 +4,7 @@ import {
   buildTtsPlaybackCanonicalScopeKey,
   buildTtsPlaybackExportArtifactId,
 } from '@openreader/tts/playback-scope';
-import { isTextCoverType, TEXT_COVER_REVISION } from '@openreader/runtime-config/document-cover';
+import { documentCoverWidth, isTextCoverType, TEXT_COVER_REVISION } from '@openreader/runtime-config/document-cover';
 import { DOCX_CONVERTER_VERSION, DOCUMENT_PREVIEW_RENDERER_VERSION, PDF_PARSER_VERSION, type DownloadableModel } from './contracts';
 import type { DocumentPreviewSourceType, MaintenanceJobRequest, MaintenanceTask } from './contracts';
 
@@ -34,8 +34,8 @@ export function buildPdfOperationKey(input: {
   ].join('|');
 }
 
-export function documentPreviewWidth(targetWidth = 400): number {
-  if (!Number.isFinite(targetWidth) || targetWidth <= 0) return 400;
+export function documentPreviewWidth(documentType: string, targetWidth = documentCoverWidth(documentType)): number {
+  if (!Number.isFinite(targetWidth) || targetWidth <= 0) return documentCoverWidth(documentType);
   return Math.max(64, Math.min(2048, Math.round(targetWidth)));
 }
 
@@ -49,7 +49,7 @@ export function buildDocumentPreviewOperationKey(input: {
   rendererVersion?: string;
   targetWidth?: number;
 }): string {
-  const width = documentPreviewWidth(input.targetWidth);
+  const width = documentPreviewWidth(input.documentType, input.targetWidth);
   return [
     'document_preview',
     'v1',
