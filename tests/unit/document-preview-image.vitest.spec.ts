@@ -49,6 +49,23 @@ describe('Markdown cover image', () => {
     expect(sources(`${'x'.repeat(32 * 1024 - '![cover](<'.length)}![cover](<${src}>)`)).toEqual([src]);
   });
 
+  test('reads an image after one that never closes, and one set off by a long gap', () => {
+    const hero = 'https://a.test/hero.png';
+    expect(sources(`![broken](<oops ![cover](${hero})`)).toEqual([hero]);
+    expect(sources(`<img src="oops ![cover](${hero})`)).toEqual([hero]);
+    expect(sources(`![cover](${' '.repeat(50_000)}${hero})`)).toEqual([hero]);
+  });
+
+  test('stays quick on a document made to be slow', () => {
+    const long = 'x'.repeat(2_000_000);
+    const started = performance.now();
+    expect(sources(`${'![][a] '.repeat(4000)}\n\n[a]: data:image/png;base64,${long}`)).toHaveLength(1);
+    expect(sources('![](<'.repeat(6000) + long)).toEqual([]);
+    expect(sources('<img src="'.repeat(3000) + long)).toHaveLength(1);
+    expect(sources(`${Array.from({ length: 4000 }, (_, i) => `![][${i}]`).join('')}\n${long}`)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1_500);
+  });
+
   test('reads an embedded image whole, however long its address', () => {
     const data = `data:image/png;base64,${'A'.repeat(200_000)}`;
     for (const image of [`![cover](${data})`, `![cover](<${data}>)`, `<img alt="cover" src="${data}">`]) {

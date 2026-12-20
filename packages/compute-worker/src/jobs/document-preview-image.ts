@@ -10,8 +10,6 @@ import { fetchExternal } from '@openreader/runtime-config/external-fetch';
  */
 
 const SEARCH_CHARS = 32 * 1024;
-/** Room past the opening for the description or tag of an image that starts at its very end. */
-const IMAGE_START_CHARS = 8 * 1024;
 const MAX_CANDIDATES = 6;
 const FETCH_TIMEOUT_MS = 8_000;
 /** Shared by every image tried, so a slow host cannot hold the job. */
@@ -31,15 +29,12 @@ const SMALL_SQUARE = 512;
 type ImageFormat = 'jpeg' | 'png' | 'gif' | 'webp';
 export type MarkdownImage = { src: string; alt: string };
 
-// Each pattern takes what else may end an address: in the searched text, `OR_CUT`
-// lets one that runs past the end still be found, to be read whole afterwards.
-const OR_CUT = '|$';
-// A destination may hold one level of parentheses, as Wikipedia's often do.
-const destination = (orCut: string) => `<([^>\\n]+)(?:>${orCut})|([^\\s()<>]+(?:\\([^\\s()]*\\)[^\\s()<>]*)*)`;
-const ALT = '((?:\\\\.|[^\\]\\\\]){0,1000})';
-const inlineImage = (orCut: string) => `!\\[${ALT}\\]\\(\\s*(?:${destination(orCut)})`;
-const referenceImage = () => `!\\[${ALT}\\](?:\\[([^\\]]{0,1000})\\])?(?!\\()`;
-const htmlImage = (orCut: string) => `<img\\b[^>]{0,2000}?\\ssrc\\s*=\\s*["']([^"']+)(?:["']${orCut})[^>]{0,2000}`;
+const IMAGE_START = /!\[|<img\b/gi;
+/** `![alt]`, then the start of an address or a reference label. */
+const MARKDOWN_IMAGE = /!\[((?:\\.|[^\]\\]){0,1000})\](?:(\(\s*)|\[([^\]]{0,1000})\])?/y;
+/** An address without angle brackets; it may hold one level of parentheses, as Wikipedia's often do. */
+const BARE_ADDRESS = /[^\s()<>]+(?:\([^\s()]*\)[^\s()<>]*)*/y;
+const HTML_IMAGE_TO_ADDRESS = /<img\b[^>]{0,2000}?\ssrc\s*=\s*["']/iy;
 
 /** An address as a Markdown or HTML parser reads it: `&amp;` is `&`. */
 function decodeEntities(value: string): string {
@@ -67,39 +62,82 @@ function referenceDefinitions(text: string): Map<string, string> {
   return definitions;
 }
 
+function matchAt(pattern: RegExp, text: string, index: number): RegExpExecArray | null {
+  pattern.lastIndex = index;
+  return pattern.exec(text);
+}
+
 /**
- * The images in the document's opening, in order: Markdown images, reference
- * images and HTML `<img>`. An image must start within the opening, but its
- * address is read whole from the full text, as an embedded image runs long.
+ * Finds the next of some characters from a position. A position inside the
+ * last stretch searched reuses its answer, so a text of unclosed addresses is
+ * read once and not once for each of them.
+ */
+function nextOf(text: string, characters: RegExp): (from: number) => number {
+  let searched = { from: 0, to: -1 };
+  return (from) => {
+    if (from < searched.from || from > searched.to) {
+      searched = { from, to: matchAt(characters, text, from)?.index ?? text.length };
+    }
+    return searched.to;
+  };
+}
+
+/**
+ * The first images that start in the document's opening, each address once:
+ * Markdown images, reference images and HTML `<img>`. Each is read from its
+ * start in the full text, as an embedded image runs long, and one that does
+ * not parse leaves whatever follows its start to be read.
  */
 export function markdownImages(text: string): MarkdownImage[] {
-  const opening = text.slice(0, SEARCH_CHARS + IMAGE_START_CHARS);
-  const found: Array<MarkdownImage & { index: number }> = [];
-  const collect = (pattern: (orCut: string) => string, flags: string, read: (match: RegExpExecArray) => MarkdownImage | null) => {
-    const whole = new RegExp(pattern(''), `${flags}y`);
-    for (const { index } of opening.matchAll(new RegExp(pattern(OR_CUT), `${flags}g`))) {
-      if (index >= SEARCH_CHARS) break;
-      whole.lastIndex = index;
-      const match = whole.exec(text);
-      const image = match && read(match);
-      if (image?.src) found.push({ ...image, index });
-    }
-  };
-  collect(inlineImage, '', (match) => ({ alt: unescapeMarkdown(match[1]), src: unescapeMarkdown((match[2] ?? match[3]).trim()) }));
-  collect(htmlImage, 'i', (match) => ({
-    alt: decodeEntities(/\salt\s*=\s*["']([^"']*)["']/i.exec(match[0])?.[1] ?? ''),
-    src: decodeEntities(match[1].trim()),
-  }));
+  const bracketEnd = nextOf(text, /[>\n]/g);
+  const quoteEnd = nextOf(text, /["']/g);
   let definitions: Map<string, string> | undefined;
-  collect(referenceImage, '', (match) => {
-    definitions ??= referenceDefinitions(text);
-    const src = definitions.get(referenceLabel(match[2] || match[1]));
-    return src ? { alt: unescapeMarkdown(match[1]), src: unescapeMarkdown(src) } : null;
-  });
-  const seen = new Set<string>();
-  return found.sort((a, b) => a.index - b.index)
-    .filter(({ src }) => !seen.has(src) && seen.add(src))
-    .map(({ src, alt }) => ({ src, alt }));
+  const resolved = new Map<string, string>();
+  const reference = (label: string): string => {
+    const key = referenceLabel(label);
+    let src = resolved.get(key);
+    if (src === undefined) {
+      definitions ??= referenceDefinitions(text);
+      src = unescapeMarkdown(definitions.get(key) ?? '');
+      resolved.set(key, src);
+    }
+    return src;
+  };
+
+  const readHtml = (index: number): (MarkdownImage & { end: number }) | null => {
+    const opened = matchAt(HTML_IMAGE_TO_ADDRESS, text, index);
+    if (!opened) return null;
+    const from = index + opened[0].length;
+    const to = quoteEnd(from);
+    if (to === text.length) return null;
+    const rest = /^[^>]*/.exec(text.slice(to, to + 2000))![0];
+    const alt = /\salt\s*=\s*["']([^"']*)["']/i.exec(`${opened[0]}${rest}`)?.[1] ?? '';
+    return { alt: decodeEntities(alt), src: decodeEntities(text.slice(from, to).trim()), end: to + rest.length };
+  };
+  const readMarkdown = (index: number): (MarkdownImage & { end: number }) | null => {
+    const opened = matchAt(MARKDOWN_IMAGE, text, index);
+    if (!opened) return null;
+    const alt = unescapeMarkdown(opened[1]);
+    const from = index + opened[0].length;
+    if (opened[2] === undefined) return { alt, src: reference(opened[3] || opened[1]), end: from };
+    if (text[from] === '<') {
+      const to = bracketEnd(from + 1);
+      return text[to] === '>' ? { alt, src: unescapeMarkdown(text.slice(from + 1, to).trim()), end: to } : null;
+    }
+    const bare = matchAt(BARE_ADDRESS, text, from)?.[0];
+    return bare ? { alt, src: unescapeMarkdown(bare), end: from + bare.length } : null;
+  };
+
+  const images = new Map<string, MarkdownImage>();
+  let position = 0;
+  while (images.size < MAX_CANDIDATES) {
+    const start = matchAt(IMAGE_START, text, position);
+    if (!start || start.index >= SEARCH_CHARS) break;
+    const image = start[0] === '![' ? readMarkdown(start.index) : readHtml(start.index);
+    if (image?.src && !images.has(image.src)) images.set(image.src, { src: image.src, alt: image.alt });
+    position = image?.src ? image.end : start.index + start[0].length;
+  }
+  return [...images.values()];
 }
 
 const PERSON_WORDS = /(?<![a-z])(?:authors?|avatars?|gravatar|headshots?|bylines?|contributors?|profile[-_ ]?(?:photo|picture|pic|image)s?)(?![a-z])/i;
@@ -210,7 +248,7 @@ export async function renderMarkdownImageCover<T>(
     }
   };
   let weak: T | null = null;
-  for (const image of markdownImages(text).slice(0, MAX_CANDIDATES)) {
+  for (const image of markdownImages(text)) {
     if (deadline - Date.now() <= 0) {
       skipped.push('out of time');
       break;
