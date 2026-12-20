@@ -2,6 +2,7 @@
 
 import { ReaderAppearanceSettings } from '@/components/settings/ReaderAppearanceSettings';
 import { BookAdvancedSettings } from '@/components/settings/BookAdvancedSettings';
+import { PlaybackEqControls } from '@/components/settings/PlaybackEqControls';
 import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
@@ -107,6 +108,10 @@ export function DocumentSettings({ isOpen, setIsOpen, documentId, epub, html, la
             </div>
           </Section>
         ) : null}
+
+        <Section title="Audio" variant="group">
+          <PlaybackEqControls />
+        </Section>
 
         <ReaderAppearanceSettings scope="book" showTypography={!isPdfMode || !presentation.showsLayout} />
 

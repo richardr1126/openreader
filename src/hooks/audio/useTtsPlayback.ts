@@ -21,6 +21,8 @@ import {
   waitForPlaybackStartBuffer,
 } from '@/lib/client/tts/playback-control';
 import { usePlaybackAudioElement } from '@/hooks/audio/usePlaybackAudioElement';
+import type { PlaybackEqSettings } from '@/lib/client/tts/playback-eq';
+import { usePlaybackRunLifecycle } from '@/hooks/audio/usePlaybackRunLifecycle';
 import { usePlaybackMediaResume } from '@/hooks/audio/usePlaybackMediaResume';
 import { usePlaybackSeek } from '@/hooks/audio/usePlaybackSeek';
 import { createPlaybackRecovery, createTtsMediaRecovery } from '@/lib/client/tts/playback-recovery';
@@ -53,6 +55,7 @@ type PlaybackController = {
 type UseTtsPlaybackInput = {
   audioContext: AudioContext | null;
   audioSpeed: number;
+  playbackEq?: PlaybackEqSettings;
   canStartPlayback: boolean;
   isPlaying: boolean;
   isPlayingRef: MutableRefObject<boolean>;
@@ -77,6 +80,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   const {
     audioContext,
     audioSpeed,
+    playbackEq,
     canStartPlayback,
     isPlaying,
     isPlayingRef,
@@ -95,7 +99,9 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     onPlanLayoutChanged,
     controller,
   } = input;
+  const playbackEqEnabled = playbackEq?.enabled === true;
   const playbackInFlightRef = useRef(false);
+  const sessionEqEnabled = useRef(false);
   const playbackSessionRef = useRef<PlaybackSessionState | null>(null);
   const playbackActiveRef = useRef(false);
   const playbackRequestAbortRef = useRef<AbortController | null>(null);
@@ -122,8 +128,10 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     ensureAudio,
     ensureReserve,
     activateAudio,
+    prepareProgressiveEffects,
+    prepareFragmentEffects,
     unlockAudioOnUserGesture,
-  } = usePlaybackAudioElement({ audioContext, audioSpeed });
+  } = usePlaybackAudioElement({ audioContext, audioSpeed, playbackEq });
   const onNativeSwap = useCallback((audio: HTMLAudioElement) => {
     activateAudio(audio);
     nativeMediaEvents.current?.(audio);
@@ -158,6 +166,8 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     ensureReserve,
     onNativeSwap,
     onNativeFailure,
+    prepareProgressiveEffects,
+    prepareFragmentEffects,
     shouldProject: (): boolean => isPlayingRef.current && !hasPendingSeek(),
   });
   useEffect(() => {
@@ -424,7 +434,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       startPlaybackForegroundSync(runId);
       const readinessStartedAt = performance.now();
 
-      const audio = ensureAudio();
+      let audio = ensureAudio();
       audio.volume = 1;
       let startOrdinal: number;
       let startOffsetSec: number;
@@ -452,8 +462,10 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         playbackCursorOrdinalRef.current = startOrdinal;
         const positioned = await setAudioDocumentTime(audio, initialStartSec + startOffsetSec, startOrdinal, initialStartSec, {
           reopenStream: true,
+          tryEffects: playbackEqEnabled,
         });
         if (runId !== playbackRunIdRef.current || !isPlayingRef.current) return;
+        audio = unlockedAudioRef.current ?? audio;
         if (positioned) break;
         // A new seek aborted media positioning. Reconcile it in the same
         // prepared session instead of completing the old start or restarting.
@@ -556,6 +568,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
           },
         });
       };
+      sessionEqEnabled.current = playbackEqEnabled;
       nativeMediaEvents.current = installEvents;
       nativeFailure.current = (error) => {
         if (runId !== playbackRunIdRef.current || !isPlayingRef.current) return;
@@ -613,6 +626,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     onBlocked,
     onPlanLayoutChanged,
     pauseActivePlayback,
+    playbackEqEnabled,
     playbackCursorOrdinalRef,
     playbackRunIdRef,
     playbackSegmentsRef,
@@ -697,6 +711,16 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     const pendingSeekOrdinal = getPendingSeekOrdinal();
     const format = controller.buildPlaybackSessionRequest()?.payload.settings.audioStorageFormat;
     const needsReserve = format === 'wav' || format === 'opus';
+    if (playbackActiveRef.current && sessionEqEnabled.current !== playbackEqEnabled) {
+      // The opt-in changes which media element owns audio. Restart the existing
+      // canonical session at the retained playhead, not a parallel stream.
+      unlockAudioOnUserGesture(true, needsReserve);
+      invalidatePlaybackRun();
+      resetPlaybackSession({ preservePosition: true });
+      isPlayingRef.current = true;
+      setIsPlaying(true);
+      return;
+    }
     const audio = unlockedAudioRef.current;
     const ordinal = pendingSeekOrdinal ?? selectedOrdinalRef.current;
     const needsPosition = audio && (playbackPhase === 'failed'
@@ -736,47 +760,14 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
 
     isPlayingRef.current = true;
     setIsPlaying(true);
-  }, [
-    activatePreparedSession,
-    controller,
-    cancelPendingSeek,
-    getPendingSeekOrdinal,
-    getPendingSeekOffsetSec,
-    documentTimeForAudio,
-    isPlayingRef,
-    isWaitingForNativeNext,
-    pauseActivePlayback,
-    playbackRunIdRef,
-    playbackPhase,
-    playbackTimeSec,
-    pumpNative,
-    selectedOrdinalRef,
-    resumeActivePlayback,
-    setIsPlaying,
-    setPlaybackPhase,
-    startPendingSeek,
-    startPlaybackForegroundSync,
-    unlockAudioOnUserGesture,
-    unlockedAudioRef,
-  ]);
+  }, [activatePreparedSession, controller, cancelPendingSeek, getPendingSeekOrdinal, getPendingSeekOffsetSec,
+    documentTimeForAudio, invalidatePlaybackRun, isPlayingRef, isWaitingForNativeNext, pauseActivePlayback,
+    playbackEqEnabled, playbackRunIdRef, playbackPhase, playbackTimeSec, pumpNative, selectedOrdinalRef,
+    resumeActivePlayback, resetPlaybackSession, setIsPlaying, setPlaybackPhase, startPendingSeek,
+    startPlaybackForegroundSync, unlockAudioOnUserGesture, unlockedAudioRef]);
 
-  useEffect(() => {
-    if (!isPlaying) {
-      playbackInFlightRef.current = false;
-      return;
-    }
-    if (!canStartPlayback) return;
-    if (playbackActiveRef.current) return;
-    if (playbackInFlightRef.current) return;
-    playbackInFlightRef.current = true;
-    void playWorkerPlaybackStream();
-  }, [canStartPlayback, isPlaying, playWorkerPlaybackStream]);
-
-  // A start still in flight must not reach the audio element the next reader uses.
-  useEffect(() => () => {
-    invalidatePlaybackRun();
-    stopPlaybackForegroundSync();
-  }, [invalidatePlaybackRun, stopPlaybackForegroundSync]);
+  usePlaybackRunLifecycle({ isPlaying, canStartPlayback, playbackActiveRef, playbackInFlightRef,
+    playWorkerPlaybackStream, invalidatePlaybackRun, stopPlaybackForegroundSync });
 
   return {
     playbackActiveRef,

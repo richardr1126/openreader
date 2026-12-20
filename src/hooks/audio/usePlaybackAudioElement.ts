@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { pageAudio } from '@/lib/client/tts/page-audio';
+import { DEFAULT_PLAYBACK_EQ, tryPrepareFragmentEq, tryPrepareProgressiveEq, type PlaybackEqSettings, type RoutedPlaybackAudio } from '@/lib/client/tts/playback-eq';
 
 // Tiny silent WAV used to unlock HTML5 audio on iOS/Safari.
 const SILENT_WAV_DATA_URI =
@@ -15,14 +16,17 @@ function applyPlaybackRate(audio: HTMLAudioElement, speed: number) {
 type UsePlaybackAudioElementInput = {
   audioContext: AudioContext | null;
   audioSpeed: number;
+  playbackEq?: PlaybackEqSettings;
 };
 
 export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
-  const { audioContext, audioSpeed } = input;
+  const { audioContext, audioSpeed, playbackEq = DEFAULT_PLAYBACK_EQ } = input;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const reserveRef = useRef<HTMLAudioElement | null>(null);
   const audioSpeedRef = useRef(audioSpeed);
   const unlockAttemptRef = useRef(0);
+  const effectsRef = useRef<RoutedPlaybackAudio[]>([]);
+  const committedEq = useRef(playbackEq);
 
   const ensureAudio = useCallback(() => {
     let audio = audioRef.current;
@@ -36,7 +40,10 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
 
   const clearAudioSource = useCallback(() => {
     unlockAttemptRef.current += 1;
+    const routed = effectsRef.current;
+    effectsRef.current = [];
     for (const audio of new Set([audioRef.current, reserveRef.current])) {
+      if (routed.some(item => item.audio === audio)) continue;
       if (!audio) continue;
       try {
         audio.onplay = audio.onpause = audio.onended = audio.onerror = null;
@@ -48,11 +55,18 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
         // Ignore teardown errors from partially initialized browser media.
       }
     }
+    if (routed.length > 0) {
+      if (routed.some(item => item.audio === audioRef.current)) audioRef.current = pageAudio();
+      routed.forEach(item => item.dispose());
+      reserveRef.current = null;
+    }
   }, []);
 
   const ensureReserve = useCallback(() => {
     const primary = pageAudio();
-    const other = audioRef.current === primary ? pageAudio('reserve') : primary;
+    const other = effectsRef.current.length > 1
+      ? effectsRef.current.find(item => item.audio !== audioRef.current)!.audio
+      : audioRef.current === primary ? pageAudio('reserve') : primary;
     reserveRef.current = other;
     applyPlaybackRate(other, audioSpeedRef.current);
     return other;
@@ -62,6 +76,41 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     if (audioRef.current !== audio) reserveRef.current = audioRef.current;
     audioRef.current = audio;
   }, []);
+
+  const prepareProgressiveEffects = useCallback(async (
+    native: HTMLAudioElement,
+    url: string,
+    seconds: number,
+    signal: AbortSignal,
+  ) => {
+    const routed = await tryPrepareProgressiveEq({ context: audioContext, native, settings: committedEq.current, url, seconds, signal });
+    if (!routed) return false;
+    if (signal.aborted || !committedEq.current.enabled || audioRef.current !== native || effectsRef.current.length > 0) {
+      routed.dispose();
+      return false;
+    }
+    // A control may have changed while CORS/positioning was pending.
+    routed.setEq(committedEq.current);
+    effectsRef.current = [routed];
+    applyPlaybackRate(routed.audio, audioSpeedRef.current);
+    activateAudio(routed.audio);
+    return true;
+  }, [activateAudio, audioContext]);
+
+  const prepareFragmentEffects = useCallback((native: HTMLAudioElement, needsReserve: boolean) => {
+    if (audioRef.current !== native || effectsRef.current.length > 0) return native;
+    const routed = tryPrepareFragmentEq({ context: audioContext, settings: committedEq.current, native, needsReserve });
+    if (!routed.length) return native;
+    effectsRef.current = routed;
+    const selected = routed[0]!.audio;
+    activateAudio(selected);
+    return selected;
+  }, [activateAudio, audioContext]);
+
+  useEffect(() => {
+    committedEq.current = playbackEq;
+    effectsRef.current.forEach(item => item.setEq(playbackEq));
+  }, [playbackEq]);
 
   const unlockAudioOnUserGesture = useCallback((preserveCurrentSource: boolean, needsReserve = false) => {
     unlockAttemptRef.current += 1;
@@ -116,6 +165,8 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     ensureAudio,
     ensureReserve,
     activateAudio,
+    prepareProgressiveEffects,
+    prepareFragmentEffects,
     unlockAudioOnUserGesture,
   };
 }

@@ -187,16 +187,25 @@ test('answers the WebKit two-byte media probe with a bounded partial response', 
   } as unknown as PlaybackSessionReadModel, {} as PlaybackSessionController);
   try {
     const token = createTtsPlaybackToken({ ...session, exp: session.expiresAt }, process.env.TTS_PLAYBACK_TOKEN_SECRET!);
+    const url = `/v1/tts-playback/sessions/${session.sessionId}/audio?token=`;
+    const origin = 'https://reader.example.test';
     const response = await app.inject({
-      method: 'GET', url: `/v1/tts-playback/sessions/${session.sessionId}/audio?token=${token}`,
-      headers: { range: 'bytes=0-1' },
+      method: 'GET', url: url + token,
+      headers: { origin, range: 'bytes=0-1' },
     });
     expect(response.statusCode).toBe(206);
+    expect(response.headers['access-control-allow-origin']).toBe('*');
     expect(response.headers['accept-ranges']).toBe('bytes');
     expect(response.headers['content-range']).toMatch(/^bytes 0-1\/\d+$/);
     expect(response.headers['content-length']).toBe('2');
     expect(response.rawPayload).toEqual(Buffer.from([0xff, 0xfb]));
     expect(readObject).toHaveBeenCalledTimes(1);
+    const full = await app.inject({ url: url + token, headers: { origin } });
+    expect(full.statusCode).toBe(200);
+    expect(full.headers['access-control-allow-origin']).toBe('*');
+    const unauthorized = await app.inject({ url: url + 'invalid', headers: { origin } });
+    expect(unauthorized.statusCode).toBe(403);
+    expect(unauthorized.headers['access-control-allow-origin']).toBeUndefined();
   } finally {
     await app.close();
   }

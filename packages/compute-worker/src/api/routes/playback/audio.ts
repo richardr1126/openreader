@@ -144,6 +144,11 @@ export function registerPlaybackAudioRoutes(
       return { error: 'Playback token scope mismatch' };
     }
 
+    // Fragment fetches and browser audio effects both read signed media bytes
+    // across origins. The scoped URL token authorizes the read; no cookies
+    // are involved. Set the header for progressive MP3 ranges as well.
+    reply.header('Access-Control-Allow-Origin', '*');
+
     if (query.flacAnchorOrdinal !== undefined && query.fragmentOrdinal === undefined) {
       reply.code(400);
       return { error: 'FLAC silence requires a fragment ordinal' };
@@ -151,9 +156,6 @@ export function registerPlaybackAudioRoutes(
     if (query.fragmentOrdinal !== undefined) {
       // Resolve the asset through the same signed session, plan, and cache
       // epoch as MP3 delivery. The client never supplies an object key.
-      // Unlike an audio element's MP3 request, the fragment fetch needs CORS.
-      // The scoped URL token authorizes the read; no cookies are involved.
-      reply.header('Access-Control-Allow-Origin', '*');
       if (Date.now() > initialSession.expiresAt
         || !['queued', 'running', 'succeeded'].includes(initialSession.status)) {
         reply.code(409);

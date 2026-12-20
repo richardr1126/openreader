@@ -78,6 +78,8 @@ type UsePlaybackProjectionInput = {
   ensureReserve: () => HTMLAudioElement;
   onNativeSwap: (audio: HTMLAudioElement) => void;
   onNativeFailure: (error: unknown) => void;
+  prepareFragmentEffects?: (native: HTMLAudioElement, needsReserve: boolean) => HTMLAudioElement;
+  prepareProgressiveEffects?: (native: HTMLAudioElement, url: string, seconds: number, signal: AbortSignal) => Promise<boolean>;
 };
 
 export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
@@ -93,6 +95,8 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     ensureReserve,
     onNativeSwap,
     onNativeFailure,
+    prepareProgressiveEffects,
+    prepareFragmentEffects,
   } = input;
   const playbackProjectionRafRef = useRef<number | null>(null);
   const mediaPositionAbortRef = useRef<AbortController | null>(null);
@@ -202,7 +206,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     documentTimeSec: number,
     targetOrdinal: number,
     targetStartSec: number,
-    options?: { reopenStream?: boolean },
+    options?: { reopenStream?: boolean; tryEffects?: boolean },
   ) => {
     const startedAt = performance.now();
     cancelMediaPosition();
@@ -225,6 +229,9 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     try {
       const session = playbackSessionRef.current;
       const format = session?.fragmentAudioFormat;
+      const media = options?.tryEffects && format
+        ? prepareFragmentEffects?.(audio, format !== 'flac') ?? audio
+        : audio;
       const deadline = format ? AbortSignal.timeout(30_000) : undefined;
       const signal = deadline ? AbortSignal.any([controller.signal, deadline]) : controller.signal;
       if (session && format && format !== 'flac') {
@@ -232,7 +239,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
           format,
           audioUrl: session.audioUrl,
           getAudioUrl: session.getAudioUrl,
-          elements: [audio, ensureReserve()],
+          elements: [media, ensureReserve()],
           isPlaying: () => shouldProject?.() !== false,
           onActive: (activeAudio, clip) => {
             nativeEnded.current = false;
@@ -247,7 +254,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
         nativeEnded.current = false;
         playbackStreamBaseSecRef.current = slot.startMs / 1000;
         playbackStreamStartOrdinalRef.current = slot.ordinal;
-        const positioned = await nativeQueue.current.position(audio, slot, target - slot.startMs / 1000, signal);
+        const positioned = await nativeQueue.current.position(media, slot, target - slot.startMs / 1000, signal);
         if (!controller.signal.aborted) deadline?.throwIfAborted();
         if (positioned) pumpNative();
         return positioned;
@@ -263,7 +270,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
           }).durationMs / 1000;
           if (format === 'flac') {
             const transport = await openFlacPlayback({
-              audio, audioUrl: session.audioUrl, getAudioUrl: session.getAudioUrl, ordinal: targetOrdinal, signal,
+              audio: media, audioUrl: session.audioUrl, getAudioUrl: session.getAudioUrl, ordinal: targetOrdinal, signal,
               readGrid: () => playbackTimelineRef.current,
             });
             if (controller.signal.aborted) {
@@ -274,12 +281,16 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
           } else {
             const url = new URL(session.audioUrl, window.location.href);
             url.searchParams.set('fromOrdinal', String(Math.max(0, Math.floor(targetOrdinal))));
+            if (options?.tryEffects && prepareProgressiveEffects && await prepareProgressiveEffects(
+              audio, url.toString(), documentTimeToMediaTime(target, base), signal,
+            )) return true;
+            if (signal.aborted) return false;
             audio.src = url.toString();
             audio.load();
           }
         }
       }
-      const positioned = await positionPlaybackMedia(audio, documentTimeToMediaTime(target, base), signal);
+      const positioned = await positionPlaybackMedia(media, documentTimeToMediaTime(target, base), signal);
       if (!controller.signal.aborted) deadline?.throwIfAborted();
       if (positioned) console.info('tts.playback.position', JSON.stringify({
         fromOrdinal: targetOrdinal, transport: reopen ? 'reopened' : 'reused',
@@ -289,7 +300,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     } finally {
       if (mediaPositionAbortRef.current === controller) mediaPositionAbortRef.current = null;
     }
-  }, [cancelMediaPosition, disposeFlacTransport, ensureReserve, onNativeSwap, playbackSessionRef, pumpNative, shouldProject]);
+  }, [cancelMediaPosition, disposeFlacTransport, ensureReserve, onNativeSwap, playbackSessionRef, prepareFragmentEffects, prepareProgressiveEffects, pumpNative, shouldProject]);
 
   const refreshPlaybackTimeline = useCallback(async (
     timelineUrl: string, signal?: AbortSignal,
