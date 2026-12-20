@@ -54,6 +54,8 @@ describe('Markdown cover image', () => {
     expect(sources(`![broken](<oops ![cover](${hero})`)).toEqual([hero]);
     expect(sources(`<img src="oops ![cover](${hero})`)).toEqual([hero]);
     expect(sources(`<img src="broken"\n\n![cover](${hero})`)).toEqual(['broken', hero]);
+    expect(sources(`<img src="broken" ![cover](<${hero}>)`)).toEqual(['broken', hero]);
+    expect(markdownImages(`<img src="${hero}" alt="author" data-meta="${'x'.repeat(2000)}">`)).toEqual([{ src: hero, alt: 'author' }]);
     expect(sources(`![cover](${' '.repeat(50_000)}${hero})`)).toEqual([hero]);
   });
 
