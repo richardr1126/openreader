@@ -65,6 +65,7 @@ export function createPlaybackRecovery<T>(input: {
 export function createTtsMediaRecovery(input: {
   audio: HTMLAudioElement;
   sessionUrl: string;
+  playbackStartIntent?: { current: number };
   isCurrent: () => boolean;
   getDocumentTime: () => number;
   getOrdinal: () => number | null;
@@ -93,10 +94,12 @@ export function createTtsMediaRecovery(input: {
       }) ? { slot, documentTime } : null;
     },
     reconnect: ({ slot, documentTime }) => {
+      const intent = input.playbackStartIntent?.current;
+      const isCurrent = () => input.isCurrent() && input.playbackStartIntent?.current === intent;
       if (input.reposition) {
         input.onBuffering();
         void input.reposition(slot.ordinal, documentTime, slot.startMs / 1000)
-          .then(ok => ok && input.isCurrent() ? resumePlaybackMedia(() => playNarrationAudio(input.audio, input.isCurrent), input.isCurrent) : undefined)
+          .then(ok => ok && isCurrent() ? resumePlaybackMedia(() => playNarrationAudio(input.audio, isCurrent), isCurrent) : undefined)
           .then(result => { if (result?.status === 'blocked') input.onBlocked(); }).catch(() => undefined);
         return;
       }
@@ -107,7 +110,7 @@ export function createTtsMediaRecovery(input: {
       input.audio.load();
       input.audio.currentTime = Math.max(0, documentTime - slot.startMs / 1000);
       input.onBuffering();
-      void resumePlaybackMedia(() => playNarrationAudio(input.audio, input.isCurrent), input.isCurrent)
+      void resumePlaybackMedia(() => playNarrationAudio(input.audio, isCurrent), isCurrent)
         .then((result) => { if (result.status === 'blocked') input.onBlocked(); });
     },
     onExhausted: input.onExhausted,

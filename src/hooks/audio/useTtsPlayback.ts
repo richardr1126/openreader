@@ -102,6 +102,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   } = input;
   const playbackEqEnabled = playbackEq?.enabled === true;
   const playbackInFlightRef = useRef(false);
+  const playbackStartIntent = useRef(0);
   const sessionEqEnabled = useRef(false);
   const playbackSessionRef = useRef<PlaybackSessionState | null>(null);
   const playbackActiveRef = useRef(false);
@@ -171,6 +172,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     prepareFragmentEffects,
     discardFragmentEffects,
     hasRoutedEffects,
+    playbackStartIntent,
     shouldProject: (): boolean => isPlayingRef.current && !hasPendingSeek(),
   });
   useEffect(() => {
@@ -193,7 +195,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     refreshPlaybackTimeline,
     setPlaybackSeekLayout: setActivePlaybackSeekLayout,
   });
-  // An acknowledged activation of a reused session, while it is in flight.
   const activationRef = useRef<Promise<void> | null>(null);
   const expirePendingSeek = useCallback(() => {
     if (!isPlayingRef.current) {
@@ -329,6 +330,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   ]);
 
   const pauseActivePlayback = useCallback(() => {
+    playbackStartIntent.current += 1;
     if (!playbackActiveRef.current) invalidatePlaybackRun();
     isPlayingRef.current = false;
     setWorkerPlaybackActive(false);
@@ -362,9 +364,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     const startupStartedAt = performance.now();
     const startupTiming = { prepareMs: 0, activateMs: 0, readinessMs: 0 };
     let startupReported = false;
-    // React may flush the effect that requested this start immediately after
-    // the user canceled it. The intent ref changes synchronously, so check it
-    // before stale work can put the controls back into a processing state.
     if (!isPlayingRef.current) {
       playbackInFlightRef.current = false;
       return;
@@ -470,8 +469,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         if (runId !== playbackRunIdRef.current || !isPlayingRef.current) return;
         audio = unlockedAudioRef.current ?? audio;
         if (positioned) break;
-        // A new seek aborted media positioning. Reconcile it in the same
-        // prepared session instead of completing the old start or restarting.
       }
       const recover = () => { setPlaybackPhase('buffering'); checkRecovery(); };
       const installEvents = (audio: HTMLAudioElement) => {
@@ -532,6 +529,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         playbackRecoveryRef.current = createTtsMediaRecovery({
           audio,
           sessionUrl: session.audioUrl,
+          playbackStartIntent,
           isCurrent: () => isCurrent() && isPlayingRef.current
             && playbackActiveRef.current && playbackSessionRef.current === activeSession
             && !hasPendingSeek(),
@@ -583,11 +581,13 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       installEvents(audio);
       publishPlaybackTimeSec(initialStartSec + startOffsetSec, { force: true });
       projectPlaybackTime(initialStartSec + startOffsetSec);
-      const isCurrent = () => runId === playbackRunIdRef.current && isPlayingRef.current;
+      const intent = playbackStartIntent.current;
+      const isCurrent = () => runId === playbackRunIdRef.current
+        && playbackStartIntent.current === intent && isPlayingRef.current;
       const started = await resumePlaybackMedia(() => playNarrationAudio(audio, isCurrent), isCurrent);
       if (started.status === 'stale') checkRecovery();
       else if (started.status === 'blocked') onBlocked();
-      if (runId === playbackRunIdRef.current && !audio.paused && !audio.ended) {
+      if (isCurrent() && !audio.paused && !audio.ended) {
         startPlaybackProjectionLoop(audio, runId);
       }
     } catch (error) {
@@ -653,7 +653,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     unlockedAudioRef,
   ]);
 
-  // Activation must be acknowledged: another tab may have evicted this session.
   const activatePreparedSession = useCallback(() => {
     const runId = playbackRunIdRef.current;
     const session = playbackSessionRef.current;
@@ -694,6 +693,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     isPlayingRef,
     playbackInFlightRef,
     playbackRunIdRef,
+    playbackStartIntent,
     checkRecovery,
     onBlocked,
     setIsPlaying,
@@ -703,6 +703,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   });
 
   const togglePlay = useCallback(() => {
+    playbackStartIntent.current += 1;
     if (isPlayingRef.current) {
       cancelPendingSeek();
       pauseActivePlayback();
@@ -777,7 +778,6 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
 
   usePlaybackRunLifecycle({ eqContext: audioContext, hasRoutedEffects, onEqInterrupted, isPlaying, canStartPlayback, playbackActiveRef, playbackInFlightRef,
     playWorkerPlaybackStream, invalidatePlaybackRun, stopPlaybackForegroundSync });
-
   return {
     playbackActiveRef,
     playbackPhase,

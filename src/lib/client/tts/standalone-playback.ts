@@ -40,6 +40,7 @@ export function createNativeNarrationQueue(input: {
   elements: readonly [HTMLAudioElement, HTMLAudioElement];
   onActive: (audio: HTMLAudioElement, clip: Clip) => void;
   isPlaying: () => boolean;
+  playbackStartIntent?: { current: number };
 } & ({ format: NativeNarrationFormat } | { format: 'flac'; readGrid: () => TtsPlaybackGrid | null })) {
   if (input.elements[0] === input.elements[1]) throw new Error('Narration requires separate active and preload elements');
   const slots: [Slot, Slot] = input.elements.map(audio => ({ audio })) as [Slot, Slot];
@@ -144,9 +145,11 @@ export function createNativeNarrationQueue(input: {
     async advance(clip: Clip) {
       if (disposed || !input.isPlaying()) return false;
       const turn = ++sequence;
+      const intent = input.playbackStartIntent?.current;
+      const isCurrent = () => turn === sequence && !disposed && input.isPlaying() && input.playbackStartIntent?.current === intent;
       const previous = slots[active]!;
       const next = slots[1 - active]!;
-      if (!await prepare(next, clip) || disposed || turn !== sequence || !input.isPlaying()) return false;
+      if (!await prepare(next, clip) || !isCurrent()) return false;
       next.audio.defaultPlaybackRate = previous.audio.defaultPlaybackRate;
       next.audio.playbackRate = previous.audio.playbackRate;
       next.audio.volume = previous.audio.volume;
@@ -155,12 +158,13 @@ export function createNativeNarrationQueue(input: {
       active = 1 - active;
       input.onActive(next.audio, next.clip ?? clip);
       clear(previous);
-      await playNarrationAudio(next.audio, () => turn === sequence && !disposed && input.isPlaying());
-      if (turn !== sequence || disposed || !input.isPlaying()) {
-        if (turn === sequence) next.audio.pause();
-        return false;
+      try {
+        await playNarrationAudio(next.audio, isCurrent);
+      } catch (error) {
+        if (isCurrent()) throw error;
       }
-      return true;
+      // A newer Play can already own this element; never pause it from here.
+      return isCurrent();
     },
     dispose() {
       disposed = true;

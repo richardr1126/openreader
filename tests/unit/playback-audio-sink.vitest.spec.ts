@@ -1,3 +1,7 @@
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { parseHTML } from 'linkedom';
+import { usePlaybackMediaResume } from '@/hooks/audio/usePlaybackMediaResume';
 import { describe, expect, it, vi } from 'vitest';
 import { playNarrationAudio, trackNarrationAudioContext, unlockNarrationAudioContext } from '@/lib/client/tts/playback-audio-sink';
 
@@ -67,4 +71,53 @@ describe('routed narration media', () => {
     await Promise.all([cancelled, discarded]);
     expect(play).not.toHaveBeenCalled();
   });
+});
+
+it('ignores a failed resume from before Pause → Play on the same retained run', async () => {
+  const { window, document } = parseHTML('<html><body><div id="reader"></div></body></html>');
+  vi.stubGlobal('window', window);
+  vi.stubGlobal('document', document);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const root = createRoot(document.getElementById('reader')!);
+  try {
+    const { out, context, audio, play } = setup();
+    trackNarrationAudioContext(audio, context);
+    const intent = { current: 1 };
+    const active = { current: false };
+    const blocked = vi.fn();
+    let resume!: (media: HTMLAudioElement) => void;
+    const Probe = () => {
+      resume = usePlaybackMediaResume({
+        isPlayingRef: active, playbackInFlightRef: { current: false }, playbackRunIdRef: { current: 7 },
+        playbackStartIntent: intent, setIsPlaying: () => {}, setPlaybackPhase: () => {},
+        activatePreparedSession: () => {}, startPlaybackForegroundSync: () => {}, checkRecovery: () => {},
+        onBlocked: blocked,
+      });
+      return null;
+    };
+    await act(async () => root.render(createElement(Probe)));
+
+    let rejectFirst!: (error: Error) => void;
+    let finishSecond!: () => void;
+    out.resume
+      .mockReturnValueOnce(new Promise<void>((_, reject) => { rejectFirst = reject; }))
+      .mockReturnValueOnce(new Promise<void>(resolve => { finishSecond = resolve; }));
+    void unlockNarrationAudioContext(context);
+    resume(audio as HTMLAudioElement);
+
+    active.current = false;
+    intent.current += 1;
+    void unlockNarrationAudioContext(context);
+    resume(audio as HTMLAudioElement);
+    await act(async () => rejectFirst(new Error('Previous audio resume refused')));
+    expect(blocked).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+    out.state = 'running';
+    await act(async () => finishSecond());
+    expect(blocked).not.toHaveBeenCalled();
+    expect(play).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
 });

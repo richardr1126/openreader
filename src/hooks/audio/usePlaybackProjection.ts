@@ -81,6 +81,7 @@ type UsePlaybackProjectionInput = {
   prepareFragmentEffects?: (native: HTMLAudioElement, needsReserve: boolean) => HTMLAudioElement;
   discardFragmentEffects: () => HTMLAudioElement;
   hasRoutedEffects: () => boolean;
+  playbackStartIntent: MutableRefObject<number>;
   prepareProgressiveEffects?: (native: HTMLAudioElement, url: string, seconds: number, signal: AbortSignal) => Promise<boolean>;
 };
 
@@ -98,7 +99,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     onNativeSwap,
     onNativeFailure,
     prepareProgressiveEffects,
-    prepareFragmentEffects, discardFragmentEffects, hasRoutedEffects,
+    prepareFragmentEffects, discardFragmentEffects, hasRoutedEffects, playbackStartIntent,
   } = input;
   const playbackProjectionRafRef = useRef<number | null>(null);
   const mediaPositionAbortRef = useRef<AbortController | null>(null);
@@ -131,17 +132,20 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     if (!queue || !next || (next.audioState !== 'ready' && next.audioState !== 'error')) return;
     queue.preload(next);
     if (!nativeEnded.current || nativePending.current || shouldProject?.() === false) return;
+    const intent = playbackStartIntent.current;
     const move = queue.advance(next);
     nativePending.current = move;
     void move.catch(error => { if (nativePending.current === move) onNativeFailure(error); }).finally(() => {
       if (nativePending.current !== move) return;
       nativePending.current = null;
-      if (!nativeEnded.current) {
+      if (nativeEnded.current && playbackStartIntent.current !== intent) {
+        pumpNative();
+      } else if (!nativeEnded.current) {
         const following = nextNative();
         if (following?.audioState === 'ready' || following?.audioState === 'error') queue.preload(following);
       }
     });
-  }, [nextNative, onNativeFailure, shouldProject]);
+  }, [nextNative, onNativeFailure, playbackStartIntent, shouldProject]);
   const advanceNativeAtEnd = useCallback(() => {
     if (!nativeQueue.current || !nextNative()) return false;
     nativeEnded.current = true;
@@ -245,6 +249,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
           getAudioUrl: session.getAudioUrl,
           elements: [media, ensureReserve()],
           isPlaying: () => shouldProject?.() !== false,
+          playbackStartIntent,
           onActive: (activeAudio, clip) => {
             nativeEnded.current = false;
             playbackStreamBaseSecRef.current = clip.startMs / 1000;
@@ -315,7 +320,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     } finally {
       if (mediaPositionAbortRef.current === controller) mediaPositionAbortRef.current = null;
     }
-  }, [cancelMediaPosition, discardFragmentEffects, disposeFlacTransport, ensureReserve, hasRoutedEffects, onNativeSwap, playbackSessionRef, prepareFragmentEffects, prepareProgressiveEffects, pumpNative, shouldProject]);
+  }, [cancelMediaPosition, discardFragmentEffects, disposeFlacTransport, ensureReserve, hasRoutedEffects, onNativeSwap, playbackSessionRef, playbackStartIntent, prepareFragmentEffects, prepareProgressiveEffects, pumpNative, shouldProject]);
 
   const refreshPlaybackTimeline = useCallback(async (
     timelineUrl: string, signal?: AbortSignal,

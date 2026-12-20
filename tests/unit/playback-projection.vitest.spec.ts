@@ -28,7 +28,7 @@ describe('playback locator projection', () => {
         .mockResolvedValueOnce({ ok: true, json: async () => grid(false, scenario === 'rebased' ? 1000 : 5000) }));
       let projection!: ReturnType<typeof usePlaybackProjection>;
       function Probe() {
-        projection = usePlaybackProjection({ playbackRunIdRef: { current: 1 }, playbackSessionRef: { current: session },
+        projection = usePlaybackProjection({ playbackStartIntent: { current: 0 }, playbackRunIdRef: { current: 1 }, playbackSessionRef: { current: session },
           ensureReserve: () => new Audio(), onNativeSwap: vi.fn(), onNativeFailure: vi.fn(),
           discardFragmentEffects: () => new Audio(), hasRoutedEffects: () => false,
           selectedOrdinalRef: { current: 1 }, setCurrentSentenceAlignment: vi.fn(),
@@ -113,6 +113,7 @@ describe('playback locator projection', () => {
     let projection!: ReturnType<typeof usePlaybackProjection>;
     function Probe() {
       projection = usePlaybackProjection({
+        playbackStartIntent: { current: 0 },
         ensureReserve: () => new Audio(), onNativeSwap: vi.fn(), onNativeFailure: vi.fn(),
         discardFragmentEffects: () => new Audio(), hasRoutedEffects: () => false,
         playbackRunIdRef: { current: 1 }, playbackSessionRef: { current: session },
