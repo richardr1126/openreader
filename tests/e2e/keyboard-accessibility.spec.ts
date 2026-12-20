@@ -71,6 +71,19 @@ test('keyboard user controls reader panels and playback shortcuts', async ({ pag
   await expect(marks.getByRole('list', { name: 'Bookmarks' }).getByRole('listitem')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(marks).toBeHidden();
+  // Escape closes the panel from a control outside it too, once an open menu has taken its own.
+  await page.keyboard.press('Shift+B');
+  await expect(marks.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.press('Enter');
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeFocused();
+  await expect(marks).not.toHaveAttribute('data-closing');
+  await follow.focus();
+  await page.keyboard.press('Escape');
+  await expect(marks).toBeHidden();
   await page.keyboard.press(',');
   const settings = page.getByRole('dialog', { name: 'Document settings' });
   await expect(settings).toBeVisible();
