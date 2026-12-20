@@ -18,11 +18,13 @@ const TOTAL_TIMEOUT_MS = 15_000;
 const RETRY_DELAY_MS = 1_000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_SIDE = 16_384;
-/** A 400px cover needs far less; this keeps one decode near 64 MB of pixels. */
+/** A cover needs far less; this keeps one decode near 64 MB of pixels. */
 const MAX_PIXELS = 16_000_000;
 /** Below this an image is an icon, badge, tracker or avatar. */
 const MIN_WIDTH = 240;
 const MIN_HEIGHT = 120;
+/** A shorter picture is visibly soft over a tile's height. */
+const SHARP_HEIGHT = 300;
 const MAX_BANNER_ASPECT = 5;
 const SMALL_SQUARE = 512;
 
@@ -158,7 +160,7 @@ export function coverFit(image: MarkdownImage, size: { width: number; height: nu
   const square = width / height > 0.85 && width / height < 1.18;
   const person = describes(image, PERSON_WORDS);
   if (person && square) return 'unfit';
-  return person || describes(image, BRAND_WORDS) || (square && width <= SMALL_SQUARE) ? 'weak' : 'good';
+  return person || describes(image, BRAND_WORDS) || (square && width <= SMALL_SQUARE) || height < SHARP_HEIGHT ? 'weak' : 'good';
 }
 
 /** An image's format and size read from its header, without decoding it. */

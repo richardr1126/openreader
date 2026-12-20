@@ -217,6 +217,7 @@ describe('Markdown cover image', () => {
       expect(coverFit(image, { width: 1200, height: 630 })).toBe('good');
       expect(coverFit(image, { width: 600, height: 900 })).toBe('good');
       expect(coverFit(image, { width: 300, height: 300 })).toBe('weak');
+      expect(coverFit(image, { width: 400, height: 225 })).toBe('weak');
       expect(coverFit(image, { width: 200, height: 200 })).toBe('unfit');
       expect(coverFit(image, { width: 1200, height: 130 })).toBe('unfit');
       expect(coverFit({ ...image, src: 'https://a.test/authority-report.jpg' }, { width: 1200, height: 630 })).toBe('good');

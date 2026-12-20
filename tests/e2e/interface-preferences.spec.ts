@@ -245,7 +245,8 @@ test("an article's cover is its own picture, not the author's photo", async ({ p
   await uploadLibraryFiles(page, article);
 
   const cover = page.locator('[data-doc-tile]').filter({ hasText: 'article.md' }).locator('img[src*="/api/documents/blob/preview"]');
-  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(400);
+  // As tall as the tile's page, so a wide picture is not stretched over it.
+  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && [img.naturalWidth, img.naturalHeight])).toEqual([640, 853]);
   const [red, , blue] = await cover.evaluate(async (img: HTMLImageElement) => {
     const bitmap = await createImageBitmap(await (await fetch(img.src)).blob());
     const canvas = new OffscreenCanvas(1, 1);

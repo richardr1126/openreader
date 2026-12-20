@@ -12,7 +12,6 @@ const DEFAULT_NAMESPACE_SEGMENT = '_default';
 
 export const DOCUMENT_PREVIEW_VARIANT = 'card-400-jpeg';
 export const DOCUMENT_PREVIEW_CONTENT_TYPE = 'image/jpeg';
-export const DOCUMENT_PREVIEW_WIDTH = 400;
 
 function sanitizeNamespace(namespace: string | null): string | null {
   if (!namespace) return null;
@@ -75,7 +74,7 @@ export function documentPreviewPrefix(documentId: string, namespace: string | nu
 }
 
 export function documentPreviewKey(documentId: string, type: string, namespace: string | null): string {
-  return `${documentPreviewPrefix(documentId, namespace)}${documentCoverFileName(type, DOCUMENT_PREVIEW_WIDTH)}`;
+  return `${documentPreviewPrefix(documentId, namespace)}${documentCoverFileName(type)}`;
 }
 
 export async function headDocumentPreview(key: string): Promise<{ contentLength: number; contentType: string | null; eTag: string | null }> {

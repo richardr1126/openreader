@@ -59,7 +59,7 @@ export async function inspectDocumentPreviewMetadata(
         contentType: 'image/jpeg', byteLength: head.size!, eTag: head.etag, status: 'ready',
       };
     }
-    if (documentPreviewWidth(input.targetWidth) !== 400) return null;
+    if (documentPreviewWidth(input.documentType, input.targetWidth) !== 400) return null;
     const parsed = JSON.parse(Buffer.from(await storage.readObject(key)).toString('utf8')) as DocumentPreviewArtifactMetadata | null;
     if (
       parsed?.schemaVersion !== 1

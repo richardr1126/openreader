@@ -3,7 +3,7 @@ import type { ArtifactStorage } from '../../src/infrastructure/storage';
 import { createDocumentPreviewHandler } from '../../src/jobs/document-preview';
 import { buildDocumentPreviewOperationKey } from '../../src/operations/keys';
 import { documentPreviewArtifactKey } from '../../src/storage/artifact-addressing';
-import { documentCoverFileName, documentCoverVersion } from '@openreader/runtime-config/document-cover';
+import { documentCoverFileName, documentCoverVersion, documentCoverWidth } from '@openreader/runtime-config/document-cover';
 
 vi.mock('../../src/jobs/document-preview-render', () => ({
   renderPdfFirstPageToJpeg: async (_bytes: Buffer, width: number) => ({ width, height: 500, bytes: Buffer.from('new image') }),
@@ -54,6 +54,8 @@ test('makes text covers under the revision the app looks for, and leaves PDF and
   expect([key('pdf'), key('epub')]).toEqual(['card-400.jpg', 'card-400.jpg']);
   expect([key('markdown'), key('text')]).toEqual([documentCoverFileName('html'), documentCoverFileName('html')]);
   expect(documentCoverFileName('html')).not.toBe('card-400.jpg');
+  const operation = { documentId: 'a'.repeat(64), namespace: null, documentType: 'markdown' as const, sourceObjectKey: 'a', sourceLastModifiedMs: 1, previewKind: 'card' as const };
+  expect(buildDocumentPreviewOperationKey(operation)).toBe(buildDocumentPreviewOperationKey({ ...operation, targetWidth: documentCoverWidth('html') }));
   expect(documentCoverVersion({ type: 'html', lastModified: 1 })).not.toBe('1');
   expect(documentCoverVersion({ type: 'pdf', lastModified: 1 })).toBe('1');
 });

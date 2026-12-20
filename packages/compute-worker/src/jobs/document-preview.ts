@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { withTimeout } from '../infrastructure/config';
 import { DOCUMENT_PREVIEW_RENDERER_VERSION, type DocumentPreviewArtifactMetadata, type DocumentPreviewJobRequest, type DocumentPreviewJobResult } from '../operations/contracts';
+import { documentPreviewWidth } from '../operations/keys';
 import { documentPreviewArtifactKey } from '../storage/artifact-addressing';
 import type { JobHandlerContext } from './context';
 import type { JobAttempt } from '../operations/types';
@@ -25,7 +26,7 @@ const requestSchema = z.object({
 async function renderMarkdownCover(sourceBytes: Buffer, targetWidth: number, logger: JobHandlerContext['logger']): Promise<RenderedDocumentPreview> {
   const { cover, skipped } = await renderMarkdownImageCover(
     new TextDecoder().decode(sourceBytes),
-    (image) => renderImageBytesToJpeg(image, targetWidth),
+    (image) => renderImageBytesToJpeg(image, targetWidth, { fillPage: true }),
   );
   if (!cover && skipped.length > 0) logger?.warn({ skipped }, 'document cover has no usable image');
   return cover ?? renderTextPageToJpeg(sourceBytes, 'markdown', targetWidth);
@@ -45,7 +46,7 @@ export function createDocumentPreviewHandler(input: JobHandlerContext) {
     const sourceBytes = Buffer.from(await withTimeout(input.storage.readObject(parsed.sourceObjectKey), Math.max(input.pdfTimeoutMs, 1_000), 'document preview source fetch'));
     const s3FetchMs = Date.now() - s3FetchStartedAt;
     const computeStartedAt = Date.now();
-    const targetWidth = parsed.targetWidth ?? 400;
+    const targetWidth = documentPreviewWidth(parsed.documentType, parsed.targetWidth);
     const rendered = parsed.documentType === 'pdf'
       ? await renderPdfFirstPageToJpeg(sourceBytes, targetWidth)
       : parsed.documentType === 'epub'

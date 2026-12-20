@@ -236,15 +236,17 @@ compile-time `satisfies` check.
   ends in `.txt`, as in the reader, in the bundled Figtree). The worker tries
   the first six images in the document's opening, in order, and takes the first
   that suits a cover (`document-preview-image.ts`): tiny images, banners and
-  square author photos never do, and a logo, icon, badge or small square
-  picture is used only when nothing later is better. It fetches remote images itself, whatever
+  square author photos never do, and a logo, icon, badge, small square
+  or low picture (under 300 pixels) is used only when nothing later is better. It fetches remote images itself, whatever
   the reader's Load remote images setting, through the AntiSSRF fetch in
   `@openreader/runtime-config`, and decodes only a JPEG, PNG, GIF or WebP whose
   header gives a bounded size. The request must not name AVIF even to refuse
   it: image hosts that pick a format send it anyway. An image its host
   refuses is asked for once more after a second, and one that fails gives way
   to the next; when none is usable the text page is kept, not retried, and
-  the worker logs why, without addresses.
+  the worker logs why, without addresses. The picture is cropped to the tile's
+  3:4 page before it is shrunk, so a wide one stays sharp at the tile's height. Markdown and text covers are
+  640 pixels wide for the gallery on a high-density screen; PDF and EPUB stay at 400.
   Markdown and text covers carry `TEXT_COVER_REVISION`
   (`@openreader/runtime-config/document-cover`) in their file name, operation
   key and browser address. Raise it when their drawing changes and each is made

@@ -203,7 +203,7 @@ export function documentPreviewArtifactKey(input: {
   prefix: string;
   targetWidth?: number;
 }): string {
-  return `${documentPreviewArtifactPrefix(input)}${documentCoverFileName(input.documentType, documentPreviewWidth(input.targetWidth))}`;
+  return `${documentPreviewArtifactPrefix(input)}${documentCoverFileName(input.documentType, documentPreviewWidth(input.documentType, input.targetWidth))}`;
 }
 
 export function documentPreviewMetadataArtifactKey(input: {
