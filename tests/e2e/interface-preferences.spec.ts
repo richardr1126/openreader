@@ -120,13 +120,27 @@ test('the library scrolls its banner and documents up under the glass top bar', 
   await expect.poll(() => topBar.evaluate(glass)).toBe(true);
   await expect.poll(async () => (await banner.boundingBox())!.y).toBeLessThan(await barBottom());
 
-  // The list's column headings stick right under the bar, with no rows showing above them.
+  // The list's column headings are a smaller bar that floats the same gap below the top bar.
   await page.getByRole('button', { name: 'List view', exact: true }).click();
-  await expect(scroller.locator(':scope > .sticky')).toBeVisible();
+  const headings = scroller.locator(':scope > .sticky');
+  await expect(headings).toBeVisible();
+  await scroller.evaluate((element) => element.scrollTo(0, 0));
+  await expect.poll(() => headings.evaluate(glass)).toBe(false);
   await scroller.evaluate((element) => element.scrollTo(0, element.scrollHeight));
-  await expect.poll(() => topBar.evaluate(glass)).toBe(true);
-  await expect.poll(async () => Math.round((await scroller.locator(':scope > .sticky').boundingBox())!.y))
-    .toBe(Math.round(await barBottom()));
+  await expect.poll(() => headings.evaluate(glass)).toBe(true);
+  const gapBelowBar = async () => Math.round((await headings.boundingBox())!.y - await barBottom());
+  // Measured to the scroll area's inner edge: a scrollbar that takes up space sits outside it.
+  const gapOnRight = () => headings.evaluate((element) => {
+    const area = element.parentElement!;
+    return Math.round(area.getBoundingClientRect().left + area.clientWidth - element.getBoundingClientRect().right);
+  });
+  await expect.poll(gapBelowBar).toBe(8);
+  expect(await gapOnRight()).toBe(8);
+
+  // Docked, they attach to the bar, with no rows showing between them.
+  await page.evaluate(() => document.documentElement.setAttribute('data-header', 'docked'));
+  await expect.poll(gapBelowBar).toBe(0);
+  expect(await gapOnRight()).toBe(0);
 });
 
 test('the text reader keeps a readable column, and its zoom is the saved reading width', async ({ page }) => {

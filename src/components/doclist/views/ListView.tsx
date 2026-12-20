@@ -10,11 +10,13 @@ import type {
   SortDirection,
 } from '@/types/documents';
 import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
+import { cn } from '@openreader/ui';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 import { DocumentActionsMenu } from '../DocumentActionsMenu';
 import { documentKindLabel } from '../document-list-model';
 import type { DocumentActions } from '../document-actions';
 import { SelectCheck } from '../SelectCheck';
+import { listHeadingsClass, listRowsClass } from './listHeadings';
 import { useDocumentSelection } from '../dnd/DocumentSelectionContext';
 import { DND_DOCUMENT, documentIdentityKey, type DocumentDragItem } from '../dnd/dndTypes';
 
@@ -223,16 +225,16 @@ export function ListView({
   };
 
   return (
-    <div ref={scrollRef} onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--header-inset) scroll-pt-(--header-inset)">
+    <div ref={scrollRef} onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--header-inset) scroll-pt-[calc(var(--header-inset,0px)+3rem)]">
       {banner}
-      {/* Sticky offsets count from inside the scroller's padding, which already clears the top bar. */}
-      <div className="sticky top-0 z-10 bg-surface border-b border-line-soft grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]">
+      <div data-bar="top" className={cn(listHeadingsClass, 'grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]')}>
         <span className="flex items-center justify-center">
           <SelectCheck
             checked={allSelected}
             selectionActive
             label={allSelected ? 'Deselect all documents' : 'Select all documents'}
             onToggle={allSelected ? clear : selectAll}
+            className={allSelected ? undefined : 'border-(--glass-line)!'}
           />
         </span>
         <HeaderCell label="Name" field="name" sortBy={sortBy} sortDirection={sortDirection} onSortChange={onSortChange} />
@@ -241,7 +243,7 @@ export function ListView({
         <HeaderCell label="Modified" field="date" sortBy={sortBy} sortDirection={sortDirection} onSortChange={onSortChange} />
         <span />
       </div>
-      <div>
+      <div className={listRowsClass}>
         {documents.map((doc) => (
           <DocRow
             key={`${doc.type}-${doc.id}`}

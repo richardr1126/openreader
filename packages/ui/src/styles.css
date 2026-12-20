@@ -395,7 +395,6 @@ html:not([data-tabbing]) :is(div, section, main)[tabindex]:focus-visible {
    over the glass, so the two can fade into each other. Unlayered, so it wins
    over the panes' utilities. */
 [data-bar] {
-  position: relative;
   isolation: isolate;
   transition-property: box-shadow, -webkit-backdrop-filter, backdrop-filter;
   transition-duration: 250ms;

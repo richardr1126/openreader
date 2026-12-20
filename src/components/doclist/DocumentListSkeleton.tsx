@@ -1,7 +1,9 @@
 'use client';
 
 import type { IconSize, ViewMode } from '@/types/documents';
+import { cn } from '@openreader/ui';
 import { iconsGridStyle } from '@/components/doclist/views/iconsGrid';
+import { listHeadingsClass, listRowsClass } from '@/components/doclist/views/listHeadings';
 
 interface DocumentListSkeletonProps {
   viewMode?: ViewMode;
@@ -31,7 +33,7 @@ function IconsSkeleton({ iconSize }: { iconSize: IconSize }) {
 function ListSkeleton() {
   return (
     <div className="h-full min-h-0 overflow-y-auto pt-(--header-inset)">
-      <div className="sticky top-0 z-10 bg-surface border-b border-line-soft grid grid-cols-[minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[minmax(0,1fr)_56px_96px_140px_32px]">
+      <div data-bar="top" className={cn(listHeadingsClass, 'grid grid-cols-[minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[minmax(0,1fr)_56px_96px_140px_32px]')}>
         <div className="h-8 flex items-center px-2">
           <div className="h-2.5 w-12 rounded bg-surface-sunken" />
         </div>
@@ -46,7 +48,7 @@ function ListSkeleton() {
         </div>
         <div />
       </div>
-      <div>
+      <div className={listRowsClass}>
         {Array.from({ length: 10 }).map((_, index) => (
           <div
             key={index}

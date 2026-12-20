@@ -36,7 +36,7 @@ export function useRunsUnderBars(ref: RefObject<HTMLElement | null>): void {
       const style = getComputedStyle(scroller);
       const contentTop = box.top + parseFloat(style.paddingTop) - scroller.scrollTop;
       const contentBottom = box.top - scroller.scrollTop + scroller.scrollHeight - parseFloat(style.paddingBottom);
-      const topBar = barEdge('[data-bar="top"]', 'bottom');
+      const topBar = barEdge('[data-app-header] > [data-bar="top"]', 'bottom');
       const bottomBar = barEdge('[data-bar="bottom"]', 'top');
       // Within a pixel either way is rounding, not content.
       const top = topBar !== null && box.top < topBar - 1 && contentTop < topBar - 1;

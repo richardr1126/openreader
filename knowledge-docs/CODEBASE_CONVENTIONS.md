@@ -251,7 +251,9 @@ compile-time `satisfies` check.
   `usePublishedHeight`, as `--header-inset` and `--reader-player-inset`, and
   scroll areas pad by it so their ends stay clear. A library banner is the
   first thing in its view's scroll, so it scrolls away under the bar with the
-  documents. Only what floats over content is glass: both
+  documents. The List view's column headings (`listHeadings.ts`) are a second
+  `data-bar="top"` that sticks below the top bar with its shape and glass.
+  Only what floats over content is glass: both
   bars look like the sidebar (`--surface` with its `--line-soft` edge) until
   content scrolls under them, then fade to glass. The HTML and PDF readers, the
   library views and Settings report that through `useRunsUnderBars`, which sets
