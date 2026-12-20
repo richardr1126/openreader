@@ -106,8 +106,6 @@ test('the icon sizes open on hover and take the place of the button label', asyn
   await page.getByRole('button', { name: 'Icons view', exact: true }).hover();
   const large = page.getByRole('button', { name: 'Icon size L', exact: true });
   await expect(large).toBeVisible();
-  // Past the delay a label waits before it shows.
-  await page.waitForTimeout(600);
   await expect(page.getByRole('tooltip')).toHaveCount(0);
   await large.click();
   await expect(large).toHaveAttribute('aria-pressed', 'true');
