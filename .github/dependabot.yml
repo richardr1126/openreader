@@ -9,10 +9,26 @@ multi-ecosystem-groups:
       day: monday
 
 updates:
-  # The root workspace covers the web, browser extension, compute worker, and
-  # shared packages. Desktop and the docs site have independent pnpm lockfiles.
+  # Give each independent lockfile its own update job. All three still feed
+  # the same weekly PR; the root workspace includes the worker and extension.
   - package-ecosystem: npm
-    directories: ["/", "/desktop", "/docs-site"]
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: weekly-dependencies
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+
+  - package-ecosystem: npm
+    directory: "/desktop"
+    patterns: ["*"]
+    multi-ecosystem-group: weekly-dependencies
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+
+  - package-ecosystem: npm
+    directory: "/docs-site"
     patterns: ["*"]
     multi-ecosystem-group: weekly-dependencies
     allow:
