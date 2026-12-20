@@ -103,9 +103,9 @@ function VoiceList({ voices, selectedVoices, onPick, groupByLanguage, query, fav
   /** Rows of space kept for this list while it loaded. */
   heldRows?: number;
 }) {
-  // Opening at the held height keeps what is below in place. Too few rows to
-  // read, or enough to fold anyway, open at the usual length.
-  const [openRows] = useState(heldRows >= FADED_ROWS + 2 && heldRows <= UNFOLDED_VOICES ? heldRows : undefined);
+  // Opening at the held height keeps what is below in place. Long lists were
+  // held folded; too few rows to read open at the usual length.
+  const [openRows] = useState(heldRows > UNFOLDED_VOICES ? FIRST_VOICES : heldRows >= FADED_ROWS + 2 ? heldRows : undefined);
   const [openedOn] = useState(selectedVoices);
   const groups = useMemo(() => {
     // Selected voices the held height would cover come first.
