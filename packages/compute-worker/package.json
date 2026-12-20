@@ -25,7 +25,7 @@
     "@openreader/tts": "workspace:*",
     "archiver": "^8.0.0",
     "compromise": "14.19.0",
-    "fast-xml-parser": "^5.11.2",
+    "fast-xml-parser": "^5.12.1",
     "fastify": "^5.12.7",
     "jszip": "^3.10.2",
     "linkedom": "^0.18.14",
