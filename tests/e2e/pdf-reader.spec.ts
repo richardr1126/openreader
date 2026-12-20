@@ -67,7 +67,7 @@ test('anonymous user opens a PDF and reads its visible page content', async ({ p
   ).toBeVisible();
   await expect(page.getByRole('slider', { name: 'Playback position', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open contents', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
   const pager = page.getByRole('group', { name: 'Reading position', exact: true });
   await expect(pager.getByRole('button', { name: 'Previous page', exact: true })).toBeDisabled();

@@ -4,16 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from '
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { PrivateEmail } from '@/components/auth/PrivateEmail';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { LoadingSpinner } from '@/components/Spinner';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  SearchField,
-  SegmentedControl,
-  Switch,
-} from '@/components/ui';
+import { ConfirmDialog, LoadingSpinner, Badge, Button, Checkbox, SearchField, SegmentedControl, Switch } from '@openreader/ui';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { queryKeys } from '@/lib/client/query-keys';
 import { formatBytes } from '@/lib/shared/format-bytes';

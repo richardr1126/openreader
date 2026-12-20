@@ -3,7 +3,7 @@
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input } from '@openreader/ui';
 import { AuthCard, AuthFallback, AuthFooter } from '@/components/auth/AuthCard';
 import { useAuthConfig } from '@/contexts/AuthRateLimitContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';

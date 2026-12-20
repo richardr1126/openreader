@@ -6,18 +6,33 @@ import type { JobHandlerContext } from './context';
 import type { JobAttempt } from '../operations/types';
 import { prepareArtifactWrite, publishOrAdoptArtifact } from '../storage/artifact-write';
 import { documentPreviewObjectMetadata, readDocumentPreviewMetadata } from '../storage/document-preview-metadata';
-import { renderEpubCoverToJpeg, renderPdfFirstPageToJpeg } from './document-preview-render';
+import { renderEpubCoverToJpeg, renderImageBytesToJpeg, renderPdfFirstPageToJpeg, type RenderedDocumentPreview } from './document-preview-render';
+import { firstMarkdownImageSource, loadMarkdownCoverImage } from './document-preview-image';
+import { renderTextPageToJpeg } from './document-preview-text';
 
 const requestSchema = z.object({
   documentId: z.string().trim().min(1),
   namespace: z.string().trim().min(1).max(128).nullable(),
-  documentType: z.enum(['pdf', 'epub']),
+  documentType: z.enum(['pdf', 'epub', 'markdown', 'text']),
   sourceObjectKey: z.string().trim().min(1).max(2048),
   sourceLastModifiedMs: z.number().int().nonnegative(),
   previewKind: z.literal('card'),
   rendererVersion: z.string().trim().min(1).max(256).optional(),
   targetWidth: z.number().int().positive().max(2048).optional(),
 }).strict();
+
+/** A Markdown document's first image as its cover, or its opening page when it has no image the worker can use. */
+async function renderMarkdownCover(sourceBytes: Buffer, targetWidth: number): Promise<RenderedDocumentPreview> {
+  const src = firstMarkdownImageSource(new TextDecoder().decode(sourceBytes));
+  if (src) {
+    const image = await loadMarkdownCoverImage(src).catch(() => null);
+    if (image) {
+      const rendered = await renderImageBytesToJpeg(image, targetWidth).catch(() => null);
+      if (rendered) return rendered;
+    }
+  }
+  return renderTextPageToJpeg(sourceBytes, 'markdown', targetWidth);
+}
 
 export function createDocumentPreviewHandler(input: JobHandlerContext) {
   return async function runDocumentPreview(payload: DocumentPreviewJobRequest, queueWaitMs: number, attempt?: JobAttempt): Promise<DocumentPreviewJobResult> {
@@ -33,9 +48,14 @@ export function createDocumentPreviewHandler(input: JobHandlerContext) {
     const sourceBytes = Buffer.from(await withTimeout(input.storage.readObject(parsed.sourceObjectKey), Math.max(input.pdfTimeoutMs, 1_000), 'document preview source fetch'));
     const s3FetchMs = Date.now() - s3FetchStartedAt;
     const computeStartedAt = Date.now();
+    const targetWidth = parsed.targetWidth ?? 400;
     const rendered = parsed.documentType === 'pdf'
-      ? await renderPdfFirstPageToJpeg(sourceBytes, parsed.targetWidth ?? 400)
-      : await renderEpubCoverToJpeg(sourceBytes, parsed.targetWidth ?? 400);
+      ? await renderPdfFirstPageToJpeg(sourceBytes, targetWidth)
+      : parsed.documentType === 'epub'
+        ? await renderEpubCoverToJpeg(sourceBytes, targetWidth)
+        : parsed.documentType === 'markdown'
+          ? await renderMarkdownCover(sourceBytes, targetWidth)
+          : renderTextPageToJpeg(sourceBytes, 'text', targetWidth);
     const computeMs = Date.now() - computeStartedAt;
     const artifact: DocumentPreviewArtifactMetadata = {
       schemaVersion: 1,

@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Badge, Button, InlineButton, Switch } from '@/components/ui';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Badge, Button, InlineButton, Switch, ConfirmDialog } from '@openreader/ui';
 import { ProviderLogo, PROVIDER_BRANDS } from '@/components/providers/provider-brands';
 import { formatBytes } from '@/lib/shared/format-bytes';
 import { useLocalVoices } from './useLocalVoices';

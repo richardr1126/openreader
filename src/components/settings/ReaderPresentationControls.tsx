@@ -1,7 +1,7 @@
 'use client';
 
-import { ResetButton, Section, Select, SettingRow, Switch } from '@/components/ui';
-import { BookIcon, DocumentIcon, HighlighterIcon, PaletteIcon, TextCursorIcon } from '@/components/icons/Icons';
+import { ResetButton, Section, Select, SettingRow, Switch } from '@openreader/ui';
+import { BookIcon, DocumentIcon, HighlighterIcon, PaletteIcon, TextCursorIcon } from '@openreader/ui/icons';
 import type { ReaderPresentation } from '@/lib/shared/reader-presentation';
 import type { ReaderType } from '@/types/user-state';
 import type { ReactNode } from 'react';

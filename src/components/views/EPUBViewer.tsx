@@ -136,7 +136,7 @@ export function EPUBViewer({ className = '', epubState, onReady, onError }: EPUB
   const { presentation: { epubTheme, highlightWords: epubWordHighlightEnabled } } = useReaderAppearance();
   const [activeRendition, setActiveRendition] = useState<Rendition>();
   const { typography } = useReaderAppearance();
-  useEPUBTheme(epubTheme, activeRendition, typography, () => {
+  const { pageColor } = useEPUBTheme(epubTheme, activeRendition, typography, () => {
     void refreshRenderedPlacement({ preservePlaybackCursor: true });
   });
   useEpubSavedHighlights({ renderedTextMapsRef, renderedTextRevision });
@@ -255,9 +255,11 @@ export function EPUBViewer({ className = '', epubState, onReady, onError }: EPUB
 
   return (
     <div
-      className={`h-full flex flex-col relative z-0 ${className}`}
+      // The book keeps clear of the top bar and player, and the space under them takes the page's colour.
+      className={`h-full flex flex-col relative z-0 pt-(--header-inset) pb-(--reader-player-inset) ${className}`}
       data-placement-status={placementLifecycle.status}
       ref={containerRef}
+      style={{ background: pageColor ?? undefined }}
     >
       <div className="flex-1 min-h-0">
         <EpubRenditionHost

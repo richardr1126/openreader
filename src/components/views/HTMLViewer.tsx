@@ -6,8 +6,8 @@ import remarkGfm from 'remark-gfm';
 import { useTTS, useTTSHighlight } from '@/contexts/TTSContext';
 import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { useConfig } from '@/contexts/ConfigContext';
-import { ImageIcon } from '@/components/icons/Icons';
-import { Button } from '@/components/ui';
+import { ImageIcon } from '@openreader/ui/icons';
+import { Button } from '@openreader/ui';
 import toast from 'react-hot-toast';
 import { READER_FONT_FAMILIES } from '@/lib/shared/reader-appearance';
 import type { HtmlBlock } from '@openreader/tts/html-blocks';
@@ -29,6 +29,7 @@ import { bindSelectionReporting, useReaderHighlights } from '@/components/reader
 import { bindTapToSeek } from '@/lib/client/reader/tap-to-seek';
 import { buildPlanTextBlocks } from '@/lib/client/reader/plan-text-blocks';
 import { useLatestRef } from '@/hooks/useLatestRef';
+import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import type { ReaderType } from '@/types/user-state';
 
 /**
@@ -51,18 +52,38 @@ function isRemoteImage(src: string | undefined): boolean {
     return false;
   }
 }
+// An image that fails to load leaves a quiet placeholder rather than the
+// browser's broken-image icon. Neither adds a text node to the reader.
 function MarkdownImage({ src, alt, title }: { src?: string; alt?: string; title?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="reader-image-missing" role="img" aria-label={alt || 'Image unavailable'} />;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt ?? ''} title={title} loading="lazy" referrerPolicy="no-referrer" />;
+  return <img src={src} alt={alt ?? ''} title={title} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
 }
-const HIDDEN_IMAGES: Components = {
-  img: ({ src, alt, title }) => isRemoteImage(typeof src === 'string' ? src : undefined)
-    ? <span data-hidden-image hidden />
-    : <MarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} title={title} />,
-};
-const REMOTE_IMAGES: Components = {
-  img: ({ src, alt, title }) => <MarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} title={title} />,
-};
+type MarkdownNode = { children?: { type: string; tagName?: string; properties?: Record<string, unknown> }[] };
+/** The image a paragraph holds alone, which the reader shows as a figure. */
+function loneImage(node: MarkdownNode | undefined) {
+  const only = node?.children?.length === 1 ? node.children[0] : null;
+  return only?.type === 'element' && only.tagName === 'img' ? only.properties ?? {} : null;
+}
+// The caption is drawn from the image's title or description by CSS, so it is
+// never part of the text the reader highlights.
+function imageComponents(shows: (src: string | undefined) => boolean): Components {
+  const source = (src: unknown) => typeof src === 'string' ? src : undefined;
+  return {
+    img: ({ src, alt, title }) => shows(source(src))
+      ? <MarkdownImage src={source(src)} alt={alt} title={title} />
+      : <span data-hidden-image hidden />,
+    p: ({ node, children }) => {
+      const image = loneImage(node as MarkdownNode | undefined);
+      if (!image || !shows(source(image.src))) return <p>{children}</p>;
+      const caption = [image.title, image.alt].find((text): text is string => typeof text === 'string' && text.trim() !== '');
+      return <figure className="reader-figure" data-caption={caption}>{children}</figure>;
+    },
+  };
+}
+const HIDDEN_IMAGES = imageComponents((src) => !isRemoteImage(src));
+const REMOTE_IMAGES = imageComponents(() => true);
 
 interface HTMLViewerProps {
   className?: string;
@@ -106,6 +127,7 @@ export function HTMLViewer({
   onError,
 }: HTMLViewerProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  useRunsUnderBars(scrollRef);
   const contentRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -326,47 +348,58 @@ export function HTMLViewer({
   }, [renderedBlocks]);
 
   return (
-    <div className={`flex flex-col h-full ${className}`}>
-      {hasHiddenImages && (
-        <div role="group" aria-label="Remote images" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft bg-surface-sunken px-4 py-2 text-xs text-soft">
-          <ImageIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <p className="m-0 min-w-0 flex-1">
-            <span className="font-medium text-foreground">Images hidden.</span>{' '}
-            Loading them tells their host that you opened this document.
-          </p>
-          <div className="flex items-center gap-1.5">
-            <Button size="xs" variant="ghost" onClick={() => {
-              setImagesAllowedFor(blocks);
-              void updateConfig({ loadRemoteImages: true }).catch(() => {
-                toast.error('Could not save. Images load for this document only.');
-              });
-            }}>Always load</Button>
-            <Button size="xs" variant="outline" onClick={() => setImagesAllowedFor(blocks)}>Load images</Button>
-          </div>
-        </div>
-      )}
-      <div ref={scrollRef} tabIndex={0} role="region" aria-label="Document text" className="flex-1 overflow-auto" data-testid="text-reader"
+    <div className={`h-full ${className}`}>
+      <div ref={scrollRef} tabIndex={0} role="region" aria-label="Document text" className="h-full overflow-auto pt-(--header-inset) pb-(--reader-player-inset) scroll-pt-(--header-inset) scroll-pb-(--reader-player-inset)" data-testid="text-reader"
         onWheel={() => setFollowingNarration(false)}
         onTouchMove={() => setFollowingNarration(false)}
         onKeyDown={(event) => {
           if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) setFollowingNarration(false);
         }}>
+        {/* One column for the notice and the text. Its width is a measure in
+            em, so it holds about the same number of characters at any text
+            size: Reading width runs from about 55 to 90 per line. */}
         <div
-          ref={contentRef}
-          className="html-container prose prose-base px-4 py-4 mx-auto"
+          className="mx-auto max-w-full px-5 pt-8 pb-16 sm:px-8"
           style={{
-            maxWidth: 'none', width: `${typography.readingWidth}%`, minWidth: 'min(100%, 20rem)',
-            fontFamily: READER_FONT_FAMILIES[typography.fontFamily] || undefined,
+            width: `calc(${26 + (typography.readingWidth - 40) * 0.3}em + 4rem)`,
             fontSize: typography.sizePercent === 100 ? undefined : `${typography.sizePercent / 100}rem`,
-            // This text has no publisher styles to defer to, so spacing is
-            // always the chosen value, as the appearance preview draws it.
-            lineHeight: typography.lineMultiplier,
-            letterSpacing: typography.letterSpacing ? `${typography.letterSpacing}em` : undefined,
-            textAlign: typography.alignment === 'default' ? undefined : typography.alignment,
-            '--reader-paragraph-spacing': `${typography.paragraphSpacing}em`,
-          } as React.CSSProperties}
+          }}
         >
-          {renderedBlocks}
+          {hasHiddenImages && (
+            <div role="group" aria-label="Remote images" className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line-soft bg-surface py-2 pr-2 pl-3 text-xs text-soft">
+              <ImageIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <p className="m-0 min-w-0 flex-1">
+                <span className="font-medium text-foreground">Images hidden.</span>{' '}
+                Loading them tells their host that you opened this document.
+              </p>
+              <div className="flex items-center gap-1.5">
+                <Button size="xs" variant="ghost" onClick={() => {
+                  setImagesAllowedFor(blocks);
+                  void updateConfig({ loadRemoteImages: true }).catch(() => {
+                    toast.error('Could not save. Images load for this document only.');
+                  });
+                }}>Always load</Button>
+                <Button size="xs" variant="outline" onClick={() => setImagesAllowedFor(blocks)}>Load images</Button>
+              </div>
+            </div>
+          )}
+          <div
+            ref={contentRef}
+            className="html-container prose prose-base max-w-none"
+            style={{
+              // The column sets the size; prose would reset it to 1rem.
+              fontSize: '1em',
+              fontFamily: READER_FONT_FAMILIES[typography.fontFamily] || undefined,
+              // This text has no publisher styles to defer to, so spacing is
+              // always the chosen value, as the appearance preview draws it.
+              lineHeight: typography.lineMultiplier,
+              letterSpacing: typography.letterSpacing ? `${typography.letterSpacing}em` : undefined,
+              textAlign: typography.alignment === 'default' ? undefined : typography.alignment,
+              '--reader-paragraph-spacing': `${typography.paragraphSpacing}em`,
+            } as React.CSSProperties}
+          >
+            {renderedBlocks}
+          </div>
         </div>
       </div>
     </div>

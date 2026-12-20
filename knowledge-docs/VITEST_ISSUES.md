@@ -24,3 +24,19 @@ tests and stops it afterwards. The binary is already pinned by SHA-256 in
 `desktop/runtime-binaries.json` (v2.11.17), so the harness can reuse that
 download instead of adding a dependency. Each test uses its own bucket or
 subject prefix, so files stay parallel. The in-memory fakes then go.
+
+## No component harness
+
+Vitest has no DOM environment for app components, so behaviour that lives in
+an effect or an event stream's callbacks goes unproven:
+
+- `src/components/doclist/DocumentPreview.tsx`: when the cover's event stream
+  gives up (the operation finished or was replaced while it reconnected), the
+  tile checks the cover's status once more before falling back to the icon.
+- `src/components/reader/ReaderNavigationSidebars.tsx`: a ⌘F request to focus
+  Find in book that the panel did not take ends when the panel closes, so a
+  later Contents open keeps focus on Close.
+
+Proposed fix: a `happy-dom` Vitest project for `*.dom.vitest.spec.tsx` files
+with Testing Library, faking `subscribeDocumentPreviewEvents` and
+`getDocumentPreviewStatus` at the module boundary.

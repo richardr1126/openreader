@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input } from '@openreader/ui';
 import { AuthCard, AuthFooter } from '@/components/auth/AuthCard';
 import { useAuthConfig } from '@/contexts/AuthRateLimitContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';

@@ -8,7 +8,13 @@
  *  phrases, the phone, the terminal, and the footer wordmark light up
  *  with the reader's own highlight as they are reached. Scroll-linked
  *  effects sit behind @supports and everything stops for reduced motion.
+ *
+ *  The glass, aurora and motion tokens are the UI kit's
+ *  (@openreader/ui/styles.css); this sheet tunes them for the open page
+ *  and owns only the page's own effects.
  * =================================================================== */
+
+@reference '../globals.css';
 
 @property --lu-spin {
   syntax: '<angle>';
@@ -17,26 +23,20 @@
 }
 
 .lumen {
-  --lu-fg: var(--foreground);
-  --lu-bg: var(--background);
-  --lu-accent: var(--accent);
-  --lu-accent-2: var(--secondary-accent);
-  --lu-muted: var(--muted);
-  --lu-soft: color-mix(in oklab, var(--foreground) 74%, var(--background));
-  --lu-line: color-mix(in oklab, var(--offbase) 80%, transparent);
-  --lu-glass-hi: color-mix(in oklab, var(--base) 64%, transparent);
-  --lu-glass-lo: color-mix(in oklab, var(--base) 34%, transparent);
-  --lu-rim: color-mix(in oklab, var(--foreground) 22%, transparent);
-  --lu-glint: color-mix(in oklab, var(--background) 75%, transparent);
+  /* The public pages keep their own corners whatever a reader chose in the app. */
+  --corner-scale: 1;
+  /* Thinner glass and a brighter aurora than the app: nothing here sits over
+     text a reader is following. */
+  --glass-hi: color-mix(in oklab, var(--base) 64%, transparent);
+  --glass-lo: color-mix(in oklab, var(--base) 34%, transparent);
+  --glass-glint: color-mix(in oklab, var(--background) 75%, transparent);
+  --glass-shadow: 0 30px 60px -30px rgb(var(--shadow-rgb) / 0.35), 0 10px 24px -14px rgb(var(--shadow-rgb) / 0.25);
+  --aurora-alpha: 0.42;
   --lu-word: color-mix(in srgb, var(--accent) 55%, transparent);
   --lu-sentence: color-mix(in srgb, var(--accent) 22%, transparent);
-  --lu-shadow: 0 30px 60px -30px rgb(var(--shadow-rgb) / 0.35), 0 10px 24px -14px rgb(var(--shadow-rgb) / 0.25);
-  --lu-aurora-alpha: 0.42;
 
   --lu-font: var(--font-display), system-ui, sans-serif;
   --lu-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
-  --lu-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --lu-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --lu-r: 1.75rem;
   /* Scroll effects play in the band where the eye actually is: the timeline's
      viewport is cut short at the bottom, so nothing finishes before it's seen. */
@@ -46,20 +46,19 @@
   position: relative;
   isolation: isolate;
   overflow-x: clip;
-  background: var(--lu-bg);
-  color: var(--lu-fg);
+  background: var(--background);
+  color: var(--foreground);
   font-family: var(--lu-font);
 }
 
 :root:is(.dark, .ocean, .forest, .sunset, .sea, .mint) .lumen {
-  --lu-rim: color-mix(in oklab, var(--foreground) 28%, transparent);
-  --lu-glint: color-mix(in oklab, var(--foreground) 16%, transparent);
-  --lu-aurora-alpha: 0.5;
+  --glass-glint: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --aurora-alpha: 0.5;
 }
 
-.lumen ::selection { background: var(--lu-word); color: var(--lu-fg); }
+.lumen ::selection { background: var(--lu-word); color: var(--foreground); }
 :where(.lumen) a { color: inherit; text-decoration: none; }
-.lumen :focus-visible { outline: 2px solid var(--lu-accent); outline-offset: 3px; border-radius: 10px; }
+.lumen :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; }
 
 .lu-wrap { width: min(1200px, calc(100% - 2.5rem)); margin-inline: auto; }
 .lu-sr { position: absolute; width: 1px; height: 1px; overflow: clip; clip-path: inset(50%); white-space: nowrap; }
@@ -70,11 +69,11 @@
   z-index: 100;
   padding: 0.6rem 1rem;
   border-radius: 999px;
-  background: var(--lu-fg);
-  color: var(--lu-bg);
+  background: var(--foreground);
+  color: var(--background);
   font-weight: 600;
   translate: 0 -200%;
-  transition: translate 0.25s var(--lu-ease);
+  transition: translate 0.25s var(--ease);
 }
 .lu-skip:focus-visible { translate: 0 0; }
 
@@ -83,74 +82,23 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--lu-accent);
+  color: var(--accent);
 }
 
 @view-transition { navigation: auto; }
 .lu-nav-inner { view-transition-name: lu-nav; }
 
 /* ── Aurora ───────────────────────────────────────────────────────── */
-.lu-aurora {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  overflow: clip;
-}
-.lu-aurora i {
-  position: absolute;
-  width: 62vmax;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  opacity: var(--lu-aurora-alpha);
-  filter: blur(60px);
-  background: radial-gradient(circle, var(--c) 0%, transparent 62%);
-  animation: lu-drift 28s ease-in-out infinite alternate;
-  transition: opacity 1.6s var(--lu-ease);
-}
-.lu-aurora i:nth-child(1) { --c: var(--accent); top: -28vmax; left: -14vmax; }
-.lu-aurora i:nth-child(2) { --c: var(--secondary-accent); top: -18vmax; right: -24vmax; animation-duration: 34s; animation-direction: alternate-reverse; }
-.lu-aurora i:nth-child(3) { --c: color-mix(in oklab, var(--accent) 60%, var(--foreground)); bottom: -40vmax; left: 20vmax; opacity: calc(var(--lu-aurora-alpha) * 0.55); animation-duration: 40s; }
-.lu-aurora::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to bottom, transparent 0%, color-mix(in oklab, var(--background) 55%, transparent) 70%);
-}
 /* The room brightens while the sample reads aloud. */
-.lumen:has(.lu-stage[data-status='playing']) .lu-aurora i:nth-child(-n + 2) { opacity: calc(var(--lu-aurora-alpha) * 1.45); }
-@keyframes lu-drift {
-  0% { translate: 0 0; scale: 1; }
-  50% { translate: 8vmax 5vmax; scale: 1.12; }
-  100% { translate: -6vmax 9vmax; scale: 0.94; }
-}
+.lumen:has(.lu-stage[data-status='playing']) .aurora i:nth-child(-n + 2) { opacity: calc(var(--aurora-alpha) * 1.45); }
 
 /* ── Glass ────────────────────────────────────────────────────────── */
 .lu-glass {
-  position: relative;
-  background: linear-gradient(150deg, var(--lu-glass-hi), var(--lu-glass-lo));
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
-  box-shadow: inset 0 1px 0 var(--lu-glint), var(--lu-shadow);
-}
-/* Specular rim: bright where light hits the top-left edge, tinted at the opposite corner. */
-.lu-glass::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  pointer-events: none;
-  background: linear-gradient(
-    150deg,
-    var(--lu-rim),
-    transparent 38%,
-    transparent 62%,
-    color-mix(in oklab, var(--accent) 45%, transparent)
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  @apply glass-pane glass-rim;
+  /* The rim draws the edge, so the pane drops the kit's outline. */
+  box-shadow:
+    inset 0 1px 0 var(--glass-glint),
+    var(--glass-shadow);
 }
 
 /* ── Buttons ──────────────────────────────────────────────────────── */
@@ -167,14 +115,14 @@
   font-weight: 600;
   font-size: 0.98rem;
   white-space: nowrap;
-  transition: transform 0.35s var(--lu-spring), box-shadow 0.3s, background 0.3s;
+  transition: transform 0.35s var(--spring), box-shadow 0.3s, background 0.3s;
 }
 .lu-btn:hover { transform: translateY(-2px) scale(1.02); }
 .lu-btn:active { transform: scale(0.97); }
 .lu-btn-sm { height: 2.4rem; padding: 0 1.1rem; font-size: 0.88rem; }
 .lu-btn-solid {
-  background: var(--lu-fg);
-  color: var(--lu-bg);
+  background: var(--foreground);
+  color: var(--background);
   box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--accent) 70%, transparent);
 }
 /* A glint crosses the solid button on hover, like light along a glass edge. */
@@ -184,14 +132,14 @@
   inset: 0;
   background: linear-gradient(105deg, transparent 35%, color-mix(in oklab, var(--background) 40%, transparent) 50%, transparent 65%);
   translate: -120% 0;
-  transition: translate 0.7s var(--lu-ease);
+  transition: translate 0.7s var(--ease);
 }
 .lu-btn-solid:hover::after { translate: 120% 0; }
 .lu-btn-glass {
-  background: var(--lu-glass-hi);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
-  box-shadow: inset 0 0 0 1px var(--lu-line), inset 0 1px 0 var(--lu-glint);
+  background: color-mix(in oklab, var(--glass-hi) var(--liquid-tint), transparent);
+  -webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+  backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+  box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-glint);
 }
 .lu-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
@@ -231,20 +179,20 @@
 }
 @keyframes lu-show { to { opacity: 1; } }
 .lu-logo { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 700; letter-spacing: -0.01em; }
-.lu-logo img { width: 1.6rem; height: 1.6rem; border-radius: 0.45rem; transition: rotate 0.6s var(--lu-spring); }
+.lu-logo img { width: 1.6rem; height: 1.6rem; border-radius: 0.45rem; transition: rotate 0.6s var(--spring); }
 .lu-logo:hover img { rotate: -8deg; }
 .lu-nav-links { display: flex; align-items: center; gap: 0.25rem; font-size: 0.92rem; }
-.lu-nav-links > a:not(.lu-btn) { padding: 0.5rem 0.85rem; border-radius: 999px; color: var(--lu-soft); transition: background 0.2s, color 0.2s; }
-.lu-nav-links > a:not(.lu-btn):hover { color: var(--lu-fg); background: var(--lu-glass-hi); }
+.lu-nav-links > a:not(.lu-btn) { padding: 0.5rem 0.85rem; border-radius: 999px; color: var(--soft); transition: background 0.2s, color 0.2s; }
+.lu-nav-links > a:not(.lu-btn):hover { color: var(--foreground); background: var(--glass-hi); }
 
 /* GitHub, leftmost: the mark and the star count, no label. */
-.lu-nav-links > a.lu-nav-gh { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--lu-fg); }
-.lu-nav-gh span { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.84rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--lu-soft); }
-.lu-nav-gh span svg { color: var(--lu-accent); transition: rotate 0.5s var(--lu-spring), scale 0.3s var(--lu-spring); }
+.lu-nav-links > a.lu-nav-gh { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--foreground); }
+.lu-nav-gh span { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.84rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--soft); }
+.lu-nav-gh span svg { color: var(--accent); transition: rotate 0.5s var(--spring), scale 0.3s var(--spring); }
 .lu-nav-gh:hover span svg { rotate: 72deg; scale: 1.2; }
 
 /* ── Motion primitives ────────────────────────────────────────────── */
-.lu-in { animation: lu-in 1s var(--lu-ease) both; animation-delay: calc(var(--d, 0) * 110ms + 80ms); }
+.lu-in { animation: lu-in 1s var(--ease) both; animation-delay: calc(var(--d, 0) * 110ms + 80ms); }
 @keyframes lu-in {
   from { opacity: 0; translate: 0 22px; }
 }
@@ -293,13 +241,13 @@
   border-radius: 999px;
   font-size: 0.85rem;
   font-weight: 500;
-  color: var(--lu-soft);
+  color: var(--soft);
 }
 .lu-pill-dot {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--lu-accent);
+  background: var(--accent);
   box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 22%, transparent);
   animation: lu-ping 2.6s ease-out infinite;
 }
@@ -344,7 +292,7 @@
   max-width: 40rem;
   font-size: clamp(1.02rem, 0.98rem + 0.3vw, 1.22rem);
   line-height: 1.6;
-  color: var(--lu-soft);
+  color: var(--soft);
   text-wrap: pretty;
 }
 .lu-hero-copy .lu-actions { margin-top: 2rem; justify-content: center; }
@@ -377,7 +325,7 @@
   border-radius: 2.25rem;
   padding: clamp(1.4rem, 1rem + 2.5vw, 3rem) clamp(1.2rem, 0.6rem + 3vw, 3.5rem) clamp(3.4rem, 3rem + 2vw, 4.5rem);
   transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.6s var(--lu-ease);
+  transition: transform 0.6s var(--ease);
 }
 /* Glare that follows the pointer across the pane. */
 .lu-window::after {
@@ -396,12 +344,12 @@
   padding: 1.5px;
   background: conic-gradient(
     from var(--lu-spin),
-    var(--lu-rim) 0deg,
+    var(--glass-rim) 0deg,
     transparent 60deg,
     transparent 200deg,
     var(--accent) 280deg,
     var(--secondary-accent) 320deg,
-    var(--lu-rim) 360deg
+    var(--glass-rim) 360deg
   );
   animation: lu-rim 4.5s linear infinite;
 }
@@ -414,17 +362,17 @@
   gap: 0.5rem 1rem;
   padding-bottom: 1.25rem;
   margin-bottom: 1.5rem;
-  border-bottom: 1px solid var(--lu-line);
+  border-bottom: 1px solid var(--glass-line);
   font-size: 0.85rem;
-  color: var(--lu-muted);
+  color: var(--muted);
 }
 .lu-window-file { display: inline-flex; align-items: center; gap: 0.45rem; font-family: var(--lu-mono); font-size: 0.8rem; }
-.lu-window-chapter { font-weight: 600; color: var(--lu-accent); }
+.lu-window-chapter { font-weight: 600; color: var(--accent); }
 .lu-window-text {
   font-size: clamp(1.08rem, 0.95rem + 0.85vw, 1.6rem);
   line-height: 1.62;
   letter-spacing: -0.01em;
-  color: var(--lu-fg);
+  color: var(--foreground);
   text-wrap: pretty;
 }
 .lu-grabber {
@@ -444,7 +392,7 @@
   padding: 0.55rem 1.4rem 0.55rem 0.55rem;
   border-radius: 999px;
   max-width: calc(100% - 1.5rem);
-  transition: transform 0.5s var(--lu-spring);
+  transition: transform 0.5s var(--spring);
 }
 .lu-stage[data-status='playing'] .lu-ornament { transform: translateY(-3px); }
 .lu-play {
@@ -457,9 +405,9 @@
   border-radius: 50%;
   border: 0;
   cursor: pointer;
-  background: var(--lu-fg);
-  color: var(--lu-bg);
-  transition: transform 0.35s var(--lu-spring);
+  background: var(--foreground);
+  color: var(--background);
+  transition: transform 0.35s var(--spring);
 }
 .lu-play:hover { transform: scale(1.06); }
 .lu-play:active { transform: scale(0.94); }
@@ -483,19 +431,19 @@
 }
 .lu-ornament-meta { display: grid; gap: 0.15rem; min-width: 0; }
 .lu-ornament-state { font-weight: 600; font-size: 0.98rem; }
-.lu-ornament-voice { font-size: 0.8rem; color: var(--lu-muted); white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+.lu-ornament-voice { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
 .lu-ornament-time { margin-left: auto; padding-left: 0.25rem; white-space: nowrap; font-family: var(--lu-mono); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-.lu-ornament-time small { color: var(--lu-muted); font-size: inherit; }
+.lu-ornament-time small { color: var(--muted); font-size: inherit; }
 /* Level bars: flat at rest, bouncing only while audio actually plays. */
 .lu-eq { display: inline-flex; align-items: center; gap: 3px; height: 1.1rem; margin-left: auto; }
 .lu-eq i {
   width: 3px;
   height: 100%;
   border-radius: 2px;
-  background: var(--lu-accent);
+  background: var(--accent);
   transform-origin: 50% 50%;
   scale: 1 0.22;
-  transition: scale 0.4s var(--lu-ease);
+  transition: scale 0.4s var(--ease);
 }
 .lu-stage[data-status='playing'] .lu-eq i { animation: lu-eq 0.9s ease-in-out infinite alternate; }
 .lu-eq i:nth-child(2) { animation-delay: -0.3s !important; }
@@ -513,7 +461,7 @@
   font-family: var(--lu-mono);
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--lu-soft);
+  color: var(--soft);
   animation: lu-float 7s ease-in-out infinite alternate;
   animation-delay: calc(var(--i) * -1.4s);
 }
@@ -544,17 +492,17 @@
 }
 @keyframes lu-recede { to { opacity: 0.25; translate: 0 -2.5rem; scale: 0.97; } }
 /* Lights down: while the sample reads, everything around it dims and it glows. */
-.lu-hero-copy { transition: filter 0.9s var(--lu-ease); }
+.lu-hero-copy { transition: filter 0.9s var(--ease); }
 .lumen:has(.lu-stage[data-status='playing']) .lu-hero-copy { filter: opacity(0.4) saturate(0.7); }
-.lu-window { transition: transform 0.6s var(--lu-ease), box-shadow 1s var(--lu-ease); }
+.lu-window { transition: transform 0.6s var(--ease), box-shadow 1s var(--ease); }
 .lu-stage[data-status='playing'] .lu-window {
   box-shadow:
-    inset 0 1px 0 var(--lu-glint),
+    inset 0 1px 0 var(--glass-glint),
     0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent),
     0 40px 140px -40px color-mix(in oklab, var(--accent) 65%, transparent),
-    var(--lu-shadow);
+    var(--glass-shadow);
 }
-.lu-floaters li { transition: opacity 0.6s var(--lu-ease), filter 0.6s var(--lu-ease); }
+.lu-floaters li { transition: opacity 0.6s var(--ease), filter 0.6s var(--ease); }
 .lu-stage-wrap:has(.openreader-html-highlight-word) .lu-floaters li { opacity: 0; filter: blur(6px); }
 
 /* Controls pop forward as the sample reaches the middle of the screen. */
@@ -580,7 +528,7 @@
   pointer-events: none;
 }
 .lu-stage[data-status='paused']:not(:has(.openreader-html-highlight-word)) .lu-play::after {
-  animation: lu-invite 2.4s var(--lu-ease) infinite;
+  animation: lu-invite 2.4s var(--ease) infinite;
 }
 @keyframes lu-invite {
   0% { opacity: 0.8; scale: 1; }
@@ -606,13 +554,13 @@
     font: 600 0.7rem/1.2 var(--lu-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    color: var(--lu-bg);
-    background: var(--lu-fg);
+    color: var(--background);
+    background: var(--foreground);
     box-shadow: 0 6px 16px -6px rgb(var(--shadow-rgb) / 0.5);
     pointer-events: none;
     opacity: 0;
     scale: 0.7;
-    transition: opacity 0.25s, scale 0.35s var(--lu-spring);
+    transition: opacity 0.25s, scale 0.35s var(--spring);
   }
   .lu-wordtag::after {
     content: '';
@@ -621,7 +569,7 @@
     left: 50%;
     translate: -50% -1px;
     border: 5px solid transparent;
-    border-top-color: var(--lu-fg);
+    border-top-color: var(--foreground);
   }
   .lu-stage:has(.openreader-html-highlight-word) .lu-wordtag { opacity: 1; scale: 1; }
 }
@@ -638,13 +586,13 @@
       border-radius: 1rem;
       font-size: 0.78rem;
       line-height: 1.35;
-      color: var(--lu-soft);
+      color: var(--soft);
       pointer-events: none;
       opacity: 0;
       translate: var(--lu-from) 0;
-      transition: opacity 0.5s var(--lu-ease), translate 0.6s var(--lu-ease);
+      transition: opacity 0.5s var(--ease), translate 0.6s var(--ease);
     }
-    .lu-aside b { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lu-accent); }
+    .lu-aside b { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
     .lu-aside::after {
       content: '';
       position: absolute;
@@ -704,7 +652,7 @@
   border-radius: 50%;
   font-size: 1.3rem;
   font-weight: 700;
-  color: var(--lu-bg);
+  color: var(--background);
   background: linear-gradient(140deg, var(--accent), var(--secondary-accent));
   box-shadow: 0 0 0 6px color-mix(in oklab, var(--base) 70%, transparent), 0 10px 28px -8px color-mix(in oklab, var(--accent) 70%, transparent);
 }
@@ -727,13 +675,13 @@
 @keyframes lu-beam { from { transform: scaleX(0); } }
 @keyframes lu-node {
   from {
-    color: var(--lu-muted);
-    background: var(--lu-glass-hi);
+    color: var(--muted);
+    background: var(--glass-hi);
     scale: 0.82;
   }
 }
 .lu-steps h3, .lu-tile h3 { font-size: 1.28rem; font-weight: 700; letter-spacing: -0.02em; }
-.lu-steps p, .lu-tile > p:last-child { margin-top: 0.6rem; line-height: 1.6; color: var(--lu-soft); }
+.lu-steps p, .lu-tile > p:last-child { margin-top: 0.6rem; line-height: 1.6; color: var(--soft); }
 
 /* Feature tiles with a soft light that follows the pointer. */
 .lu-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
@@ -741,7 +689,7 @@
   border-radius: var(--lu-r);
   padding: 1.9rem 1.75rem 2rem;
   overflow: clip;
-  transition: transform 0.45s var(--lu-spring);
+  transition: transform 0.45s var(--spring);
 }
 .lu-tile:hover { transform: translateY(-4px); }
 .lu-tile::after {
@@ -768,7 +716,7 @@
   border-radius: 1.1rem;
   overflow: clip;
   background: color-mix(in oklab, var(--offbase) 40%, transparent);
-  box-shadow: inset 0 0 0 1px var(--lu-line);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
 }
 @keyframes lu-badge {
   from { scale: 0; }
@@ -811,7 +759,7 @@
   border-radius: 50%;
   font-size: 0.6rem;
   font-weight: 700;
-  color: var(--lu-bg);
+  color: var(--background);
   background: var(--accent);
 }
 .lu-vf-page::after {
@@ -841,7 +789,7 @@
   left: 100%;
   width: 2px;
   border-radius: 2px;
-  background: var(--lu-fg);
+  background: var(--foreground);
   box-shadow: 0 0 10px var(--accent);
 }
 
@@ -874,12 +822,12 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.lu-vl-reel b { padding: 0.12rem 0.35rem; border-radius: 0.3rem; font: 700 0.62rem/1.2 var(--lu-mono); color: var(--lu-bg); background: var(--accent); }
+.lu-vl-reel b { padding: 0.12rem 0.35rem; border-radius: 0.3rem; font: 700 0.62rem/1.2 var(--lu-mono); color: var(--background); background: var(--accent); }
 
 /* Export: chapters render one by one into a single audiobook file. */
 .lu-ve { width: 100%; display: grid; justify-items: center; gap: 0.6rem; }
 .lu-ve-tracks { width: 100%; display: grid; gap: 0.38rem; }
-.lu-ve-tracks p { display: grid; grid-template-columns: 2.3rem 1fr; align-items: center; gap: 0.5rem; font: 600 0.66rem/1 var(--lu-mono); color: var(--lu-muted); }
+.lu-ve-tracks p { display: grid; grid-template-columns: 2.3rem 1fr; align-items: center; gap: 0.5rem; font: 600 0.66rem/1 var(--lu-mono); color: var(--muted); }
 .lu-ve-tracks i {
   height: 0.4rem;
   border-radius: 999px;
@@ -894,8 +842,8 @@
   padding: 0.28rem 0.7rem;
   border-radius: 999px;
   font: 600 0.72rem/1.2 var(--lu-mono);
-  color: var(--lu-bg);
-  background: var(--lu-fg);
+  color: var(--background);
+  background: var(--foreground);
 }
 
 /* Sync: where you stop on one device is where the next one picks up. */
@@ -926,15 +874,16 @@
 .lu-vs-arc path { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 1; vector-effect: non-scaling-stroke; }
 
 /* Backend: the stack assembles from the storage layer up. */
-.lu-viz-stack { padding-block: 0.6rem; }
+.lu-viz-apps { padding-block: 0.4rem; }
 .lu-vk { width: 100%; display: grid; gap: 0.26rem; perspective: 500px; }
 .lu-vk span {
-  padding: 0.3rem 0.75rem;
+  padding: 0.2rem 0.75rem;
+  line-height: 1.3;
   border-radius: 0.55rem;
   font-size: 0.72rem;
   font-weight: 600;
-  background: color-mix(in oklab, var(--accent) calc(30% - var(--i) * 6%), var(--lu-glass-hi));
-  box-shadow: inset 0 0 0 1px var(--lu-line);
+  background: color-mix(in oklab, var(--accent) calc(30% - var(--i) * 6%), var(--glass-hi));
+  box-shadow: inset 0 0 0 1px var(--glass-line);
   transform-origin: 50% 0;
 }
 
@@ -1112,13 +1061,13 @@
   aspect-ratio: 1;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 32% 28%, var(--lu-glint), transparent 45%),
+    radial-gradient(circle at 32% 28%, var(--glass-glint), transparent 45%),
     radial-gradient(circle at 50% 60%, color-mix(in oklab, var(--accent) 30%, transparent), transparent 70%),
-    var(--lu-glass-hi);
-  box-shadow: 0 0 80px 10px color-mix(in oklab, var(--accent) 30%, transparent), inset 0 1px 0 var(--lu-glint);
+    var(--glass-hi);
+  box-shadow: 0 0 80px 10px color-mix(in oklab, var(--accent) 30%, transparent), inset 0 1px 0 var(--glass-glint);
   animation: lu-breathe 5s ease-in-out infinite;
 }
-@keyframes lu-breathe { 50% { box-shadow: 0 0 110px 22px color-mix(in oklab, var(--accent) 38%, transparent), inset 0 1px 0 var(--lu-glint); } }
+@keyframes lu-breathe { 50% { box-shadow: 0 0 110px 22px color-mix(in oklab, var(--accent) 38%, transparent), inset 0 1px 0 var(--glass-glint); } }
 .lu-orb img { width: 42%; border-radius: 22%; }
 .lu-ring {
   --r: calc(var(--w) * var(--k));
@@ -1150,150 +1099,98 @@
   white-space: nowrap;
   animation: lu-spin var(--t) linear infinite reverse;
 }
-.lu-ring-out span { animation-direction: normal; color: var(--lu-soft); font-weight: 500; }
-.lu-ring-in span { font-family: var(--lu-mono); color: var(--lu-accent); }
+.lu-ring-out span { animation-direction: normal; color: var(--soft); font-weight: 500; }
+.lu-ring-in span { font-family: var(--lu-mono); color: var(--accent); }
 
-/* iOS */
-.lu-ios {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  align-items: center;
-  gap: 2rem;
-  border-radius: 2.5rem;
-  padding: clamp(1.75rem, 1rem + 4vw, 4rem);
-  overflow: clip;
-}
-.lu-ios h2 { font-size: clamp(1.9rem, 1.2rem + 2.8vw, 3.4rem); }
-.lu-ios-copy > p:not(.lu-eyebrow) { margin-top: 1rem; max-width: 30rem; line-height: 1.6; color: var(--lu-soft); }
-.lu-ios-copy .lu-actions { margin-top: 1.75rem; }
-.lu-phone {
-  position: relative;
-  justify-self: center;
-  width: min(15rem, 100%);
-  aspect-ratio: 9 / 18.5;
-  margin-bottom: -6rem;
-  padding: 4.25rem 1.4rem 0;
-  border-radius: 2.6rem;
+/* Platforms: one card per place to read, each with a small picture of it. */
+.lu-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.lu-platforms-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lu-platform {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  background:
-    radial-gradient(120% 60% at 20% 0%, color-mix(in oklab, var(--accent) 30%, transparent), transparent 70%),
-    radial-gradient(100% 60% at 100% 60%, color-mix(in oklab, var(--secondary-accent) 26%, transparent), transparent 70%),
-    var(--lu-glass-hi);
-  box-shadow:
-    inset 0 0 0 1px var(--lu-rim),
-    inset 0 0 0 7px color-mix(in oklab, var(--foreground) 10%, transparent),
-    0 40px 80px -30px rgb(var(--shadow-rgb) / 0.5);
-  rotate: 6deg;
+  border-radius: var(--lu-r);
+  padding: 1.5rem 1.5rem 1.75rem;
+  overflow: clip;
 }
-/* The phone slides up through the card as you scroll past. */
-@supports (animation-timeline: view()) {
-  .lu-phone {
-    animation: lu-phone-rise linear both;
-    animation-timeline: view();
-    animation-range: entry 0% exit 20%;
-  }
-}
-@keyframes lu-phone-rise {
-  from { translate: 0 18%; }
-  to { translate: 0 -6%; }
-}
-.lu-phone-island {
-  position: absolute;
-  top: 1.1rem;
-  left: 50%;
-  translate: -50% 0;
-  width: 5.5rem;
-  height: 1.6rem;
+.lu-platform .lu-eyebrow { display: flex; align-items: center; gap: 0.5rem; }
+.lu-platform h3 { margin-top: 0.4rem; font-size: 1.28rem; font-weight: 700; letter-spacing: -0.02em; }
+.lu-platform > p:not(.lu-eyebrow) { margin-top: 0.5rem; line-height: 1.6; color: var(--soft); }
+.lu-platform .lu-actions { margin-top: auto; padding-top: 1.4rem; }
+.lu-beta {
+  padding: 0.1rem 0.5rem;
   border-radius: 999px;
-  background: var(--lu-fg);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
 }
-/* Its lines are read one after another, like the app does. */
-.lu-phone-line {
+
+/* The pictures: a desktop window, a phone, a browser tab and a terminal. */
+.lu-mini-win, .lu-mini-browser {
+  width: min(17rem, 88%);
+  aspect-ratio: 16 / 9;
+  border-radius: 0.7rem;
+  display: grid;
+  grid-template-columns: 30% 1fr;
+  grid-template-rows: 1.5rem 1fr;
+  overflow: clip;
+  background:
+    radial-gradient(110% 70% at 0% 0%, color-mix(in oklab, var(--accent) 22%, transparent), transparent 70%),
+    var(--glass-hi);
+  box-shadow: inset 0 0 0 1px var(--glass-rim), 0 18px 40px -22px rgb(var(--shadow-rgb) / 0.5);
+  translate: 0 1.6rem;
+}
+.lu-mini-browser { grid-template-columns: 1fr; }
+.lu-mini-phone {
+  width: 6.2rem;
+  height: 11rem;
+  border-radius: 1.4rem;
+  padding: 2.2rem 0.8rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  background:
+    radial-gradient(120% 60% at 20% 0%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 70%),
+    var(--glass-hi);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-rim),
+    inset 0 0 0 5px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 18px 40px -22px rgb(var(--shadow-rgb) / 0.5);
+  translate: 0 2.4rem;
+  rotate: 5deg;
+}
+.lu-desk-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.3rem; padding: 0 0.6rem; border-bottom: 1px solid var(--glass-line); }
+.lu-desk-bar i { width: 0.42rem; height: 0.42rem; border-radius: 50%; background: color-mix(in oklab, var(--foreground) 22%, transparent); }
+.lu-desk-bar i:first-child { background: var(--accent); }
+.lu-desk-side { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem 0.6rem; border-right: 1px solid var(--glass-line); }
+.lu-desk-side span { width: var(--w); height: 0.4rem; border-radius: 0.2rem; background: color-mix(in oklab, var(--foreground) 16%, transparent); }
+.lu-desk-side span:first-child { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+.lu-desk-page { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.9rem 0.9rem 0; }
+/* Lines are read one after another, like the app does. */
+.lu-mini-line {
   width: var(--w);
-  height: 0.7rem;
-  border-radius: 0.35rem;
+  height: 0.45rem;
+  flex: none;
+  border-radius: 0.25rem;
   background: color-mix(in oklab, var(--foreground) 22%, transparent);
-  animation: lu-line 6s linear infinite;
+  animation: lu-line 4.8s linear infinite;
   animation-delay: calc(var(--i) * 1.2s);
 }
 @keyframes lu-line {
-  0%, 18% { background-color: var(--lu-word); }
-  22%, 100% { background-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
+  0%, 22% { background-color: var(--lu-word); }
+  26%, 100% { background-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
 }
-.lu-phone-pill { margin-top: auto; margin-bottom: 7.5rem; height: 3rem; border-radius: 999px; display: flex; align-items: center; padding: 0 1.1rem; }
-.lu-phone-pill i {
-  flex: 1;
-  height: 0.3rem;
-  border-radius: 999px;
-  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 0% 100%, color-mix(in oklab, var(--foreground) 16%, transparent);
-  animation: lu-fill 6s linear infinite;
-}
-@keyframes lu-fill { to { background-size: 100% 100%, auto; } }
-
-/* Desktop: the same card as iOS, mirrored, with a window instead of a phone. */
-.lu-desk { grid-template-columns: 1fr 1.2fr; }
-.lu-desk-window {
-  position: relative;
-  width: min(30rem, 100%);
-  aspect-ratio: 16 / 10.5;
-  margin-bottom: -5.5rem;
-  border-radius: 1.1rem;
-  display: grid;
-  grid-template-columns: 30% 1fr;
-  grid-template-rows: 2.2rem 1fr;
-  overflow: clip;
-  background:
-    radial-gradient(110% 70% at 0% 0%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 70%),
-    radial-gradient(90% 70% at 100% 100%, color-mix(in oklab, var(--secondary-accent) 22%, transparent), transparent 70%),
-    var(--lu-glass-hi);
-  box-shadow: inset 0 0 0 1px var(--lu-rim), 0 40px 80px -30px rgb(var(--shadow-rgb) / 0.5);
-  rotate: -4deg;
-}
+.lu-mini-term { place-items: center start; }
+.lu-mini-term pre { margin: 0; min-width: 0; max-width: 100%; overflow: hidden; font-family: var(--lu-mono); font-size: 0.74rem; line-height: 1.9; }
+.lu-mini-term .lu-term-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lu-mini-term b { color: var(--accent); font-weight: 600; }
+/* The commands type themselves out, one after another, as the card scrolls in. */
 @supports (animation-timeline: view()) {
-  .lu-desk-window {
-    animation: lu-phone-rise linear both;
-    animation-timeline: view();
-    animation-range: entry 0% exit 20%;
-  }
-}
-.lu-desk-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.4rem; padding: 0 0.9rem; border-bottom: 1px solid var(--lu-line); }
-.lu-desk-bar i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: color-mix(in oklab, var(--foreground) 22%, transparent); }
-.lu-desk-bar i:first-child { background: var(--accent); }
-.lu-desk-side { display: flex; flex-direction: column; gap: 0.7rem; padding: 1.1rem 0.9rem; border-right: 1px solid var(--lu-line); }
-.lu-desk-side span { width: var(--w); height: 0.55rem; border-radius: 0.3rem; background: color-mix(in oklab, var(--foreground) 16%, transparent); }
-.lu-desk-side span:first-child { background: color-mix(in oklab, var(--accent) 45%, transparent); }
-.lu-desk-page { display: flex; flex-direction: column; gap: 0.8rem; padding: 1.4rem 1.4rem 0; }
-
-/* Self-host */
-.lu-host { display: grid; grid-template-columns: 1fr 1.1fr; gap: 3rem; align-items: center; }
-.lu-host .lu-lede { margin-top: 1.25rem; }
-.lu-host .lu-actions { margin-top: 1.75rem; }
-.lu-term { margin: 0; border-radius: var(--lu-r); overflow: clip; min-width: 0; }
-.lu-term figcaption {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.9rem 1.2rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--lu-muted);
-  border-bottom: 1px solid var(--lu-line);
-}
-.lu-term figcaption span { display: inline-flex; gap: 0.4rem; }
-.lu-term figcaption i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: color-mix(in oklab, var(--foreground) 20%, transparent); }
-.lu-term figcaption i:first-child { background: var(--accent); }
-.lu-term pre { margin: 0; padding: 1.4rem 1.4rem 1.6rem; overflow-x: auto; font-family: var(--lu-mono); font-size: 0.85rem; line-height: 1.85; }
-.lu-term b { color: var(--lu-accent); font-weight: 600; }
-.lu-term-c { color: var(--lu-muted); }
-/* The commands type themselves out, one line after another, as the terminal scrolls in. */
-@supports (animation-timeline: view()) {
-  .lu-term { view-timeline: --lu-term block; view-timeline-inset: var(--lu-band); }
+  .lu-mini-term { view-timeline: --lu-term block; view-timeline-inset: var(--lu-band); }
   .lu-term-line {
     animation: lu-type linear both;
     animation-timeline: --lu-term;
-    animation-range: cover calc(14% + var(--i) * 4.5%) cover calc(19% + var(--i) * 4.5%);
+    animation-range: cover calc(18% + var(--i) * 6%) cover calc(24% + var(--i) * 6%);
   }
 }
 @keyframes lu-type { from { clip-path: inset(0 100% 0 0); opacity: 0.2; } }
@@ -1307,13 +1204,13 @@
   border-radius: 2.25rem;
   padding: clamp(1.6rem, 1rem + 3vw, 3rem);
 }
-.lu-footer-lede > p { margin-top: 1rem; max-width: 24rem; line-height: 1.6; color: var(--lu-soft); }
+.lu-footer-lede > p { margin-top: 1rem; max-width: 24rem; line-height: 1.6; color: var(--soft); }
 .lu-footer-cta { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.5rem; }
 .lu-footer-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
 .lu-footer-cols div { display: grid; align-content: start; gap: 0.7rem; font-size: 0.94rem; }
-.lu-footer-cols p { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lu-muted); margin-bottom: 0.2rem; }
-.lu-footer-cols a { color: var(--lu-soft); transition: color 0.2s; }
-.lu-footer-cols a:hover { color: var(--lu-accent); }
+.lu-footer-cols p { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.2rem; }
+.lu-footer-cols a { color: var(--soft); transition: color 0.2s; }
+.lu-footer-cols a:hover { color: var(--accent); }
 /* A giant wordmark whose letters are read, one by one, as it comes into view. */
 .lu-footer-word {
   margin-top: clamp(2rem, 5vw, 3.5rem);
@@ -1338,7 +1235,7 @@
   45% { color: var(--accent); filter: blur(0); }
 }
 .lu-footer-word { perspective: 600px; }
-.lu-footer-base { display: flex; justify-content: space-between; gap: 0.5rem 1rem; padding: 1.5rem 0.5rem 0; font-size: 0.85rem; color: var(--lu-muted); }
+.lu-footer-base { display: flex; justify-content: space-between; gap: 0.5rem 1rem; padding: 1.5rem 0.5rem 0; font-size: 0.85rem; color: var(--muted); }
 
 /* ── Policy ───────────────────────────────────────────────────────── */
 /* A thin line of light tracks how far through the policy you've read. */
@@ -1379,9 +1276,9 @@
   font-size: 0.9rem;
   font-weight: 500;
 }
-.lu-facts svg { color: var(--lu-accent); }
+.lu-facts svg { color: var(--accent); }
 .lu-note { margin-top: 1.75rem; max-width: 46rem; padding: 1.25rem 1.6rem; border-radius: 1.4rem; text-align: left; }
-.lu-note p:last-child { margin-top: 0.4rem; line-height: 1.6; color: var(--lu-soft); }
+.lu-note p:last-child { margin-top: 0.4rem; line-height: 1.6; color: var(--soft); }
 .lu-note a { text-decoration: underline; text-underline-offset: 0.2em; }
 
 .lu-glance { padding-top: clamp(3.5rem, 8vw, 6rem); }
@@ -1394,12 +1291,12 @@
   gap: 0.45rem;
   padding: 1.4rem 1.5rem 1.5rem;
   border-radius: 1.4rem;
-  transition: transform 0.4s var(--lu-spring);
+  transition: transform 0.4s var(--spring);
 }
 .lu-glance a:hover { transform: translateY(-3px); }
-.lu-glance-num { font-family: var(--lu-mono); font-size: 0.78rem; color: var(--lu-accent); }
+.lu-glance-num { font-family: var(--lu-mono); font-size: 0.78rem; color: var(--accent); }
 .lu-glance strong { font-size: 1.08rem; letter-spacing: -0.01em; }
-.lu-glance a > span:last-child { font-size: 0.93rem; line-height: 1.55; color: var(--lu-soft); }
+.lu-glance a > span:last-child { font-size: 0.93rem; line-height: 1.55; color: var(--soft); }
 
 .lu-policy-grid {
   display: grid;
@@ -1417,12 +1314,12 @@
   border-radius: 0.8rem;
   font-size: 0.9rem;
   line-height: 1.35;
-  color: var(--lu-soft);
-  transition: background 0.3s var(--lu-ease), color 0.3s, translate 0.3s var(--lu-ease);
+  color: var(--soft);
+  transition: background 0.3s var(--ease), color 0.3s, translate 0.3s var(--ease);
 }
-.lu-toc a:hover { color: var(--lu-fg); }
+.lu-toc a:hover { color: var(--foreground); }
 .lu-toc a[aria-current] {
-  color: var(--lu-fg);
+  color: var(--foreground);
   font-weight: 600;
   translate: 4px 0;
   background: color-mix(in oklab, var(--accent) 16%, transparent);
@@ -1453,32 +1350,38 @@
     animation-range: cover 10% cover 32%;
   }
 }
-.lu-prose { max-width: 46rem; color: var(--lu-soft); line-height: 1.72; overflow-wrap: anywhere; }
+.lu-prose { max-width: 46rem; color: var(--soft); line-height: 1.72; overflow-wrap: anywhere; }
 .lu-prose > * + * { margin-top: 1rem; }
-.lu-prose strong { color: var(--lu-fg); font-weight: 650; }
+.lu-prose strong { color: var(--foreground); font-weight: 650; }
 .lu-prose ul { list-style: none; padding: 0; display: grid; gap: 0.75rem; }
 .lu-prose li { position: relative; padding-left: 1.3rem; }
 .lu-prose li::before { content: ''; position: absolute; left: 0.1rem; top: 0.62em; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: linear-gradient(140deg, var(--accent), var(--secondary-accent)); }
-.lu-prose a { color: var(--lu-fg); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
-.lu-prose code { font-family: var(--lu-mono); font-size: 0.85em; padding: 0.1em 0.4em; border-radius: 0.4rem; background: color-mix(in oklab, var(--offbase) 50%, transparent); color: var(--lu-fg); }
-.lu-prose [data-callout] { padding: 1rem 1.2rem; border-radius: 1rem; background: color-mix(in oklab, var(--accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 28%, transparent); color: var(--lu-fg); }
+.lu-prose a { color: var(--foreground); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
+.lu-prose code { font-family: var(--lu-mono); font-size: 0.85em; padding: 0.1em 0.4em; border-radius: 0.4rem; background: color-mix(in oklab, var(--offbase) 50%, transparent); color: var(--foreground); }
+.lu-prose [data-callout] { padding: 1rem 1.2rem; border-radius: 1rem; background: color-mix(in oklab, var(--accent) 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 28%, transparent); color: var(--foreground); }
 .lu-policy-end { padding-top: 1rem; }
 
 /* ── Download ─────────────────────────────────────────────────────── */
 .lu-dl .lu-policy-title { max-width: 16ch; }
+.lu-dl-cutover {
+  width: min(44rem, calc(100% - 2.5rem)); margin: 1.5rem auto 0; padding: 0.9rem 1.4rem;
+  border-radius: 1.2rem; text-align: center; font-size: 0.92rem; line-height: 1.6; color: var(--soft);
+}
+.lu-dl-cutover strong { color: var(--foreground); }
+.lu-dl-cutover a { color: var(--foreground); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
 .lu-dl-cta { display: grid; justify-items: center; gap: 0.9rem; margin-top: 2.25rem; text-align: center; }
 .lu-dl-cta .lu-actions { justify-content: center; }
 .lu-dl-btn-size { padding-left: 0.6rem; margin-left: 0.15rem; border-left: 1px solid color-mix(in oklab, var(--background) 35%, transparent); font-weight: 500; opacity: 0.75; font-variant-numeric: tabular-nums; }
-.lu-dl-meta { font-size: 0.88rem; color: var(--lu-muted); }
+.lu-dl-meta { font-size: 0.88rem; color: var(--muted); }
 .lu-dl-body { display: grid; gap: 1.25rem; padding-top: clamp(3rem, 7vw, 5rem); }
 .lu-dl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; scroll-margin-top: 6rem; }
 .lu-dl-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.6rem 1.4rem 1.4rem; border-radius: var(--lu-r); }
-.lu-dl-card[data-current] { box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--accent) 55%, transparent), inset 0 1px 0 var(--lu-glint), var(--lu-shadow); }
+.lu-dl-card[data-current] { box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--accent) 55%, transparent), inset 0 1px 0 var(--glass-glint), var(--glass-shadow); }
 .lu-dl-card header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .lu-dl-card h2 { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
-.lu-dl-card > p { font-size: 0.88rem; line-height: 1.5; color: var(--lu-soft); }
+.lu-dl-card > p { font-size: 0.88rem; line-height: 1.5; color: var(--soft); }
 .lu-dl-card ul, .lu-dl-release ul { list-style: none; padding: 0; margin: 0.6rem 0 0; display: grid; gap: 0.4rem; }
-.lu-dl-badge { padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; color: var(--lu-accent); background: color-mix(in oklab, var(--accent) 14%, transparent); }
+.lu-dl-badge { padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); }
 .lu-dl-row {
   display: grid;
   grid-template-columns: 1fr auto auto;
@@ -1489,13 +1392,13 @@
   font-size: 0.9rem;
   font-weight: 500;
   background: color-mix(in oklab, var(--base) 40%, transparent);
-  box-shadow: inset 0 0 0 1px var(--lu-line);
-  transition: background 0.2s, box-shadow 0.2s, translate 0.3s var(--lu-spring);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  transition: background 0.2s, box-shadow 0.2s, translate 0.3s var(--spring);
 }
-.lu-dl-row:hover { background: var(--lu-glass-hi); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent); translate: 0 -1px; }
-.lu-dl-row svg { color: var(--lu-accent); }
-.lu-dl-size { font-family: var(--lu-mono); font-size: 0.8rem; color: var(--lu-muted); font-variant-numeric: tabular-nums; }
-.lu-dl-empty { margin-top: auto; font-size: 0.88rem; color: var(--lu-muted); }
+.lu-dl-row:hover { background: var(--glass-hi); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent); translate: 0 -1px; }
+.lu-dl-row svg { color: var(--accent); }
+.lu-dl-size { font-family: var(--lu-mono); font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lu-dl-empty { margin-top: auto; font-size: 0.88rem; color: var(--muted); }
 
 /* The native Mac app, its size set against the desktop build's. */
 .lu-dl-native {
@@ -1507,13 +1410,13 @@
   border-radius: 2rem;
 }
 .lu-dl-native h2 { margin-top: 0.4rem; font-size: clamp(1.7rem, 1.2rem + 2vw, 2.6rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.03em; }
-.lu-dl-native > div > p:not(.lu-eyebrow) { margin-top: 0.9rem; max-width: 32rem; line-height: 1.6; color: var(--lu-soft); }
+.lu-dl-native > div > p:not(.lu-eyebrow) { margin-top: 0.9rem; max-width: 32rem; line-height: 1.6; color: var(--soft); }
 .lu-dl-native .lu-actions { margin-top: 1.5rem; }
-.lu-dl-sizes { margin: 0; padding: 1.4rem; border-radius: 1.4rem; background: color-mix(in oklab, var(--base) 40%, transparent); box-shadow: inset 0 0 0 1px var(--lu-line); }
+.lu-dl-sizes { margin: 0; padding: 1.4rem; border-radius: 1.4rem; background: color-mix(in oklab, var(--base) 40%, transparent); box-shadow: inset 0 0 0 1px var(--glass-edge); }
 .lu-dl-sizes ul { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 1.1rem; }
 .lu-dl-sizes li { display: grid; grid-template-columns: 1fr auto; gap: 0.45rem 1rem; align-items: baseline; }
-.lu-dl-sizes li span { font-size: 0.85rem; color: var(--lu-muted); }
-.lu-dl-sizes li strong { color: var(--lu-fg); font-weight: 600; margin-right: 0.3rem; }
+.lu-dl-sizes li span { font-size: 0.85rem; color: var(--muted); }
+.lu-dl-sizes li strong { color: var(--foreground); font-weight: 600; margin-right: 0.3rem; }
 .lu-dl-sizes li b { font-family: var(--lu-mono); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .lu-dl-sizes li i {
   grid-column: 1 / -1;
@@ -1529,7 +1432,7 @@
   }
 }
 @keyframes lu-bar { from { background-size: 0% 100%, auto; } }
-.lu-dl-sizes > p { margin-top: 1.1rem; font-size: 0.82rem; line-height: 1.5; color: var(--lu-muted); }
+.lu-dl-sizes > p { margin-top: 1.1rem; font-size: 0.82rem; line-height: 1.5; color: var(--muted); }
 
 .lu-dl-past { padding-top: clamp(3.5rem, 8vw, 6rem); }
 .lu-dl-past > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
@@ -1538,23 +1441,22 @@
 .lu-dl-release summary { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.3rem; cursor: pointer; list-style: none; }
 .lu-dl-release summary::-webkit-details-marker { display: none; }
 .lu-dl-release summary strong { font-family: var(--lu-mono); font-size: 1rem; }
-.lu-dl-release summary span { color: var(--lu-muted); font-size: 0.88rem; }
-.lu-dl-release summary::after { content: ''; margin-left: auto; width: 0.55rem; height: 0.55rem; border: solid var(--lu-soft); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -25%; transition: rotate 0.3s var(--lu-ease); }
+.lu-dl-release summary span { color: var(--muted); font-size: 0.88rem; }
+.lu-dl-release summary::after { content: ''; margin-left: auto; width: 0.55rem; height: 0.55rem; border: solid var(--soft); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -25%; transition: rotate 0.3s var(--ease); }
 .lu-dl-release[open] summary::after { rotate: 225deg; translate: 0 25%; }
 .lu-dl-release ul { margin: 0; padding: 0 1rem 0.4rem; }
 .lu-dl-notes { display: inline-block; margin: 0.6rem 1.3rem 1.1rem; font-size: 0.88rem; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
-.lu-dl-foot { margin-top: 1.5rem; font-size: 0.88rem; color: var(--lu-muted); }
-.lu-dl-foot a { color: var(--lu-fg); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
+.lu-dl-foot { margin-top: 1.5rem; font-size: 0.88rem; color: var(--muted); }
+.lu-dl-foot a { color: var(--foreground); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
 
 /* ── Responsive ───────────────────────────────────────────────────── */
 @media (max-width: 1000px) {
   .lu-tiles, .lu-glance ol { grid-template-columns: repeat(2, 1fr); }
-  .lu-orbit-grid, .lu-host, .lu-ios, .lu-dl-native { grid-template-columns: 1fr; }
-  .lu-desk .lu-desk-window { order: 1; justify-self: center; }
+  .lu-orbit-grid, .lu-dl-native { grid-template-columns: 1fr; }
+  .lu-platforms-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lu-dl-grid { grid-template-columns: 1fr; }
   .lu-orbit-grid > div:first-child { text-align: center; }
   .lu-orbit-grid .lu-lede { margin-inline: auto; }
-  .lu-phone { margin-bottom: -8rem; }
   .lu-floaters { display: none; }
   .lu-policy-grid { grid-template-columns: 1fr; }
   .lu-toc { display: none; }
@@ -1563,7 +1465,7 @@
   .lu-wrap { width: calc(100% - 2rem); }
   .lu-nav { padding-inline: 0.75rem; }
   .lu-nav-links > a:not(.lu-btn, .lu-nav-gh) { display: none; }
-  .lu-steps, .lu-tiles, .lu-glance ol, .lu-footer-slab { grid-template-columns: 1fr; }
+  .lu-steps, .lu-tiles, .lu-glance ol, .lu-footer-slab, .lu-platforms, .lu-platforms-3 { grid-template-columns: 1fr; }
   .lu-steps::before { display: none; }
   .lu-steps li, .lu-tile { padding: 1.5rem 1.4rem 1.6rem; }
   .lu-step-num { margin-bottom: 1.1rem; }
@@ -1572,12 +1474,7 @@
   .lu-ornament { gap: 0.7rem; padding-right: 1rem; }
   .lu-ornament-voice { display: none; }
   .lu-ring span { font-size: 0.7rem; padding: 0.32rem 0.55rem; }
-  .lu-ios { border-radius: 1.9rem; }
   .lu-footer-base { flex-direction: column; }
-  .lu-term pre { font-size: 0.76rem; padding: 1.1rem; }
-  .lu-phone { width: min(11.5rem, 70%); padding: 3.4rem 1.1rem 0; gap: 0.7rem; margin-bottom: -7rem; rotate: 4deg; }
-  .lu-phone-pill { margin-bottom: 6rem; height: 2.5rem; }
-  .lu-desk-window { rotate: -2deg; margin-bottom: -4.5rem; }
   .lu-dl-native { border-radius: 1.6rem; }
 }
 @media (max-width: 420px) {
@@ -1594,16 +1491,24 @@
   .lu-window { transform: none !important; }
   /* States that only an animation would reach: show them settled. */
   .lu-nav-inner::after { opacity: 1; }
-  .lu-phone-pill i { background-size: 40% 100%, auto; }
 }
-.lu-extension-head { padding-bottom: clamp(1.4rem, 4vw, 2.5rem); }
-.lu-extension-head .lu-policy-title span { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: .075em; text-underline-offset: .14em; }
-.lu-extension-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.lu-extension-option { display: grid; align-content: start; justify-items: start; gap: 14px; border-radius: 18px; padding: 22px; }
-.lu-extension-option h2, .lu-extension-option p { margin: 0; }
-.lu-extension-options h2 { font-size: 1.2rem; font-weight: 700; }
-.lu-extension-option ol, .lu-extension-connection ol { margin: 0; padding-inline-start: 1.4rem; display: grid; gap: .45rem; list-style: decimal; }
-.lu-extension-option ol, .lu-extension-connection :is(ol, p) { color: var(--lu-soft); line-height: 1.55; }
-.lu-extension-connection { display: grid; gap: .85rem; padding-top: clamp(2.5rem, 6vw, 4.5rem); }
-.lu-extension-connection :is(ol, p) { max-width: 46rem; }
-@media (max-width: 900px) { .lu-extension-options { grid-template-columns: 1fr; } }
+
+/* ── Browser extension page: the download page's cards, one per browser ── */
+.lu-ext-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; max-width: 72rem; margin-top: clamp(3rem, 7vw, 5rem); }
+/* Detail a reader opens only when they need it. */
+.lu-ext-more { margin-top: 0.35rem; font-size: 0.9rem; color: var(--soft); }
+.lu-ext-more summary { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; list-style: none; font-weight: 600; color: var(--foreground); }
+.lu-ext-more summary::-webkit-details-marker { display: none; }
+.lu-ext-more summary::after { content: ''; width: 0.45rem; height: 0.45rem; border: solid var(--soft); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -25%; transition: rotate 0.3s var(--ease); }
+.lu-ext-more[open] summary::after { rotate: 225deg; translate: 0 25%; }
+.lu-ext-more ol { margin: 0.7rem 0 0; padding-inline-start: 1.3rem; display: grid; gap: 0.45rem; list-style: decimal; line-height: 1.55; }
+.lu-ext-more p { margin: 0.7rem 0 0; max-width: 46rem; line-height: 1.55; }
+.lu-ext-past { max-width: 56rem; }
+.lu-ext-first { display: grid; gap: 1rem; padding-top: clamp(3.5rem, 8vw, 6rem); max-width: 56rem; }
+.lu-ext-first ol { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.lu-ext-first li { counter-increment: step; padding: 1.1rem 1.2rem; border-radius: 1.2rem; font-size: 0.9rem; line-height: 1.5; color: var(--soft); }
+.lu-ext-first li strong { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.35rem; font-size: 1rem; color: var(--foreground); }
+.lu-ext-first li strong::before { content: counter(step); display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; font-size: 0.78rem; color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); }
+.lu-ext-first li em { font-style: normal; font-weight: 600; color: var(--foreground); }
+@media (max-width: 900px) { .lu-ext-grid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .lu-ext-first ol { grid-template-columns: 1fr; } }

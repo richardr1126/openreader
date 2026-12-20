@@ -1,4 +1,4 @@
-import { Button } from '@/components/ui';
+import { Button } from '@openreader/ui';
 
 interface ProgressCardProps {
   progress: number | null;
@@ -35,7 +35,7 @@ export function ProgressCard({
   const operationLabel = labelOverride ?? getOperationLabel();
 
   return (
-    <div className="bg-surface-sunken rounded-lg p-3 space-y-2">
+    <div className="p-3 space-y-2">
       {/* Header with operation type and cancel button */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0 space-y-1">
@@ -70,7 +70,7 @@ export function ProgressCard({
 
       {/* Progress bar */}
       <div role="progressbar" aria-label={operationLabel ?? 'Progress'} aria-valuenow={progress ?? undefined}
-        className="w-full bg-background rounded-full overflow-hidden h-1.5">
+        className="w-full bg-line-soft rounded-full overflow-hidden h-1.5">
         <div
           className={`progress-fill h-full bg-accent transition duration-slow ease-standard ${progress === null ? 'animate-pulse' : ''}`}
           style={{ width: progress === null ? '100%' : `${progress}%` }}

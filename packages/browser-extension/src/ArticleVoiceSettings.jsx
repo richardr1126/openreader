@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
-import { RangeField } from '../../../src/components/ui/field';
-import { Select } from '../../../src/components/ui/select';
+import { RangeField, Select, buttonClass } from '@openreader/ui';
 import { rpc } from './browser.js';
 
 function VoiceField({ label, options, value, onChange, disabled, placeholder }) {
-  return <div className="article-voice-field">
-    <span className="article-voice-label">{label}</span>
+  return <div className="grid min-w-0 gap-1 last:col-span-2">
+    <span className="text-[11px] font-semibold text-soft">{label}</span>
     <Select
       aria-label={label}
       value={options.find(option => option.value === value)}
@@ -14,9 +13,7 @@ function VoiceField({ label, options, value, onChange, disabled, placeholder }) 
       onChange={option => onChange(option.value)}
       disabled={disabled}
       placeholder={placeholder}
-      buttonClassName="article-voice-trigger"
-      optionsClassName="article-voice-options"
-      optionItemClassName="article-voice-option"
+      buttonClassName="min-h-8.5"
     />
   </div>;
 }
@@ -93,14 +90,14 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
   const baseModelSpeed = isSavedModel && !draft?.resetModelSpeed ? saved?.modelSpeed : saved?.defaultModelSpeed;
   const modelSpeed = Math.min(draft?.modelSpeed ?? baseModelSpeed ?? saved?.defaultModelSpeed ?? 1, maxModelSpeed ?? 1);
   const voices = options && options.provider === providerId && options.model === modelId ? options : null;
-  return <div className="stack article-voice">
-    <h2>Voice &amp; playback</h2>
-    <p className="muted" title={saved?.title || title}>{saved?.title || title}</p>
-    {!saved && !problem && <p role="status" className="muted">Loading voice…</p>}
-    {problem && <p role="alert" className="feedback error">{problem}</p>}
-    {notice && <p role="status" className="feedback">{notice}</p>}
-    {saved && draft && (!saved.editable ? <p className="muted">{saved.voiceName} · {provider?.name || saved.provider}</p> : <>
-      <div className="article-voice-pickers">
+  return <div className="grid min-w-0 gap-2.5 border-t border-line-soft pt-2.5">
+    <h2 className="text-[13px] font-semibold">Voice &amp; playback</h2>
+    <p className="truncate text-xs text-soft" title={saved?.title || title}>{saved?.title || title}</p>
+    {!saved && !problem && <p role="status" className="text-xs text-soft">Loading voice…</p>}
+    {problem && <p role="alert" className="rounded-lg border border-danger bg-danger-wash px-2.5 py-2 text-xs [overflow-wrap:anywhere]">{problem}</p>}
+    {notice && <p role="status" className="glass-fill rounded-lg px-2.5 py-2 text-xs [overflow-wrap:anywhere]">{notice}</p>}
+    {saved && draft && (!saved.editable ? <p className="text-xs text-soft">{saved.voiceName} · {provider?.name || saved.provider}</p> : <>
+      <div className="grid grid-cols-2 gap-2.5">
         <VoiceField label="Provider" options={choices(providers, providerId)} value={providerId} disabled={busy || providers.length === 0}
           onChange={id => {
             const next = providers.find(item => item.id === id);
@@ -125,17 +122,17 @@ export function ArticleVoiceSettings({ playerId, instance, accountId, connection
         formatter={value => `${value}×`}
         description="Changes how fast the voice speaks, not the player’s playback speed."
         action={isSavedModel && saved.override?.voiceSpeed !== undefined && !draft.resetModelSpeed
-          ? <button type="button" className="quiet" disabled={busy} onClick={() => {
+          ? <button type="button" className={buttonClass({ variant: 'ghost', size: 'sm' })} disabled={busy} onClick={() => {
             setNotice(''); setDraft({ ...draft, modelSpeed: undefined, resetModelSpeed: true });
           }}>Use default speed</button> : undefined}
         onChange={value => { setNotice(''); setDraft({ ...draft, modelSpeed: Number(value.toFixed(2)), resetModelSpeed: false }); }}
       />}
-      {voices?.unavailable && <p role="status" className="muted">Couldn’t load voices from this provider.</p>}
-      <div className="row">
-        <button type="button" disabled={busy || !draft.voice || !voices || voices.unavailable || same(draft, saved)}
+      {voices?.unavailable && <p role="status" className="text-xs text-soft">Couldn’t load voices from this provider.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={buttonClass({ variant: 'secondary' })} disabled={busy || !draft.voice || !voices || voices.unavailable || same(draft, saved)}
           onClick={() => apply({ provider: draft.provider, model: draft.model, voice: draft.voice },
             draft.resetModelSpeed ? null : maxModelSpeed != null && draft.modelSpeed !== undefined && (!isSavedModel || draft.modelSpeed !== saved.modelSpeed) ? modelSpeed : undefined)}>Apply to this article</button>
-        {saved.overridden && <button type="button" className="quiet" disabled={busy} onClick={() => apply(null, null)}>Reset to default</button>}
+        {saved.overridden && <button type="button" className={buttonClass({ variant: 'ghost', size: 'sm' })} disabled={busy} onClick={() => apply(null, null)}>Reset to default</button>}
       </div>
     </>)}
   </div>;

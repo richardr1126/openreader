@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 test('favorites and reader appearance persist with independent book inheritance', async ({ page }) => {
   test.setTimeout(75_000);
@@ -29,9 +30,9 @@ test('favorites and reader appearance persist with independent book inheritance'
   await expect(segmentTip).toBeVisible();
   await page.mouse.move(0, 0);
   await expect(segmentTip).toBeHidden();
-  await page.getByRole('button', { name: 'Font family', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Font family', exact: true }).click();
   await page.getByRole('option', { name: 'Sans', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Font family', exact: true })).toContainText('Sans');
+  await expect(page.getByRole('combobox', { name: 'Font family', exact: true })).toContainText('Sans');
   const sample = page.getByRole('article', { name: 'Reading sample', exact: true });
   await expect(sample).toHaveCSS('font-family', 'system-ui, sans-serif');
   const unsaved = page.getByRole('region', { name: 'Unsaved changes', exact: true });
@@ -40,14 +41,14 @@ test('favorites and reader appearance persist with independent book inheritance'
   await sunset.click();
   await expect(page.locator('html')).toHaveClass(/\bsunset\b/);
   await unsaved.getByRole('button', { name: 'Discard', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Font family', exact: true })).toContainText('Default / publisher');
+  await expect(page.getByRole('combobox', { name: 'Font family', exact: true })).toContainText('Default / publisher');
   // The default font is the app's, as the text reader draws it.
   const appFont = await page.locator('body').evaluate((body) => getComputedStyle(body).fontFamily);
   await expect(sample).toHaveCSS('font-family', appFont);
   await expect(page.locator('html')).not.toHaveClass(/\bsunset\b/);
   await expect(sunset).toHaveAttribute('aria-pressed', 'false');
   await expect(unsaved).toBeHidden();
-  await page.getByRole('button', { name: 'Font family', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Font family', exact: true }).click();
   await page.getByRole('option', { name: 'Sans', exact: true }).click();
   await expect(page.getByRole('slider', { name: 'Text size', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Increase text size', exact: true }).click();
@@ -59,7 +60,7 @@ test('favorites and reader appearance persist with independent book inheritance'
   await expect(page.getByRole('spinbutton', { name: 'Line spacing', exact: true })).toHaveValue('1.9');
   await expect(page.getByRole('spinbutton', { name: 'Paragraph spacing', exact: true })).toHaveValue('1.5');
   await expect(page.getByRole('spinbutton', { name: 'Letter spacing', exact: true })).toHaveValue('0.03');
-  await page.getByRole('button', { name: 'Font family', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Font family', exact: true }).click();
   await expect(page.getByRole('option', { name: 'Sans', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.screenshot({ path: test.info().outputPath('reader-parity-web-settings.png') });
   await page.keyboard.press('Escape');
@@ -75,7 +76,7 @@ test('favorites and reader appearance persist with independent book inheritance'
   page.on('request', (request) => {
     if (/reader-bootstrap|\/api\/tts\/playback/.test(request.url())) audioWork += 1;
   });
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await settings.getByRole('button', { name: 'About Narration highlighting', exact: true }).click();
   await expect(segmentTip).toBeVisible();
@@ -83,7 +84,7 @@ test('favorites and reader appearance persist with independent book inheritance'
   await expect(segmentTip).toBeHidden();
   const typographySection = settings.locator('section').filter({ has: page.getByRole('heading', { name: 'Typography', exact: true }) });
   const typographyHeight = (await typographySection.boundingBox())!.height;
-  await settings.getByRole('button', { name: 'Font family', exact: true }).click();
+  await settings.getByRole('combobox', { name: 'Font family', exact: true }).click();
   await page.getByRole('option', { name: 'Mono', exact: true }).click();
   await expect(text).toHaveCSS('font-family', 'system-ui, sans-serif');
   await expect(sample).toHaveCSS('font-family', 'ui-monospace, monospace');
@@ -104,7 +105,7 @@ test('favorites and reader appearance persist with independent book inheritance'
   await page.reload();
   await expect(text).toHaveCSS('font-family', 'ui-monospace, monospace');
   await expect(text).toHaveCSS('--reader-word-color', '#2563eb');
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   await settings.getByRole('button', { name: 'Use global font family', exact: true }).click();
   await expect(sample).toHaveCSS('font-family', 'system-ui, sans-serif');
   await expect(text).toHaveCSS('font-family', 'ui-monospace, monospace');

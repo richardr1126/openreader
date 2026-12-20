@@ -23,13 +23,15 @@ Read the relevant reference below before changing an architectural boundary.
   duplicate logic; remove a retired path and its callers, types, tests and docs
   together. Preserve released data and the supported upgrade path. Ask before
   an unplanned schema change or migration.
-- `pnpm test` runs Vitest on temporary SQLite. `pnpm test:e2e` runs Playwright.
+- `pnpm test` runs Vitest on temporary SQLite. `pnpm test:e2e` runs Playwright,
+  playback journeys included; `pnpm test:e2e:core` skips them.
   Use `pnpm exec tsc --noEmit` for app types and
   `pnpm --dir packages/compute-worker exec tsc --noEmit` for worker types.
   `pnpm build` is the production build and lint/type gate.
 - When changing user-facing behavior or setup, check the relevant public guide in `docs-site/` and update it if needed.
 - For changed browser behavior, reproduce the journey through the real UI
-  before writing the test. Run the full Vitest and Chromium/WebKit matrix
+  before writing the test. Run the full Vitest suite and the browser suite
+  the change calls for ([which suite](knowledge-docs/BROWSER_TESTING.md#which-suite-to-run))
   before calling it verified. Keep Playwright at 50% workers, and don't
   re-enable Firefox without confirming the upstream fix with the owner.
   Diagnose flakes; don't add retries or weaken assertions.

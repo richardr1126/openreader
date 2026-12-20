@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, ModalFrame, ModalTitle } from '@/components/ui';
+import { Button, ModalFrame, ModalTitle } from '@openreader/ui';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 
 /** Onboarding step shown to a guest while idle guest accounts are being deleted. */

@@ -601,7 +601,9 @@
             "type": "string",
             "enum": [
               "pdf",
-              "epub"
+              "epub",
+              "markdown",
+              "text"
             ]
           },
           "sourceObjectKey": {
@@ -3295,7 +3297,9 @@
                 "type": "string",
                 "enum": [
                   "pdf",
-                  "epub"
+                  "epub",
+                  "markdown",
+                  "text"
                 ]
               },
               "sourceObjectKey": {
@@ -9045,7 +9049,9 @@
                     "type": "string",
                     "enum": [
                       "pdf",
-                      "epub"
+                      "epub",
+                      "markdown",
+                      "text"
                     ]
                   },
                   "sourceObjectKey": {
@@ -19549,7 +19555,9 @@
                     "type": "string",
                     "enum": [
                       "pdf",
-                      "epub"
+                      "epub",
+                      "markdown",
+                      "text"
                     ]
                   },
                   "sourceObjectKey": {
@@ -19620,7 +19628,9 @@
                           "type": "string",
                           "enum": [
                             "pdf",
-                            "epub"
+                            "epub",
+                            "markdown",
+                            "text"
                           ]
                         },
                         "sourceObjectKey": {

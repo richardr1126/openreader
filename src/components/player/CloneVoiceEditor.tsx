@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button, Checkbox, IconButton, Input, ModalFrame, ModalTitle, RowIcon, Textarea } from '@/components/ui';
-import { BookIcon, MicrophoneIcon, PauseIcon, PlayIcon, UploadIcon, UserPlusIcon, XIcon } from '@/components/icons/Icons';
+import { Button, Checkbox, IconButton, Input, ModalFrame, ModalTitle, RowIcon, Textarea } from '@openreader/ui';
+import { BookIcon, MicrophoneIcon, PauseIcon, PlayIcon, UploadIcon, UserPlusIcon, XIcon } from '@openreader/ui/icons';
 import type { ClonedVoice } from '@openreader/tts/cloned-voices';
 
 export const VOICE_RECORDING_SCRIPT = 'The library was quiet that evening. Rain tapped against the tall windows while I turned the pages slowly, reading each line aloud as if the story had been written just for me. Outside, the streetlights came on one by one.';

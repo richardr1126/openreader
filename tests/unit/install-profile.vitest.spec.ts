@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 // The icon module is JSX, which this node test project does not transform.
-vi.mock('@/components/icons/Icons', () => {
+vi.mock('@openreader/ui/icons', () => {
   const icon = () => null;
   return {
     DatabaseIcon: icon, InfoIcon: icon, LinkIcon: icon, LockIcon: icon, MicrophoneIcon: icon, PaletteIcon: icon,

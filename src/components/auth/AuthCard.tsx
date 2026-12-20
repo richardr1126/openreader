@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { Surface } from '@/components/ui';
-import { LoadingSpinner } from '@/components/Spinner';
+import { Surface, LoadingSpinner } from '@openreader/ui';
 
 /** The one frame around every sign-in, account and app approval screen. */
 export function AuthCard({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {

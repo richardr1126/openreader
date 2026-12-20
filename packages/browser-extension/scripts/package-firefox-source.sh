@@ -13,9 +13,9 @@ trap 'rm -rf "$stage"' EXIT
 # Only tracked build inputs from the same commit as the submitted bundle.
 git archive HEAD -- LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml postcss.config.mjs tsconfig.json \
   desktop/src/protocol.mjs public/figtree-OFL.txt \
-  packages/{bootstrap,compute-worker,database,runtime-config,tts,browser-extension}/package.json \
-  packages/tts/src packages/browser-extension/{article-player.html,index.html,artwork,scripts,src} \
-  src/app/{fonts,theme-colors.css} src/components/{icons,player,ui} \
+  packages/{bootstrap,compute-worker,database,runtime-config,tts,ui,browser-extension}/package.json \
+  packages/{tts,ui}/src packages/browser-extension/{article-player.html,index.html,artwork,scripts,src} \
+  src/app/fonts src/components/player \
   src/lib/{client,shared} src/types/tts.ts | tar -xf - -C "$stage"
 
 cat > "$stage/MOZILLA-BUILD.md" <<EOF

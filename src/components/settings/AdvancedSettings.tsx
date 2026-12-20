@@ -1,8 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { SlidersIcon } from '@/components/icons/Icons';
-import { RowIcon } from '@/components/ui';
+import { SlidersIcon } from '@openreader/ui/icons';
+import { RowIcon } from '@openreader/ui';
 import { ExpandableSettingsCard } from './ExpandableSettingsCard';
 
 export function AdvancedSettings({ children }: { children: ReactNode }) {

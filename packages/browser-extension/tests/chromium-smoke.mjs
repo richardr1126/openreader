@@ -313,6 +313,43 @@ try {
   assert.equal(errorBar.height, initialBar.height);
   assert.ok(errorLabel.height < 20, 'the visible status stays on a single line');
   assert.ok(closePlayer.x + closePlayer.width <= errorBar.x + errorBar.width, 'all controls fit at a narrow width');
+  // While playing, the time stays readable and the time, ready-ahead pill and
+  // voice keep to the bar's two lines, down to the 273px a page under 300px
+  // wide gives the player, where the pill gives way to the time.
+  await player.evaluate(() => {
+    document.querySelector('#reader').hidden = true;
+    document.querySelector('#status-label').textContent = 'alloy';
+    document.querySelector('#article-time').textContent = '0:02 / 0:24';
+    const ahead = document.querySelector('#article-ahead');
+    ahead.querySelector('strong').textContent = '21s';
+    ahead.hidden = false;
+  });
+  for (const width of [320, 273]) {
+    await player.setViewportSize({ width, height: 68 });
+    const bar = await playerBar.boundingBox();
+    const time = await player.locator('#article-details-toggle').boundingBox();
+    // 48px shows "0:02 /" in the bar's 10px monospace.
+    assert.ok(time.width >= 48, `the elapsed time stays readable at ${width}px`);
+    if (process.env.OPENREADER_PLAYER_SCREENSHOTS) {
+      for (const scheme of ['light', 'dark']) {
+        await player.emulateMedia({ colorScheme: scheme });
+        await player.screenshot({ path: resolve(process.env.OPENREADER_PLAYER_SCREENSHOTS, `player-${width}px-${scheme}.png`) });
+      }
+      await player.emulateMedia({ colorScheme: null });
+    }
+    const ahead = player.locator('#article-ahead');
+    if (width > 300) {
+      const pill = await ahead.boundingBox();
+      assert.ok(Math.abs((time.y + time.height / 2) - (pill.y + pill.height / 2)) < 2, 'the time and ready-ahead pill share one line');
+    } else {
+      await expect(ahead).toBeHidden();
+    }
+    for (const part of ['#article-details-toggle', '#status-label', '#close']) {
+      const box = await player.locator(part).boundingBox();
+      assert.ok(box.y >= bar.y && box.y + box.height <= bar.y + bar.height
+        && box.x + box.width <= bar.x + bar.width, `${part} stays inside the bar at ${width}px`);
+    }
+  }
   await player.close();
   popup = await context.newPage();
   await popup.goto(popupUrl);
@@ -372,7 +409,7 @@ try {
     await expect(save).toHaveCSS('color', text);
     await expect(save).toHaveCSS('background-color', fill);
     await expect(popup.locator('body')).toHaveCSS('background-color', text);
-    const header = popup.locator('header.top');
+    const header = popup.locator('main > header');
     const libraryShortcut = header.getByRole('button', { name: 'Open library' });
     await expect(libraryShortcut).toBeVisible();
     await expect(libraryShortcut).toHaveCSS('font-size', '11px');
@@ -388,8 +425,8 @@ try {
     if (process.env.OPENREADER_EXTENSION_SCREENSHOTS) {
       await popup.screenshot({ path: resolve(process.env.OPENREADER_EXTENSION_SCREENSHOTS, `popup-${colorScheme}.png`), animations: 'disabled' });
     }
-    const card = popup.locator('section.card').first();
-    await expect(card).toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(247, 250, 252)' : 'rgb(23, 23, 23)');
+    const card = popup.locator('main > section').first();
+    await expect(card).toHaveCSS('backdrop-filter', /blur\(4\.5px\)/);
     const link = modes.getByRole('button', { name: 'Link', exact: true });
     await link.click(); // Remains hovered after activation.
     await expect(link).toHaveAttribute('aria-pressed', 'true');
@@ -410,7 +447,9 @@ try {
   assert.match(await popup.getByRole('textbox', { name: 'Text to save' }).inputValue(), /lighthouse/);
   const folderPicker = popup.getByRole('combobox', { name: 'Folder' });
   await expect(folderPicker).toHaveCSS('min-height', '40px');
-  await folderPicker.selectOption('folder');
+  await folderPicker.click();
+  await popup.getByRole('option', { name: 'Test folder' }).click();
+  await expect(folderPicker).toHaveText(/Test folder/);
   const listen = popup.getByRole('button', { name: 'Save & Listen' });
   await expect(listen).toHaveCSS('min-height', '40px');
   const [readerTab] = await Promise.all([context.waitForEvent('page'), listen.click()]);
@@ -524,6 +563,22 @@ try {
   await expect(scrubber).toHaveAttribute('aria-valuetext', /of about 0:24/);
   await expect(articleControls.locator('#article-ready')).toHaveCSS('background-image', /50(?:\.0+)?%/);
   await expect(articleControls.locator('#article-ahead')).toBeVisible();
+  const shootPlayer = async name => {
+    if (!process.env.OPENREADER_PLAYER_SCREENSHOTS) return;
+    for (const scheme of ['light', 'dark']) {
+      await approval.emulateMedia({ colorScheme: scheme });
+      await approval.waitForTimeout(400);
+      // The frame grows and shrinks with its panels, so crop a fixed band
+      // around where the bar docks rather than the frame's current box.
+      const { width, height } = approval.viewportSize();
+      await approval.screenshot({
+        path: resolve(process.env.OPENREADER_PLAYER_SCREENSHOTS, `${name}-${scheme}.png`),
+        clip: { x: width / 2 - 340, y: height - 240, width: 680, height: 240 },
+      });
+    }
+    await approval.emulateMedia({ colorScheme: null });
+  };
+  await shootPlayer('player');
   const details = articleControls.getByRole('button', { name: 'Playback details' });
   const detailPanel = articleControls.getByRole('region', { name: 'Playback details' });
   const reads = overviewReads;
@@ -533,6 +588,7 @@ try {
   await expect(detailPanel).toContainText('alloy');
   await expect.poll(() => overviewReads).toBe(reads + 1);
   await expect(scrubber).toHaveAttribute('aria-valuetext', /of 0:24/);
+  await shootPlayer('player-details');
   await details.press('Escape');
   await expect(detailPanel).toBeHidden();
   const speedButton = articleControls.getByRole('button', { name: 'Playback speed 1x' });
@@ -540,6 +596,7 @@ try {
   const speedRange = articleControls.getByRole('slider', { name: 'Audio player speed' });
   await expect(speedRange).toBeVisible();
   await expect(speedRange).toHaveAttribute('max', '3');
+  await shootPlayer('player-speed');
   await speedRange.press('ArrowRight');
   await expect(articleControls.getByRole('button', { name: 'Playback speed 1.1x' })).toBeVisible();
   await speedRange.press('ArrowLeft');
@@ -550,9 +607,9 @@ try {
 
   await popup.setViewportSize({ width: 365, height: 465 });
   await expect(popup.getByRole('heading', { name: 'Voice & playback' })).toBeVisible();
-  const providerPicker = popup.getByRole('button', { name: 'Provider', exact: true });
-  const modelPicker = popup.getByRole('button', { name: 'Model', exact: true });
-  const voicePicker = popup.getByRole('button', { name: 'Voice', exact: true });
+  const providerPicker = popup.getByRole('combobox', { name: 'Provider', exact: true });
+  const modelPicker = popup.getByRole('combobox', { name: 'Model', exact: true });
+  const voicePicker = popup.getByRole('combobox', { name: 'Voice', exact: true });
   await expect(providerPicker).toHaveText('Main speech');
   await expect(modelPicker).toHaveText('Standard');
   await expect(voicePicker).toHaveText('alloy');
@@ -566,9 +623,8 @@ try {
     await voicePicker.press('ArrowDown');
     const selected = voiceMenu.getByRole('option', { name: 'alloy', exact: true });
     await expect(selected).toHaveAttribute('aria-selected', 'true');
-    await expect(selected).toHaveCSS('background-color', accent);
-    await expect(selected).toHaveCSS('color', 'rgb(17, 17, 17)');
-    await expect(selected).toHaveCSS('box-shadow', /inset/);
+    await expect(selected.locator('svg')).toHaveCSS('color', accent);
+    await expect(selected).toHaveCSS('font-weight', '500');
     await expect.poll(async () => {
       const box = await voiceMenu.boundingBox();
       return Boolean(box && box.x >= 0 && box.x + box.width <= 365 && box.y >= 0 && box.y + box.height <= 465);
@@ -583,10 +639,14 @@ try {
   }
   await providerPicker.click();
   await popup.getByRole('option', { name: 'Another speech provider', exact: true }).click();
+  await expect(voiceMenu).toHaveCount(0);
   await modelPicker.focus();
   await modelPicker.press('ArrowDown');
-  await voiceMenu.press('End');
-  await voiceMenu.press('Enter');
+  // The open list focuses the selected option before it takes keys.
+  await expect(voiceMenu.getByRole('option', { name: 'Model A', exact: true })).toBeFocused();
+  await popup.keyboard.press('End');
+  await expect(voiceMenu.getByRole('option', { name: 'Model B', exact: true })).toBeFocused();
+  await popup.keyboard.press('Enter');
   await expect(modelPicker).toHaveText('Model B');
   await expect(voicePicker).toHaveText('voice-b');
   const modelSpeed = popup.getByRole('slider', { name: 'Model speed' });
@@ -601,6 +661,7 @@ try {
   await modelPicker.click();
   await voiceMenu.getByRole('option', { name: 'Model A', exact: true }).click();
   await expect(modelSpeed).toHaveValue('1.5');
+  await expect(voiceMenu).toHaveCount(0);
   await modelPicker.click();
   await voiceMenu.getByRole('option', { name: 'Model B', exact: true }).click();
   await expect(modelSpeed).toHaveValue('1.6');

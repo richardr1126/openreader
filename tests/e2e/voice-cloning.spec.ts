@@ -31,11 +31,11 @@ test(`${providerType} personal voices require sample permission and persist thro
       const response = await capability;
       expect(new URL(response.url()).searchParams.get('model')).toBe('s3-pro-free');
       expect((await response.json()).supportsCloning).toBe(true);
-      await expect(page.getByRole('button', { name: 'Model', exact: true })).toContainText('S3 Pro Free');
+      await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toContainText('S3 Pro Free');
       await expect(page.getByText('Voice cloning is unavailable for this model.', { exact: true })).toHaveCount(0);
     } else {
       await page.goto('/app/settings?section=api');
-      await page.getByRole('button', { name: 'Provider', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Provider', exact: true }).click();
       await page.getByRole('option', { name: providerName, exact: true }).click();
     }
     await page.getByRole('button', { name: 'Create your own voice', exact: true }).click();

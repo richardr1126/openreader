@@ -2,9 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRightIcon, ExternalLinkIcon, HeartIcon, SearchIcon } from '@/components/icons/Icons';
-import { Badge, ButtonAnchor, RowIcon, SearchField, Section } from '@/components/ui';
-import { QueryError } from '@/components/ui/query-states';
+import { ChevronRightIcon, ExternalLinkIcon, HeartIcon, SearchIcon } from '@openreader/ui/icons';
+import { Badge, ButtonAnchor, RowIcon, SearchField, Section, QueryError } from '@openreader/ui';
 import { requestJson } from '@/lib/client/api/http';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';

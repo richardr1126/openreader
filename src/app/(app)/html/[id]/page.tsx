@@ -1,7 +1,8 @@
 'use client';
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import toast from 'react-hot-toast';
 import { HTMLViewer } from '@/components/views/HTMLViewer';
 import {
   ReaderShell,
@@ -22,6 +23,8 @@ import { ReaderHighlightsProvider } from '@/components/reader/ReaderHighlights';
 import { ReaderNavigationSidebars, isReaderNavigationPanel, type ReaderNavigationPanel } from '@/components/reader/ReaderNavigationSidebars';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { ReadingProgress } from '@/components/reader/ReaderNavigator';
+import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
+import { TYPOGRAPHY_RANGES } from '@/lib/shared/reader-appearance';
 
 export default function HTMLPage() {
   const { id } = useParams();
@@ -61,40 +64,14 @@ function HtmlReader({
   const language = documentSettings.language ?? 'auto';
   const [activeSidebar, setActiveSidebar] = useState<null | 'settings' | 'audiobook' | 'voice' | ReaderNavigationPanel>(null);
   const { sentenceBookmark } = useDocumentBookmarks(routeDocumentId);
-  const [containerHeight, setContainerHeight] = useState<string>('auto');
-  const [padPct, setPadPct] = useState<number>(50); // 0..100 (50 = 50% default width)
-  const [maxPadPx, setMaxPadPx] = useState<number>(0);
-
-  // Compute available height = viewport - (header height + tts bar height)
-  useEffect(() => {
-    const compute = () => {
-      const header = document.querySelector('[data-app-header]') as HTMLElement | null;
-      const ttsbar = document.querySelector('[data-app-ttsbar]') as HTMLElement | null;
-      const headerH = header ? header.getBoundingClientRect().height : 0;
-      const ttsH = ttsbar ? ttsbar.getBoundingClientRect().height : 0;
-      const vh = window.innerHeight;
-      const h = Math.max(0, vh - headerH - ttsH);
-      if (h > 0) {
-        setContainerHeight(`${h}px`);
-      }
-
-      // Adaptive minimum content width: allow some padding on narrow screens
-      const vw = window.innerWidth;
-      const desiredMin = 640;
-      const minContent = Math.min(desiredMin, Math.max(320, vw - 32));
-      const maxPad = Math.max(0, Math.floor((vw - minContent) / 2));
-      setMaxPadPx(maxPad);
-    };
-    compute();
-    const settleT1 = window.setTimeout(compute, 0);
-    const settleT2 = window.setTimeout(compute, 120);
-    window.addEventListener('resize', compute);
-    return () => {
-      window.removeEventListener('resize', compute);
-      window.clearTimeout(settleT1);
-      window.clearTimeout(settleT2);
-    };
-  }, [rendererReady, activeSidebar]);
+  // The menu's zoom is the reader's saved width, the same value as
+  // Appearance's Reading width.
+  const { typography: { readingWidth }, book } = useReaderAppearance();
+  const [widthMin, widthMax, widthStep] = TYPOGRAPHY_RANGES.readingWidth;
+  const setReadingWidth = (width: number) => {
+    void book?.update({ typography: { ...book.settings.typography, readingWidth: width } })
+      .catch(() => toast.error('Could not save the reading width.'));
+  };
 
   return (
     <ReaderHighlightsProvider documentId={routeDocumentId} enabled={rendererReady}>
@@ -111,28 +88,28 @@ function HtmlReader({
                 contentsOpen: activeSidebar === 'contents',
                 onToggleContents: () => setActiveSidebar((prev) => prev === 'contents' ? null : 'contents'),
                 sentenceBookmark,
-                onViewBookmarks: () => setActiveSidebar('bookmarks'),
-                onViewHighlights: () => setActiveSidebar('highlights'),
+                marksOpen: activeSidebar === 'bookmarks' || activeSidebar === 'highlights',
+                onToggleMarks: () => setActiveSidebar((prev) => prev === 'bookmarks' || prev === 'highlights' ? null : 'bookmarks'),
                 zoom: {
-                  value: padPct,
-                  onIncrease: () => setPadPct(p => Math.min(p + 10, 100)),
-                  onDecrease: () => setPadPct(p => Math.max(p - 10, 0)),
-                  min: 0,
-                  max: 100,
+                  value: readingWidth,
+                  onIncrease: () => setReadingWidth(Math.min(readingWidth + widthStep, widthMax)),
+                  onDecrease: () => setReadingWidth(Math.max(readingWidth - widthStep, widthMin)),
+                  min: widthMin,
+                  max: widthMax,
                 },
               }}
             />
           </div>
         ) : null}
       </ReaderHeaderActions>
-      <div className="relative flex flex-col overflow-hidden" style={{ height: containerHeight }}>
+      {/* The reader takes the whole viewport; the top bar and player lie over it. */}
+      <div className="relative flex h-dvh flex-col overflow-hidden">
         {currDocData !== undefined ? (
           <div
             id="main-content"
             tabIndex={-1}
             className={rendererReady ? 'min-h-0 w-full flex-1' : 'min-h-0 w-full flex-1 opacity-0 pointer-events-none'}
             aria-hidden={!rendererReady}
-            style={{ paddingLeft: `${Math.round(maxPadPx * ((100 - padPct) / 100))}px`, paddingRight: `${Math.round(maxPadPx * ((100 - padPct) / 100))}px` }}
           >
             <HTMLViewer
               className="h-full"
@@ -163,6 +140,7 @@ function HtmlReader({
       <ReaderNavigationSidebars
         open={rendererReady && isReaderNavigationPanel(activeSidebar) ? activeSidebar : null}
         onClose={() => setActiveSidebar(null)}
+        onShow={rendererReady ? setActiveSidebar : undefined}
         outline={payload.plan.outline ?? []}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}

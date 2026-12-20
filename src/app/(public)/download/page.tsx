@@ -37,8 +37,8 @@ export default async function DownloadPage() {
       </header>
 
       {latest && showCutover ? (
-        <p className="lu-wrap">
-          Moving from Desktop 5.6? This upgrade needs a one-time download. Quit the old app and follow its replacement
+        <p className="lu-dl-cutover lu-glass lu-in" style={{ '--d': 3 } as CSSProperties}>
+          <strong>Moving from Desktop 5.6?</strong> This upgrade needs a one-time download. Quit the old app and follow its replacement
           steps in the <a href={LINKS.desktopCutoverNotes}>5.7.0 release notes</a>. Leave your OpenReader data folder in place.
         </p>
       ) : null}

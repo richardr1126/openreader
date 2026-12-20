@@ -5,8 +5,8 @@ import { normalizeVoiceCustomization } from '@openreader/tts/voice-customization
 import { useConfig } from '@/contexts/ConfigContext';
 import { useTTS, useTTSHighlight } from '@/contexts/TTSContext';
 import { ReaderSidebarShell } from '@/components/reader/ReaderSidebarShell';
-import { BookIcon } from '@/components/icons/Icons';
-import { Button, RangeField, Section } from '@/components/ui';
+import { BookIcon } from '@openreader/ui/icons';
+import { Button, RangeField, Section } from '@openreader/ui';
 import { SELECTION_PREVIEW_KEY, VoicePicker, VoicePreviewButton, type VoicePickerPreview } from '@/components/player/VoicePicker';
 import { useSharedProviders } from '@/hooks/useSharedProviders';
 import { useVoicePreview } from '@/hooks/audio/useVoicePreview';

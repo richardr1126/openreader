@@ -19,6 +19,7 @@ export type ValidatedPreviewRequest = {
     id: string;
     userId: string;
     type: string;
+    name: string;
     lastModified: number;
   };
   id: string;
@@ -51,6 +52,7 @@ export async function validatePreviewRequest(req: NextRequest): Promise<Validate
       id: documents.id,
       userId: documents.userId,
       type: documents.type,
+      name: documents.name,
       lastModified: documents.lastModified,
     })
     .from(documents)
@@ -58,6 +60,7 @@ export async function validatePreviewRequest(req: NextRequest): Promise<Validate
       id: string;
       userId: string;
       type: string;
+      name: string;
       lastModified: number;
     }>;
 

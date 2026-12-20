@@ -7,6 +7,7 @@ import { createAccount } from './support/admin';
 import { closeChangelog, declineOptionalCookies } from './support/onboarding';
 import { API_SCOPE_LABELS } from '../../src/lib/shared/api-scopes';
 import { EXTENSION_READER_SCOPES } from '../../src/lib/shared/extension-consent';
+import { chooseReaderMenu } from './support/reader';
 
 // Both cases build the same unpacked output before copying it to their own profile.
 test.describe.configure({ mode: 'default' });
@@ -176,7 +177,7 @@ test(`the installed extension saves into the real reader with playback ${playbac
       const [reader] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Save & Listen' }).click()]);
       await expect(reader).toHaveURL(/\/html\/[a-f0-9]{64}$/);
       await expect(reader.getByRole('heading', { name: 'Harbor field notes.md', exact: true })).toBeVisible({ timeout: 20000 });
-      const recents = popup.locator('section.recent-library');
+      const recents = popup.getByRole('region', { name: 'Recently added', exact: true });
       await expect(recents.getByRole('button', { name: 'Harbor field notes.md', exact: true })).toBeVisible();
       await expect(reader.getByText('The lighthouse blinked twice as the ships turned toward the harbor.').first()).toBeVisible();
       await expect(reader.getByText('Fixture navigation')).toHaveCount(0);
@@ -208,10 +209,13 @@ test(`the installed extension saves into the real reader with playback ${playbac
         const ask = reader.getByRole('button', { name: 'Share', exact: true });
         if (await ask.isVisible()) await ask.click();
         else {
-          await reader.getByRole('button', { name: 'Not shared with connected apps', exact: true }).click({ timeout: 15000 });
+          await chooseReaderMenu(reader, 'Reader settings');
           await reader.getByRole('switch', { name: 'Share this document', exact: true }).click();
+          await reader.keyboard.press('Escape');
         }
-        await expect(reader.getByRole('button', { name: 'Shared with connected apps', exact: true })).toBeVisible();
+        await chooseReaderMenu(reader, 'Reader settings');
+        await expect(reader.getByRole('switch', { name: 'Share this document', exact: true })).toBeChecked();
+        await reader.keyboard.press('Escape');
         // Ensure the installed popup already sees the shared paused reader,
         // then start it in the app. No refresh click should be needed.
         await expect(popup.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15000 });

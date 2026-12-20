@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }) => {
   test.setTimeout(90_000);
@@ -25,16 +26,20 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   const pageTwo = page.getByRole('region', { name: 'PDF page 2', exact: true });
   const reader = page.locator('.pdf-viewer');
   const pager = page.getByRole('group', { name: 'Reading position', exact: true });
-  const expectPagerBelowReader = async () => {
+  // The reader runs under the player bar, and pads its end so the last page
+  // scrolls clear of the pager.
+  const expectPageClearOfPager = async () => {
     await expect(pager).toBeVisible();
     await expect.poll(async () => {
       const [readerBox, pagerBox] = await Promise.all([reader.boundingBox(), pager.boundingBox()]);
-      return readerBox && pagerBox ? pagerBox.y - (readerBox.y + readerBox.height) : -Infinity;
+      if (!readerBox || !pagerBox) return -Infinity;
+      const endPadding = await reader.evaluate((element) => parseFloat(getComputedStyle(element).paddingBottom));
+      return endPadding - (readerBox.y + readerBox.height - pagerBox.y);
     }).toBeGreaterThanOrEqual(0);
   };
 
   await expect(pageOne).toBeInViewport();
-  await expectPagerBelowReader();
+  await expectPageClearOfPager();
   await expect(previousPage).toBeDisabled();
   const playbackPosition = page.getByRole('slider', { name: 'Playback position', exact: true });
   const originalPosition = await playbackPosition.inputValue();
@@ -67,7 +72,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   const zoomControls = page.getByLabel('Zoom controls', { exact: true });
   await zoomControls.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await expect(zoomControls).toContainText('110%');
-  await expectPagerBelowReader();
+  await expectPageClearOfPager();
   await zoomControls.getByRole('button', { name: 'Zoom out', exact: true }).click();
   await expect(zoomControls).toContainText('100%');
   await page.keyboard.press('Escape');
@@ -76,11 +81,11 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   const readerSettings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   // The panel slides in; a click during the slide can miss its moving target.
   const openReaderSettings = async () => {
-    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
     await expect(readerSettings).toBeInViewport({ ratio: 1 });
   };
   await openReaderSettings();
-  const pageMode = readerSettings.getByRole('button', { name: 'Page mode', exact: true });
+  const pageMode = readerSettings.getByRole('combobox', { name: 'Page mode', exact: true });
   await expect(pageMode).toHaveText('Single page');
   const documentStorage = readerSettings.getByLabel('Document storage usage', { exact: true });
   await expect(documentStorage).toContainText('Audio for current settings');
@@ -93,7 +98,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   await readerSettings.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(pageOne).toBeInViewport();
   await expect(pageTwo).toBeInViewport();
-  await expectPagerBelowReader();
+  await expectPageClearOfPager();
 
   await openReaderSettings();
   await pageMode.click();
@@ -103,7 +108,7 @@ test('anonymous user navigates PDF pages, zoom, and page modes', async ({ page }
   await readerSettings.getByRole('button', { name: 'Close', exact: true }).click();
 
   await expect(pageOne).toBeInViewport();
-  await expectPagerBelowReader();
+  await expectPageClearOfPager();
   await nextPage.click();
   await expect(page.getByRole('button', { name: '2 / 2', exact: true })).toBeVisible();
   await expect(pageTwo).toBeInViewport();
@@ -127,10 +132,10 @@ test('PDF narration reveals the highlight on the right of a zoomed mixed-size sp
   await expect(page.getByRole('heading', { name: 'mixed-size-spreads.pdf', exact: true }))
     .toBeVisible({ timeout: 120_000 });
 
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const settings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(settings).toBeInViewport({ ratio: 1 });
-  await settings.getByRole('button', { name: 'Page mode', exact: true }).click();
+  await settings.getByRole('combobox', { name: 'Page mode', exact: true }).click();
   await page.getByRole('option', { name: 'Two pages', exact: true }).click();
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();

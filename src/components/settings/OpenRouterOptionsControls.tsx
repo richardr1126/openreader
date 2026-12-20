@@ -1,7 +1,7 @@
 'use client';
 import { useId, useState } from 'react';
-import { Button, RowIcon, Textarea, cn } from '@/components/ui';
-import { DisclosureIcon, WrenchIcon } from '@/components/icons/Icons';
+import { Button, RowIcon, Textarea, cn } from '@openreader/ui';
+import { DisclosureIcon, WrenchIcon } from '@openreader/ui/icons';
 import { normalizeOpenRouterOptions, openRouterCapabilities } from '@openreader/tts/openrouter';
 import { AnimatedCollapse } from './ExpandableSettingsCard';
 

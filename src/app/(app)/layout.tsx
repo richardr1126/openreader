@@ -1,13 +1,11 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
-import { Toaster } from 'react-hot-toast';
-import { AboveModals } from '@/components/ui/top-layer';
 
 import { Providers } from '@/app/providers';
 import { ConfigProvider } from '@/contexts/ConfigContext';
 import { ReaderAppsProvider } from '@/contexts/ReaderAppsContext';
-import { AppMain, AppShell } from '@/components/layout';
+import { AppMain, AppShell, AppToaster } from '@/components/layout';
 import { getAuthContext } from '@/lib/server/auth/auth';
 import { getAuthBaseUrl, getOidcPublicAuthConfig, isGithubAuthEnabled } from '@/lib/server/auth/config';
 
@@ -56,28 +54,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </AppShell>
         </ReaderAppsProvider>
       </ConfigProvider>
-      <AboveModals>
-        <Toaster
-          toastOptions={{
-            style: {
-              background: 'var(--offbase)',
-              color: 'var(--foreground)',
-            },
-            success: {
-              iconTheme: {
-                primary: 'var(--accent)',
-                secondary: 'var(--background)',
-              },
-            },
-            error: {
-              iconTheme: {
-                primary: 'var(--accent)',
-                secondary: 'var(--background)',
-              },
-            },
-          }}
-        />
-      </AboveModals>
+      <AppToaster />
     </Providers>
   );
 }

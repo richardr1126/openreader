@@ -7,8 +7,9 @@ import { getAuthClient } from '@/lib/client/auth-client';
 import { useAuthConfig, useAuthRateLimit } from '@/contexts/AuthRateLimitContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { showPrivacyModal } from '@/components/PrivacyModal';
-import { CheckIcon, CircleIcon, EyeIcon, XIcon } from '@/components/icons/Icons';
-import { Button, ButtonLink, Field, IconButton, InlineButton, Input } from '@/components/ui';
+import { CheckIcon, CircleIcon, EyeIcon, XIcon } from '@openreader/ui/icons';
+import { Button, Field, IconButton, InlineButton, Input } from '@openreader/ui';
+import { ButtonLink } from '@/components/ButtonLink';
 import { AuthCard, AuthFallback, AuthFooter } from '@/components/auth/AuthCard';
 import toast from 'react-hot-toast';
 import { signInReturnPath } from '@/lib/shared/sign-in-return';
@@ -116,11 +117,10 @@ function SignUpContent() {
         // Auto sign in
         const signInResult = await client.signIn.email({ email: email.trim(), password });
         if (signInResult.error) {
-          toast.success('Account created! Please sign in.');
+          toast.success('Account created. Sign in to continue.');
           router.push(signInHref);
         } else {
           await refreshRateLimit();
-          toast.success('Account created successfully!');
           router.push(returnTo);
         }
       }

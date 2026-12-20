@@ -3,8 +3,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { PrivateEmail } from '@/components/auth/PrivateEmail';
-import { LockIcon, MailIcon, PencilIcon, UserIcon, XIcon } from '@/components/icons/Icons';
-import { Badge, Button, Field, Input } from '@/components/ui';
+import { LockIcon, MailIcon, PencilIcon, UserIcon, XIcon } from '@openreader/ui/icons';
+import { Badge, Button, Field, Input } from '@openreader/ui';
 import { useAuthConfig } from '@/contexts/AuthRateLimitContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { useAuthSession } from '@/hooks/useAuthSession';

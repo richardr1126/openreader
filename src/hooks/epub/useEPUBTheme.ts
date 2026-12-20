@@ -1,6 +1,33 @@
-import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Contents, Rendition } from 'epubjs';
 import { DEFAULT_TYPOGRAPHY, READER_FONT_FAMILIES, type ReaderTypography } from '@/lib/shared/reader-appearance';
+
+const TRANSPARENT = 'rgba(0, 0, 0, 0)';
+
+function canvasColor(doc: Document): string {
+  const probe = doc.createElement('div');
+  probe.style.background = 'Canvas';
+  doc.body.appendChild(probe);
+  const color = (doc.defaultView ?? window).getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return color;
+}
+
+/**
+ * The colour a rendered section paints behind its text, or null when the frame
+ * is see-through. A frame with no background whose colour scheme differs from
+ * the app's is painted with its own opaque canvas (white for a light book).
+ */
+function sectionPageColor(doc: Document): string | null {
+  const view = doc.defaultView;
+  if (!view || !doc.body) return null;
+  for (const element of [doc.documentElement, doc.body]) {
+    const color = view.getComputedStyle(element).backgroundColor;
+    if (color && color !== TRANSPARENT && color !== 'transparent') return color;
+  }
+  const own = canvasColor(doc);
+  return own === canvasColor(document) ? null : own;
+}
 
 export const useEPUBTheme = (epubTheme: boolean, rendition: Rendition | undefined, typography: ReaderTypography = DEFAULT_TYPOGRAPHY, onReflow?: () => void) => {
   const typographyKey = JSON.stringify(typography);
@@ -21,10 +48,17 @@ export const useEPUBTheme = (epubTheme: boolean, rendition: Rendition | undefine
     // Replacing one owned sheet restores publisher rules on reset.
     if (style.textContent !== rules.join('\n')) style.textContent = rules.join('\n');
   }, [epubTheme, typographyKey]);
+  // What the book's page paints, so space around the frame can match it.
+  const [pageColor, setPageColor] = useState<string | null>(null);
   const updateTheme = useCallback(() => {
     if (!rendition?.book?.isOpen) return;
     for (const contents of rendition.getContents() as unknown as Contents[]) applyToDocument(contents.document);
   }, [rendition, applyToDocument]);
+  const readPageColor = useCallback(() => {
+    if (!rendition?.book?.isOpen) return;
+    const [first] = rendition.getContents() as unknown as Contents[];
+    if (first) setPageColor(sectionPageColor(first.document));
+  }, [rendition]);
 
   useEffect(() => {
     if (!rendition) return;
@@ -32,16 +66,19 @@ export const useEPUBTheme = (epubTheme: boolean, rendition: Rendition | undefine
     // after a page turn. Rendered is retained for already mounted contents.
     const prepare = (contents: Contents) => applyToDocument(contents.document);
     rendition.hooks.content.register(prepare);
-    rendition.on('rendered', updateTheme);
+    const refresh = () => { updateTheme(); readPageColor(); };
+    rendition.on('rendered', refresh);
     updateTheme();
-    const observer = new MutationObserver(updateTheme);
+    const frame = requestAnimationFrame(readPageColor);
+    const observer = new MutationObserver(refresh);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
     return () => {
       rendition.hooks.content.deregister(prepare);
-      rendition.off('rendered', updateTheme);
+      rendition.off('rendered', refresh);
+      cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [rendition, applyToDocument, updateTheme]);
+  }, [rendition, applyToDocument, updateTheme, readPageColor]);
 
   const previous = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -53,5 +90,5 @@ export const useEPUBTheme = (epubTheme: boolean, rendition: Rendition | undefine
     const frame = requestAnimationFrame(() => reflow());
     return () => cancelAnimationFrame(frame);
   }, [rendition, typographyKey]);
-  return { updateTheme };
+  return { updateTheme, pageColor };
 };

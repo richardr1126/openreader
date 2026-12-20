@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
-import { getDocumentPreviewStatus } from '@/lib/client/api/documents';
+import { documentPreviewImageUrl, getDocumentPreviewStatus } from '@/lib/client/api/documents';
 import { useLatestRef } from '@/hooks/useLatestRef';
-import type { ReaderType } from '@/types/user-state';
 
 /** Seconds a hardware/OS skip moves when the request carries no offset. */
 export const MEDIA_SESSION_DEFAULT_SEEK_OFFSET_SEC = 10;
@@ -142,36 +141,33 @@ export function useMediaSession(input: MediaSessionInput) {
 }
 
 /**
- * The document preview as media artwork, resolved once per document after
- * playback first starts. Only an already-ready preview is used: the proxy URL
- * is same-origin and cookie-authenticated, and the direct URL is a short-lived
- * presigned GET, so neither carries a credential the page does not already hold.
+ * The document's cover as media artwork, resolved once per document after
+ * playback first starts. Only an already-ready cover is used, through the
+ * same-origin cover route, so it carries no credential the page does not hold.
  */
 export function useDocumentArtworkUrl(
   documentId: string | null,
-  readerType: ReaderType,
   enabled: boolean,
 ): string | null {
   const [artwork, setArtwork] = useState<{ documentId: string; url: string | null } | null>(null);
-  const supportsPreview = readerType === 'pdf' || readerType === 'epub';
   const resolved = artwork?.documentId === documentId;
 
   useEffect(() => {
-    if (!enabled || !documentId || !supportsPreview || resolved) return undefined;
+    if (!enabled || !documentId || resolved) return undefined;
     const controller = new AbortController();
     void getDocumentPreviewStatus(documentId, { signal: controller.signal })
       .then((status) => {
         if (controller.signal.aborted) return;
         setArtwork({
           documentId,
-          url: status.kind === 'ready' ? (status.directUrl ?? status.presignUrl) : null,
+          url: status.kind === 'ready' ? documentPreviewImageUrl(documentId) : null,
         });
       })
       .catch(() => {
         if (!controller.signal.aborted) setArtwork({ documentId, url: null });
       });
     return () => controller.abort();
-  }, [documentId, enabled, resolved, supportsPreview]);
+  }, [documentId, enabled, resolved]);
 
   return resolved ? artwork?.url ?? null : null;
 }

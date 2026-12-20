@@ -3,10 +3,9 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ClonedVoiceLibrary } from './ClonedVoiceLibrary';
 import type { VoiceCloningContext } from './CloneVoiceEditor';
-import { CheckIcon, DisclosureIcon, HeartIcon, PauseIcon, PlayIcon } from '@/components/icons/Icons';
+import { CheckIcon, DisclosureIcon, HeartIcon, PauseIcon, PlayIcon } from '@openreader/ui/icons';
 import { AnimatedCollapse } from '@/components/settings/ExpandableSettingsCard';
-import { LoadingSpinner } from '@/components/Spinner';
-import { Button, IconButton, Input, cn } from '@/components/ui';
+import { LoadingSpinner, Button, IconButton, Input, cn } from '@openreader/ui';
 import type { VoicePreviewState } from '@/hooks/audio/useVoicePreview';
 import {
   groupVoices,

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ChevronLeftIcon, ExternalLinkIcon } from '@/components/icons/Icons';
+import { ChevronLeftIcon, ExternalLinkIcon } from '@openreader/ui/icons';
 import {
   Badge,
   type BadgeTone,
@@ -16,7 +16,7 @@ import {
   SelectOptionDetail,
   Textarea,
   ToggleRow,
-} from '@/components/ui';
+} from '@openreader/ui';
 import { EXTERNAL_PROVIDER_ORDER, PROVIDER_BRANDS, ProviderLogo } from '@/components/providers/provider-brands';
 import type { ProviderCheckItem, ProviderCheckStatus } from '@/lib/shared/provider-check';
 import {
@@ -379,7 +379,7 @@ function ProviderForm({
           />
         </Field>
         <Field label="Default model">
-          <div className="space-y-2">
+          <div className="grid gap-2">
             <Select
               aria-label="Default model"
               value={selectedModel}

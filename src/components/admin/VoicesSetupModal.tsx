@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, ModalFrame, ModalTitle } from '@/components/ui';
+import { Button, ModalFrame, ModalTitle } from '@openreader/ui';
 import { formatBytes } from '@/lib/shared/format-bytes';
 import type { useLocalVoices } from './useLocalVoices';
 

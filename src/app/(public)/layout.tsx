@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
-import { GithubIcon } from '@/components/icons/Icons';
+import { GithubIcon } from '@openreader/ui/icons';
 import { getLandingConfig } from './landing';
 import { LINKS } from './links';
 import { getReleaseFeed } from './release-feed';
@@ -20,7 +20,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
   return (
     <div className="lumen">
       <a href="#main" className="lu-skip">Skip to content</a>
-      <div className="lu-aurora" aria-hidden="true">
+      <div className="aurora aurora-drift" aria-hidden="true">
         <i />
         <i />
         <i />

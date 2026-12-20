@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { WORKER_SETTING_KEYS, type WorkerSettingsSnapshot, type WorkerSettingKey } from '@openreader/runtime-config/compute-limit-broker';
-import { InlineButton, Input, SaveBar, Section, SettingRow, ToggleRow } from '@/components/ui';
+import { InlineButton, Input, SaveBar, Section, SettingRow, ToggleRow } from '@openreader/ui';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';
 

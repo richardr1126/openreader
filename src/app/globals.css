@@ -1,121 +1,8 @@
 @import 'tailwindcss' source('../');
-@import './theme-colors.css';
+@import '@openreader/ui/styles.css';
+@source '../../packages/ui/src';
 
 @plugin "@tailwindcss/typography";
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-base: var(--base);
-  --color-offbase: var(--offbase);
-  --color-accent: var(--accent);
-  --color-secondary-accent: var(--secondary-accent);
-  --color-muted: var(--muted);
-  --color-surface: var(--surface);
-  --color-surface-solid: var(--surface-solid);
-  --color-surface-sunken: var(--surface-sunken);
-  --color-line: var(--line);
-  --color-line-soft: var(--line-soft);
-  --color-line-strong: var(--line-strong);
-  --color-soft: var(--soft);
-  --color-faint: var(--faint);
-  --color-accent-wash: var(--accent-wash);
-  --color-accent-line: var(--accent-line);
-  --color-accent-strong: var(--accent-strong);
-  --color-danger: var(--danger);
-  --color-danger-strong: var(--danger-strong);
-  --color-danger-wash: var(--danger-wash);
-
-  --shadow-elev-1: var(--elev-1);
-  --shadow-elev-2: var(--elev-2);
-  --shadow-elev-3: var(--elev-3);
-
-  --ease-standard: var(--ease);
-}
-
-@theme {
-  --breakpoint-xs: 410px;
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-pill: 999px;
-
-  --animate-spin-slow: spin 2s linear infinite;
-  --animate-fade-in: fadeIn 200ms ease-in;
-  --animate-fade-out: fadeOut 200ms ease-out;
-  --animate-scale-in: scaleIn 200ms ease-in;
-  --animate-scale-out: scaleOut 200ms ease-out;
-  --animate-slide-in-left: slideInLeft var(--dur-base) var(--ease);
-  --animate-slide-in-right: slideInRight var(--dur-base) var(--ease);
-  --animate-rise-in: riseIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-nudge-down: nudgeDown 1.6s ease-in-out infinite;
-
-  @keyframes fadeIn {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
-  }
-  @keyframes fadeOut {
-    0% { opacity: 1; }
-    100% { opacity: 0; }
-  }
-  @keyframes scaleIn {
-    0% { transform: scale(0.95); opacity: 0; }
-    100% { transform: scale(1); opacity: 1; }
-  }
-  @keyframes scaleOut {
-    0% { transform: scale(1); opacity: 1; }
-    100% { transform: scale(0.95); opacity: 0; }
-  }
-  @keyframes slideInLeft {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(0); }
-  }
-  @keyframes slideInRight {
-    0% { transform: translateX(100%); }
-    100% { transform: translateX(0); }
-  }
-  @keyframes riseIn {
-    0% { transform: translateY(8px); opacity: 0; filter: blur(2px); }
-    100% { transform: translateY(0); opacity: 1; filter: blur(0); }
-  }
-  @keyframes nudgeDown {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(2px); }
-  }
-}
-
-/* Tailwind has no theme namespace for durations. Set --tw-duration too so
-   transition utilities pick the value up regardless of class order. */
-@utility duration-fast {
-  --tw-duration: var(--dur-fast);
-  transition-duration: var(--dur-fast);
-}
-@utility duration-base {
-  --tw-duration: var(--dur-base);
-  transition-duration: var(--dur-base);
-}
-@utility duration-slow {
-  --tw-duration: var(--dur-slow);
-  transition-duration: var(--dur-slow);
-}
-
-@layer base {
-  /* Tailwind 4 defaults borders to currentcolor; keep the v3 default. */
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
-  }
-
-  /* Tailwind 4 preflight dropped the pointer cursor on buttons. */
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
-    cursor: pointer;
-  }
-}
 
 /* Typography colors follow the active theme. Unlayered, so it wins over the
    plugin's own .prose variables. */
@@ -136,14 +23,6 @@
   --tw-prose-pre-bg: var(--base);
   --tw-prose-th-borders: var(--offbase);
   --tw-prose-td-borders: var(--offbase);
-}
-
-/* Cover native links and controls as well as the shared UI components. Text
-   entry is exempt: it matches :focus-visible on every focus, and the shared
-   Input/Textarea/SearchField already draw their own focus ring. */
-:focus-visible:not(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"])) {
-  outline: 2px solid var(--foreground) !important;
-  outline-offset: 2px;
 }
 
 .skip-link {
@@ -346,19 +225,6 @@ html.custom {
   );
 }
 
-:root {
-  --shadow-rgb: 15 23 42;
-
-  --elev-1: 0 1px 2px rgb(var(--shadow-rgb) / 0.10);
-  --elev-2: 0 6px 16px rgb(var(--shadow-rgb) / 0.16);
-  --elev-3: 0 18px 45px rgb(var(--shadow-rgb) / 0.22);
-
-  --dur-fast: 120ms;
-  --dur-base: 180ms;
-  --dur-slow: 260ms;
-  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
 /* Desktop app: the top bar is the window's title bar. The shell's Window
    Controls Overlay defines the titlebar-area variables and draws the native
    controls inside the bar; the bar keeps clear of them and drags the window.
@@ -374,6 +240,14 @@ html.custom {
 .titlebar :is(a, button, input, select, textarea, label, summary, [role='button'], [role='combobox'], [role='menu'], [tabindex]) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/* A floating top bar keeps a gap from the window's edges, except in the
+   desktop app, where the native window controls sit at a fixed height in it:
+   there it meets the window's top edge, square, like a docked one. */
+:root {
+  --top-bar-gap: max(0px, calc(0.5rem - env(titlebar-area-height, 0px) * 100));
+  --top-bar-radius: min(calc(14px * var(--corner-scale, 1)), calc(var(--top-bar-gap) * 100));
 }
 
 /* Screens without a top bar (loading and error states) keep a strip to drag
@@ -398,7 +272,7 @@ html.slate {
   --shadow-rgb: 15 23 42;
 }
 
-html.dark,
+/* The kit styles html.dark's glass; the app's other dark themes match it. */
 html.ocean,
 html.forest,
 html.sunset,
@@ -406,6 +280,11 @@ html.sea,
 html.mint,
 html.custom {
   --shadow-rgb: 0 0 0;
+  --glass-hi: color-mix(in oklab, var(--base) 66%, transparent);
+  --glass-lo: color-mix(in oklab, var(--base) 44%, transparent);
+  --glass-glint: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --glass-rim: color-mix(in oklab, var(--foreground) 28%, transparent);
+  --aurora-alpha: 0.34;
 }
 
 body {
@@ -455,17 +334,6 @@ h1, h2, h3, h4, h5, h6 {
   to { opacity: 1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: 1ms !important;
-  }
-}
-
 /* Hide react-pdf's default tiny "Loading page..." placeholder to avoid jarring layout shifts. */
 .pdf-viewer .react-pdf__message {
   display: none !important;
@@ -481,11 +349,6 @@ h1, h2, h3, h4, h5, h6 {
 /* An open modal dialog holds the page still behind it. */
 html:has(dialog[open]) {
   overflow: hidden;
-}
-
-/* Modal scrim: always darkens, using the theme's shadow tone */
-.overlay-dim {
-  background-color: rgb(var(--shadow-rgb) / 0.4);
 }
 
 /* Shared floating reader-sidebar sizing (Segments/Settings/Audiobook) */
@@ -558,7 +421,9 @@ html:has(dialog[open]) {
    following text (and could rewrap the line) on every word advance. */
 .openreader-html-highlight-sentence {
   background-color: color-mix(in srgb, var(--reader-segment-color, var(--accent)) calc(var(--reader-segment-opacity, 0.22) * 100%), transparent);
-  border-radius: 2px;
+  border-radius: 0.2em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 .openreader-html-highlight-word {
   background-color: color-mix(in srgb, var(--reader-word-color, var(--accent)) calc(var(--reader-word-opacity, 0.55) * 100%), transparent);
@@ -567,6 +432,125 @@ html:has(dialog[open]) {
 
 .html-container p {
   margin-block: var(--reader-paragraph-spacing);
+}
+
+/* The text reader's blocks, drawn with the app's own surfaces rather than the
+   typography plugin's print defaults. */
+.html-container .openreader-html-block:first-child > :first-child {
+  margin-top: 0;
+}
+.html-container :is(h1, h2, h3, h4) {
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.html-container a {
+  text-decoration-color: var(--accent-line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 150ms;
+}
+.html-container a:hover {
+  text-decoration-color: currentColor;
+}
+/* Inline code: a soft chip, without the plugin's literal backticks. */
+.html-container :not(pre) > code {
+  padding: 0.15em 0.4em;
+  border-radius: 0.375em;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+  font-size: 0.875em;
+  font-weight: 500;
+}
+.html-container code::before,
+.html-container code::after {
+  content: none;
+}
+.html-container pre {
+  padding: 1em 1.25em;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.75rem;
+  background: var(--surface-sunken);
+}
+/* Quotes keep only the words they hold: no added quotation marks. */
+.html-container blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--accent-line);
+  color: var(--soft);
+  font-style: normal;
+}
+.html-container blockquote p::before,
+.html-container blockquote p::after {
+  content: none;
+}
+.html-container table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.75rem;
+}
+.html-container :is(th, td) {
+  padding: 0.6em 0.9em;
+}
+.html-container thead {
+  border-bottom: 0;
+}
+.html-container thead th {
+  background: var(--surface-sunken);
+}
+.html-container thead th:first-child {
+  border-top-left-radius: calc(0.75rem - 1px);
+}
+.html-container thead th:last-child {
+  border-top-right-radius: calc(0.75rem - 1px);
+}
+.html-container tbody tr {
+  border-bottom: 0;
+}
+.html-container tbody td {
+  border-top: 1px solid var(--line-soft);
+}
+.html-container hr {
+  border-color: var(--line-soft);
+}
+/* An image alone in its paragraph is a figure, captioned from its title or
+   description. The caption is generated content, so it never joins the text
+   the reader highlights. */
+.html-container .reader-figure {
+  margin-block: 2em;
+}
+.html-container .reader-figure img {
+  margin: 0 auto;
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1px var(--line-soft), 0 16px 32px -20px rgb(var(--shadow-rgb, 0 0 0) / 0.45);
+}
+.html-container .reader-figure[data-caption]::after {
+  content: attr(data-caption);
+  display: block;
+  margin-top: 0.75em;
+  color: var(--faint);
+  font-size: 0.85em;
+  text-align: center;
+}
+.html-container img {
+  max-width: 100%;
+  height: auto;
+}
+.html-container .reader-image-missing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5em 0.9em;
+  border: 1px dashed var(--line);
+  border-radius: 0.5rem;
+  color: var(--faint);
+  font-size: 0.85em;
+}
+.html-container .reader-image-missing::before {
+  content: 'Image unavailable';
+}
+.html-container .reader-figure .reader-image-missing {
+  display: flex;
+  min-height: 6rem;
 }
 
 /* Static prism gradient divider (no animation) */
@@ -616,3 +600,69 @@ html:has(dialog[open]) {
   100% { transform: translateX(220%); }
 }
 
+
+/* A cover that leans toward the mouse (see components/doclist/cover-tilt.ts),
+   with a soft light where it points. It owns the card's transition: the rise,
+   the first lean and the settle back on leaving glide at one slow ease-out,
+   and only once it has settled (data-following) does the lean follow the
+   mouse closely. */
+@utility cover-tilt {
+  transform: perspective(800px) rotateX(calc(var(--pointer-y, 0) * -7deg)) rotateY(calc(var(--pointer-x, 0) * 7deg));
+  transition-property: translate, transform, box-shadow, opacity;
+  transition-duration: 480ms;
+  transition-timing-function: var(--ease);
+
+  &[data-following] {
+    transition-duration: 480ms, 120ms, 480ms, 480ms;
+    transition-timing-function: var(--ease), linear, var(--ease), var(--ease);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      circle at calc(50% + var(--pointer-x, 0) * 50%) calc(50% + var(--pointer-y, -1) * 50%),
+      rgb(255 255 255 / 0.22),
+      transparent 60%
+    );
+    opacity: 0;
+    transition: opacity 480ms var(--ease);
+  }
+
+  &[data-tilting]::after {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transform: none;
+
+    &::after {
+      display: none;
+    }
+  }
+}
+
+/* The picture inside a cover-tilt card: it zooms in and shifts against the
+   pointer, as if set back behind the card's face. The zoom leaves room for
+   the shift, so its edges never show. */
+@utility cover-tilt-image {
+  transition: translate 480ms var(--ease), scale 480ms var(--ease);
+
+  [data-tilting] & {
+    scale: 1.04;
+    translate: calc(var(--pointer-x, 0) * -1.5%) calc(var(--pointer-y, 0) * -1.5%);
+  }
+
+  [data-following] & {
+    transition-duration: 120ms, 480ms;
+    transition-timing-function: linear, var(--ease);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

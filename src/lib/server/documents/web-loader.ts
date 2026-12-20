@@ -1,7 +1,7 @@
 import { parseHTML } from 'linkedom';
 import { Readability } from '@mozilla/readability';
 import TurndownService from 'turndown';
-import { fetchExternal } from '@/lib/server/external-fetch';
+import { fetchExternal } from '@openreader/runtime-config/external-fetch';
 import { normalizeAuthor, normalizeLanguage } from '@/lib/server/documents/import-metadata';
 
 const PAGE_MAX_BYTES = 2 * 1024 * 1024;

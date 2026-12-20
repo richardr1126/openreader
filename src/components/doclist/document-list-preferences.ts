@@ -12,6 +12,7 @@ export type NormalizedDocumentListState = {
   sortDirection: SortDirection;
   iosBannerDismissed: boolean;
   browserExtensionBannerDismissed: boolean;
+  newLookBannerDismissed: boolean;
   viewMode: ViewMode;
   iconSize: IconSize;
   sidebarWidth: number;
@@ -24,6 +25,7 @@ export const DEFAULT_DOCUMENT_LIST_STATE: NormalizedDocumentListState = {
   sortDirection: 'asc',
   iosBannerDismissed: false,
   browserExtensionBannerDismissed: false,
+  newLookBannerDismissed: false,
   viewMode: 'icons',
   iconSize: 'md',
   sidebarWidth: 220,
@@ -51,6 +53,7 @@ export function normalizeDocumentListState(
     iosBannerDismissed:
       stored?.iosBannerDismissed ?? DEFAULT_DOCUMENT_LIST_STATE.iosBannerDismissed,
     browserExtensionBannerDismissed: stored?.browserExtensionBannerDismissed === true,
+    newLookBannerDismissed: stored?.newLookBannerDismissed === true,
     viewMode: normalizeViewMode(stored?.viewMode),
     iconSize: stored?.iconSize ?? DEFAULT_DOCUMENT_LIST_STATE.iconSize,
     sidebarWidth: stored?.sidebarWidth ?? DEFAULT_DOCUMENT_LIST_STATE.sidebarWidth,
@@ -67,6 +70,7 @@ export function serializeDocumentListState(
     sortDirection: state.sortDirection,
     iosBannerDismissed: state.iosBannerDismissed,
     ...(state.browserExtensionBannerDismissed ? { browserExtensionBannerDismissed: true } : {}),
+    ...(state.newLookBannerDismissed ? { newLookBannerDismissed: true } : {}),
     viewMode: state.viewMode,
     iconSize: state.iconSize,
     sidebarWidth: state.sidebarWidth,

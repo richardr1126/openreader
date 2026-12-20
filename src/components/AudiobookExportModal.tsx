@@ -3,14 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProgressPopup } from '@/components/ProgressPopup';
 import { ProgressCard } from '@/components/ProgressCard';
-import { CheckIcon, ClockIcon, DownloadIcon, RefreshIcon, TrashIcon, XCircleIcon } from '@/components/icons/Icons';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CheckIcon, ClockIcon, DownloadIcon, RefreshIcon, TrashIcon, XCircleIcon } from '@openreader/ui/icons';
+import { ConfirmDialog, Badge, Button, IconButton, RangeField, Section, SegmentedControl, SettingRow } from '@openreader/ui';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { ReaderSidebarShell } from '@/components/reader/ReaderSidebarShell';
 import { resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
 import { getTtsLanguageCompatibilityWarnings } from '@openreader/tts/language';
-import { Badge, Button, IconButton, RangeField, Section, SegmentedControl, SettingRow } from '@/components/ui';
 import { displayVoiceName, formatModelSpeed } from '@/lib/client/tts/voice-draft';
 import { useClonedVoiceNames } from '@/hooks/useClonedVoiceNames';
 import {

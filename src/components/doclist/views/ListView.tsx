@@ -1,18 +1,22 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import { useDrag, useDrop } from 'react-dnd';
 import type {
   DocumentListDocument,
   SortBy,
   SortDirection,
 } from '@/types/documents';
-import { PDFIcon, EPUBIcon, FileIcon } from '@/components/icons/Icons';
+import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
+import { cn } from '@openreader/ui';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 import { DocumentActionsMenu } from '../DocumentActionsMenu';
+import { documentKindLabel } from '../document-list-model';
 import type { DocumentActions } from '../document-actions';
 import { SelectCheck } from '../SelectCheck';
+import { listHeadingsClass, listRowsClass } from './listHeadings';
 import { useDocumentSelection } from '../dnd/DocumentSelectionContext';
 import { DND_DOCUMENT, documentIdentityKey, type DocumentDragItem } from '../dnd/dndTypes';
 
@@ -23,6 +27,8 @@ interface ListViewProps {
   onSortChange: (sortBy: SortBy, direction: SortDirection) => void;
   actions: DocumentActions;
   onMergeIntoFolder: (sources: DocumentListDocument[], target: DocumentListDocument) => void;
+  /** An announcement at the top of the scroll, so it scrolls away under the top bar. */
+  banner?: ReactNode;
 }
 
 function formatDate(ms: number): string {
@@ -183,7 +189,7 @@ function DocRow({
           </span>
         )}
       </span>
-      <span className="px-2 text-[11px] text-soft uppercase tracking-wide">{doc.type}</span>
+      <span className="px-2 text-[11px] text-soft uppercase tracking-wide">{documentKindLabel(doc.type)}</span>
       <span className="px-2 text-[11px] text-soft text-right tabular-nums">
         {formatDocumentSize(doc.size)}
       </span>
@@ -202,6 +208,7 @@ export function ListView({
   onSortChange,
   actions,
   onMergeIntoFolder,
+  banner,
 }: ListViewProps) {
   const { setVisibleOrder, clear, selectAll, selectionSize } = useDocumentSelection();
   const allSelected = documents.length > 0 && selectionSize === documents.length;
@@ -210,20 +217,24 @@ export function ListView({
     setVisibleOrder(documents);
   }, [documents, setVisibleOrder]);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useRunsUnderBars(scrollRef);
   const handleBackgroundClick: React.MouseEventHandler = (e) => {
-    if ((e.target as HTMLElement).closest('[data-doc-tile]')) return;
+    if ((e.target as HTMLElement).closest('[data-doc-tile], [data-library-banner]')) return;
     clear();
   };
 
   return (
-    <div onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto">
-      <div className="sticky top-0 z-10 bg-surface border-b border-line-soft grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]">
+    <div ref={scrollRef} onClick={handleBackgroundClick} className="flex-1 min-h-0 overflow-y-auto pt-(--header-inset) scroll-pt-[calc(var(--header-inset,0px)+3rem)]">
+      {banner}
+      <div data-bar="top" className={cn(listHeadingsClass, 'grid grid-cols-[28px_minmax(0,1fr)_44px_72px_104px_28px] sm:grid-cols-[28px_minmax(0,1fr)_56px_96px_140px_32px]')}>
         <span className="flex items-center justify-center">
           <SelectCheck
             checked={allSelected}
             selectionActive
             label={allSelected ? 'Deselect all documents' : 'Select all documents'}
             onToggle={allSelected ? clear : selectAll}
+            className={allSelected ? undefined : 'border-(--glass-line)!'}
           />
         </span>
         <HeaderCell label="Name" field="name" sortBy={sortBy} sortDirection={sortDirection} onSortChange={onSortChange} />
@@ -232,7 +243,7 @@ export function ListView({
         <HeaderCell label="Modified" field="date" sortBy={sortBy} sortDirection={sortDirection} onSortChange={onSortChange} />
         <span />
       </div>
-      <div>
+      <div className={listRowsClass}>
         {documents.map((doc) => (
           <DocRow
             key={`${doc.type}-${doc.id}`}

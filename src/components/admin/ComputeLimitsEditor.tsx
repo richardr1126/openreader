@@ -15,8 +15,8 @@ import type { ComponentType, SVGProps } from 'react';
 import {
   AudioWaveIcon, ChevronRightIcon, CpuChipIcon, DocumentIcon, DownloadIcon, EyeIcon, HeadphonesIcon,
   ListIcon, PlayIcon, RefreshIcon, ServerStackIcon, UserIcon,
-} from '@/components/icons/Icons';
-import { Button, Input, RowIcon, Select, ToggleRow } from '@/components/ui';
+} from '@openreader/ui/icons';
+import { Button, Input, RowIcon, Select, ToggleRow } from '@openreader/ui';
 import { usageLabel } from './compute-limit-labels';
 
 const ACTION_DETAILS: Record<ComputeAction, { label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; description: string }> = {
@@ -345,9 +345,10 @@ export function ComputeActionRows({ policy, onChange, actions }: PolicyEditorPro
                             draft.actions[action].execution!.maxQueueAgeSeconds = next;
                           })}
                         />
-                        <div className="space-y-1">
+                        <div className="grid gap-1">
                           <span className="block text-[11px] font-medium text-soft">Priority</span>
                           <Select
+                            aria-label={`${detail.label} priority`}
                             value={actionPolicy.execution.priority}
                             options={PRIORITIES}
                             onChange={(priority) => update((draft) => {
@@ -470,9 +471,10 @@ export function ProviderCapacityRow({ policy, onChange, providers }: PolicyEdito
           );
         })}
         {addableProviders.length > 0 ? (
-          <div className="space-y-1">
+          <div className="grid gap-1">
             <span className="block text-[11px] font-medium text-soft">Add a provider override</span>
             <Select
+              aria-label="Add a provider override"
               value={undefined}
               options={addableProviders}
               getOptionKey={(provider) => provider.slug}

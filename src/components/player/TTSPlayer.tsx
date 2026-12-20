@@ -11,11 +11,11 @@ import {
   PauseIcon,
   SkipForwardIcon,
   SkipBackwardIcon,
-} from '@/components/icons/Icons';
+} from '@openreader/ui/icons';
 import { ProgressPopup } from '@/components/ProgressPopup';
 import { VoicesControl } from '@/components/player/VoicesControl';
 import { MAX_SPEED, MIN_SPEED, SpeedControl } from '@/components/player/SpeedControl';
-import { IconButton, Tooltip, cn, focusRing, motionColors } from '@/components/ui';
+import { IconButton, Tooltip, cn, focusRing, motionColors } from '@openreader/ui';
 import { formatPlaybackTime } from '@/lib/client/format-playback-time';
 import { resolvePlaybackControlPresentation } from '@/lib/client/tts/playback-control';
 import {
@@ -29,6 +29,7 @@ import {
 import { useDocumentArtworkUrl, useMediaSession } from '@/hooks/audio/useMediaSession';
 import { releasePointerClickFocus, usePlaybackKeyboardControls } from '@/hooks/audio/usePlaybackKeyboardControls';
 import { useConfig } from '@/contexts/ConfigContext';
+import { usePublishedHeight } from '@/hooks/usePublishedHeight';
 
 /** How long the Undo chip stays after a committed scrub. */
 const SCRUB_UNDO_MS = 10_000;
@@ -86,7 +87,6 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
     setAudioPlayerSpeedAndRestart,
     seekPlaybackTo,
     playbackPlanReady,
-    activeReaderType,
   } = useTTS();
   // A re-plan (voice, speed, language) keeps the reader mounted; playback waits
   // until the replacement plan is adopted.
@@ -136,6 +136,9 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
   // Undo after scrub: the origin is the playhead when the scrub began, so
   // playback advancing under a held thumb does not move it.
   const scrubOriginSecRef = useRef<number | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  // The bar lies over the reader, which scrolls under it and ends above it.
+  usePublishedHeight(barRef, '--reader-player-inset');
   const [scrubUndo, setScrubUndo] = useState<{ targetSec: number; id: number } | null>(null);
   useEffect(() => {
     if (!scrubUndo) return undefined;
@@ -163,7 +166,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
 
   const { id: routeDocumentId } = useParams<{ id?: string | string[] }>();
   const documentId = Array.isArray(routeDocumentId) ? routeDocumentId[0] ?? null : routeDocumentId ?? null;
-  const artworkUrl = useDocumentArtworkUrl(documentId, activeReaderType, isPlaying);
+  const artworkUrl = useDocumentArtworkUrl(documentId, isPlaying);
   useMediaSession({
     title: documentTitle ?? null,
     artworkUrl,
@@ -185,9 +188,14 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
       operationLabel={shownModelDownload?.label}
       statusMessage={shownModelDownload?.statusMessage}
     />
-    <section aria-label="Playback controls" className="sticky bottom-0 z-30 w-full border-t border-line-soft bg-surface-solid shadow-[0_-10px_30px_color-mix(in_srgb,var(--background)_45%,transparent)] backdrop-blur-xs sm:shadow-none" data-app-ttsbar>
+    {/* The bar lies over the reader's bottom edge, positioned against the reader.
+        Floating or docked sets its shape (phones are always flush); the Glass
+        setting decides whether the page shows through, once the reader's
+        content is under it (`useRunsUnderBars`): until then it is solid. */}
+    <div ref={barRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-30 sm:px-2 sm:pb-2 sm:docked-player:p-0" data-app-ttsbar>
+    <section aria-label="Playback controls" data-bar="bottom" className="pointer-events-auto relative w-full border-t border-line-soft glass-pane max-sm:glass-flush sm:rounded-lg sm:border-t-0 sm:docked-player:glass-flush sm:docked-player:rounded-none sm:docked-player:border-t">
       {/* Top Edge Scrubber bar */}
-      <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 h-5 hover:[--playback-rail-height:4px] active:[--playback-rail-height:4px] sm:top-[-5px] sm:h-2.5">
+      <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 sm:left-4 sm:right-4 sm:docked-player:left-0 sm:docked-player:right-0 h-5 hover:[--playback-rail-height:4px] active:[--playback-rail-height:4px] sm:top-[-5px] sm:h-2.5">
         {/* Rail: the whole document. Foreground-mixed so it stays visible in dark themes. */}
         <div className={cn(scrubberStyles.rail, "transition-[height] duration-fast")} />
 
@@ -393,6 +401,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
         </div>
       </div>
     </section>
+    </div>
     </>
   );
 }

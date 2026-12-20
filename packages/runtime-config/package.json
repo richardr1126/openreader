@@ -10,7 +10,11 @@
     "./compute-limits": "./src/compute-limits.ts",
     "./compute-limit-broker": "./src/compute-limit-broker.ts",
     "./env-files": "./src/env-files.mjs",
-    "./storage-transport": "./src/storage-transport.mjs"
+    "./storage-transport": "./src/storage-transport.mjs",
+    "./external-fetch": "./src/external-fetch.ts"
   },
-  "dependencies": { "dotenv": "^18.0.9" }
+  "dependencies": {
+    "@microsoft/antissrf": "^1.0.0",
+    "dotenv": "^18.0.9"
+  }
 }

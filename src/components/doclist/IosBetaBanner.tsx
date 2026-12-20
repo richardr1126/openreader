@@ -1,8 +1,7 @@
 'use client';
 
-import { Transition } from '@headlessui/react';
-import { ExternalLinkIcon, XIcon } from '@/components/icons/Icons';
-import { IconButton } from '@/components/ui';
+import { ExternalLinkIcon, XIcon } from '@openreader/ui/icons';
+import { IconButton, usePresence } from '@openreader/ui';
 
 const TESTFLIGHT_URL = 'https://testflight.apple.com/join/eJTYjDwV';
 
@@ -11,23 +10,20 @@ const TESTFLIGHT_URL = 'https://testflight.apple.com/join/eJTYjDwV';
  * the pointer when the library remounts.
  */
 export function IosBetaBanner({ show, onDismiss }: { show: boolean; onDismiss: () => void }) {
+  const { mounted, presenceProps } = usePresence(show);
+  if (!mounted) return null;
   return (
-    <Transition
-      show={show}
-      appear
-      as="div"
-      className="shrink-0 transition-opacity duration-slow ease-standard"
-      enterFrom="opacity-0"
-      enterTo="opacity-100"
-      leaveFrom="opacity-100"
-      leaveTo="opacity-0"
+    <div
+      {...presenceProps}
+     
+      className="shrink-0 transition-opacity duration-slow ease-standard starting:opacity-0 data-[closing]:opacity-0"
     >
       <div className="min-h-0 overflow-hidden">
         <aside
           aria-label="OpenReader for iPhone, iPad, and Mac beta"
-          className="flex items-center gap-2.5 border-b border-line-soft bg-accent-wash px-3 py-1.5 sm:gap-3"
+          className="m-2 mb-0 flex items-center gap-2.5 rounded-md border border-line-soft bg-surface px-3 py-1.5 sm:gap-3"
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-accent-line bg-surface text-accent" aria-hidden="true">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-wash text-accent" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
               <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
               <path d="M10.5 18.5h3" strokeLinecap="round" />
@@ -44,7 +40,7 @@ export function IosBetaBanner({ show, onDismiss }: { show: boolean; onDismiss: (
             href={TESTFLIGHT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-accent-line bg-surface px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-accent-line px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <span className="sm:hidden">Join beta</span>
             <span className="hidden sm:inline">Join the beta</span>
@@ -55,6 +51,6 @@ export function IosBetaBanner({ show, onDismiss }: { show: boolean; onDismiss: (
           </IconButton>
         </aside>
       </div>
-    </Transition>
+    </div>
   );
 }

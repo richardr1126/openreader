@@ -7,7 +7,8 @@ import { finishImport } from './import-progress.js';
 import { subscribeOperationEvents } from '../../../src/lib/client/api/operation-events';
 import { activeCapture, activePlaybackArticle, connect, isPreview, isPrivateWindow, openExistingReader, openInstance, preferredFolder, preferredScreen, rpc, savedUrl, startPagePlayback, uploadPdf, watchConnection } from './browser.js';
 import { watchReaderState } from './reader-state-stream.js';
-import { ChevronUpDownIcon, PlayIcon, PauseIcon } from '../../../src/components/icons/Icons';
+import { PlayIcon, PauseIcon } from '@openreader/ui/icons';
+import { Input, Select, Textarea, buttonClass, cn, segmentedButtonClass, segmentedGroupClass } from '@openreader/ui';
 import './popup.css';
 
 const labels = { article: 'Article', selection: 'Selection', link: 'Link', pdf: 'PDF' };
@@ -27,16 +28,31 @@ function Icon({ name }) {
   return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">{paths[name]}</svg>;
 }
 
+// Shared look for the popup's building blocks, all from the kit's tokens.
+const card = 'glass-pane grid min-w-0 gap-2.5 rounded-xl p-3';
+const muted = 'text-xs text-soft';
+const feedback = 'glass-fill rounded-lg px-2.5 py-2 text-xs [overflow-wrap:anywhere]';
+const errorFeedback = 'rounded-lg border border-danger bg-danger-wash px-2.5 py-2 text-xs [overflow-wrap:anywhere]';
+const row = 'flex flex-wrap items-center gap-2';
+const field = 'grid gap-1 text-xs font-semibold [&_input]:font-normal [&_textarea]:font-normal';
+const segments = cn(segmentedGroupClass, 'grid-flow-col auto-cols-fr rounded-lg');
+const segment = active => cn(segmentedButtonClass(active), 'rounded-md px-1.5 py-1 whitespace-nowrap');
+const primary = cn(buttonClass({ variant: 'primary' }), 'gap-1.5 [&_svg]:size-4');
+const secondary = cn(buttonClass({ variant: 'secondary' }), 'gap-1.5 [&_svg]:size-4');
+const quiet = cn(buttonClass({ variant: 'ghost', size: 'sm' }), 'gap-1 text-soft [&_svg]:size-3.5');
+
 function FolderPicker({ value, onChange, folders }) {
-  return <label>Folder
-    <span className="folder-picker">
-      <select value={value} onChange={event => onChange(event.target.value)}>
-        <option value="">Library</option>
-        {folders.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-      <ChevronUpDownIcon aria-hidden="true" />
-    </span>
-  </label>;
+  const options = [{ value: '', label: 'Library' }, ...folders.map(item => ({ value: item.id, label: item.name }))];
+  return <div className={field}>
+    <span>Folder</span>
+    <Select
+      aria-label="Folder"
+      value={options.find(option => option.value === value) ?? options[0]}
+      options={options}
+      onChange={option => onChange(option.value)}
+      buttonClassName="min-h-10 font-normal"
+    />
+  </div>;
 }
 
 function Popup() {
@@ -214,7 +230,7 @@ function Popup() {
   const desktopHref = target => session.desktop && desktopOpenUrl(target, instance);
   const openLink = (target, className, children, attributes = {}) => {
     const href = desktopHref(target);
-    return href ? <a className={className + ' desktop-link'} href={href} {...attributes}>{children}</a>
+    return href ? <a className={cn(className, 'no-underline')} href={href} {...attributes}>{children}</a>
       : <button className={className} onClick={() => link(target)} {...attributes}>{children}</button>;
   };
   const importInProgress = () => Boolean(savingImport.current || importWatch.current || pendingImport);
@@ -357,80 +373,81 @@ function Popup() {
   const hasText = mode === 'article' || mode === 'selection';
   const canSave = (isPreview || session?.saveEnabled) &&
     (hasText ? Boolean(draft.trim()) : Boolean(url.trim() || mode === 'pdf' && pdfFile));
-  return <main className="shell">
-    <header className="top">
-      <div className="brand">
-        {isPreview ? <span className="mark" aria-hidden="true">O</span> : <img className="brand-icon" src="./icons/128.png" alt="" />}
+  return <main className="relative grid gap-2.5 p-3">
+    <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
+    <header className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        {isPreview ? <span className="grid size-6.5 place-items-center rounded-md border border-line bg-accent-wash font-extrabold text-accent" aria-hidden="true">O</span> : <img className="block size-6.5" src="./icons/128.png" alt="" />}
         <strong>OpenReader</strong>
-        {session?.connected && !connecting && openLink('/app', 'quiet library-shortcut', <>Library <Icon name="launch" /></>, { 'aria-label': 'Open library' })}
-        {isPreview && <span className="badge">Preview</span>}
+        {session?.connected && !connecting && openLink('/app', cn(quiet, 'gap-0.5 px-1.5 text-[11px] whitespace-nowrap'), <>Library <Icon name="launch" /></>, { 'aria-label': 'Open library' })}
+        {isPreview && <span className="text-[10px] uppercase text-soft">Preview</span>}
       </div>
-      <button className="quiet" onClick={() => switchScreen(screen === 'settings' ? 'listen' : 'settings')}>{screen === 'settings' ? <><Icon name="back" /> Back</> : 'Settings'}</button>
+      <button className={quiet} onClick={() => switchScreen(screen === 'settings' ? 'listen' : 'settings')}>{screen === 'settings' ? <><Icon name="back" /> Back</> : 'Settings'}</button>
     </header>
-    {session?.connected && screen !== 'settings' && <nav className="tabs" aria-label="Extension sections">
-      <button aria-current={screen === 'listen' ? 'page' : undefined} onClick={() => switchScreen('listen')}>Listen</button>
-      <button aria-current={screen === 'save' ? 'page' : undefined} onClick={() => switchScreen('save')}>Save</button>
-      <button aria-current={screen === 'reader' ? 'page' : undefined} onClick={() => switchScreen('reader')}>{session.desktop ? 'Desktop reader' : 'OpenReader tab'}</button>
+    {session?.connected && screen !== 'settings' && <nav className={segments} aria-label="Extension sections">
+      <button className={segment(screen === 'listen')} aria-current={screen === 'listen' ? 'page' : undefined} onClick={() => switchScreen('listen')}>Listen</button>
+      <button className={segment(screen === 'save')} aria-current={screen === 'save' ? 'page' : undefined} onClick={() => switchScreen('save')}>Save</button>
+      <button className={segment(screen === 'reader')} aria-current={screen === 'reader' ? 'page' : undefined} onClick={() => switchScreen('reader')}>{session.desktop ? 'Desktop reader' : 'OpenReader tab'}</button>
     </nav>}
-    {(problem || session?.connectionProblem) && <div className="feedback error" role="alert">{problem || session.connectionProblem}</div>}
-    {notice && <div className="feedback" role="status">{notice}</div>}
-    {!session && !problem && <p className="muted" role="status">Opening OpenReader…</p>}
+    {(problem || session?.connectionProblem) && <div className={errorFeedback} role="alert">{problem || session.connectionProblem}</div>}
+    {notice && <div className={feedback} role="status">{notice}</div>}
+    {!session && !problem && <p className={muted} role="status">Opening OpenReader…</p>}
 
-    {session && connecting && <section className="card stack">
-      <h1>Approve this connection</h1>
-      <p className="muted">{session.pending?.kind === 'desktop'
+    {session && connecting && <section className={card}>
+      <h1 className="text-[1rem] leading-tight font-semibold">Approve this connection</h1>
+      <p className={muted}>{session.pending?.kind === 'desktop'
         ? 'On the approval page, choose Open OpenReader Desktop. Approve in the app, then reopen this popup.'
         : 'Finish signing in on the approval tab, then reopen this popup.'}</p>
-      <button className="primary" onClick={() => run('connect', () => rpc('openApproval'))}>Open approval page <Icon name="launch" /></button>
-      <div className="row"><button onClick={() => run('connect', async () => setSession(await rpc('checkApproval')))}>Check connection</button>
-        <button className="quiet" onClick={() => run('connect', async () => setSession(await rpc('cancel')))}>Cancel</button></div>
+      <button className={primary} onClick={() => run('connect', () => rpc('openApproval'))}>Open approval page <Icon name="launch" /></button>
+      <div className={row}><button className={secondary} onClick={() => run('connect', async () => setSession(await rpc('checkApproval')))}>Check connection</button>
+        <button className={quiet} onClick={() => run('connect', async () => setSession(await rpc('cancel')))}>Cancel</button></div>
     </section>}
 
-    {session && !connecting && (!session.connected || screen === 'settings') && <section className="card stack">
-      <h1>{session.connected ? 'Connected instance' : 'Connect to OpenReader'}</h1>
-      <p className="muted">Use OpenReader on the web or enter your own server address.</p>
-      {desktopEntry ? <form className="stack" onSubmit={event => { event.preventDefault(); start(desktopAddress, false, true); }}>
-        <p className="muted">In OpenReader Desktop, go to Settings → Connected apps. Copy the Desktop address under Browser extension and paste it here.</p>
-        <label>Desktop address<input autoComplete="url" type="url" required placeholder="http://127.0.0.1:…"
+    {session && !connecting && (!session.connected || screen === 'settings') && <section className={card}>
+      <h1 className="text-[1rem] leading-tight font-semibold">{session.connected ? 'Connected instance' : 'Connect to OpenReader'}</h1>
+      <p className={muted}>Use OpenReader on the web or enter your own server address.</p>
+      {desktopEntry ? <form className="grid gap-2.5" onSubmit={event => { event.preventDefault(); start(desktopAddress, false, true); }}>
+        <p className={muted}>In OpenReader Desktop, go to Settings → Connected apps. Copy the Desktop address under Browser extension and paste it here.</p>
+        <label className={field}>Desktop address<Input autoComplete="url" type="url" required placeholder="http://127.0.0.1:…"
           value={desktopAddress} onChange={event => setDesktopAddress(event.target.value)} /></label>
-        <button className="primary" disabled={Boolean(busy) || importInProgress()}>{busy === 'connect' ? 'Connecting…' : 'Connect to Desktop'}</button>
-        <button className="quiet" type="button" onClick={() => setDesktopEntry(false)}>Use a web instance</button>
-      </form> : <form className="stack" onSubmit={event => { event.preventDefault(); start(origin, false, false); }}>
-        <label>Instance URL<input autoComplete="url" type="url" required value={origin} onChange={event => setOrigin(event.target.value)} /></label>
-        <button className="primary" disabled={Boolean(busy) || importInProgress()}>{busy === 'connect' ? 'Connecting…' : session.connected ? 'Change connection' : 'Connect'}</button>
-        <button className="quiet" type="button" onClick={() => { setDesktopAddress(session.desktop ? instance : ''); setDesktopEntry(true); }}>Use OpenReader Desktop</button>
+        <button className={primary} disabled={Boolean(busy) || importInProgress()}>{busy === 'connect' ? 'Connecting…' : 'Connect to Desktop'}</button>
+        <button className={quiet} type="button" onClick={() => setDesktopEntry(false)}>Use a web instance</button>
+      </form> : <form className="grid gap-2.5" onSubmit={event => { event.preventDefault(); start(origin, false, false); }}>
+        <label className={field}>Instance URL<Input autoComplete="url" type="url" required value={origin} onChange={event => setOrigin(event.target.value)} /></label>
+        <button className={primary} disabled={Boolean(busy) || importInProgress()}>{busy === 'connect' ? 'Connecting…' : session.connected ? 'Change connection' : 'Connect'}</button>
+        <button className={quiet} type="button" onClick={() => { setDesktopAddress(session.desktop ? instance : ''); setDesktopEntry(true); }}>Use OpenReader Desktop</button>
       </form>}
-      {session.connected && <div className="row">
-        {openLink('/app/settings?section=connected-apps', 'quiet', <>Connected apps <Icon name="launch" /></>)}
-        <button disabled={Boolean(busy) || importInProgress()} onClick={disconnect}>Sign out here</button>
+      {session.connected && <div className={row}>
+        {openLink('/app/settings?section=connected-apps', quiet, <>Connected apps <Icon name="launch" /></>)}
+        <button className={secondary} disabled={Boolean(busy) || importInProgress()} onClick={disconnect}>Sign out here</button>
       </div>}
     </section>}
 
-    {session?.connected && !connecting && screen === 'listen' && <section className="card stack" onKeyDownCapture={event => {
+    {session?.connected && !connecting && screen === 'listen' && <section className={card} onKeyDownCapture={event => {
       if (event.key !== 'Enter' || !event.altKey || event.metaKey || event.ctrlKey || event.shiftKey
         || event.repeat || !listenOnPageButton.current || listenOnPageButton.current.disabled) return;
       event.preventDefault();
       listenOnPageButton.current.click();
     }}>
-      <h1>Listen on this page</h1>
-      {activeArticle?.title && activeArticle.tabId !== article?.tabId && <div className="row">
-        <p className="muted">On-page player: {activeArticle.title}</p>
-        <button type="button" onClick={() => run('open', () => rpc('focusArticlePlayback'))}>Go to article tab</button>
+      <h1 className="text-[1rem] leading-tight font-semibold">Listen on this page</h1>
+      {activeArticle?.title && activeArticle.tabId !== article?.tabId && <div className={row}>
+        <p className={muted}>On-page player: {activeArticle.title}</p>
+        <button className={secondary} type="button" onClick={() => run('open', () => rpc('focusArticlePlayback'))}>Go to article tab</button>
       </div>}
-      {!article ? <p className="muted" role="status">Checking this tab…</p> : article.readerTab ? <>
-        <p className="muted">You’re already in OpenReader. Use the OpenReader tab controls to play or pause there.</p>
-        <button type="button" onClick={() => switchScreen('reader')}>Control OpenReader tab</button>
+      {!article ? <p className={muted} role="status">Checking this tab…</p> : article.readerTab ? <>
+        <p className={muted}>You’re already in OpenReader. Use the OpenReader tab controls to play or pause there.</p>
+        <button className={secondary} type="button" onClick={() => switchScreen('reader')}>Control OpenReader tab</button>
       </> : !article.article ? <>
-        <p className="muted">This page doesn’t have article text the extension can reliably highlight.</p>
-        <button type="button" onClick={() => switchScreen('save')}>Save and open in OpenReader</button>
-      </> : activeArticle?.tabId === article.tabId ? <p className="muted">Use the player on this page to play, pause, or follow narration.</p>
+        <p className={muted}>This page doesn’t have article text the extension can reliably highlight.</p>
+        <button className={secondary} type="button" onClick={() => switchScreen('save')}>Save and open in OpenReader</button>
+      </> : activeArticle?.tabId === article.tabId ? <p className={muted}>Use the player on this page to play, pause, or follow narration.</p>
       : !session.articleEnabled || !session.saveEnabled ? <>
-        <p className="muted">Allow saving and audio generation to listen here. Reader control isn’t required.</p>
-        <button className="primary" type="button" disabled={Boolean(busy)} onClick={() => start(instance, 'article')}>Enable on-page playback</button>
+        <p className={muted}>Allow saving and audio generation to listen here. Reader control isn’t required.</p>
+        <button className={primary} type="button" disabled={Boolean(busy)} onClick={() => start(instance, 'article')}>Enable on-page playback</button>
       </> : <>
-        <p className="muted">{article.title} · Uses a real library document and highlights words on the original page.</p>
+        <p className={muted}>{article.title} · Uses a real library document and highlights words on the original page.</p>
         <FolderPicker value={folder} onChange={setFolder} folders={folders} />
-        <button ref={listenOnPageButton} aria-keyshortcuts="Alt+Enter" className="primary" type="button" disabled={Boolean(busy)} onClick={() => run('article', async () => {
+        <button ref={listenOnPageButton} aria-keyshortcuts="Alt+Enter" className={primary} type="button" disabled={Boolean(busy)} onClick={() => run('article', async () => {
           const result = await startPagePlayback(article, session, folder || null);
           if (!result?.supported) throw new Error('Could not open the player here. You can listen in OpenReader.');
           setActiveArticle({ tabId: article.tabId, title: article.title, playerId: result.playerId });
@@ -442,79 +459,71 @@ function Popup() {
         playerId={activeArticle.playerId} instance={instance} accountId={accountId} connectionId={connectionId} title={activeArticle.title} />}
     </section>}
 
-    {session?.connected && !connecting && screen === 'save' && <section className="card stack">
-        <h1>Save to OpenReader</h1>
-        {!isPreview && !session.saveEnabled && <p className="feedback">Saving needs document access. Use Settings to reconnect and allow reading and writing documents.</p>}
-        <div className="segments" role="group" aria-label="What to save">
-          {Object.entries(labels).map(([choice, label]) => <button key={choice} aria-pressed={mode === choice} onClick={() => changeMode(choice)}>{label}</button>)}
+    {session?.connected && !connecting && screen === 'save' && <section className={card}>
+        <h1 className="text-[1rem] leading-tight font-semibold">Save to OpenReader</h1>
+        {!isPreview && !session.saveEnabled && <p className={feedback}>Saving needs document access. Use Settings to reconnect and allow reading and writing documents.</p>}
+        <div className={segments} role="group" aria-label="What to save">
+          {Object.entries(labels).map(([choice, label]) => <button key={choice} className={segment(mode === choice)} aria-pressed={mode === choice} onClick={() => changeMode(choice)}>{label}</button>)}
         </div>
-        {!capture && <p className="muted" role="status">Checking this tab…</p>}
-        {capture?.notice && <p className="muted">{capture.notice}</p>}
-        {hasText && capture && !draft && <p className="muted">No {mode === 'selection' ? 'selection' : 'article text'} found. You can paste text in Preview or switch to Link.</p>}
-        {(mode === 'link' || mode === 'pdf' && !pdfFile) && <label>{mode === 'pdf' ? 'Public PDF URL' : 'Web URL'}<input type="url" value={url} placeholder="https://…" onChange={event => { captureEdits.current.url = true; setUrl(event.target.value); }} /></label>}
-        {mode === 'pdf' && <label>Or choose a PDF file<input type="file" accept=".pdf,application/pdf" onChange={event => {
+        {!capture && <p className={muted} role="status">Checking this tab…</p>}
+        {capture?.notice && <p className={muted}>{capture.notice}</p>}
+        {hasText && capture && !draft && <p className={muted}>No {mode === 'selection' ? 'selection' : 'article text'} found. You can paste text in Preview or switch to Link.</p>}
+        {(mode === 'link' || mode === 'pdf' && !pdfFile) && <label className={field}>{mode === 'pdf' ? 'Public PDF URL' : 'Web URL'}<Input type="url" value={url} placeholder="https://…" onChange={event => { captureEdits.current.url = true; setUrl(event.target.value); }} /></label>}
+        {mode === 'pdf' && <label className={field}>Or choose a PDF file<Input type="file" accept=".pdf,application/pdf" onChange={event => {
           const file = event.target.files?.[0] ?? null;
           setPdfFile(file);
           if (file) { captureEdits.current.title = true; setTitle(file.name.replace(/\.pdf$/i, '')); }
         }} /></label>}
-        <label>Title<input value={title} maxLength={180} placeholder="Document title" onChange={event => { captureEdits.current.title = true; setTitle(event.target.value); }} /></label>
-        <label>Folder
-          <span className="folder-picker">
-            <select value={folder} onChange={event => setFolder(event.target.value)}>
-              <option value="">Library</option>
-              {folders.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-            <ChevronUpDownIcon aria-hidden="true" />
-          </span>
-        </label>
-        {folderError && <p className="muted">Couldn’t load folders: {folderError}</p>}
-        {hasText && <button className="quiet preview" aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? 'Hide' : 'Preview and edit'}{!preview && draft ? ' · ' + draft.length.toLocaleString() + ' characters' : ''}</button>}
+        <label className={field}>Title<Input value={title} maxLength={180} placeholder="Document title" onChange={event => { captureEdits.current.title = true; setTitle(event.target.value); }} /></label>
+        <FolderPicker value={folder} onChange={setFolder} folders={folders} />
+        {folderError && <p className={muted}>Couldn’t load folders: {folderError}</p>}
+        {hasText && <button className={cn(quiet, '-ml-2 justify-self-start')} aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? 'Hide' : 'Preview and edit'}{!preview && draft ? ' · ' + draft.length.toLocaleString() + ' characters' : ''}</button>}
         {hasText && preview && <>
-          <label>Text to save<textarea rows="6" value={draft} onChange={event => { captureEdits.current.draft = true; setDraft(event.target.value); }}
+          <label className={field}>Text to save<Textarea rows="6" value={draft} onChange={event => { captureEdits.current.draft = true; setDraft(event.target.value); }}
             aria-describedby={mode === 'article' && draft.includes('![') ? 'image-preview-note' : undefined} /></label>
-          {mode === 'article' && draft.includes('![') && <p id="image-preview-note" className="muted">Images are shown as links here. OpenReader can display them in the saved article.</p>}
+          {mode === 'article' && draft.includes('![') && <p id="image-preview-note" className={muted}>Images are shown as links here. OpenReader can display them in the saved article.</p>}
         </>}
-        {hasText && url && <p className="source muted" title={url}>Source: {url}</p>}
-        {pdfPermissionRequest && <div className="stack">
-          <p className="muted" role="status">Allow access to {pdfPermissionRequest.error.uploadHost} to transfer this PDF.</p>
-          <button className="primary" disabled={Boolean(busy)} onClick={allowPdfUpload}>Allow storage access and save</button>
+        {hasText && url && <p className={cn(muted, 'truncate')} title={url}>Source: {url}</p>}
+        {pdfPermissionRequest && <div className="grid gap-2.5">
+          <p className={muted} role="status">Allow access to {pdfPermissionRequest.error.uploadHost} to transfer this PDF.</p>
+          <button className={primary} disabled={Boolean(busy)} onClick={allowPdfUpload}>Allow storage access and save</button>
         </div>}
-        {pendingImport && <div className="cta">
-          <button disabled={Boolean(busy)} onClick={() => resumeImport(pendingImport)}>Check import status</button>
+        {pendingImport && <div className="grid grid-cols-[minmax(75px,1fr)_2fr] gap-2 [&_button]:min-h-10">
+          <button className={secondary} disabled={Boolean(busy)} onClick={() => resumeImport(pendingImport)}>Check import status</button>
         </div>}
-        {!pdfPermissionRequest && !pendingImport && <div className="cta">
-          <button disabled={Boolean(busy) || !canSave} onClick={() => commit(false)}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
-          <button className="primary" disabled={Boolean(busy) || !canSave} onClick={() => commit(true)}><PlayIcon aria-hidden="true" />{session.desktop ? 'Save for Desktop' : 'Save & Listen'}</button>
+        {!pdfPermissionRequest && !pendingImport && <div className="grid grid-cols-[minmax(75px,1fr)_2fr] gap-2 [&_button]:min-h-10">
+          <button className={secondary} disabled={Boolean(busy) || !canSave} onClick={() => commit(false)}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+          <button className={primary} disabled={Boolean(busy) || !canSave} onClick={() => commit(true)}><PlayIcon aria-hidden="true" />{session.desktop ? 'Save for Desktop' : 'Save & Listen'}</button>
         </div>}
-        {saved && openLink(savedUrl(saved), 'quiet saved-shortcut', <>{session.desktop ? 'Open in Desktop' : 'Open saved document'} <Icon name="launch" /></>)}
+        {saved && openLink(savedUrl(saved), cn(quiet, 'justify-self-start'), <>{session.desktop ? 'Open in Desktop' : 'Open saved document'} <Icon name="launch" /></>)}
     </section>}
 
-    {recentDocuments.length > 0 && <section className="card stack recent-library">
-      <h2>Recently added</h2>
-      <ul>{recentDocuments.map(document => <li key={document.id}>
-        {openLink(savedUrl(document), 'quiet', <><span>{document.name}</span><Icon name="launch" /></>, { title: document.name })}
+    {recentDocuments.length > 0 && <section className={cn(card, 'gap-1')} aria-labelledby="recently-added">
+      <h2 id="recently-added" className="text-[13px] font-semibold">Recently added</h2>
+      <ul className="m-0 grid list-none gap-0.5 p-0">{recentDocuments.map(document => <li key={document.id} className="min-w-0">
+        {openLink(savedUrl(document), cn(quiet, 'w-full justify-between px-1.5 text-start text-xs text-foreground'), <><span className="min-w-0 truncate">{document.name}</span><Icon name="launch" /></>, { title: document.name })}
       </li>)}</ul>
     </section>}
 
-    {session?.connected && !connecting && screen === 'reader' && <section className="card stack">
-      <h1>{session.desktop ? 'Control OpenReader Desktop' : 'Control OpenReader tab'}</h1>
+    {session?.connected && !connecting && screen === 'reader' && <section className={card}>
+      <h1 className="text-[1rem] leading-tight font-semibold">{session.desktop ? 'Control OpenReader Desktop' : 'Control OpenReader tab'}</h1>
       {!session.readerEnabled ? <>
-        <p className="muted">Connect reader controls to play or pause from here. This is optional and doesn’t affect saving.</p>
-        <button className="primary" disabled={Boolean(busy)} onClick={() => start(instance, true)}>Enable reader controls</button>
+        <p className={muted}>Connect reader controls to play or pause from here. This is optional and doesn’t affect saving.</p>
+        <button className={primary} disabled={Boolean(busy)} onClick={() => start(instance, true)}>Enable reader controls</button>
       </> : <>
-        <div className="player">
-          {canRead && <button className="transport" disabled={Boolean(busy)} aria-label={reader.playback === 'playing' ? 'Pause' : 'Play'} onClick={control}>
+        <div className="flex items-center gap-2.5 [overflow-wrap:anywhere]">
+          {canRead && <button className={cn(buttonClass({ variant: 'ghost' }), 'size-11 shrink-0 rounded-full bg-accent-wash p-0 text-accent [&_svg]:size-5')} disabled={Boolean(busy)} aria-label={reader.playback === 'playing' ? 'Pause' : 'Play'} onClick={control}>
             {reader.playback === 'playing' ? <PauseIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
           </button>}
           <div><strong>{reader?.document?.name ?? 'No reader selected'}</strong>
-            <p className="muted">{({ playing: 'Playing', paused: 'Paused', preparing: 'Preparing…' })[reader?.playback] ?? (reader?.source === 'saved' ? 'Last opened · not playing here' : 'Open a shared reader tab to control playback.')}</p></div>
+            <p className={muted}>{({ playing: 'Playing', paused: 'Paused', preparing: 'Preparing…' })[reader?.playback] ?? (reader?.source === 'saved' ? 'Last opened · not playing here' : 'Open a shared reader tab to control playback.')}</p></div>
         </div>
-        {reader?.sentence && <blockquote className="reading-line">{reader.sentence}</blockquote>}
-        <div className="row">
-          {session.desktop ? openLink(reader?.webUrl || '/app', 'primary', <>Open Desktop reader <Icon name="launch" /></>)
-            : <button className="primary" disabled={Boolean(busy)} onClick={() => run('open', () => reader?.webUrl
+        {reader?.sentence && <blockquote className="m-0 rounded-r-md border-l-3 border-accent bg-accent-wash px-2.5 py-2 text-[13px] [overflow-wrap:anywhere]">{reader.sentence}</blockquote>}
+        <div className={row}>
+          {session.desktop ? openLink(reader?.webUrl || '/app', primary, <>Open Desktop reader <Icon name="launch" /></>)
+            : <button className={primary} disabled={Boolean(busy)} onClick={() => run('open', () => reader?.webUrl
               ? openInstance(instance, reader.webUrl, true) : openExistingReader(instance))}>{reader?.webUrl ? 'Jump to Reader' : 'Open OpenReader'} <Icon name="launch" /></button>}
-          <button disabled={Boolean(busy)} onClick={() => run('reader', () => loadReader())}>Refresh</button>
+          <button className={secondary} disabled={Boolean(busy)} onClick={() => run('reader', () => loadReader())}>Refresh</button>
         </div>
       </>}
     </section>}
@@ -526,9 +535,9 @@ class PopupBoundary extends React.Component {
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     if (!this.state.failed) return this.props.children;
-    return <main className="shell"><h1>OpenReader</h1>
+    return <main className="grid gap-2.5 p-3"><h1 className="text-[1rem] font-semibold">OpenReader</h1>
       <p role="alert">The extension couldn’t open. Reload it and try again.</p>
-      <button onClick={() => location.reload()}>Reload extension</button>
+      <button className={secondary} onClick={() => location.reload()}>Reload extension</button>
     </main>;
   }
 }

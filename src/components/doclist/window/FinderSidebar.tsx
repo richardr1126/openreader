@@ -3,10 +3,10 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { useDrop } from 'react-dnd';
 import type { Folder, SidebarFilter } from '@/types/documents';
-import { PDFIcon, EPUBIcon, FileIcon, DotsHorizontalIcon } from '@/components/icons/Icons';
+import { PDFIcon, EPUBIcon, FileIcon, DotsHorizontalIcon } from '@openreader/ui/icons';
 import { FolderIcon, HomeIcon, ClockIcon, FolderPlusIcon } from './finderIcons';
 import { DND_DOCUMENT, type DocumentDragItem } from '../dnd/dndTypes';
-import { IconButton, MenuActionItem, MenuItemsSurface, MenuRoot, MenuTransition, MenuTrigger, Sidebar as SidebarShell, SidebarNav, SidebarNavGroup, SidebarNavItem } from '@/components/ui';
+import { IconButton, MenuActionItem, MenuItemsSurface, MenuRoot, MenuTrigger, Sidebar as SidebarShell, SidebarNav, SidebarNavGroup, SidebarNavItem } from '@openreader/ui';
 
 interface FinderSidebarProps {
   filter: SidebarFilter;
@@ -131,7 +131,7 @@ export function FinderSidebar({
   return (
     <SidebarShell
       style={{ '--sidebar-width': `${width}px` } as CSSProperties}
-      className="relative h-full w-full md:w-(--sidebar-width) rounded-none border-y-0 border-l-0 border-r border-line-soft shadow-none shrink-0 flex flex-col"
+      className="relative h-full w-full md:w-(--sidebar-width) max-md:rounded-none max-md:shadow-none shrink-0 flex flex-col"
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SidebarNav className="p-2">
@@ -200,20 +200,18 @@ export function FinderSidebar({
 
           <SidebarNavGroup
             action={(
-              <MenuRoot as="div" className="relative inline-flex items-center leading-none text-left shrink-0 normal-case tracking-normal font-normal">
+              <MenuRoot>
                 <MenuTrigger
-                  as={IconButton}
-                  size="xs"
-                  className="h-3.5 w-5"
+                  render={<IconButton size="xs" className="h-3.5 w-5" />}
                   title="Folder actions"
                   aria-label="Folder actions"
                 >
                   <DotsHorizontalIcon className="w-4 h-2.5" />
                 </MenuTrigger>
-                <MenuTransition>
                   <MenuItemsSurface
-                    anchor="bottom start"
-                    className="z-50 mt-2 min-w-[180px] focus:outline-hidden normal-case tracking-normal font-normal"
+                    placement="bottom start"
+                    gap={8}
+                    className="min-w-[180px] normal-case tracking-normal font-normal"
                   >
                     <MenuActionItem
                       onClick={() => {
@@ -237,7 +235,6 @@ export function FinderSidebar({
                       Remove All Folders
                     </MenuActionItem>
                   </MenuItemsSurface>
-                </MenuTransition>
               </MenuRoot>
             )}
           >
@@ -297,7 +294,7 @@ export function FinderSidebar({
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
         onPointerCancel={onResizeEnd}
-        className="hidden md:block absolute top-0 right-0 h-full w-1 cursor-col-resize hover:bg-accent-wash active:bg-accent transition-colors duration-base ease-standard"
+        className="hidden md:block absolute inset-y-3 -right-1 z-10 w-1 rounded-full cursor-col-resize hover:bg-accent-wash active:bg-accent transition-colors duration-base ease-standard"
       />
     </SidebarShell>
   );

@@ -131,9 +131,9 @@ test('shows the Firefox XPI and its past versions with Firefox labels', async ()
   })));
   const [current, past] = renderToStaticMarkup(await ExtensionPage()).split('aria-labelledby="extension-past"');
   expect(current).toContain(downloadUrl(tag, firefox));
-  expect(current).toContain('Download for Firefox');
+  expect(current).toContain('Firefox add-on');
   expect(past).toContain(downloadUrl(olderTag, older));
-  expect(past).toContain('Firefox · .xpi');
+  expect(past).toContain('Firefox add-on');
   expect(past).not.toContain(downloadUrl(tag, firefox));
 });
 

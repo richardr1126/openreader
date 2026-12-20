@@ -16,8 +16,8 @@ import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { useHighlightKeyboardControl } from '@/hooks/audio/usePlaybackKeyboardControls';
 import { highlightCoverage, type ResolvedHighlight, type HighlightRange } from '@/lib/client/reader/bookmarks';
 import { highlightBackground } from '@/lib/shared/reader-appearance';
-import { Button } from '@/components/ui';
-import { HighlighterIcon } from '@/components/icons/Icons';
+import { Button } from '@openreader/ui';
+import { HighlighterIcon } from '@openreader/ui/icons';
 
 /** A precise text selection resolved against the document plan. */
 export type ReaderSelection = HighlightRange & {

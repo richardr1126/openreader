@@ -8,8 +8,8 @@ import {
   searchGutenberg,
   type GutenbergBook,
 } from '@/lib/client/api/documents';
-import { Button, SearchField, Select, type SelectOption } from '@/components/ui';
-import { EPUBIcon, RefreshIcon } from '@/components/icons/Icons';
+import { Button, SearchField, Select, type SelectOption } from '@openreader/ui';
+import { EPUBIcon, RefreshIcon } from '@openreader/ui/icons';
 import { StorageLimitMessage } from '@/components/StorageLimitMessage';
 
 type ImportState = 'importing' | 'added';
@@ -134,6 +134,7 @@ export function GutenbergCatalogPanel({ folderId }: { folderId?: string }) {
         />
         <div className="w-36 shrink-0">
           <Select
+            aria-label="Language"
             value={languages.find((option) => option.value === language)}
             options={languages}
             onChange={(option) => {

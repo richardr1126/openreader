@@ -4,8 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ClonedVoice } from '@openreader/tts/cloned-voices';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';
-import { Button, IconButton, Input, MenuActionItem, MenuItemsSurface, MenuRoot, MenuTrigger, ModalFrame, ModalTitle } from '@/components/ui';
-import { ChevronRightIcon, DotsHorizontalIcon, PencilIcon, PlusIcon, TrashIcon, UserPlusIcon } from '@/components/icons/Icons';
+import { Button, IconButton, Input, MenuActionItem, MenuItemsSurface, MenuRoot, MenuTrigger, ModalFrame, ModalTitle } from '@openreader/ui';
+import { ChevronRightIcon, DotsHorizontalIcon, PencilIcon, PlusIcon, TrashIcon, UserPlusIcon } from '@openreader/ui/icons';
 import { CloneVoiceEditor, clonedVoiceRequest, type VoiceCloningContext } from './CloneVoiceEditor';
 import { VoicePickerRow, type VoicePickerPreview } from './VoicePicker';
 
@@ -56,8 +56,8 @@ export function ClonedVoiceLibrary({ cloning, value, onChange, preview, favorite
     {personal.filter(v => (!favoritesOnly || favorites?.voices.has(v.id)) && v.name.toLowerCase().includes(query.toLowerCase())).map(v =>
       <VoicePickerRow key={v.id} voice={v.id} name={v.name} note="Your voice" selected={value === v.id}
         onSelect={() => { preview.stop(); onChange(v.id); }} preview={preview} favorites={favorites} onError={setVoiceError}
-        actions={<MenuRoot><MenuTrigger as={IconButton} size="sm" aria-label={`More for ${v.name}`}><DotsHorizontalIcon className="h-4 w-4" /></MenuTrigger>
-          <MenuItemsSurface anchor="bottom end" portal className="z-60 min-w-40">
+        actions={<MenuRoot><MenuTrigger render={<IconButton size="sm" />} aria-label={`More for ${v.name}`}><DotsHorizontalIcon className="h-4 w-4" /></MenuTrigger>
+          <MenuItemsSurface placement="bottom end" className="min-w-40">
             <MenuActionItem onClick={() => { setVoiceName(v.name); setVoiceError(''); setManaging({ voice: v, action: 'rename' }); }}><PencilIcon className="h-4 w-4" />Rename</MenuActionItem>
             <MenuActionItem tone="danger" onClick={() => { setVoiceError(''); setManaging({ voice: v, action: 'delete' }); }}><TrashIcon className="h-4 w-4" />Delete</MenuActionItem>
           </MenuItemsSurface></MenuRoot>} />)}

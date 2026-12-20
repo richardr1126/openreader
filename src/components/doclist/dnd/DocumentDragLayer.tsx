@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useDragLayer, type XYCoord } from 'react-dnd';
-import { PDFIcon, EPUBIcon, FileIcon } from '@/components/icons/Icons';
+import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import type { DocumentListDocument } from '@/types/documents';
 import { DND_DOCUMENT, type DocumentDragItem } from './dndTypes';
 
@@ -57,7 +57,7 @@ export function DocumentDragLayer() {
   return (
     <div className="pointer-events-none fixed inset-0 z-100">
       <div
-        className="absolute flex items-center gap-2 max-w-[220px] rounded-md border border-accent-line bg-surface px-2.5 py-1.5 shadow-elev-2"
+        className="absolute flex items-center gap-2 max-w-[220px] glass-pane rounded-md px-2.5 py-1.5"
         style={{ transform: `translate(${pos.x + 12}px, ${pos.y - 28}px)`, willChange: 'transform' }}
       >
         <KindIcon doc={lead} />

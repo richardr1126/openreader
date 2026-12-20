@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Section, Select, SegmentedControl, SaveBar, RowIcon, InfoTip, ResetButton } from '@/components/ui';
+import { Section, Select, SegmentedControl, SaveBar, RowIcon, InfoTip, ResetButton } from '@openreader/ui';
 import { ColorPicker } from '@/components/ColorPicker';
-import { BookIcon, DisclosureIcon, DocumentIcon, HighlighterIcon, MinusIcon, PaletteIcon, PlusIcon, TextCursorIcon, ZoomIcon } from '@/components/icons/Icons';
+import { BookIcon, DisclosureIcon, DocumentIcon, HighlighterIcon, MinusIcon, PaletteIcon, PlusIcon, TextCursorIcon, ZoomIcon } from '@openreader/ui/icons';
 import { AnimatedCollapse } from './ExpandableSettingsCard';
 import styles from './ReaderAppearanceSettings.module.css';
 import { useConfig } from '@/contexts/ConfigContext';

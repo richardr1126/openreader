@@ -1,4 +1,4 @@
-import { fetchExternal } from '@/lib/server/external-fetch';
+import { fetchExternal } from '@openreader/runtime-config/external-fetch';
 import { oauthClientLogoSource } from './oauth-values';
 
 const MAX_LOGO_BYTES = 256 * 1024;

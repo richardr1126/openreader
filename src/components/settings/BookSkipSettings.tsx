@@ -3,7 +3,7 @@
 import { useConfig } from '@/contexts/ConfigContext';
 import { useTTS } from '@/contexts/TTSContext';
 import { usePlanChangeConfirm } from '@/components/PlanChangeConfirm';
-import { Section } from '@/components/ui';
+import { Section } from '@openreader/ui';
 import { normalizeSpeechText, type SpeechTextOptions } from '@openreader/tts/speech-text';
 import { SpeechTextControls } from './SpeechTextControls';
 import { PdfBlockKindControls } from './PdfBlockKindControls';

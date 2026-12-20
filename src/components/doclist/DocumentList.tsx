@@ -1,17 +1,16 @@
 'use client';
 
 import type { KeyboardEvent, ReactNode } from 'react';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ConfirmDialog, QueryError, RefreshIndicator, Button } from '@openreader/ui';
 import { CreateFolderDialog } from '@/components/doclist/CreateFolderDialog';
 import { DocumentListSkeleton } from '@/components/doclist/DocumentListSkeleton';
 import { DocumentUploader } from '@/components/documents/DocumentUploader';
 import { UploadMenuDialog } from '@/components/documents/UploadMenuDialog';
-import { QueryError, RefreshIndicator } from '@/components/ui/query-states';
-import { Button } from '@/components/ui';
 import { DocumentDndProvider } from './dnd/DocumentDndProvider';
 import { DocumentSelectionProvider } from './dnd/DocumentSelectionContext';
 import { IosBetaBanner } from './IosBetaBanner';
 import { BrowserExtensionBetaBanner } from './BrowserExtensionBetaBanner';
+import { NewLookBanner } from './NewLookBanner';
 import { useBrowserExtensionBeta } from '@/hooks/useBrowserExtensionBeta';
 import { SelectionActionBar } from './SelectionActionBar';
 import type { DocumentActions } from './document-actions';
@@ -42,6 +41,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
     sortDirection,
     iosBannerDismissed,
     browserExtensionBannerDismissed,
+    newLookBannerDismissed,
     viewMode,
     iconSize,
     sidebarWidth,
@@ -71,6 +71,21 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
     }
   };
 
+  // One announcement at a time, newest first. It opens the view's scroll, so
+  // it scrolls away under the top bar with the documents. It is not the view's
+  // background: a click in it keeps the selection.
+  const announcement = bannerReady && !newLookBannerDismissed ? (
+    <NewLookBanner onDismiss={() => controller.updateListState({ newLookBannerDismissed: true }, true)} />
+  ) : bannerReady && extensionAvailable && !browserExtensionBannerDismissed ? (
+    <BrowserExtensionBetaBanner onDismiss={() => controller.updateListState({ browserExtensionBannerDismissed: true }, true)} />
+  ) : (
+    <IosBetaBanner
+      show={bannerReady && newLookBannerDismissed && !iosBannerDismissed && (browserExtensionBannerDismissed || !extensionAvailabilityPending)}
+      onDismiss={() => controller.updateListState({ iosBannerDismissed: true }, true)}
+    />
+  );
+  const banner = <div data-library-banner>{announcement}</div>;
+
   return (
     <FinderWindow
       toolbar={
@@ -99,14 +114,6 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           leftSlot={brand}
         />
       }
-      banner={bannerReady && extensionAvailable && !browserExtensionBannerDismissed ? (
-        <BrowserExtensionBetaBanner onDismiss={() => controller.updateListState({ browserExtensionBannerDismissed: true }, true)} />
-      ) : (
-        <IosBetaBanner
-          show={bannerReady && !iosBannerDismissed && (browserExtensionBannerDismissed || !extensionAvailabilityPending)}
-          onDismiss={() => controller.updateListState({ iosBannerDismissed: true }, true)}
-        />
-      )}
       sidebar={
         <FinderSidebar
           filter={sidebarFilter}
@@ -156,11 +163,14 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           <DocumentListSkeleton viewMode={viewMode} iconSize={iconSize} />
         </div>
       ) : model.counts.all === 0 ? (
-        <div className="flex-1 min-h-0 flex items-center justify-center p-6">
-          <DocumentUploader
-            className="py-12 w-full max-w-2xl"
-            folderId={controller.activeFolderId}
-          />
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto pt-(--header-inset)">
+          {banner}
+          <div className="flex-1 flex items-center justify-center p-6">
+            <DocumentUploader
+              className="py-12 w-full max-w-2xl"
+              folderId={controller.activeFolderId}
+            />
+          </div>
         </div>
       ) : (
         <DocumentUploader
@@ -171,7 +181,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
           <RefreshIndicator
             refreshing={documentsQueryState.refreshing}
             warn={Boolean(documentsQueryState.backgroundError)}
-            className="pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface-solid px-3 py-1 shadow-elev-1"
+            className="glass-pane glass-rim pointer-events-none absolute! left-1/2 top-2 z-20 -translate-x-1/2 rounded-full px-3 py-1"
           />
           {viewMode === 'icons' && (
             <IconsView
@@ -179,6 +189,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               iconSize={iconSize}
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
+              banner={banner}
             />
           )}
           {viewMode === 'list' && (
@@ -192,6 +203,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               })}
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
+              banner={banner}
             />
           )}
           {viewMode === 'gallery' && (
@@ -200,6 +212,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               folderNameById={model.folderNameById}
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
+              banner={banner}
             />
           )}
           {viewMode !== 'gallery'

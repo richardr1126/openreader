@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { createAccount } from './support/admin';
 import { declineOptionalCookies } from './support/onboarding';
+import { chooseReaderMenu } from './support/reader';
 
 /** Approves an app the way a user does, and returns its bearer header. */
 async function connectApp(page: Page, request: APIRequestContext, account: { email: string; password: string }, name: string, scope: string) {
@@ -60,7 +61,9 @@ test('the first app to read asks once, and the answer becomes the default', asyn
     await closePrivacyNotice(page);
     await expect(page.getByText('The first note is about rivers.', { exact: false })).toBeVisible({ timeout: 30_000 });
     // Nothing is shared before the user answers.
-    await expect(page.getByRole('button', { name: 'Not shared with connected apps', exact: true })).toBeVisible();
+    await chooseReaderMenu(page, 'Reader settings');
+    const share = page.getByRole('switch', { name: 'Share this document', exact: true });
+    await expect(share).not.toBeChecked();
 
     // The app's first look waits for the user's answer.
     const firstLook = request.get('/api/v1/reader', { headers: bearer, timeout: 90_000 });
@@ -68,7 +71,7 @@ test('the first app to read asks once, and the answer becomes the default', asyn
     await question.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(question).toHaveCount(0);
     expect((await firstLook).status()).toBe(200);
-    await expect(page.getByRole('button', { name: 'Shared with connected apps', exact: true })).toBeVisible();
+    await expect(share).toBeChecked();
     await expect.poll(async () => (await (await request.get('/api/v1/reader', { headers: bearer })).json()).source,
       { timeout: 15_000 }).toBe('live');
 
@@ -102,13 +105,14 @@ test('a document kept from connected apps stays private after a reload', async (
     await closePrivacyNotice(page);
     await expect(page.getByText('Dear diary.', { exact: false })).toBeVisible({ timeout: 30_000 });
     // Until the user chooses a default, a book is shared only when they share it.
-    await page.getByRole('button', { name: 'Not shared with connected apps', exact: true }).click();
-    await expect(page.getByText(name, { exact: false })).toBeVisible();
-    const share = page.getByRole('switch', { name: 'Share this document', exact: true });
+    await chooseReaderMenu(page, 'Reader settings');
+    const settings = page.getByRole('dialog', { name: 'Document settings' });
+    await expect(settings.getByText(name, { exact: false })).toBeVisible();
+    const share = settings.getByRole('switch', { name: 'Share this document', exact: true });
     await share.click();
-    await expect(page.getByRole('button', { name: 'Shared with connected apps', exact: true })).toBeVisible();
+    await expect(share).toBeChecked();
     await share.click();
-    await expect(page.getByRole('button', { name: 'Not shared with connected apps', exact: true })).toBeVisible();
+    await expect(share).not.toBeChecked();
 
     // The app no longer sees the document, live or as the last one opened.
     const look = request.get('/api/v1/reader', { headers: bearer, timeout: 90_000 });
@@ -121,7 +125,8 @@ test('a document kept from connected apps stays private after a reload', async (
     // The choice belongs to the document, not to this page.
     await page.reload();
     await expect(page.getByText('Dear diary.', { exact: false })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'Not shared with connected apps', exact: true })).toBeVisible();
+    await chooseReaderMenu(page, 'Reader settings');
+    await expect(share).not.toBeChecked();
   } finally {
     await account.remove();
   }

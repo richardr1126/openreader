@@ -81,15 +81,10 @@ function EpubReader({
     onError(error);
   }, [failPlacement, onError, rendererReady]);
 
-  // Compute available height = viewport - (header height + tts bar height)
+  // The reader takes the whole viewport; the top bar and player lie over it
   useLayoutEffect(() => {
     const compute = () => {
-      const header = document.querySelector('[data-app-header]') as HTMLElement | null;
-      const ttsbar = document.querySelector('[data-app-ttsbar]') as HTMLElement | null;
-      const headerH = header ? header.getBoundingClientRect().height : 0;
-      const ttsH = ttsbar ? ttsbar.getBoundingClientRect().height : 0;
-      const vh = window.innerHeight;
-      const h = Math.max(0, vh - headerH - ttsH);
+      const h = window.innerHeight;
       if (h > 0) {
         setContainerHeight(`${h}px`);
       }
@@ -140,8 +135,8 @@ function EpubReader({
                 contentsOpen: navigationPanel === 'contents',
                 onToggleContents: () => toggleNavigationPanel('contents'),
                 sentenceBookmark,
-                onViewBookmarks: () => setActiveSidebar('bookmarks'),
-                onViewHighlights: () => setActiveSidebar('highlights'),
+                marksOpen: activeSidebar === 'bookmarks' || activeSidebar === 'highlights',
+                onToggleMarks: () => setActiveSidebar((prev) => prev === 'bookmarks' || prev === 'highlights' ? null : 'bookmarks'),
                 zoom: {
                   value: padPct,
                   onIncrease: () => setWidth(Math.min(padPct + 10, 100)),
@@ -154,7 +149,7 @@ function EpubReader({
           </div>
         ) : null}
       </ReaderHeaderActions>
-      {widthError && <p role="alert">{widthError}</p>}
+      {widthError && <p role="alert" className="mt-(--header-inset) px-4 py-2 text-sm">{widthError}</p>}
       <div className="relative flex flex-col overflow-hidden" style={{ height: containerHeight ?? 0 }}>
         {epubState.currDocData && containerHeight !== null ? (
           <div
@@ -205,6 +200,7 @@ function EpubReader({
       <ReaderNavigationSidebars
         open={rendererReady ? navigationPanel : null}
         onClose={() => setActiveSidebar(null)}
+        onShow={rendererReady ? setActiveSidebar : undefined}
         outline={payload.plan.outline ?? []}
         documentTitle={currDocName || payload.document.name}
         documentId={routeDocumentId}

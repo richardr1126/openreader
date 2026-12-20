@@ -8,7 +8,7 @@ test('speech defaults and independent book overrides persist without changing di
   await enterAnonymousLibrary(page);
   await page.goto('/app/settings?section=api');
   const citations = page.getByRole('switch', { name: 'Skip citations', exact: true });
-  const brackets = page.getByRole('button', { name: 'Skip bracketed text', exact: true });
+  const brackets = page.getByRole('combobox', { name: 'Skip bracketed text', exact: true });
   const voiceSection = page.getByRole('region', { name: 'Model & Voice', exact: true }).locator('section')
     .filter({ has: page.getByRole('heading', { name: 'Default voice', exact: true }) });
   const skipHeading = page.getByRole('heading', { name: 'Skip when reading aloud', exact: true });

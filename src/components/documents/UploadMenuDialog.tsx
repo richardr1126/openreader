@@ -12,7 +12,7 @@ import {
   Input,
   Textarea,
   Button,
-} from '@/components/ui';
+} from '@openreader/ui';
 import {
   UploadIcon,
   DownloadIcon,
@@ -20,7 +20,7 @@ import {
   RefreshIcon,
   BrowserIcon,
   EPUBIcon,
-} from '@/components/icons/Icons';
+} from '@openreader/ui/icons';
 import { ProgressPopup } from '@/components/ProgressPopup';
 import { DocumentSelectionModal } from './DocumentSelectionModal';
 import { DocumentUploader } from './DocumentUploader';
@@ -93,10 +93,7 @@ export function UploadMenuDialog({
 
   // --- Create Doc Action ---
   const handleCreateDocument = async () => {
-    if (!docName.trim()) {
-      toast.error('Please enter a document name');
-      return;
-    }
+    if (!docName.trim()) return;
 
     setIsCreatingDoc(true);
     try {
@@ -111,7 +108,7 @@ export function UploadMenuDialog({
       setDocName('');
       setDocContent('');
       onClose();
-      toast.success(`"${filename}" created successfully!`);
+      toast.success(`Created "${filename}"`);
     } catch (err) {
       if (isAbortError(err)) return;
       console.error('Failed to create document:', err);
@@ -124,10 +121,7 @@ export function UploadMenuDialog({
   // --- Import URL Action ---
   const handleImportUrl = async () => {
     let cleanUrl = webUrl.trim();
-    if (!cleanUrl) {
-      toast.error('Please enter a URL');
-      return;
-    }
+    if (!cleanUrl) return;
 
     if (!/^https?:\/\//i.test(cleanUrl)) {
       cleanUrl = 'https://' + cleanUrl;
@@ -144,7 +138,7 @@ export function UploadMenuDialog({
       setWebTitle('');
       setImportStep('idle');
       onClose();
-      toast.success(`Successfully imported "${stored.name}"!`);
+      toast.success(`Imported "${stored.name}"`);
     } catch (err) {
       if (isAbortError(err)) return;
       console.error('Failed to import URL:', err);
@@ -152,7 +146,6 @@ export function UploadMenuDialog({
         err instanceof Error ? err.message : 'An error occurred during import';
       setImportError(message);
       setImportStep('error');
-      toast.error(<StorageLimitMessage message={message} />);
     }
   };
 
@@ -250,7 +243,7 @@ export function UploadMenuDialog({
               <Button
                 variant="primary"
                 onClick={handleCreateDocument}
-                disabled={isCreatingDoc}
+                disabled={isCreatingDoc || !docName.trim()}
               >
                 {isCreatingDoc ? 'Creating...' : 'Create'}
               </Button>
@@ -287,7 +280,7 @@ export function UploadMenuDialog({
                   <Button
                     variant="primary"
                     onClick={handleImportUrl}
-                    disabled={importStep !== 'idle' && importStep !== 'error'}
+                    disabled={(importStep !== 'idle' && importStep !== 'error') || !webUrl.trim()}
                   >
                     Import
                   </Button>

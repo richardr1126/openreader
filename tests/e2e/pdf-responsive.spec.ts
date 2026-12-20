@@ -56,7 +56,7 @@ test('PDF sentence highlight survives narrowing and widening the reader', async 
 
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  await expect(page.getByRole('button', { name: 'Open settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '1 / 2', exact: true })).toBeVisible();
   await expect(pageOne).toBeInViewport();
   await expect(page.getByText('Chapter One', { exact: true })).toBeVisible();

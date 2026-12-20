@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { subscribeOperationEvents } from '@/lib/client/api/operation-events';
-import { Button, Input, Section, SettingRow, ToggleRow } from '@/components/ui';
-import { ChatBubbleIcon, EnvelopeOpenIcon, KeyIcon, MailIcon, UserIcon } from '@/components/icons/Icons';
+import { Button, Input, Section, SettingRow, ToggleRow } from '@openreader/ui';
+import { ChatBubbleIcon, EnvelopeOpenIcon, KeyIcon, MailIcon, UserIcon } from '@openreader/ui/icons';
 import {
   buildEmailSettingsPatch,
   emailSettingsDraftFromResponse,
