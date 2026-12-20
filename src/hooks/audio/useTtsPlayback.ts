@@ -20,6 +20,7 @@ import {
   resumePlaybackMedia,
   waitForPlaybackStartBuffer,
 } from '@/lib/client/tts/playback-control';
+import { playNarrationAudio } from '@/lib/client/tts/playback-audio-sink';
 import { usePlaybackAudioElement } from '@/hooks/audio/usePlaybackAudioElement';
 import type { PlaybackEqSettings } from '@/lib/client/tts/playback-eq';
 import { usePlaybackRunLifecycle } from '@/hooks/audio/usePlaybackRunLifecycle';
@@ -582,9 +583,8 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       installEvents(audio);
       publishPlaybackTimeSec(initialStartSec + startOffsetSec, { force: true });
       projectPlaybackTime(initialStartSec + startOffsetSec);
-      const started = await resumePlaybackMedia(() => audio.play(), () => (
-        runId === playbackRunIdRef.current && isPlayingRef.current
-      ));
+      const isCurrent = () => runId === playbackRunIdRef.current && isPlayingRef.current;
+      const started = await resumePlaybackMedia(() => playNarrationAudio(audio, isCurrent), isCurrent);
       if (started.status === 'stale') checkRecovery();
       else if (started.status === 'blocked') onBlocked();
       if (runId === playbackRunIdRef.current && !audio.paused && !audio.ended) {

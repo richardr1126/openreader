@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
+import { unlockNarrationAudioContext } from '@/lib/client/tts/playback-audio-sink';
 import { pageAudio } from '@/lib/client/tts/page-audio';
 import { DEFAULT_PLAYBACK_EQ, tryPrepareFragmentEq, tryPrepareProgressiveEq, type PlaybackEqSettings, type RoutedPlaybackAudio } from '@/lib/client/tts/playback-eq';
 
@@ -122,11 +123,7 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     unlockAttemptRef.current += 1;
     const attempt = unlockAttemptRef.current;
 
-    try {
-      void audioContext?.resume();
-    } catch {
-      // AudioContext unlocking is best-effort.
-    }
+    if (audioContext) void unlockNarrationAudioContext(audioContext);
 
     const primary = ensureAudio();
     for (const audio of needsReserve ? [primary, ensureReserve()] : [primary]) try {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, type MutableRefObject } from 'react';
+import { playNarrationAudio } from '@/lib/client/tts/playback-audio-sink';
 import { resumePlaybackMedia } from '@/lib/client/tts/playback-control';
 import type { TtsPlaybackPhase } from '@/types/tts';
 
@@ -30,9 +31,8 @@ export function usePlaybackMediaResume(input: {
     setIsPlaying(true);
     // Recovery also watches play() promises that never settle. Neither path
     // replaces the playback session or discards the generated-cache timeline.
-    void resumePlaybackMedia(() => audio.play(), () => (
-      runId === playbackRunIdRef.current && isPlayingRef.current
-    )).then((result) => {
+    const isCurrent = () => runId === playbackRunIdRef.current && isPlayingRef.current;
+    void resumePlaybackMedia(() => playNarrationAudio(audio, isCurrent), isCurrent).then((result) => {
       if (result.status === 'stale') checkRecovery();
       else if (result.status === 'blocked') onBlocked();
     });

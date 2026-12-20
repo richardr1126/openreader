@@ -1,3 +1,4 @@
+import { trackNarrationAudioContext } from './playback-audio-sink';
 import { positionPlaybackMedia } from './playback-control';
 
 import { normalizePlaybackEq, type PlaybackEqSettings } from '@/lib/shared/playback-eq-settings';
@@ -59,6 +60,7 @@ function routeEq(context: AudioContext, audio: HTMLAudioElement, settings: Playb
   let loadingDeesser = false;
   let wantsDeess = false;
   let disposed = false;
+  let untrack: (() => void) | undefined;
   const setDeess = (next: PlaybackEqSettings) => {
     wantsDeess = next.enabled && next.deess;
     if (deesser) {
@@ -101,6 +103,7 @@ function routeEq(context: AudioContext, audio: HTMLAudioElement, settings: Playb
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    untrack?.();
     source?.disconnect();
     deesser?.port.postMessage('dispose');
     deesser?.disconnect();
@@ -113,6 +116,7 @@ function routeEq(context: AudioContext, audio: HTMLAudioElement, settings: Playb
     low.connect(mid).connect(high).connect(trim).connect(context.destination);
     source = context.createMediaElementSource(audio);
     source.connect(low);
+    untrack = trackNarrationAudioContext(audio, context);
     setDeess(settings);
     return {
       audio,

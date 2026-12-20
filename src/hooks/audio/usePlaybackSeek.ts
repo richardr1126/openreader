@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type MutableRefObject } from 'react';
 
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
+import { playNarrationAudio } from '@/lib/client/tts/playback-audio-sink';
 import { createPlaybackReadinessDeadline, isPlaybackStartBufferReady, resumePlaybackMedia } from '@/lib/client/tts/playback-control';
 import type { PlaybackSessionState } from '@/hooks/audio/usePlaybackProjection';
 import { isPlaybackSlotPlayable } from '@openreader/tts/playback-buffer';
@@ -144,7 +145,8 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
         }
         setPlaybackPhase('buffering');
         // A later seek or pause owns both the position and any play() rejection.
-        void resumePlaybackMedia(() => audio.play(), () => seekSequenceRef.current === sequence && isPlayingRef.current)
+        const isCurrent = () => seekSequenceRef.current === sequence && isPlayingRef.current;
+        void resumePlaybackMedia(() => playNarrationAudio(audio, isCurrent), isCurrent)
           .then((result) => {
             if (result.status === 'blocked') onBlocked();
             else if (result.status === 'stale') expirePendingSeek();

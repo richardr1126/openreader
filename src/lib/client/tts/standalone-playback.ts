@@ -1,3 +1,4 @@
+import { playNarrationAudio } from './playback-audio-sink';
 import { positionPlaybackMedia } from './playback-control';
 import { withPlaybackFragmentDeadline } from './playback-fragment-deadline';
 import { FLAC_FRAGMENT_MIME, requireFlacSilenceAnchor } from './flac-playback';
@@ -154,7 +155,7 @@ export function createNativeNarrationQueue(input: {
       active = 1 - active;
       input.onActive(next.audio, next.clip ?? clip);
       clear(previous);
-      await next.audio.play();
+      await playNarrationAudio(next.audio, () => turn === sequence && !disposed && input.isPlaying());
       if (turn !== sequence || disposed || !input.isPlaying()) {
         if (turn === sequence) next.audio.pause();
         return false;

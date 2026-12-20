@@ -1,4 +1,5 @@
 import type { TtsPlaybackSeekLayout } from '@/lib/client/api/tts';
+import { playNarrationAudio } from './playback-audio-sink';
 import { isPlaybackStartBufferReady, resumePlaybackMedia } from '@/lib/client/tts/playback-control';
 import { isPlaybackSlotPlayable, PLAYBACK_RECOVERY_BUFFER_WALL_MS } from '@openreader/tts/playback-buffer';
 
@@ -95,7 +96,7 @@ export function createTtsMediaRecovery(input: {
       if (input.reposition) {
         input.onBuffering();
         void input.reposition(slot.ordinal, documentTime, slot.startMs / 1000)
-          .then(ok => ok && input.isCurrent() ? resumePlaybackMedia(() => input.audio.play(), input.isCurrent) : undefined)
+          .then(ok => ok && input.isCurrent() ? resumePlaybackMedia(() => playNarrationAudio(input.audio, input.isCurrent), input.isCurrent) : undefined)
           .then(result => { if (result?.status === 'blocked') input.onBlocked(); }).catch(() => undefined);
         return;
       }
@@ -106,7 +107,7 @@ export function createTtsMediaRecovery(input: {
       input.audio.load();
       input.audio.currentTime = Math.max(0, documentTime - slot.startMs / 1000);
       input.onBuffering();
-      void resumePlaybackMedia(() => input.audio.play(), input.isCurrent)
+      void resumePlaybackMedia(() => playNarrationAudio(input.audio, input.isCurrent), input.isCurrent)
         .then((result) => { if (result.status === 'blocked') input.onBlocked(); });
     },
     onExhausted: input.onExhausted,
