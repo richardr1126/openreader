@@ -1,0 +1,51 @@
+version: 2
+
+# Routine version bumps only. GitHub's repository security settings control
+# advisory alerts and security-fix PRs independently of this weekly schedule.
+multi-ecosystem-groups:
+  weekly-dependencies:
+    schedule:
+      interval: weekly
+      day: monday
+
+updates:
+  # The root workspace covers the web, browser extension, compute worker, and
+  # shared packages. Desktop and the docs site have independent pnpm lockfiles.
+  - package-ecosystem: npm
+    directories: ["/", "/desktop", "/docs-site"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly-dependencies
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: weekly-dependencies
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+
+  # Review Node bumps together with the Node version staged by desktop.yml.
+  # Dependabot's Actions updater does not change setup-node's node-version input.
+  - package-ecosystem: docker
+    directories: ["/", "/packages/compute-worker"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly-dependencies
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+
+  - package-ecosystem: docker-compose
+    directory: "/examples/docker"
+    patterns: ["*"]
+    multi-ecosystem-group: weekly-dependencies
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+    ignore:
+      # The application images are updated by our own release workflows.
+      - dependency-name: "ghcr.io/richardr1126/openreader*"
+      - dependency-name: "openreader"
+      - dependency-name: "openreader-compute-worker"
