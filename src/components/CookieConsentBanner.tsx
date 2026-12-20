@@ -37,7 +37,7 @@ function ConsentBanner() {
 
   return (
     <div
-      className="transition-[opacity,translate] duration-slow ease-standard starting:translate-y-full starting:opacity-0 fixed bottom-0 left-0 right-0 z-60 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6 md:pt-6 md:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      className="transition-[opacity,translate] duration-slow ease-standard starting:translate-y-full starting:opacity-0 fixed bottom-0 inset-x-safe z-60 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6 md:pt-6 md:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
     >
       <div className="mx-auto max-w-5xl glass-pane rounded-xl p-5 md:flex md:items-center md:justify-between md:gap-8">
         <div className="mb-4 md:mb-0">

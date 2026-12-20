@@ -118,7 +118,7 @@ export function ReaderReplanStatus({
   onRetry: () => void;
 }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-safe top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-40 flex justify-center px-4">
       <div
         role="status"
         aria-live="polite"

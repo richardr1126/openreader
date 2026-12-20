@@ -103,7 +103,7 @@ function HtmlReader({
         ) : null}
       </ReaderHeaderActions>
       {/* The reader takes the whole viewport; the top bar and player lie over it. */}
-      <div className="relative flex h-dvh flex-col overflow-hidden">
+      <div className="relative flex h-(--app-height) flex-col overflow-hidden">
         {currDocData !== undefined ? (
           <div
             id="main-content"

@@ -166,7 +166,7 @@ function NativeModal({
       ref={ref}
       aria-labelledby={labelledBy}
       aria-label={labelledBy ? undefined : label}
-      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-transparent"
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto border-0 bg-transparent p-safe text-foreground backdrop:bg-transparent"
       onCancel={(event) => {
         event.preventDefault();
         onCloseRef.current();
@@ -281,8 +281,10 @@ export function DrawerFrame({
     >
       <div
         className={cn(
-          'glass-pane h-full rounded-none',
-          side === 'left' ? 'animate-slide-in-left' : 'animate-slide-in-right',
+          'glass-pane h-full rounded-none pt-[env(safe-area-inset-top,0px)]',
+          side === 'left'
+            ? 'animate-slide-in-left pl-[env(safe-area-inset-left,0px)]'
+            : 'animate-slide-in-right pr-[env(safe-area-inset-right,0px)]',
           className,
         )}
       >

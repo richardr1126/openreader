@@ -3,6 +3,12 @@
 import { Toaster, ToastBar } from 'react-hot-toast';
 import { AboveModals, floatingPane } from '@openreader/ui';
 
+/** The library's own 16px margin, within the device's safe area. */
+const containerStyle = {
+  top: 'calc(env(safe-area-inset-top, 0px) + 16px)',
+  right: 'calc(env(safe-area-inset-right, 0px) + 16px)',
+  left: 'calc(env(safe-area-inset-left, 0px) + 16px)',
+};
 const iconTheme = { primary: 'var(--accent)', secondary: 'var(--background)' };
 
 /**
@@ -13,7 +19,7 @@ const iconTheme = { primary: 'var(--accent)', secondary: 'var(--background)' };
 export function AppToaster() {
   return (
     <AboveModals>
-      <Toaster toastOptions={{ success: { iconTheme }, error: { iconTheme } }}>
+      <Toaster containerStyle={containerStyle} toastOptions={{ success: { iconTheme }, error: { iconTheme } }}>
         {(toast) => (
           <ToastBar
             toast={toast}

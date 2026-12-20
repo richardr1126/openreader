@@ -1,8 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
+import { chooseReaderMenu } from './support/reader';
 import { uploadLibraryFiles } from './support/upload';
 
 test('corner style previews live, discards, and persists after save', async ({ page }) => {
@@ -256,4 +257,35 @@ test("an article's cover is its own picture, not the author's photo", async ({ p
   });
   expect(red).toBeGreaterThan(200);
   expect(blue).toBeLessThan(60);
+});
+
+test('controls keep clear of a clock and camera beside the page', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can pretend that part of the screen is covered.');
+  const screen = { width: 466, height: 678 };
+  const covered = { top: 40, right: 84 };
+  await page.setViewportSize(screen);
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: covered });
+  const expectClear = async (control: Locator) => {
+    await expect(control).toBeVisible();
+    await expect.poll(async () => {
+      const box = (await control.boundingBox())!;
+      return box.y >= covered.top && box.x >= 0 && box.x + box.width <= screen.width - covered.right;
+    }).toBe(true);
+  };
+
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  await expectClear(page.getByRole('button', { name: 'View, sort, and filter options', exact: true }));
+  await expectClear(page.getByRole('complementary', { name: 'New look', exact: true }));
+  await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Library', exact: true });
+  await expectClear(drawer.getByRole('button', { name: 'Add Documents' }));
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('link', { name: 'Open sample.md', exact: true }).click();
+  await page.waitForURL(/\/html\//);
+  await expectClear(page.getByRole('region', { name: 'Playback controls', exact: true }));
+  await chooseReaderMenu(page, 'Contents');
+  await expectClear(page.getByRole('button', { name: 'Close', exact: true }).last());
 });

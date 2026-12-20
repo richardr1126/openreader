@@ -84,7 +84,7 @@ export function ReaderSidebarShell({
   return (
     mounted ? (
       <div
-        className="fixed inset-x-0 z-50 pointer-events-none"
+        className="fixed inset-x-safe z-50 pointer-events-none"
         style={{ top: bounds.top, bottom: bounds.bottom }}
       >
         <button
