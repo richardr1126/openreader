@@ -29,12 +29,15 @@ const SMALL_SQUARE = 512;
 type ImageFormat = 'jpeg' | 'png' | 'gif' | 'webp';
 export type MarkdownImage = { src: string; alt: string };
 
+// Each pattern takes what else may end an address: in the opening, `OR_CUT`
+// lets one that runs past the end still be found, to be read whole afterwards.
+const OR_CUT = '|$';
 // A destination may hold one level of parentheses, as Wikipedia's often do.
-const DESTINATION = '<([^>\\n]+)>|([^\\s()<>]+(?:\\([^\\s()]*\\)[^\\s()<>]*)*)';
+const destination = (orCut: string) => `<([^>\\n]+)(?:>${orCut})|([^\\s()<>]+(?:\\([^\\s()]*\\)[^\\s()<>]*)*)`;
 const ALT = '((?:\\\\.|[^\\]\\\\]){0,1000})';
-const INLINE_IMAGE = `!\\[${ALT}\\]\\(\\s*(?:${DESTINATION})`;
-const REFERENCE_IMAGE = `!\\[${ALT}\\](?:\\[([^\\]]{0,1000})\\])?(?!\\()`;
-const HTML_IMAGE = '<img\\b[^>]{0,2000}?\\ssrc\\s*=\\s*["\']([^"\']+)["\'][^>]{0,2000}';
+const inlineImage = (orCut: string) => `!\\[${ALT}\\]\\(\\s*(?:${destination(orCut)})`;
+const referenceImage = () => `!\\[${ALT}\\](?:\\[([^\\]]{0,1000})\\])?(?!\\()`;
+const htmlImage = (orCut: string) => `<img\\b[^>]{0,2000}?\\ssrc\\s*=\\s*["']([^"']+)(?:["']${orCut})[^>]{0,2000}`;
 
 /** An address as a Markdown or HTML parser reads it: `&amp;` is `&`. */
 function decodeEntities(value: string): string {
@@ -70,22 +73,22 @@ function referenceDefinitions(text: string): Map<string, string> {
 export function markdownImages(text: string): MarkdownImage[] {
   const opening = text.slice(0, SEARCH_CHARS);
   const found: Array<MarkdownImage & { index: number }> = [];
-  const collect = (pattern: string, flags: string, read: (match: RegExpExecArray) => MarkdownImage | null) => {
-    const whole = new RegExp(pattern, `${flags}y`);
-    for (const { index } of opening.matchAll(new RegExp(pattern, `${flags}g`))) {
+  const collect = (pattern: (orCut: string) => string, flags: string, read: (match: RegExpExecArray) => MarkdownImage | null) => {
+    const whole = new RegExp(pattern(''), `${flags}y`);
+    for (const { index } of opening.matchAll(new RegExp(pattern(OR_CUT), `${flags}g`))) {
       whole.lastIndex = index;
       const match = whole.exec(text);
       const image = match && read(match);
       if (image?.src) found.push({ ...image, index });
     }
   };
-  collect(INLINE_IMAGE, '', (match) => ({ alt: unescapeMarkdown(match[1]), src: unescapeMarkdown((match[2] ?? match[3]).trim()) }));
-  collect(HTML_IMAGE, 'i', (match) => ({
+  collect(inlineImage, '', (match) => ({ alt: unescapeMarkdown(match[1]), src: unescapeMarkdown((match[2] ?? match[3]).trim()) }));
+  collect(htmlImage, 'i', (match) => ({
     alt: decodeEntities(/\salt\s*=\s*["']([^"']*)["']/i.exec(match[0])?.[1] ?? ''),
     src: decodeEntities(match[1].trim()),
   }));
   let definitions: Map<string, string> | undefined;
-  collect(REFERENCE_IMAGE, '', (match) => {
+  collect(referenceImage, '', (match) => {
     definitions ??= referenceDefinitions(text);
     const src = definitions.get(referenceLabel(match[2] || match[1]));
     return src ? { alt: unescapeMarkdown(match[1]), src: unescapeMarkdown(src) } : null;

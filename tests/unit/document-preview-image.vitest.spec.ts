@@ -39,7 +39,10 @@ describe('Markdown cover image', () => {
 
   test('reads an embedded image whole, however long its address', () => {
     const data = `data:image/png;base64,${'A'.repeat(200_000)}`;
-    expect(sources(`# Title\n\n![cover](${data})\n`)).toEqual([data]);
+    for (const image of [`![cover](${data})`, `![cover](<${data}>)`, `<img alt="cover" src="${data}">`]) {
+      expect(sources(`# Title\n\n${image}\n\nText.`)).toEqual([data]);
+    }
+    expect(sources(`![cover](<${data}\n\nNever closed.`)).toEqual([]);
   });
 
   test('reads each accepted format\'s size from its header', () => {
