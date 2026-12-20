@@ -1,4 +1,5 @@
-import { PDF_PARSER_VERSION } from '../operations/contracts';
+import { documentCoverFileName } from '@openreader/runtime-config/document-cover';
+import { PDF_PARSER_VERSION, type DocumentPreviewSourceType } from '../operations/contracts';
 import { encodeParserVersion } from '../operations/contracts';
 import { documentPreviewWidth } from '../operations/keys';
 
@@ -197,11 +198,12 @@ export function documentPreviewArtifactPrefix(input: {
 
 export function documentPreviewArtifactKey(input: {
   documentId: string;
+  documentType: DocumentPreviewSourceType;
   namespace: string | null;
   prefix: string;
   targetWidth?: number;
 }): string {
-  return `${documentPreviewArtifactPrefix(input)}card-${documentPreviewWidth(input.targetWidth)}.jpg`;
+  return `${documentPreviewArtifactPrefix(input)}${documentCoverFileName(input.documentType, documentPreviewWidth(input.targetWidth))}`;
 }
 
 export function documentPreviewMetadataArtifactKey(input: {

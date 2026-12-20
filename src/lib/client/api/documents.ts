@@ -372,9 +372,9 @@ export type DocumentPreviewStatus =
  * A document's cover image, at one address per document version so the browser
  * keeps it across reloads. Without a version it is never cached.
  */
-export function documentPreviewImageUrl(id: string, version?: number): string {
+export function documentPreviewImageUrl(id: string, version?: string): string {
   const params = new URLSearchParams({ id });
-  if (version !== undefined) params.set('v', String(version));
+  if (version !== undefined) params.set('v', version);
   return `/api/documents/blob/preview?${params.toString()}`;
 }
 

@@ -3,6 +3,7 @@ import {
   HeadObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { documentCoverFileName } from '@openreader/runtime-config/document-cover';
 import { isMissingBlobError, isValidDocumentId } from '@/lib/server/documents/blobstore';
 import { getS3Client, getS3Config, getS3InternalClient } from '@/lib/server/storage/s3';
 
@@ -10,7 +11,6 @@ const SAFE_NAMESPACE_REGEX = /^[a-zA-Z0-9._-]{1,128}$/;
 const DEFAULT_NAMESPACE_SEGMENT = '_default';
 
 export const DOCUMENT_PREVIEW_VARIANT = 'card-400-jpeg';
-export const DOCUMENT_PREVIEW_FILE_NAME = 'card-400.jpg';
 export const DOCUMENT_PREVIEW_CONTENT_TYPE = 'image/jpeg';
 export const DOCUMENT_PREVIEW_WIDTH = 400;
 
@@ -74,17 +74,13 @@ export function documentPreviewPrefix(documentId: string, namespace: string | nu
   return `${cfg.prefix}/document_previews_v1/ns/${ns}/${documentId}/`;
 }
 
-export function documentPreviewKey(documentId: string, namespace: string | null): string {
-  return `${documentPreviewPrefix(documentId, namespace)}${DOCUMENT_PREVIEW_FILE_NAME}`;
+export function documentPreviewKey(documentId: string, type: string, namespace: string | null): string {
+  return `${documentPreviewPrefix(documentId, namespace)}${documentCoverFileName(type, DOCUMENT_PREVIEW_WIDTH)}`;
 }
 
-export async function headDocumentPreview(
-  documentId: string,
-  namespace: string | null,
-): Promise<{ contentLength: number; contentType: string | null; eTag: string | null }> {
+export async function headDocumentPreview(key: string): Promise<{ contentLength: number; contentType: string | null; eTag: string | null }> {
   const cfg = getS3Config();
   const client = getS3InternalClient();
-  const key = documentPreviewKey(documentId, namespace);
   const res = await client.send(new HeadObjectCommand({ Bucket: cfg.bucket, Key: key }));
   return {
     contentLength: Number(res.ContentLength ?? 0),
@@ -93,10 +89,9 @@ export async function headDocumentPreview(
   };
 }
 
-export async function getDocumentPreviewBuffer(documentId: string, namespace: string | null): Promise<Buffer> {
+export async function getDocumentPreviewBuffer(key: string): Promise<Buffer> {
   const cfg = getS3Config();
   const client = getS3InternalClient();
-  const key = documentPreviewKey(documentId, namespace);
   const res = await client.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
   return bodyToBuffer(res.Body);
 }
@@ -112,8 +107,7 @@ export const DOCUMENT_PREVIEW_SIGNING_WINDOW_SECONDS = 24 * 60 * 60;
  * address even within the window.
  */
 export async function presignDocumentPreviewGet(
-  documentId: string,
-  namespace: string | null,
+  key: string,
   version: string,
   nowMs = Date.now(),
 ): Promise<{ url: string; reusableForSeconds: number }> {
@@ -124,7 +118,7 @@ export async function presignDocumentPreviewGet(
     getS3Client(),
     new GetObjectCommand({
       Bucket: cfg.bucket,
-      Key: documentPreviewKey(documentId, namespace),
+      Key: key,
       ResponseContentType: DOCUMENT_PREVIEW_CONTENT_TYPE,
       ResponseContentDisposition: `inline; filename="cover-${version.replace(/[^\w.-]/g, '')}.jpg"`,
       ResponseCacheControl: 'private, max-age=604800, immutable',

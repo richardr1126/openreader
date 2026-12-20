@@ -56,6 +56,7 @@ export type EnsureDocumentPreviewResult =
       height: number | null;
       byteSize: number | null;
       eTag: string | null;
+      objectKey: string;
     }
   | {
       state: 'pending';
@@ -88,8 +89,8 @@ function toNamespaceKey(namespace: string | null): string {
   return namespace?.trim() || '';
 }
 
-function previewObjectKey(documentId: string, namespace: string | null): string {
-  return documentPreviewKey(documentId, namespace);
+function previewObjectKey(doc: PreviewSourceDocument, namespace: string | null): string {
+  return documentPreviewKey(doc.id, doc.type, namespace);
 }
 
 function asPreviewStatus(status: string | null | undefined): PreviewStatus {
@@ -140,7 +141,7 @@ async function ensurePreviewRowExists(doc: PreviewSourceDocument, namespaceKey: 
       variant: DOCUMENT_PREVIEW_VARIANT,
       status: 'queued',
       sourceLastModifiedMs: doc.lastModified,
-      objectKey: previewObjectKey(doc.id, namespace),
+      objectKey: previewObjectKey(doc, namespace),
       contentType: DOCUMENT_PREVIEW_CONTENT_TYPE,
       width: DOCUMENT_PREVIEW_WIDTH,
       leaseUntilMs: 0,
@@ -163,7 +164,7 @@ async function markPreviewPending(
     .set({
       status,
       sourceLastModifiedMs: doc.lastModified,
-      objectKey: previewObjectKey(doc.id, namespace),
+      objectKey: previewObjectKey(doc, namespace),
       contentType: DOCUMENT_PREVIEW_CONTENT_TYPE,
       width: DOCUMENT_PREVIEW_WIDTH,
       height: null,
@@ -240,13 +241,13 @@ async function markPreviewFailed(
 
 function needsRefresh(row: PreviewRow, doc: PreviewSourceDocument, namespace: string | null): boolean {
   if (row.sourceLastModifiedMs !== doc.lastModified) return true;
-  if (row.objectKey !== previewObjectKey(doc.id, namespace)) return true;
+  if (row.objectKey !== previewObjectKey(doc, namespace)) return true;
   return false;
 }
 
-async function isReadyBlobMissing(docId: string, namespace: string | null): Promise<boolean> {
+async function isReadyBlobMissing(objectKey: string): Promise<boolean> {
   try {
-    await headDocumentPreview(docId, namespace);
+    await headDocumentPreview(objectKey);
     return false;
   } catch (error) {
     if (isMissingBlobError(error)) return true;
@@ -261,6 +262,17 @@ function pendingResult(status: PreviewStatus, lastError: string | null, opId: st
     opId,
     lastError,
   };
+}
+
+const OUTDATED_WORKER_MESSAGE = 'The compute worker makes an older version of this cover';
+
+/**
+ * Whether the worker made the cover this app serves. A worker that is still on
+ * an earlier release names the file differently, and its cover is never
+ * recorded as ready, so the current one is made once that worker is updated.
+ */
+function isCurrentArtifact(artifact: DocumentPreviewArtifact, doc: PreviewSourceDocument, namespace: string | null): boolean {
+  return artifact.objectKey === previewObjectKey(doc, namespace);
 }
 
 function statusFromOperation(operation: ComputeOperation | null | undefined): 'queued' | 'processing' | 'failed' | null {
@@ -315,7 +327,9 @@ export async function enqueueDocumentPreview(doc: PreviewSourceDocument, namespa
   }
   const resolved = await resolveWorkerPreview({ ...doc, type: doc.type }, namespace);
   const status = statusFromOperation(resolved.operation);
-  if (resolved.artifact) {
+  if (resolved.artifact && !isCurrentArtifact(resolved.artifact, doc, namespace)) {
+    await markPreviewFailed(doc, namespaceKey, OUTDATED_WORKER_MESSAGE);
+  } else if (resolved.artifact) {
     await markPreviewReady(doc, namespaceKey, resolved.artifact);
   } else if (status === 'failed') {
     await markPreviewFailed(doc, namespaceKey, resolved.operation?.error?.message ?? 'Document preview generation failed');
@@ -333,7 +347,7 @@ export async function ensureDocumentPreview(doc: PreviewSourceDocument, namespac
   await ensurePreviewRowExists(doc, namespaceKey, namespace);
 
   let row = await getPreviewRow(doc.id, namespaceKey);
-  if (row?.status === 'ready' && !needsRefresh(row, doc, namespace) && !await isReadyBlobMissing(doc.id, namespace)) {
+  if (row?.status === 'ready' && !needsRefresh(row, doc, namespace) && !await isReadyBlobMissing(row.objectKey)) {
     return {
       state: 'ready',
       status: 'ready',
@@ -342,6 +356,7 @@ export async function ensureDocumentPreview(doc: PreviewSourceDocument, namespac
       height: row.height,
       byteSize: row.byteSize,
       eTag: row.eTag,
+      objectKey: row.objectKey,
     };
   }
 
@@ -351,6 +366,10 @@ export async function ensureDocumentPreview(doc: PreviewSourceDocument, namespac
   }
 
   const resolved = await resolveWorkerPreview({ ...doc, type: doc.type }, namespace);
+  if (resolved.artifact && !isCurrentArtifact(resolved.artifact, doc, namespace)) {
+    await markPreviewFailed(doc, namespaceKey, OUTDATED_WORKER_MESSAGE);
+    return pendingResult('failed', OUTDATED_WORKER_MESSAGE);
+  }
   if (resolved.artifact) {
     await markPreviewReady(doc, namespaceKey, resolved.artifact);
     row = await getPreviewRow(doc.id, namespaceKey);
@@ -362,6 +381,7 @@ export async function ensureDocumentPreview(doc: PreviewSourceDocument, namespac
       height: row?.height ?? resolved.artifact.height,
       byteSize: row?.byteSize ?? resolved.artifact.byteLength,
       eTag: row?.eTag ?? resolved.artifact.eTag,
+      objectKey: resolved.artifact.objectKey,
     };
   }
 

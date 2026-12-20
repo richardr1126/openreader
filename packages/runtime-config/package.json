@@ -11,7 +11,8 @@
     "./compute-limit-broker": "./src/compute-limit-broker.ts",
     "./env-files": "./src/env-files.mjs",
     "./storage-transport": "./src/storage-transport.mjs",
-    "./external-fetch": "./src/external-fetch.ts"
+    "./external-fetch": "./src/external-fetch.ts",
+    "./document-cover": "./src/document-cover.ts"
   },
   "dependencies": {
     "@microsoft/antissrf": "^1.0.0",

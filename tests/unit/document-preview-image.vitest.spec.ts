@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 const state = vi.hoisted(() => ({ fetchExternal: vi.fn() }));
 vi.mock('@openreader/runtime-config/external-fetch', () => ({ fetchExternal: state.fetchExternal }));
 
-const { firstMarkdownImageSource, imageHeader, loadMarkdownCoverImage } = await import('../../packages/compute-worker/src/jobs/document-preview-image');
+const { coverFit, imageHeader, loadMarkdownCoverImage, markdownImages, renderMarkdownImageCover } = await import('../../packages/compute-worker/src/jobs/document-preview-image');
 
 function picture(width: number, height: number, mime: 'image/png' | 'image/jpeg' | 'image/webp'): Buffer {
   const canvas = createCanvas(width, height);
@@ -15,17 +15,27 @@ function picture(width: number, height: number, mime: 'image/png' | 'image/jpeg'
 describe('Markdown cover image', () => {
   beforeEach(() => { state.fetchExternal.mockReset(); });
 
-  test('takes the first image, whichever way it is written', () => {
-    expect(firstMarkdownImageSource('Intro\n\n<img alt="a" src="https://a.test/html.png">\n\n![b](https://a.test/md.png "t")')).toBe('https://a.test/html.png');
-    expect(firstMarkdownImageSource('![b](<https://a.test/md.png>)\n<img src="https://a.test/later.png">')).toBe('https://a.test/md.png');
-    expect(firstMarkdownImageSource('![Cover][art]\n\n[art]: https://a.test/ref.jpg "Art"')).toBe('https://a.test/ref.jpg');
-    expect(firstMarkdownImageSource('No pictures, only a [link](https://a.test).')).toBeNull();
-    expect(firstMarkdownImageSource(`${'Long opening. '.repeat(3000)}\n\n![late](https://a.test/late.png)`)).toBeNull();
+  const sources = (text: string) => markdownImages(text).map((image) => image.src);
+
+  test('finds every image in order, whichever way it is written', () => {
+    expect(sources('Intro\n\n<img alt="a" src="https://a.test/html.png">\n\n![b](https://a.test/md.png "t")\n\n![c][art]\n\n[art]: https://a.test/ref.jpg "Art"'))
+      .toEqual(['https://a.test/html.png', 'https://a.test/md.png', 'https://a.test/ref.jpg']);
+    expect(sources('[![linked](<https://a.test/one.png>)](https://a.test)\n\n![again](https://a.test/one.png)')).toEqual(['https://a.test/one.png']);
+    expect(sources('No pictures, only a [link](https://a.test).')).toEqual([]);
+    expect(sources(`${'Long opening. '.repeat(3000)}\n\n![late](https://a.test/late.png)`)).toEqual([]);
+  });
+
+  test('reads an image as the extension saves it: escaped description and encoded address', () => {
+    expect(markdownImages('![Figure \\[1\\] of 2](https://cdn.test/a.jpg?w=1200&amp;q=75&amp;sig=x)')).toEqual([
+      { alt: 'Figure [1] of 2', src: 'https://cdn.test/a.jpg?w=1200&q=75&sig=x' },
+    ]);
+    expect(sources('<img src="https://cdn.test/b.jpg?w=1&amp;h=2">')).toEqual(['https://cdn.test/b.jpg?w=1&h=2']);
+    expect(sources('![map](https://cdn.test/Map_(2020).jpg)')).toEqual(['https://cdn.test/Map_(2020).jpg']);
   });
 
   test('reads an embedded image whole, however long its address', () => {
     const data = `data:image/png;base64,${'A'.repeat(200_000)}`;
-    expect(firstMarkdownImageSource(`# Title\n\n![cover](${data})\n`)).toBe(data);
+    expect(sources(`# Title\n\n![cover](${data})\n`)).toEqual([data]);
   });
 
   test('reads each accepted format\'s size from its header', () => {
@@ -79,5 +89,65 @@ describe('Markdown cover image', () => {
     } finally {
       decode.mockRestore();
     }
+  });
+
+  describe('choosing the cover', () => {
+    const size = async (bytes: Buffer) => { const { width, height } = imageHeader(bytes)!; return `${width}x${height}`; };
+    const serve = (images: Record<string, Buffer | Error>) => state.fetchExternal.mockImplementation(async (src: string) => {
+      const image = images[src];
+      if (image instanceof Error) throw image;
+      return { body: image };
+    });
+
+    test('passes over the author photo and logo for the article image', async () => {
+      serve({
+        'https://a.test/logo.png': picture(400, 200, 'image/png'),
+        'https://a.test/author_jane.png?w=80': picture(80, 80, 'image/png'),
+        'https://a.test/authors/jane.jpg': picture(600, 600, 'image/jpeg'),
+        'https://a.test/hero.jpg': picture(1200, 700, 'image/jpeg'),
+      });
+      const text = '![](https://a.test/logo.png)\n![](https://a.test/author_jane.png?w=80)\n![Jane](https://a.test/authors/jane.jpg)\n\nText\n\n![](https://a.test/hero.jpg)';
+      await expect(renderMarkdownImageCover(text, size)).resolves.toMatchObject({ cover: '1200x700' });
+    });
+
+    test('keeps the text page when the only image is the author, but uses a lone logo', async () => {
+      serve({ 'https://a.test/author.jpg': picture(600, 600, 'image/jpeg'), 'https://a.test/logo.png': picture(400, 200, 'image/png') });
+      await expect(renderMarkdownImageCover('![](https://a.test/author.jpg)', size)).resolves.toMatchObject({ cover: null });
+      await expect(renderMarkdownImageCover('![](https://a.test/logo.png)', size)).resolves.toMatchObject({ cover: '400x200' });
+    });
+
+    test('tries the next image when one cannot be fetched or decoded, and says why without its address', async () => {
+      serve({
+        'https://a.test/gone.jpg': new Error('Cover image request failed (403)'),
+        'https://a.test/dns.jpg': Object.assign(new Error('getaddrinfo ENOTFOUND a.test'), { code: 'ENOTFOUND' }),
+        'https://a.test/broken.jpg': picture(900, 500, 'image/jpeg'),
+        'https://a.test/fine.jpg': picture(800, 500, 'image/jpeg'),
+      });
+      const text = ['gone', 'dns', 'broken', 'fine'].map((name) => `![](https://a.test/${name}.jpg)`).join('\n');
+      const result = await renderMarkdownImageCover(text, async (bytes) => {
+        if (imageHeader(bytes)!.width === 900) throw new Error('decode');
+        return size(bytes);
+      });
+      expect(result).toEqual({ cover: '800x500', skipped: ['Cover image request failed (403)', 'ENOTFOUND', 'could not be decoded'] });
+      expect(result.skipped.join()).not.toContain('a.test');
+    });
+
+    test('gets a format it can read from a host that picks one by the Accept header\'s names', async () => {
+      const avif = Buffer.from('\0\0\0\x20ftypavif\0\0\0\0', 'latin1');
+      state.fetchExternal.mockImplementation(async (_src: string, options: { accept: string }) => (
+        { body: options.accept.includes('image/avif') ? avif : picture(800, 500, 'image/webp') }
+      ));
+      await expect(renderMarkdownImageCover('![](https://cdn.test/f_auto/photo)', size)).resolves.toMatchObject({ cover: '800x500' });
+    });
+
+    test('judges size and shape', () => {
+      const image = { src: 'https://a.test/photo.jpg', alt: '' };
+      expect(coverFit(image, { width: 1200, height: 630 })).toBe('good');
+      expect(coverFit(image, { width: 600, height: 900 })).toBe('good');
+      expect(coverFit(image, { width: 300, height: 300 })).toBe('weak');
+      expect(coverFit(image, { width: 200, height: 200 })).toBe('unfit');
+      expect(coverFit(image, { width: 1200, height: 130 })).toBe('unfit');
+      expect(coverFit({ ...image, src: 'https://a.test/authority-report.jpg' }, { width: 1200, height: 630 })).toBe('good');
+    });
   });
 });

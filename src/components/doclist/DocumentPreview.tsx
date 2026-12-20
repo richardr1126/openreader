@@ -1,6 +1,7 @@
 import { DocumentListDocument } from '@/types/documents';
 import { PDFIcon, EPUBIcon, FileIcon } from '@openreader/ui/icons';
 import { useEffect, useRef, useState } from 'react';
+import { documentCoverVersion } from '@openreader/runtime-config/document-cover';
 import {
   documentPreviewImageUrl,
   getDocumentPreviewStatus,
@@ -13,13 +14,14 @@ interface DocumentPreviewProps {
 
 /**
  * A document's cover, made once by the worker when the document is added: a
- * PDF's first page, an EPUB's cover, or a text document's opening page. The
- * image sits at one address per document version, so the browser keeps it
- * across reloads; a cover still being made fails to load as an image, and the
- * tile follows the preview operation's events until it is ready.
+ * PDF's first page, an EPUB's cover, a Markdown document's image, or a text
+ * document's opening page. The image sits at one address per cover version, so
+ * the browser keeps it across reloads; a cover still being made fails to load
+ * as an image, and the tile follows the preview operation's events until it is
+ * ready.
  */
 export function DocumentPreview({ doc }: DocumentPreviewProps) {
-  const version = Number(doc.lastModified);
+  const version = documentCoverVersion({ type: doc.type, lastModified: Number(doc.lastModified) });
   const identity = `${doc.id}:${version}`;
   const src = documentPreviewImageUrl(doc.id, version);
   // Bumped to load the image again once a pending cover is ready.
