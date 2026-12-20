@@ -175,6 +175,33 @@ test('the phone options close from view when a wider screen hides their button',
   await page.setViewportSize({ width: 900, height: 678 });
   await expect(options).toBeHidden();
   await expect(viewMode).toBeHidden();
+  // Folding back shows the button again, but not the menu.
+  await page.setViewportSize({ width: 466, height: 678 });
+  await expect(options).toBeVisible();
+  await expect(viewMode).toBeHidden();
+});
+
+test('a view chosen while saved settings fail to load waits for a retry and is then saved', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  const preferences = '**/api/user/state/preferences';
+  await page.route(preferences, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ status: 500, json: { error: 'Settings are unavailable' } })
+    : route.continue());
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'sample.md', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'List view', exact: true }).click();
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+
+  await page.unroute(preferences);
+  const saved = page.waitForRequest((request) => request.method() !== 'GET'
+    && request.url().endsWith('/api/user/state/preferences')
+    && (request.postData() ?? '').includes('"viewMode":"list"'));
+  await retry.click();
+  await saved;
+  await expect(page.getByRole('button', { name: 'List view', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the icon sizes open on hover and take the place of the button label', async ({ page }) => {

@@ -70,8 +70,15 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   const folderState = useFolders();
   const preferencesKey = queryKeys.preferences(sessionId);
 
-  /** Choices made while the saved ones load, which would otherwise replace them. */
-  const [earlyChoices, setEarlyChoices] = useState<Partial<NormalizedDocumentListState> | null>(null);
+  /**
+   * Choices made while the saved ones load, which would otherwise replace them. They belong to the
+   * account that made them, or to the one about to load (null) when made before the session was known.
+   */
+  const [pendingChoices, setPendingChoices] = useState<{ owner: string | null; patch: Partial<NormalizedDocumentListState> } | null>(null);
+  const choiceOwner = isSessionPending ? null : sessionId;
+  const earlyChoices = pendingChoices && (pendingChoices.owner === null || pendingChoices.owner === sessionId)
+    ? pendingChoices.patch
+    : null;
   const listState = useMemo(
     () => ({ ...normalizeDocumentListState(preferencesQuery.data?.preferences.documentListState), ...earlyChoices }),
     [earlyChoices, preferencesQuery.data?.preferences.documentListState],
@@ -135,7 +142,10 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   ) => {
     if (patch.sidebarFilter !== undefined) sidebarNavigation.current++;
     if (!queryClient.getQueryData(preferencesKey)) {
-      setEarlyChoices((current) => ({ ...current, ...patch }));
+      setPendingChoices((current) => {
+        const kept = current && (current.owner === null || current.owner === choiceOwner) ? current : null;
+        return { owner: kept?.owner ?? choiceOwner, patch: { ...kept?.patch, ...patch } };
+      });
       return;
     }
     // A refresh already on its way would put the old choice back.
@@ -161,15 +171,20 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       preferenceWriteTimer.current = null;
       persistLatestListState();
     }, 250);
-  }, [persistLatestListState, preferencesKey, queryClient]);
+  }, [choiceOwner, persistLatestListState, preferencesKey, queryClient]);
 
   useEffect(() => {
-    if (!earlyChoices || !preferencesQuery.data) return;
-    // Handed over once, together with the saved state they are added to.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEarlyChoices(null);
+    if (!pendingChoices) return;
+    // Another account's choices are dropped; this one's are handed over once, with the saved state they are added to.
+    if (!earlyChoices) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPendingChoices(null);
+      return;
+    }
+    if (!preferencesQuery.data) return;
+    setPendingChoices(null);
     updateListState(earlyChoices);
-  }, [earlyChoices, preferencesQuery.data, updateListState]);
+  }, [earlyChoices, pendingChoices, preferencesQuery.data, updateListState]);
 
   useEffect(() => () => {
     if (!preferenceWriteTimer.current) return;
@@ -326,15 +341,19 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     setIsUploadDialogOpen(true);
     window.history.replaceState(null, '', '/app');
   }, [folders, preferencesReady, updateListState, uploadRequest]);
-  // A pending upload link needs folders and preferences too, so their failure shows the retry.
-  const listQueryState = useMemo(() => uploadRequest
+  // A pending upload link needs folders and preferences too, and a choice waiting to be saved needs
+  // preferences, so their failure shows the retry.
+  const waitsForPreferences = Boolean(uploadRequest || earlyChoices);
+  const listQueryState = useMemo(() => waitsForPreferences
     ? combineQueryStates([
       documentsQueryState,
-      deriveQueryState({ hasData: Boolean(folders), isFetching: folderState.query.isFetching, isError: folderState.query.isError, error: folderState.query.error }),
+      ...(uploadRequest
+        ? [deriveQueryState({ hasData: Boolean(folders), isFetching: folderState.query.isFetching, isError: folderState.query.isError, error: folderState.query.error })]
+        : []),
       deriveQueryState({ hasData: preferencesReady, isFetching: preferencesQuery.isFetching, isError: preferencesQuery.isError, error: preferencesQuery.error }),
     ])
     : documentsQueryState, [documentsQueryState, folderState.query.error, folderState.query.isError, folderState.query.isFetching, folders,
-    preferencesQuery.error, preferencesQuery.isError, preferencesQuery.isFetching, preferencesReady, uploadRequest]);
+    preferencesQuery.error, preferencesQuery.isError, preferencesQuery.isFetching, preferencesReady, uploadRequest, waitsForPreferences]);
 
   const activeFolderId = listState.sidebarFilter.startsWith('folder:')
     ? listState.sidebarFilter.slice('folder:'.length)

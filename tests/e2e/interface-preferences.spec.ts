@@ -281,7 +281,17 @@ test('controls keep clear of a clock and camera beside the page', async ({ page,
   await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Library', exact: true });
   await expectClear(drawer.getByRole('button', { name: 'Add Documents' }));
+  // A modal scrolls within the safe area, so nothing scrolls up under the clock.
+  await expect.poll(async () => (await drawer.boundingBox())!.y).toBe(covered.top);
   await page.keyboard.press('Escape');
+  // On a narrow screen the drawer ends before the covered edge.
+  await page.setViewportSize({ width: 320, height: screen.height });
+  await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).click();
+  // Measured on the drawer's frame, which does not slide in.
+  const frame = (await drawer.locator('[data-modal-backdrop]').last().boundingBox())!;
+  expect(frame.x + frame.width).toBeLessThanOrEqual(320 - covered.right);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(screen);
 
   await page.getByRole('link', { name: 'Open sample.md', exact: true }).click();
   await page.waitForURL(/\/html\//);
