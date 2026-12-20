@@ -2,7 +2,7 @@
 
 import { Button, RangeInput, SettingRow, Switch } from '@/components/ui';
 import { useConfig } from '@/contexts/ConfigContext';
-import { DEFAULT_PLAYBACK_EQ, PLAYBACK_EQ_GAIN_LIMIT_DB, type PlaybackEqSettings } from '@/lib/shared/playback-eq-settings';
+import { DEFAULT_PLAYBACK_EQ, PLAYBACK_EQ_GAIN_LIMIT_DB } from '@/lib/shared/playback-eq-settings';
 
 const bands = [['lowDb', 'Low'], ['midDb', 'Mid'], ['highDb', 'High']] as const;
 

@@ -27,6 +27,7 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
   const unlockAttemptRef = useRef(0);
   const effectsRef = useRef<RoutedPlaybackAudio[]>([]);
   const committedEq = useRef(playbackEq);
+  const hasRoutedEffects = useCallback(() => effectsRef.current.some(item => item.audio === audioRef.current), []);
 
   const ensureAudio = useCallback(() => {
     let audio = audioRef.current;
@@ -167,6 +168,7 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     activateAudio,
     prepareProgressiveEffects,
     prepareFragmentEffects,
+    hasRoutedEffects,
     unlockAudioOnUserGesture,
   };
 }

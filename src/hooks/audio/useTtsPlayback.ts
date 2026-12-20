@@ -129,7 +129,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     ensureReserve,
     activateAudio,
     prepareProgressiveEffects,
-    prepareFragmentEffects,
+    prepareFragmentEffects, hasRoutedEffects,
     unlockAudioOnUserGesture,
   } = usePlaybackAudioElement({ audioContext, audioSpeed, playbackEq });
   const onNativeSwap = useCallback((audio: HTMLAudioElement) => {
@@ -766,7 +766,14 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     resumeActivePlayback, resetPlaybackSession, setIsPlaying, setPlaybackPhase, startPendingSeek,
     startPlaybackForegroundSync, unlockAudioOnUserGesture, unlockedAudioRef]);
 
-  usePlaybackRunLifecycle({ isPlaying, canStartPlayback, playbackActiveRef, playbackInFlightRef,
+  const onEqInterrupted = useCallback(() => {
+    if (!isPlayingRef.current) return;
+    cancelPendingSeek();
+    pauseActivePlayback();
+    setIsPlaying(false);
+  }, [cancelPendingSeek, isPlayingRef, pauseActivePlayback, setIsPlaying]);
+
+  usePlaybackRunLifecycle({ eqContext: audioContext, hasRoutedEffects, onEqInterrupted, isPlaying, canStartPlayback, playbackActiveRef, playbackInFlightRef,
     playWorkerPlaybackStream, invalidatePlaybackRun, stopPlaybackForegroundSync });
 
   return {

@@ -4,6 +4,9 @@ import { useEffect, type MutableRefObject } from 'react';
 
 export function usePlaybackRunLifecycle(input: {
   isPlaying: boolean;
+  eqContext: AudioContext | null;
+  hasRoutedEffects: () => boolean;
+  onEqInterrupted: () => void;
   canStartPlayback: boolean;
   playbackActiveRef: MutableRefObject<boolean>;
   playbackInFlightRef: MutableRefObject<boolean>;
@@ -11,6 +14,7 @@ export function usePlaybackRunLifecycle(input: {
   invalidatePlaybackRun: () => void;
   stopPlaybackForegroundSync: () => void;
 }) {
+  const { eqContext, hasRoutedEffects, onEqInterrupted } = input;
   const { isPlaying, canStartPlayback, playbackActiveRef, playbackInFlightRef,
     playWorkerPlaybackStream, invalidatePlaybackRun, stopPlaybackForegroundSync } = input;
   useEffect(() => {
@@ -30,4 +34,15 @@ export function usePlaybackRunLifecycle(input: {
     invalidatePlaybackRun();
     stopPlaybackForegroundSync();
   }, [invalidatePlaybackRun, stopPlaybackForegroundSync]);
+
+  useEffect(() => {
+    if (!eqContext || !isPlaying) return;
+    const pauseIfSilent = () => {
+      // A routed media element may keep advancing during an audio interruption.
+      // Pause at the retained position; the next Play gesture can unlock audio.
+      if (eqContext.state !== 'running' && hasRoutedEffects()) onEqInterrupted();
+    };
+    eqContext.addEventListener('statechange', pauseIfSilent);
+    return () => eqContext.removeEventListener('statechange', pauseIfSilent);
+  }, [eqContext, hasRoutedEffects, isPlaying, onEqInterrupted]);
 }
