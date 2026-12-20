@@ -23,6 +23,15 @@ const VOICE_BATCH = 16;
 const FADED_ROWS = 3;
 /** Fewer hidden voices than this are simply shown rather than folded away. */
 const MIN_FOLDED = 4;
+/** The longest list shown without folding. */
+const UNFOLDED_VOICES = FIRST_VOICES + MIN_FOLDED;
+/**
+ * Rows a list should open with to fill the space `held` voices kept for it.
+ * Undefined, the usual length, when that is too few to read or folds by itself.
+ */
+export function openRowsFor(held: number): number | undefined {
+  return held >= FADED_ROWS + 2 && held <= UNFOLDED_VOICES ? held : undefined;
+}
 /** Stagger between rows revealed together, capped so a batch lands quickly. */
 const REVEAL_STAGGER_MS = 22;
 
@@ -101,6 +110,8 @@ export function VoicePicker({
   favorites,
   allowCustomVoice = false,
   cloning,
+  loading = false,
+  openRows: initialOpenRows,
 }: {
   voices: string[];
   /** The voice string: one id, or a Kokoro blend. */
@@ -114,6 +125,10 @@ export function VoicePicker({
   favorites?: { voices: Set<string>; toggle: (voice: string) => Promise<void>; available: boolean };
   allowCustomVoice?: boolean;
   cloning?: VoiceCloningContext;
+  /** The voices only hold the list's place until the provider's own arrive. */
+  loading?: boolean;
+  /** Rows the list opens with, however many voices it has. Read once the voices have loaded. */
+  openRows?: number;
 }) {
   const [query, setQuery] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -125,20 +140,36 @@ export function VoicePicker({
   const customSelection = customVoice.trim()
     ? voiceStringFor(selectedVoicesFor(customVoice.trim(), [], pickPolicy), pickPolicy)
     : '';
+  // What the list opened with. It settles when the voices load, so later picks
+  // change neither its length nor its order.
+  const [opened, setOpened] = useState({ voice: value, rows: initialOpenRows, loading });
+  if (opened.loading && (!loading || opened.voice !== value || opened.rows !== initialOpenRows)) {
+    setOpened({ voice: value, rows: initialOpenRows, loading });
+  }
+  const { voice: openedOn, rows: openRows } = opened;
+  // A list held to a few rows starts with the opening voice if the fold would cover it.
+  const orderedVoices = useMemo(() => openRows !== undefined && voices.indexOf(openedOn) >= openRows - FADED_ROWS
+    ? [openedOn, ...voices.filter((voice) => voice !== openedOn)]
+    : voices, [voices, openedOn, openRows]);
   const groups = useMemo(() => groupVoices(
-    (favoritesOnly ? voices.filter((voice) => favorites?.voices.has(voice)) : voices).filter(v => !v.startsWith('clone:')),
+    (favoritesOnly ? orderedVoices.filter((voice) => favorites?.voices.has(voice)) : orderedVoices).filter(v => !v.startsWith('clone:')),
     query, groupByLanguage,
-  ), [voices, query, groupByLanguage, favoritesOnly, favorites?.voices]);
+  ), [orderedVoices, query, groupByLanguage, favoritesOnly, favorites?.voices]);
   const previewError = preview.state.phase === 'error' ? preview.state : null;
   const total = groups.reduce((sum, group) => sum + group.voices.length, 0);
   // Searching or filtering already narrows the list, so it shows in full.
-  const foldable = !query.trim() && !favoritesOnly && total > FIRST_VOICES + MIN_FOLDED;
-  // The list opens past the selected voice, so it never starts under the fade
+  const foldable = !query.trim() && !favoritesOnly && total > (openRows ?? UNFOLDED_VOICES);
+  // The list folds past the selected voice, so it never sits under the fade
   // or the Show more button. Picking another voice later leaves the length be.
-  const lastSelected = groups.flatMap((group) => group.voices)
-    .reduce((last, voiceId, index) => selectedVoices.includes(voiceId) ? index : last, -1);
-  const openLimit = Math.max(FIRST_VOICES, lastSelected + 1 + FADED_ROWS);
-  const [limit, setLimit] = useState(openLimit);
+  const foldLimitFor = (picked: string[]) => {
+    const last = groups.flatMap((group) => group.voices)
+      .reduce((found, voiceId, index) => picked.includes(voiceId) ? index : found, -1);
+    return Math.max(openRows ?? FIRST_VOICES, last + 1 + FADED_ROWS);
+  };
+  const foldLimit = foldLimitFor(selectedVoices);
+  // Null until Show more or Show fewer sets a length.
+  const [chosenLimit, setLimit] = useState<number | null>(null);
+  const limit = chosenLimit ?? openRows ?? foldLimitFor(selectedVoicesFor(openedOn, voices, pickPolicy));
   // Rows from this index rise in; earlier rows were already on screen.
   const [revealFrom, setRevealFrom] = useState(Infinity);
   // After the first "Show more", reaching the fade reveals the next batch.
@@ -177,7 +208,7 @@ export function VoicePicker({
   const showFewer = () => {
     setEndless(false);
     setRevealFrom(Infinity);
-    setLimit(openLimit);
+    setLimit(foldLimit);
     listTop.current?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   const pick = (voiceId: string) => {
@@ -253,7 +284,7 @@ export function VoicePicker({
                 </span>
               </button>
             </div>
-          ) : foldable && limit > openLimit ? (
+          ) : foldable && limit > foldLimit ? (
             <div className="flex justify-center pt-2">
               <button type="button" onClick={showFewer} ref={(button) => {
                 if (button && focusShowFewer.current) { focusShowFewer.current = false; button.focus(); }

@@ -135,3 +135,33 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await admin.deleteProvider(provider.id);
   }
 });
+
+test('settings below the voice list stay put while the voices load', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  const listing = Promise.withResolvers<void>();
+  await page.route('**/api/v1/voices?**', async (route) => {
+    await listing.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto('/app/settings?section=api');
+    await expect(page.getByText('Loading voices…', { exact: true })).toBeAttached();
+    const advanced = page.getByRole('button', { name: 'Advanced', exact: true });
+    await advanced.scrollIntoViewIfNeeded();
+    const top = async () => Math.round((await advanced.boundingBox())!.y);
+    // The page's own entrance has to finish before its position means anything.
+    let before = NaN;
+    await expect.poll(async () => {
+      const last = before;
+      before = await top();
+      return before === last;
+    }, { intervals: [250] }).toBe(true);
+    listing.resolve();
+    await expect(page.getByText('Loading voices…', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('searchbox', { name: 'Search voices', exact: true })).toBeVisible();
+    expect(await top()).toBe(before);
+  } finally {
+    listing.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
