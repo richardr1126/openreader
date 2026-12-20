@@ -89,7 +89,7 @@ it('ignores a failed resume from before Pause → Play on the same retained run'
     const Probe = () => {
       resume = usePlaybackMediaResume({
         isPlayingRef: active, playbackInFlightRef: { current: false }, playbackRunIdRef: { current: 7 },
-        playbackStartIntent: intent, setIsPlaying: () => {}, setPlaybackPhase: () => {},
+        readPlaybackStartIntent: () => intent.current, setIsPlaying: () => {}, setPlaybackPhase: () => {},
         activatePreparedSession: () => {}, startPlaybackForegroundSync: () => {}, checkRecovery: () => {},
         onBlocked: blocked,
       });

@@ -103,6 +103,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   const playbackEqEnabled = playbackEq?.enabled === true;
   const playbackInFlightRef = useRef(false);
   const playbackStartIntent = useRef(0);
+  const readPlaybackStartIntent = useCallback(() => playbackStartIntent.current, []);
   const sessionEqEnabled = useRef(false);
   const playbackSessionRef = useRef<PlaybackSessionState | null>(null);
   const playbackActiveRef = useRef(false);
@@ -172,7 +173,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     prepareFragmentEffects,
     discardFragmentEffects,
     hasRoutedEffects,
-    playbackStartIntent,
+    readPlaybackStartIntent,
     shouldProject: (): boolean => isPlayingRef.current && !hasPendingSeek(),
   });
   useEffect(() => {
@@ -529,7 +530,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         playbackRecoveryRef.current = createTtsMediaRecovery({
           audio,
           sessionUrl: session.audioUrl,
-          playbackStartIntent,
+          readPlaybackStartIntent,
           isCurrent: () => isCurrent() && isPlayingRef.current
             && playbackActiveRef.current && playbackSessionRef.current === activeSession
             && !hasPendingSeek(),
@@ -693,7 +694,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     isPlayingRef,
     playbackInFlightRef,
     playbackRunIdRef,
-    playbackStartIntent,
+    readPlaybackStartIntent,
     checkRecovery,
     onBlocked,
     setIsPlaying,

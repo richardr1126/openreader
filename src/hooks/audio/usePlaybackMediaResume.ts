@@ -9,7 +9,7 @@ export function usePlaybackMediaResume(input: {
   isPlayingRef: MutableRefObject<boolean>;
   playbackInFlightRef: MutableRefObject<boolean>;
   playbackRunIdRef: MutableRefObject<number>;
-  playbackStartIntent: MutableRefObject<number>;
+  readPlaybackStartIntent: () => number;
   setIsPlaying: (value: boolean) => void;
   setPlaybackPhase: (phase: TtsPlaybackPhase) => void;
   activatePreparedSession: () => void;
@@ -19,12 +19,12 @@ export function usePlaybackMediaResume(input: {
 }) {
   const {
     isPlayingRef, playbackInFlightRef,
-    playbackRunIdRef, playbackStartIntent, setIsPlaying, setPlaybackPhase,
+    playbackRunIdRef, readPlaybackStartIntent, setIsPlaying, setPlaybackPhase,
     activatePreparedSession, startPlaybackForegroundSync, checkRecovery, onBlocked,
   } = input;
   return useCallback((audio: HTMLAudioElement) => {
     const runId = playbackRunIdRef.current;
-    const intent = playbackStartIntent.current;
+    const intent = readPlaybackStartIntent();
     activatePreparedSession();
     startPlaybackForegroundSync(runId);
     playbackInFlightRef.current = true;
@@ -34,14 +34,14 @@ export function usePlaybackMediaResume(input: {
     // Recovery also watches play() promises that never settle. Neither path
     // replaces the playback session or discards the generated-cache timeline.
     const isCurrent = () => runId === playbackRunIdRef.current
-      && playbackStartIntent.current === intent && isPlayingRef.current;
+      && readPlaybackStartIntent() === intent && isPlayingRef.current;
     void resumePlaybackMedia(() => playNarrationAudio(audio, isCurrent), isCurrent).then((result) => {
       if (result.status === 'stale') checkRecovery();
       else if (result.status === 'blocked') onBlocked();
     });
   }, [
     isPlayingRef, playbackInFlightRef,
-    playbackRunIdRef, playbackStartIntent, setIsPlaying, setPlaybackPhase,
+    playbackRunIdRef, readPlaybackStartIntent, setIsPlaying, setPlaybackPhase,
     activatePreparedSession, startPlaybackForegroundSync, checkRecovery, onBlocked,
   ]);
 }

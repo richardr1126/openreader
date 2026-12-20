@@ -40,7 +40,7 @@ export function createNativeNarrationQueue(input: {
   elements: readonly [HTMLAudioElement, HTMLAudioElement];
   onActive: (audio: HTMLAudioElement, clip: Clip) => void;
   isPlaying: () => boolean;
-  playbackStartIntent?: { current: number };
+  readPlaybackStartIntent?: () => number;
 } & ({ format: NativeNarrationFormat } | { format: 'flac'; readGrid: () => TtsPlaybackGrid | null })) {
   if (input.elements[0] === input.elements[1]) throw new Error('Narration requires separate active and preload elements');
   const slots: [Slot, Slot] = input.elements.map(audio => ({ audio })) as [Slot, Slot];
@@ -145,8 +145,8 @@ export function createNativeNarrationQueue(input: {
     async advance(clip: Clip) {
       if (disposed || !input.isPlaying()) return false;
       const turn = ++sequence;
-      const intent = input.playbackStartIntent?.current;
-      const isCurrent = () => turn === sequence && !disposed && input.isPlaying() && input.playbackStartIntent?.current === intent;
+      const intent = input.readPlaybackStartIntent?.();
+      const isCurrent = () => turn === sequence && !disposed && input.isPlaying() && input.readPlaybackStartIntent?.() === intent;
       const previous = slots[active]!;
       const next = slots[1 - active]!;
       if (!await prepare(next, clip) || !isCurrent()) return false;

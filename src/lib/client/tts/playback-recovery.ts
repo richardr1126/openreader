@@ -65,7 +65,7 @@ export function createPlaybackRecovery<T>(input: {
 export function createTtsMediaRecovery(input: {
   audio: HTMLAudioElement;
   sessionUrl: string;
-  playbackStartIntent?: { current: number };
+  readPlaybackStartIntent?: () => number;
   isCurrent: () => boolean;
   getDocumentTime: () => number;
   getOrdinal: () => number | null;
@@ -94,8 +94,8 @@ export function createTtsMediaRecovery(input: {
       }) ? { slot, documentTime } : null;
     },
     reconnect: ({ slot, documentTime }) => {
-      const intent = input.playbackStartIntent?.current;
-      const isCurrent = () => input.isCurrent() && input.playbackStartIntent?.current === intent;
+      const intent = input.readPlaybackStartIntent?.();
+      const isCurrent = () => input.isCurrent() && input.readPlaybackStartIntent?.() === intent;
       if (input.reposition) {
         input.onBuffering();
         void input.reposition(slot.ordinal, documentTime, slot.startMs / 1000)
