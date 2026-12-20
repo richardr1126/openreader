@@ -1,18 +1,26 @@
 import { positionPlaybackMedia } from './playback-control';
 import { withPlaybackFragmentDeadline } from './playback-fragment-deadline';
+import { FLAC_FRAGMENT_MIME, requireFlacSilenceAnchor } from './flac-playback';
+import type { TtsPlaybackGrid } from './playback-grid';
 
 export type NativeNarrationFormat = 'wav' | 'opus';
+type StandaloneNarrationFormat = NativeNarrationFormat | 'flac';
 
 const mime = {
   wav: 'audio/wav',
   opus: 'audio/ogg; codecs=opus',
-} satisfies Record<NativeNarrationFormat, string>;
+  flac: FLAC_FRAGMENT_MIME,
+} satisfies Record<StandaloneNarrationFormat, string>;
 
 export function supportsNativeNarration(format: NativeNarrationFormat): boolean {
   return typeof Audio !== 'undefined' && Boolean(new Audio().canPlayType(mime[format]));
 }
 
-type Clip = { ordinal: number; startMs: number; durationMs: number };
+export function supportsStandaloneFlac(audio: HTMLAudioElement): boolean {
+  return Boolean(audio.canPlayType(FLAC_FRAGMENT_MIME));
+}
+
+type Clip = { ordinal: number; startMs: number; durationMs: number; audioState?: string };
 type Slot = {
   audio: HTMLAudioElement;
   clip?: Clip;
@@ -26,13 +34,12 @@ type Slot = {
  * keeps its canonical start time. Element duration is never added to the
  * document clock (WebKit can report Opus padding differently while decoding). */
 export function createNativeNarrationQueue(input: {
-  format: NativeNarrationFormat;
   audioUrl: string;
   getAudioUrl?: () => Promise<string>;
   elements: readonly [HTMLAudioElement, HTMLAudioElement];
   onActive: (audio: HTMLAudioElement, clip: Clip) => void;
   isPlaying: () => boolean;
-}) {
+} & ({ format: NativeNarrationFormat } | { format: 'flac'; readGrid: () => TtsPlaybackGrid | null })) {
   if (input.elements[0] === input.elements[1]) throw new Error('Narration requires separate active and preload elements');
   const slots: [Slot, Slot] = input.elements.map(audio => ({ audio })) as [Slot, Slot];
   let active = 0;
@@ -58,7 +65,8 @@ export function createNativeNarrationQueue(input: {
 
   function prepare(slot: Slot, clip: Clip, signal?: AbortSignal): Promise<boolean> {
     if (disposed || signal?.aborted) return Promise.resolve(false);
-    if (slot.clip?.ordinal === clip.ordinal && slot.ready && !slot.preparationSignal?.aborted) {
+    if (slot.clip?.ordinal === clip.ordinal && slot.clip.audioState === clip.audioState
+      && slot.ready && !slot.preparationSignal?.aborted) {
       slot.clip = clip;
       return slot.ready;
     }
@@ -69,15 +77,20 @@ export function createNativeNarrationQueue(input: {
     slot.preparationSignal = requestSignal;
     slot.clip = clip;
     const task = async (deadlineSignal: AbortSignal) => {
+      const flacAnchor = input.format === 'flac' && clip.audioState === 'error'
+        ? await requireFlacSilenceAnchor(input.readGrid, clip.ordinal, deadlineSignal)
+        : undefined;
       const endpoint = new URL(await (input.getAudioUrl?.() ?? input.audioUrl), window.location.href);
       deadlineSignal.throwIfAborted();
       endpoint.searchParams.delete('fromOrdinal');
       endpoint.searchParams.set('fragmentOrdinal', String(clip.ordinal));
+      if (flacAnchor !== undefined) endpoint.searchParams.set('flacAnchorOrdinal', String(flacAnchor));
       const res = await fetch(endpoint, { credentials: 'omit', cache: 'no-store', signal: deadlineSignal });
       if (!res.ok) throw new Error(`Narration segment is unavailable (${res.status})`);
       const blob = await res.blob();
       deadlineSignal.throwIfAborted();
-      const url = URL.createObjectURL(blob.type ? blob : new Blob([blob], { type: mime[input.format] }));
+      const type = input.format === 'flac' ? FLAC_FRAGMENT_MIME : blob.type || mime[input.format];
+      const url = URL.createObjectURL(blob.type === type ? blob : blob.slice(0, blob.size, type));
       slot.url = url;
       slot.audio.src = url;
       slot.audio.load();

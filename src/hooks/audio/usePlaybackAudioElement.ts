@@ -108,6 +108,11 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     return selected;
   }, [activateAudio, audioContext]);
 
+  const discardFragmentEffects = useCallback(() => {
+    clearAudioSource();
+    return ensureAudio();
+  }, [clearAudioSource, ensureAudio]);
+
   useEffect(() => {
     committedEq.current = playbackEq;
     effectsRef.current.forEach(item => item.setEq(playbackEq));
@@ -168,6 +173,7 @@ export function usePlaybackAudioElement(input: UsePlaybackAudioElementInput) {
     activateAudio,
     prepareProgressiveEffects,
     prepareFragmentEffects,
+    discardFragmentEffects,
     hasRoutedEffects,
     unlockAudioOnUserGesture,
   };
