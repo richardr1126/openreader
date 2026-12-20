@@ -35,33 +35,85 @@ test('anonymous user narrows the library by search words and reading status', as
   await expect(markdownLink).toBeVisible();
 });
 
-test('library search reaches beyond the first server page and Load more continues the sort', async ({ page }) => {
-  test.setTimeout(75_000);
+test('scrolling loads the rest of the library in every view, and search reaches beyond it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 900, height: 600 });
   await enterAnonymousLibrary(page);
-  const files = Array.from({ length: LIBRARY_PAGE_SIZE + 1 }, (_, index) => ({
+  const total = LIBRARY_PAGE_SIZE * 2 + 1;
+  const files = Array.from({ length: total }, (_, index) => ({
     name: `Chapter ${index + 1}.txt`,
     mimeType: 'text/plain',
     buffer: Buffer.from(`A short test text for library chapter number ${index + 1}.`),
   }));
   await uploadLibraryFiles(page, files, { waitForLibraryEntries: false });
+  await expect(page.getByText(`${total} items`)).toBeVisible({ timeout: 60_000 });
 
+  const tiles = page.locator('[data-doc-tile]');
   const list = page.getByRole('link', { name: /^Chapter \d+\.txt$/ });
   const last = page.getByRole('link', { name: files.at(-1)!.name, exact: true });
-  const more = page.getByRole('button', { name: 'Load more', exact: true });
-  await expect(more).toBeVisible({ timeout: 45_000 });
-  await expect(list).toHaveCount(LIBRARY_PAGE_SIZE);
-  await expect(last).toHaveCount(0);
+  const loadingMore = page.getByText('Loading more documents');
+  const scrollToLast = () => expect(async () => {
+    await tiles.last().scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ timeout: 500 });
+  }).toPass({ timeout: 20_000 });
 
+  // A fresh library shows its first page while the next one is held back.
+  let release = () => {};
+  const nextPages = /\/api\/v1\/documents\?.*cursor=/;
+  const holdNextPages = async () => {
+    const held = new Promise<void>((done) => { release = done; });
+    await page.route(nextPages, async (route) => { await held; await route.continue(); });
+    await page.reload();
+    await expect(tiles).toHaveCount(LIBRARY_PAGE_SIZE);
+  };
+
+  await holdNextPages();
   const search = page.getByRole('searchbox', { name: 'Search documents' });
   await search.fill(files.at(-1)!.name);
   await expect(last).toBeVisible();
   await expect(list).toHaveCount(1);
-  await expect(more).toHaveCount(0);
+  await expect(loadingMore).toHaveCount(0);
   await search.clear();
-  await expect(last).toHaveCount(0);
-  await more.click();
+  await expect(list).toHaveCount(LIBRARY_PAGE_SIZE);
+  release();
+  await scrollToLast();
   await expect(list).toHaveText(files.map(file => file.name));
-  await expect(more).toHaveCount(0);
+  await expect(loadingMore).toHaveCount(0);
+  await page.unroute(nextPages);
+
+  // A failed page says so and waits for Retry.
+  await page.route(nextPages, (route) => route.abort());
+  await page.reload();
+  await page.getByRole('button', { name: 'List view', exact: true }).click();
+  await expect(page.getByText('Couldn’t load more documents.')).toBeAttached();
+  await expect(list).toHaveCount(LIBRARY_PAGE_SIZE);
+  await page.unroute(nextPages);
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await scrollToLast();
+  await expect(list).toHaveText(files.map(file => file.name));
+
+  // The gallery's row keeps its place as it grows, and follows the arrow keys.
+  await holdNextPages();
+  await page.getByRole('button', { name: 'Gallery view', exact: true }).click();
+  const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+  await expect(heading(files[0].name)).toBeVisible();
+  const row = tiles.first().locator('..');
+  const end = await row.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+    return element.scrollLeft;
+  });
+  expect(end).toBeGreaterThan(0);
+  release();
+  await expect.poll(() => tiles.count()).toBeGreaterThan(LIBRARY_PAGE_SIZE);
+  expect(await row.evaluate((element) => element.scrollLeft)).toBeGreaterThanOrEqual(end - 1);
+  // The arrow keys are the view's only while no button has the focus.
+  await heading(files[0].name).click();
+  await expect(async () => {
+    await page.keyboard.press('ArrowRight');
+    await expect(heading(files.at(-1)!.name)).toBeVisible({ timeout: 50 });
+  }).toPass({ timeout: 30_000, intervals: [10] });
+  await expect(tiles).toHaveCount(total);
+  await expect(tiles.last()).toBeInViewport();
 });
 
 test.describe('on a small touch screen that shows the wide toolbar', () => {

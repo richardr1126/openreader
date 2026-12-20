@@ -90,8 +90,9 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   });
   const documentsQueryState = deriveQueryState({
     hasData: documentsQuery.data !== undefined,
-    isFetching: isSessionPending || preferencesQuery.isPending || documentsQuery.isFetching,
-    isError: documentsQuery.isError,
+    // The end of the list shows a next page loading or failing. Neither is a refresh.
+    isFetching: isSessionPending || preferencesQuery.isPending || (documentsQuery.isFetching && !documentsQuery.isFetchingNextPage),
+    isError: documentsQuery.isError && !documentsQuery.isFetchNextPageError,
     error: documentsQuery.error,
   });
 
@@ -343,10 +344,11 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       if (isNarrow) setMobileSidebarOpen(false);
     },
     documentsQueryState: listQueryState,
-    hasMore: documentsQuery.hasNextPage,
-    loadingMore: documentsQuery.isFetchingNextPage,
-    loadMoreFailed: documentsQuery.isFetchNextPageError,
-    loadMore: () => { if (!documentsQuery.isFetching) void documentsQuery.fetchNextPage(); },
+    paging: documentsQuery.hasNextPage ? {
+      busy: documentsQuery.isFetching,
+      failed: documentsQuery.isFetchNextPageError,
+      load: () => { if (!documentsQuery.isFetching) void documentsQuery.fetchNextPage(); },
+    } : null,
     retryQueries,
     requestDeleteDocuments,
     documentsToDelete,
