@@ -164,6 +164,18 @@ test.describe('on a small touch screen that shows the wide toolbar', () => {
   });
 });
 
+test('the phone options close from view when a wider screen hides their button', async ({ page }) => {
+  await page.setViewportSize({ width: 466, height: 678 });
+  await enterAnonymousLibrary(page);
+  const options = page.getByRole('button', { name: 'View, sort, and filter options', exact: true });
+  const viewMode = page.getByRole('radiogroup', { name: 'View mode', exact: true });
+  await options.click();
+  await expect(viewMode).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 678 });
+  await expect(options).toBeHidden();
+  await expect(viewMode).toBeHidden();
+});
+
 test('the icon sizes open on hover and take the place of the button label', async ({ page }) => {
   await enterAnonymousLibrary(page);
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));

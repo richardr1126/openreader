@@ -72,7 +72,8 @@ export function PopoverSurface({
   const container = usePopupContainer();
   return (
     <Popover.Portal container={container} {...{ [POPUP_PORTAL_ATTRIBUTE]: '' }}>
-      <Popover.Positioner {...placementProps(placement, gap)} className="z-50 outline-hidden">
+      {/* A trigger that a wider or narrower layout hides takes its popover with it. */}
+      <Popover.Positioner {...placementProps(placement, gap)} className="z-50 outline-hidden data-[anchor-hidden]:invisible">
         <Popover.Popup
           className={cn('glass-pane rounded-lg text-foreground outline-hidden', popupMotion, !flush && 'p-3', className)}
           {...props}
