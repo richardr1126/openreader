@@ -20,7 +20,7 @@ import { Button, InlineButton, Input, RangeInput, RowIcon, SaveBar, Section, Sel
 import { queryKeys } from '@/lib/client/query-keys';
 import { useQuery } from '@tanstack/react-query';
 import { ProviderSelect } from '@/components/providers/ProviderSelect';
-import { SELECTION_PREVIEW_KEY, openRowsFor, VoicePicker, VoicePreviewButton, type VoicePickerPreview } from '@/components/player/VoicePicker';
+import { SELECTION_PREVIEW_KEY, VoicePicker, VoicePreviewButton, type VoicePickerPreview } from '@/components/player/VoicePicker';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { useSharedProviders } from '@/hooks/useSharedProviders';
@@ -148,14 +148,8 @@ export function ProviderSettingsPanel({
   );
   const shownVoice = localVoice || availableVoices[0] || '';
   const favorites = useVoiceFavorites(viewModel.selectedProviderRef, finalModel);
-  const knownVoices = voicesPending ? standardVoices : availableVoices;
-  const pickedVoice = shownVoice || knownVoices[0] || '';
   // A saved blend (e.g. Kokoro "a(0.5)+b(0.5)") is kept as its own option.
-  const listedVoices = pickedVoice && !knownVoices.includes(pickedVoice)
-    ? [pickedVoice, ...knownVoices]
-    : knownVoices;
-  // The loaded list opens at the height the standard voices held for it.
-  const openRows = openRowsFor(standardVoices.length + (localVoice && !standardVoices.includes(localVoice) ? 1 : 0));
+  const withSavedVoice = (voices: string[]) => localVoice && !voices.includes(localVoice) ? [localVoice, ...voices] : voices;
   /** What the admin set for a provider; the draft starts from it and saving it unchanged keeps following it. */
   const providerDefaultsFor = useCallback((ref: string, type: TtsProviderType, model: string) => {
     const defaults = resolveProviderDefaults({ providerRef: ref, providerType: type, sharedProviders });
@@ -503,29 +497,23 @@ export function ProviderSettingsPanel({
             ? 'Your saved default lets Fish choose a voice for each request. Select a named voice and Save to keep narration consistent.'
             : 'Named voices keep the same voice reference across narration segments. Custom voice IDs are also supported.'}</p>
         )}
-        {/* The standard voices, unseen, hold the list's place while it loads, so the settings below do not move. */}
-        <div className="relative">
-          {voicesPending && <p role="status" className="absolute inset-x-0 top-0 text-xs text-soft">Loading voices…</p>}
-          <div className={voicesPending ? 'invisible' : undefined}>
-            <VoicePicker
-              cloning={{ providerRef: viewModel.selectedProviderRef, providerType: effectiveProviderType, model: finalModel }}
-              key={`${viewModel.selectedProviderRef}:${finalModel}`}
-              allowCustomVoice={providerModelPolicy.isResolvedProviderType && providerModelPolicy.providerType !== 'kokoro-local'}
-              favorites={favorites}
-              voices={listedVoices}
-              loading={voicesPending}
-              openRows={openRows}
-              value={pickedVoice}
-              onChange={setLocalVoice}
-              pickPolicy={voicePickPolicy}
-              groupByLanguage={providerModelPolicy.isKokoroModel}
-              preview={pickerPreview}
-              notices={voicesUnreachable
-                ? <p className="text-xs text-warning">The provider did not answer, so these are its standard voices and may not all work.</p>
-                : undefined}
-            />
-          </div>
-        </div>
+        <VoicePicker
+          cloning={{ providerRef: viewModel.selectedProviderRef, providerType: effectiveProviderType, model: finalModel }}
+          key={`${viewModel.selectedProviderRef}:${finalModel}`}
+          allowCustomVoice={providerModelPolicy.isResolvedProviderType && providerModelPolicy.providerType !== 'kokoro-local'}
+          favorites={favorites}
+          voices={withSavedVoice(availableVoices)}
+          loading={voicesPending}
+          standIns={withSavedVoice(standardVoices)}
+          value={shownVoice}
+          onChange={setLocalVoice}
+          pickPolicy={voicePickPolicy}
+          groupByLanguage={providerModelPolicy.isKokoroModel}
+          preview={pickerPreview}
+          notices={voicesUnreachable
+            ? <p className="text-xs text-warning">The provider did not answer, so these are its standard voices and may not all work.</p>
+            : undefined}
+        />
       </Section>
 
       <Section title="Skip when reading aloud" variant="group" footer="Each book can override these from its Voice panel.">

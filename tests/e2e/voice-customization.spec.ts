@@ -138,17 +138,20 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
 
 test('settings below the voice list stay put while the voices load', async ({ page }) => {
   await enterAnonymousLibrary(page);
-  const listing = Promise.withResolvers<void>();
+  const advanced = page.getByRole('button', { name: 'Advanced', exact: true });
+  const loading = page.getByText('Loading voices…', { exact: true });
+  const top = async () => Math.round((await advanced.boundingBox())!.y);
+  const data = Array.from({ length: 20 }, (_, index) => ({ id: `Reader ${index + 1}` }));
+  let listing = Promise.withResolvers<void>();
   await page.route('**/api/v1/voices?**', async (route) => {
     await listing.promise;
-    await route.continue();
+    await route.fulfill({ json: { data, status: 'listed' } });
   });
-  try {
+  const openWhileVoicesLoad = async () => {
+    listing = Promise.withResolvers<void>();
     await page.goto('/app/settings?section=api');
-    await expect(page.getByText('Loading voices…', { exact: true })).toBeAttached();
-    const advanced = page.getByRole('button', { name: 'Advanced', exact: true });
+    await expect(loading).toBeVisible();
     await advanced.scrollIntoViewIfNeeded();
-    const top = async () => Math.round((await advanced.boundingBox())!.y);
     // The page's own entrance has to finish before its position means anything.
     let before = NaN;
     await expect.poll(async () => {
@@ -157,9 +160,19 @@ test('settings below the voice list stay put while the voices load', async ({ pa
       return before === last;
     }, { intervals: [250] }).toBe(true);
     listing.resolve();
-    await expect(page.getByText('Loading voices…', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('searchbox', { name: 'Search voices', exact: true })).toBeVisible();
+    await expect(loading).toHaveCount(0);
     expect(await top()).toBe(before);
+  };
+  try {
+    await openWhileVoicesLoad();
+    await page.getByRole('button', { name: /^Show \d+ more$/ }).click();
+    await page.getByRole('button', { name: 'Reader 20', exact: true }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Unsaved changes', exact: true })).toBeHidden();
+    // A saved voice from far down the list still shows without growing it.
+    await openWhileVoicesLoad();
+    await expect(page.getByRole('button', { name: 'Reader 20', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Show \d+ more$/ })).toBeVisible();
   } finally {
     listing.resolve();
     await page.unrouteAll({ behavior: 'wait' });
