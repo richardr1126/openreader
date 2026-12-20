@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PLAYBACK_EQ, normalizePlaybackEq, tryPrepareProgressiveEq } from '@/lib/client/tts/playback-eq';
+import { DEFAULT_PLAYBACK_EQ, normalizePlaybackEq, tryPrepareFragmentEq, tryPrepareProgressiveEq } from '@/lib/client/tts/playback-eq';
 
 class FixtureAudio extends EventTarget {
   static created: FixtureAudio[] = [];
@@ -95,6 +95,26 @@ describe('progressive playback EQ', () => {
     expect(native.pause).not.toHaveBeenCalled();
     expect(FixtureAudio.created.at(-1)?.crossOrigin).toBe('anonymous');
     expect(FixtureAudio.created.at(-1)?.src).toBe('');
+  });
+
+  it('keeps native fragments when the EQ context is already suspended', () => {
+    const { args, native, context } = input();
+    context.state = 'suspended';
+    expect(tryPrepareFragmentEq({ ...args, needsReserve: true })).toEqual([]);
+    expect(FixtureAudio.created).toEqual([native]);
+    expect(context.createMediaElementSource).not.toHaveBeenCalled();
+    expect(native.src).toBe('untouched');
+  });
+
+  it('keeps native progressive audio if the EQ context stops during preparation', async () => {
+    const { args, native, context } = input();
+    const preparing = tryPrepareProgressiveEq(args);
+    context.state = 'suspended';
+    expect(await preparing).toBeNull();
+    expect(context.createMediaElementSource).not.toHaveBeenCalled();
+    expect(FixtureAudio.created.at(-1)?.src).toBe('');
+    expect(native.src).toBe('untouched');
+    expect(native.pause).not.toHaveBeenCalled();
   });
 
   it('routes a positioned element, updates the filter smoothly and disposes only that element', async () => {
