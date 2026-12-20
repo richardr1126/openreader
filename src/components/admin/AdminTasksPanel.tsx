@@ -3,11 +3,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Button, InfoTip, Input, RowIcon, SaveBar, Section, Switch } from '@/components/ui';
+import { Button, InfoTip, Input, RowIcon, SaveBar, Section, Switch } from '@openreader/ui';
 import {
   ClockIcon, DatabaseIcon, RefreshIcon, SlidersIcon, SpeedometerIcon, TrashIcon, UploadIcon, UserIcon,
   WrenchIcon,
-} from '@/components/icons/Icons';
+} from '@openreader/ui/icons';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useMaintenanceOperation } from '@/hooks/useMaintenanceOperation';

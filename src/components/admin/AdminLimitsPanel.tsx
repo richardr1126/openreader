@@ -1,8 +1,8 @@
 'use client';
 
 import { parseComputeLimitPolicyDocument } from '@openreader/runtime-config/compute-limits';
-import { DatabaseIcon, UsersIcon } from '@/components/icons/Icons';
-import { Section } from '@/components/ui';
+import { DatabaseIcon, UsersIcon } from '@openreader/ui/icons';
+import { Section } from '@openreader/ui';
 import { useSharedProviders } from '@/hooks/useSharedProviders';
 import { AdminSettingsSkeleton, useAdminSettingsDraft } from './admin-settings-draft';
 import {

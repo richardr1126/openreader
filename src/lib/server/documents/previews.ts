@@ -29,14 +29,23 @@ type PreviewRow = {
   lastError: string | null;
 };
 
-export type PreviewableDocumentType = 'pdf' | 'epub';
+export type PreviewableDocumentType = 'pdf' | 'epub' | 'html';
+
+/** What the worker draws a cover from; a text document is Markdown unless it is a .txt file, as in the reader. */
+type PreviewSourceType = 'pdf' | 'epub' | 'markdown' | 'text';
 
 export type PreviewSourceDocument = {
   id: string;
   userId: string;
   type: string;
+  name: string;
   lastModified: number;
 };
+
+function previewSourceType(doc: PreviewSourceDocument & { type: PreviewableDocumentType }): PreviewSourceType {
+  if (doc.type !== 'html') return doc.type;
+  return doc.name.toLowerCase().endsWith('.txt') ? 'text' : 'markdown';
+}
 
 export type EnsureDocumentPreviewResult =
   | {
@@ -103,7 +112,7 @@ function toPreviewRow(raw: Record<string, unknown>): PreviewRow {
 }
 
 export function isPreviewableDocumentType(type: string): type is PreviewableDocumentType {
-  return type === 'pdf' || type === 'epub';
+  return type === 'pdf' || type === 'epub' || type === 'html';
 }
 
 async function getPreviewRow(documentId: string, namespaceKey: string): Promise<PreviewRow | null> {
@@ -271,7 +280,7 @@ async function resolveWorkerPreview(
   const base = {
     documentId: doc.id,
     namespace,
-    documentType: doc.type,
+    documentType: previewSourceType(doc),
     sourceObjectKey: documentKey(doc.id, namespace),
     sourceLastModifiedMs: Number(doc.lastModified),
     previewKind: 'card' as const,

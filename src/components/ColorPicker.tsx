@@ -2,8 +2,8 @@
 
 import { useRef, useState, useCallback } from 'react';
 import { isLightColor, type CustomThemeColors } from '@/contexts/ThemeContext';
-import { PaletteIcon } from '@/components/icons/Icons';
-import { IconButton, Input, PopoverIconTrigger, PopoverRoot, PopoverSurface } from '@/components/ui';
+import { PaletteIcon } from '@openreader/ui/icons';
+import { IconButton, Input, PopoverIconTrigger, PopoverRoot, PopoverSurface } from '@openreader/ui';
 
 /**
  * Curated swatch palettes per color role, sourced from existing themes
@@ -78,7 +78,7 @@ export function ColorPicker({ value, field, label, onChange }: ColorPickerProps)
   const swatches = ROLE_SWATCHES[field];
 
   return (
-    <PopoverRoot className="relative flex items-center">
+    <PopoverRoot>
       <PopoverIconTrigger size="sm" className="group rounded-full p-0" aria-label={`Pick ${label} color`}>
         <div
           className="w-6 h-6 rounded-full border-2 transition duration-fast group-focus-visible:ring-2 group-focus-visible:ring-offset-1"
@@ -90,9 +90,9 @@ export function ColorPicker({ value, field, label, onChange }: ColorPickerProps)
       </PopoverIconTrigger>
 
       <PopoverSurface
-        anchor="bottom start"
-        transition
-        className="z-60 mt-2 w-56 bg-background space-y-3 transition duration-fast ease-standard data-closed:opacity-0 data-closed:scale-95"
+        placement="bottom start"
+        gap={8}
+        className="w-56 space-y-3"
       >
         {/* Label */}
         <div className="flex items-center justify-between">

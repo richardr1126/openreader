@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 test('downloads account data and an already-completed audiobook export', async ({ page }) => {
   test.setTimeout(120_000);
@@ -50,7 +51,7 @@ test('downloads account data and an already-completed audiobook export', async (
       await route.fulfill({ json: { currentAudioBytes: 1024, unusedAudioBytes: 0, documentDataBytes: 512, truncated: false } });
     }
   });
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const documentSettings = page.getByRole('dialog', { name: 'Document settings', exact: true });
   await expect(documentSettings).toBeInViewport({ ratio: 1 });
   await expect(documentSettings.getByText('Measuring document storage…', { exact: true })).toBeVisible();
@@ -188,7 +189,7 @@ test('downloads account data and an already-completed audiobook export', async (
     });
   });
 
-  await page.getByRole('button', { name: 'Open audiobook export', exact: true }).click();
+  await chooseReaderMenu(page, 'Export audiobook');
   const exportSidebar = page.getByRole('dialog', { name: 'Export audiobook', exact: true });
   await expect(exportSidebar.getByText('Checking for a saved audiobook…', { exact: true })).toBeVisible();
   await expect(exportSidebar.getByRole('button', { name: 'Checking…', exact: true })).toBeDisabled();

@@ -1,0 +1,452 @@
+/* =================================================================== *
+ *  OpenReader UI kit stylesheet, shared by the app and the extension.
+ *  Import it after `@import 'tailwindcss'` and add
+ *  `@source '<path to>/packages/ui/src'` so Tailwind sees the kit's classes.
+ *
+ *  Look: quiet solid surfaces in the app; frosted glass only for what
+ *  floats over the page (menus, toasts, dialogs, the player and other
+ *  bars), with no colour of its own. Controls are lighter tinted fills. Motion eases out like the landing
+ *  page and presses settle on a gentle spring. Everything stops for
+ *  reduced motion and turns solid for reduced transparency.
+ * =================================================================== */
+
+@import './theme-colors.css';
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-base: var(--base);
+  --color-offbase: var(--offbase);
+  --color-accent: var(--accent);
+  --color-secondary-accent: var(--secondary-accent);
+  --color-muted: var(--muted);
+  --color-surface: var(--surface);
+  --color-surface-solid: var(--surface-solid);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-strong: var(--line-strong);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-accent-wash: var(--accent-wash);
+  --color-accent-line: var(--accent-line);
+  --color-accent-strong: var(--accent-strong);
+  --color-danger: var(--danger);
+  --color-danger-strong: var(--danger-strong);
+  --color-danger-wash: var(--danger-wash);
+
+  --shadow-elev-1: var(--elev-1);
+  --shadow-elev-2: var(--elev-2);
+  --shadow-elev-3: var(--elev-3);
+
+  --ease-standard: var(--ease);
+  --ease-spring: var(--spring);
+}
+
+/* Corners scale together, so inner radii stay inside outer ones. Inline, so
+   a subtree can set its own `--corner-scale`. */
+@theme inline {
+  --radius-sm: calc(6px * var(--corner-scale, 1));
+  --radius-md: calc(10px * var(--corner-scale, 1));
+  --radius-lg: calc(14px * var(--corner-scale, 1));
+  --radius-xl: calc(20px * var(--corner-scale, 1));
+}
+
+/* A reader's corner choice, set on <html> by the app. */
+html[data-corners='sharp'] { --corner-scale: 0.6; }
+html[data-corners='round'] { --corner-scale: 1.4; }
+
+/* A reader can dock the app's sidebars, the top bar and the reader's player
+   bar to the window edge instead of floating them. */
+@custom-variant docked (&:where(html[data-sidebar='docked'] *));
+@custom-variant docked-player (&:where(html[data-player='docked'] *));
+@custom-variant docked-header (&:where(html[data-header='docked'] *));
+/* A reader sets how liquid the glass is: `--liquid` on <html>, from 0 to 1
+   (0.5 when unset). Higher is clearer and more liquid: less tint and blur,
+   more colour, brighter specular edges. At 0 the app sets `data-glass="off"`
+   and the glass utilities below draw solid surfaces. The public pages keep
+   their glass. */
+html {
+  /* How much of a control's tint stays: liquid glass is mostly clear, with a
+     light blur. */
+  --liquid-tint: calc(100% - var(--liquid, 0.5) * 80%);
+  --liquid-blur: calc(8px - 8px * var(--liquid, 0.5));
+  /* A pane holds text over the page, so it keeps more tint and always blurs
+     (glass-pane; glass-clear gives a pane the controls' liquid values). */
+  --pane-tint: calc(100% - var(--liquid, 0.5) * 40%);
+  --pane-blur: calc(6px - 3px * var(--liquid, 0.5));
+  --liquid-saturate: calc(1.3 + 0.8 * var(--liquid, 0.5));
+  /* A pane's outline: soft, so the rim draws the edge rather than a line. */
+  --glass-edge: color-mix(in oklab, var(--glass-line) 40%, transparent);
+}
+
+@theme {
+  --breakpoint-xs: 410px;
+
+  --radius-pill: 999px;
+
+  --animate-spin-slow: spin 2s linear infinite;
+  --animate-fade-in: fadeIn var(--dur-base) var(--ease);
+  --animate-fade-out: fadeOut var(--dur-fast) var(--ease);
+  --animate-scale-in: scaleIn var(--dur-base) var(--ease);
+  --animate-scale-out: scaleOut var(--dur-fast) var(--ease);
+  --animate-slide-in-left: slideInLeft var(--dur-slow) var(--ease);
+  --animate-slide-in-right: slideInRight var(--dur-slow) var(--ease);
+  --animate-rise-in: riseIn var(--dur-slow) var(--ease) both;
+  --animate-glass-in: glassIn var(--dur-slow) var(--ease) both;
+  --animate-nudge-down: nudgeDown 1.6s ease-in-out infinite;
+
+  @keyframes fadeIn {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  @keyframes fadeOut {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes scaleIn {
+    0% { transform: scale(0.95); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes scaleOut {
+    0% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(0.95); opacity: 0; }
+  }
+  @keyframes slideInLeft {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(0); }
+  }
+  @keyframes slideInRight {
+    0% { transform: translateX(100%); }
+    100% { transform: translateX(0); }
+  }
+  @keyframes riseIn {
+    0% { transform: translateY(8px); opacity: 0; filter: blur(2px); }
+    100% { transform: translateY(0); opacity: 1; filter: blur(0); }
+  }
+  /* A pane surfacing through frosted glass: it rises, sharpens and settles. */
+  @keyframes glassIn {
+    0% { transform: translateY(14px) scale(0.97); opacity: 0; filter: blur(8px); }
+    60% { filter: blur(0); }
+    100% { transform: none; opacity: 1; filter: none; }
+  }
+  @keyframes nudgeDown {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(2px); }
+  }
+}
+
+:root {
+  --shadow-rgb: 15 23 42;
+
+  --elev-1: 0 1px 2px rgb(var(--shadow-rgb) / 0.10);
+  --elev-2: 0 6px 16px rgb(var(--shadow-rgb) / 0.16);
+  --elev-3: 0 18px 45px rgb(var(--shadow-rgb) / 0.22);
+
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
+  /* The landing page's ease-out, and a spring that overshoots a touch. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* Tailwind has no theme namespace for durations. Set --tw-duration too so
+   transition utilities pick the value up regardless of class order. */
+@utility duration-fast {
+  --tw-duration: var(--dur-fast);
+  transition-duration: var(--dur-fast);
+}
+@utility duration-base {
+  --tw-duration: var(--dur-base);
+  transition-duration: var(--dur-base);
+}
+@utility duration-slow {
+  --tw-duration: var(--dur-slow);
+  transition-duration: var(--dur-slow);
+}
+
+/* ── Glass ────────────────────────────────────────────────────────── */
+
+/* A pane's refraction: the SVG filter LiquidGlassFilters (liquid-glass.tsx)
+   shapes to each pane, set only where the browser can apply it. It must not
+   inherit, or a pane inside another would bend with the outer pane's shape. */
+@property --glass-refract {
+  syntax: '*';
+  inherits: false;
+}
+
+/* A floating glass pane: menus, popovers, dialogs, drawers, cards that
+   float over content, and the bars (with `glass-flush` where they meet the
+   window edge). The Glass slider takes a pane from solid to 60% of its tint,
+   always blurred, so colour and shape show through but a page's own text,
+   even a white page in a dark theme, never reads behind the pane's. Its
+   controls keep the clearer control glass. */
+@utility glass-pane {
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, color-mix(in oklab, var(--base) 82%, transparent) var(--pane-tint), transparent),
+    color-mix(in oklab, color-mix(in oklab, var(--base) 68%, transparent) var(--pane-tint), transparent)
+  );
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--liquid-saturate));
+  backdrop-filter: var(--glass-refract,) blur(var(--pane-blur)) saturate(var(--liquid-saturate));
+  box-shadow: var(--pane-shadow, inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-glint), var(--glass-shadow));
+  color: var(--foreground);
+
+  /* Glass turned off: a solid pane that still lifts off the page. */
+  &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
+    background: var(--surface-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: var(--pane-off-shadow, inset 0 0 0 1px var(--line), var(--elev-3));
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background: var(--surface-solid);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* A small pane over pictures rather than text, such as a name on a book
+   cover: the clear, lightly blurred glass of a control. */
+@utility glass-clear {
+  --pane-tint: var(--liquid-tint);
+  --pane-blur: var(--liquid-blur);
+}
+
+/* A pane flush with the window edge, such as a docked header or player bar,
+   or either bar on a phone: part of the window's frame rather than floating
+   over the page, so it drops the outline and the shadow that lift a pane. */
+@utility glass-flush {
+  --pane-shadow: inset 0 1px 0 var(--glass-glint);
+  --pane-off-shadow: none;
+}
+
+/* A specular rim for a pane: a highlight where light meets the top-left
+   edge, and its reflection on the bottom-right, brighter as the glass gets
+   more liquid. It draws on ::before, so the
+   element must be positioned; it sets relative unless page CSS says otherwise. */
+@utility glass-rim {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      150deg,
+      color-mix(in oklab, var(--glass-rim) calc(35% + 65% * var(--liquid, 0.5)), transparent),
+      transparent 30%,
+      transparent 70%,
+      color-mix(in oklab, var(--glass-rim) calc(60% * var(--liquid, 0.5)), transparent)
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+
+  &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *))::before {
+    content: none;
+  }
+}
+
+/* A tinted control or card that sits on glass. No blur: controls are many,
+   and blurring each one would re-blur the page behind it on every frame. */
+@utility glass-fill {
+  background: color-mix(in oklab, var(--glass-hi) var(--liquid-tint), transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-line), inset 0 1px 0 var(--glass-glint);
+
+  &:where(html[data-glass='off'] *):not(:where(.lumen, .lumen *)) {
+    background: var(--surface-solid);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--surface-solid);
+  }
+}
+
+/* Inside a glass pane the solid surfaces are glass too: fields, steppers and
+   cards drawn with `bg-surface-solid` or `bg-surface-sunken` take the pane's
+   tint rather than sitting on it as opaque blocks, and glass draws no lines:
+   cards, fields, dividers and header rules part by tint alone. Set on the
+   pane's children, so the pane's own solid fallbacks keep the real colours.
+   Glass off and reduced transparency keep them solid and outlined. */
+html:not([data-glass='off']) :where(.glass-pane) > *,
+:where(.lumen) :where(.glass-pane) > * {
+  --surface-solid: color-mix(in oklab, var(--glass-hi) var(--liquid-tint), transparent);
+  --surface-sunken: color-mix(in oklab, var(--glass-lo) var(--liquid-tint), transparent);
+  --line: transparent;
+  --line-soft: transparent;
+  --glass-line: transparent;
+
+  @media (prefers-reduced-transparency: reduce) {
+    --surface-solid: inherit;
+    --surface-sunken: inherit;
+    --line: inherit;
+    --line-soft: inherit;
+    --glass-line: inherit;
+  }
+}
+
+/* A glass control that is hovered or on: the accent's wash under one accent
+   rim, in place of glass-fill's, so the edge never doubles. */
+@utility accent-fill {
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 1px var(--accent-line), inset 0 1px 0 var(--glass-glint);
+}
+
+/* The page's light: soft blooms of the theme's accents behind the glass.
+   The app's aurora is still, since a drifting one would keep the GPU busy for
+   as long as a book plays; `aurora-drift` moves it on public pages. */
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: clip;
+}
+.aurora i {
+  position: absolute;
+  width: 62vmax;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: var(--aurora-alpha);
+  filter: blur(60px);
+  background: radial-gradient(circle, var(--c) 0%, transparent 62%);
+}
+.aurora i:nth-child(1) { --c: var(--accent); top: -28vmax; left: -14vmax; }
+.aurora i:nth-child(2) { --c: var(--secondary-accent); top: -18vmax; right: -24vmax; }
+.aurora i:nth-child(3) {
+  --c: color-mix(in oklab, var(--accent) 60%, var(--foreground));
+  bottom: -40vmax;
+  left: 20vmax;
+  opacity: calc(var(--aurora-alpha) * 0.55);
+}
+.aurora::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in oklab, var(--background) 55%, transparent) 70%);
+}
+.aurora-drift i {
+  animation: aurora-drift 28s ease-in-out infinite alternate;
+  transition: opacity 1.6s var(--ease);
+}
+.aurora-drift i:nth-child(2) { animation-duration: 34s; animation-direction: alternate-reverse; }
+.aurora-drift i:nth-child(3) { animation-duration: 40s; }
+@keyframes aurora-drift {
+  0% { translate: 0 0; scale: 1; }
+  50% { translate: 8vmax 5vmax; scale: 1.12; }
+  100% { translate: -6vmax 9vmax; scale: 0.94; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .aurora { display: none; }
+}
+
+/* Modal scrim: always darkens, using the theme's shadow tone. */
+.overlay-dim {
+  background-color: rgb(var(--shadow-rgb) / 0.25);
+}
+
+@layer base {
+  /* Tailwind 4 defaults borders to currentcolor; keep the v3 default. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+
+  /* Tailwind 4 preflight dropped the pointer cursor on buttons. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Cover native links and controls as well as the kit's components. Text
+   entry is exempt: it matches :focus-visible on every focus, and the kit's
+   Input/Textarea/SearchField already draw their own focus ring. */
+:focus-visible:not(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="color"], [type="file"])) {
+  outline: 2px solid var(--foreground) !important;
+  outline-offset: 2px;
+}
+
+/* A pane that takes focus (a skip-link target, a scrolling reader) rings only
+   when Tab brought focus there: after a click, any key, such as the reader's
+   arrows, would otherwise outline the whole pane. The app sets data-tabbing. */
+html:not([data-tabbing]) :is(div, section, main)[tabindex]:focus-visible {
+  outline: none !important;
+}
+
+/* Only what floats over content is glass. The top bar and the player bar
+   look like the sidebar (its fill, and its soft border where they float)
+   until a reader's text or page is under them, then fade to glass; the reader
+   sets data-under-top and data-under-bottom. The sidebar's look is a layer
+   over the glass, so the two can fade into each other. Unlayered, so it wins
+   over the panes' utilities. */
+[data-bar] {
+  isolation: isolate;
+  transition-property: box-shadow, -webkit-backdrop-filter, backdrop-filter;
+  transition-duration: 250ms;
+  transition-timing-function: ease-out;
+}
+[data-bar]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+  opacity: 0;
+  transition: opacity 250ms ease-out;
+}
+html:not([data-under-top]) [data-bar='top'],
+html:not([data-under-bottom]) [data-bar='bottom'] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+/* A bar's controls keep their glass rim. Without it a control that is off
+   shows only its top glint, an open shape beside the closed accent rim of one
+   that is on, and the two read as different sizes. */
+html [data-bar] > * {
+  --glass-line: inherit;
+}
+html:not([data-under-top]) [data-bar='top']::after,
+html:not([data-under-bottom]) [data-bar='bottom']::after {
+  opacity: 1;
+}
+/* A bar flush with the window edge keeps its own border line, as the docked
+   sidebar does. */
+html[data-header='docked'] [data-bar='top']::after,
+html[data-player='docked'] [data-bar='bottom']::after {
+  box-shadow: none;
+}
+@media (width < 40rem) {
+  [data-bar]::after {
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+  }
+}

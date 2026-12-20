@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { WarningIcon } from '@/components/icons/Icons';
-import { Button, ModalFrame, ModalTitle } from '@/components/ui';
+import { WarningIcon } from '@openreader/ui/icons';
+import { Button, ModalFrame, ModalTitle } from '@openreader/ui';
 import { useClaimData } from '@/hooks/useClaimData';
 import type { ClaimableCounts } from '@/types/client';
 

@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { DocumentIcon, HeadphonesIcon, KeyIcon, RefreshIcon, RssIcon, UploadIcon } from '@/components/icons/Icons';
-import { Input, Section, SettingRow, ToggleRow } from '@/components/ui';
+import { DocumentIcon, HeadphonesIcon, KeyIcon, RefreshIcon, RssIcon, UploadIcon } from '@openreader/ui/icons';
+import { Input, Section, SettingRow, ToggleRow } from '@openreader/ui';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { useDesktopUpdates } from '@/hooks/useDesktopUpdates';
 import { AdminGutendexPanel } from './AdminGutendexPanel';

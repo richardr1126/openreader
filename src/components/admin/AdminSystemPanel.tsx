@@ -4,8 +4,8 @@ import { useEffect, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import {
   CpuChipIcon, DatabaseIcon, GlobeIcon, HeadphonesIcon, LockIcon, ServerStackIcon, WrenchIcon,
-} from '@/components/icons/Icons';
-import { Badge, Button, InfoTip, RowIcon, Section, type BadgeTone } from '@/components/ui';
+} from '@openreader/ui/icons';
+import { Badge, Button, InfoTip, RowIcon, Section, type BadgeTone } from '@openreader/ui';
 import { useDesktopBridge } from '@/hooks/useDesktopBridge';
 import type { SystemCheckItem, SystemCheckStatus } from '@/lib/shared/system-check';
 import { useSystemCheck } from './useSystemCheck';

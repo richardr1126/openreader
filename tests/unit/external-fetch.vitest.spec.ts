@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import https from 'node:https';
 import { afterEach, expect, test, vi } from 'vitest';
-import { fetchExternal, type ExternalFetchOptions } from '@/lib/server/external-fetch';
+import { fetchExternal, type ExternalFetchOptions } from '@openreader/runtime-config/external-fetch';
 
 const options: ExternalFetchOptions = { maxBytes: 16, timeoutMs: 1000, maxRedirects: 2, accept: 'image/png', acceptsContentType: type => type === 'image/png',
   allowsUrl: url => url.protocol === 'https:' && url.origin === 'https://app.example',

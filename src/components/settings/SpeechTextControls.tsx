@@ -1,7 +1,7 @@
 'use client';
 
-import { ResetButton, Select, SettingRow, Switch } from '@/components/ui';
-import { BookmarksListIcon, TextCursorIcon } from '@/components/icons/Icons';
+import { ResetButton, Select, SettingRow, Switch } from '@openreader/ui';
+import { BookmarksListIcon, TextCursorIcon } from '@openreader/ui/icons';
 import { BRACKETED_TEXT_MODES, type SpeechTextOptions } from '@openreader/tts/speech-text';
 
 const labels = { off: 'Off', square: 'Square brackets', parentheses: 'Parentheses', both: 'Both' };

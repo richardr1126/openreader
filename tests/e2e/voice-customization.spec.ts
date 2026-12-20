@@ -3,9 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { signInAdmin } from './support/admin';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 async function choose(page: Page, label: string, option: string) {
-  await page.getByRole('button', { name: label, exact: true }).click();
+  await page.getByRole('combobox', { name: label, exact: true }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
@@ -16,7 +17,7 @@ async function saveBook(page: Page) {
 }
 
 async function expectInlineSetting(page: Page, label: string) {
-  const button = page.getByRole('button', { name: label, exact: true });
+  const button = page.getByRole('combobox', { name: label, exact: true });
   await button.scrollIntoViewIfNeeded();
   await expect.poll(async () => {
     const [text, control] = await Promise.all([
@@ -39,7 +40,7 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
   });
   try {
     await page.goto('/app/settings?section=api');
-    const between = page.getByRole('button', { name: 'Between segments', exact: true });
+    const between = page.getByRole('combobox', { name: 'Between segments', exact: true });
     await expect(page.getByRole('button', { name: 'Advanced', exact: true })).toHaveAttribute('aria-expanded', 'false');
     await expect(between).toBeHidden();
     await page.getByRole('button', { name: 'Advanced', exact: true }).click();
@@ -62,18 +63,18 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await page.getByRole('button', { name: 'Advanced', exact: true }).click();
     await expect(between).toContainText('500 ms');
 
-    await page.getByRole('button', { name: 'Provider', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Provider', exact: true }).click();
     await page.getByRole('option', { name: providerName, exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Piece length', exact: true })).toHaveText('Automatic');
-    await expect(page.getByRole('button', { name: 'Between pieces', exact: true })).toContainText('Automatic (0 ms)');
+    await expect(page.getByRole('combobox', { name: 'Piece length', exact: true })).toHaveText('Automatic');
+    await expect(page.getByRole('combobox', { name: 'Between pieces', exact: true })).toContainText('Automatic (0 ms)');
     await choose(page, 'Piece length', '100 characters');
     await choose(page, 'Between pieces', '150 ms');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Unsaved changes', exact: true })).toBeHidden();
     await page.reload();
     await page.getByRole('button', { name: 'Advanced', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Piece length', exact: true })).toContainText('100 characters');
-    await expect(page.getByRole('button', { name: 'Between pieces', exact: true })).toContainText('150 ms');
+    await expect(page.getByRole('combobox', { name: 'Piece length', exact: true })).toContainText('100 characters');
+    await expect(page.getByRole('combobox', { name: 'Between pieces', exact: true })).toContainText('150 ms');
 
     await page.getByRole('link', { name: 'Close settings', exact: true }).click();
     await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
@@ -81,7 +82,7 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await expect(page.getByRole('region', { name: 'Document text', exact: true })).toBeVisible();
     const originalText = await page.getByRole('region', { name: 'Document text', exact: true }).innerText();
     const originalPosition = await page.getByRole('slider', { name: 'Playback position', exact: true }).inputValue();
-    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
     await page.getByRole('button', { name: 'Advanced', exact: true }).click();
     await expect(between).toContainText('500 ms');
     await choose(page, 'Between segments', '0 ms');
@@ -100,10 +101,10 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await page.unroute('**/api/documents/*/settings');
     await saveBook(page);
     await page.reload();
-    await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
     await page.getByRole('button', { name: 'Advanced', exact: true }).click();
     await expect(between).toHaveText('0 ms');
-    await expect(page.getByRole('button', { name: 'Between pieces', exact: true })).toContainText('150 ms');
+    await expect(page.getByRole('combobox', { name: 'Between pieces', exact: true })).toContainText('150 ms');
     await choose(page, 'Between pieces', 'Automatic (0 ms)');
     await saveBook(page);
     await expect(page.getByRole('button', { name: 'Use app default for between pieces', exact: true })).toBeVisible();
@@ -111,7 +112,7 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await expect(between).toContainText('500 ms');
     await saveBook(page);
     await expect(between).toContainText('500 ms');
-    await expect(page.getByRole('button', { name: 'Between pieces', exact: true })).toContainText('Automatic (0 ms)');
+    await expect(page.getByRole('combobox', { name: 'Between pieces', exact: true })).toContainText('Automatic (0 ms)');
     await expect(page.getByRole('button', { name: 'Use app default for between segments', exact: true })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Document text', exact: true })).toHaveText(originalText, { useInnerText: true });
     await expect(page.getByRole('slider', { name: 'Playback position', exact: true })).toHaveValue(originalPosition);
@@ -124,7 +125,7 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await page.getByRole('heading', { name: 'Added pauses', exact: true }).scrollIntoViewIfNeeded();
     for (const label of ['Piece length', 'Between pieces', 'Between segments']) {
       await expectInlineSetting(page, label);
-      expect(await page.getByRole('button', { name: label, exact: true }).evaluate(button => {
+      expect(await page.getByRole('combobox', { name: label, exact: true }).evaluate(button => {
         const value = button.firstElementChild!;
         return value.scrollWidth <= value.clientWidth;
       })).toBe(true);

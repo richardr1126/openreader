@@ -33,7 +33,7 @@ test('anonymous user reads literal text and semantic Markdown', async ({ page })
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'English', exact: true })).toHaveCount(0);
   await expect(page.getByRole('slider', { name: 'Playback position', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open contents', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 
   const textReaderUrl = page.url();
   await page.reload();
@@ -81,5 +81,5 @@ test('anonymous user reads literal text and semantic Markdown', async ({ page })
   expect(metrics.line).toBeCloseTo(metrics.size * 1.5, 1);
   expect(metrics.gap).toBeCloseTo(metrics.size, 1);
   await expect(page.getByRole('slider', { name: 'Playback position', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open contents', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 });

@@ -33,6 +33,8 @@ export interface ReleaseFeed {
   /** Releases that carry desktop installers, newest first. */
   desktopReleases: DesktopRelease[];
   browserExtensions: BrowserExtensionInstaller[];
+  /** The newest release that carries any extension build. */
+  latestBrowserExtensionRelease: { version: string; publishedAt: string } | null;
   /** Older extension downloads, grouped by release rather than browser. */
   pastBrowserExtensionReleases: BrowserExtensionRelease[];
 }
@@ -59,6 +61,7 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
   const latest = new Map<BrowserExtensionInstaller['browser'], BrowserExtensionInstaller>();
   const past = new Map<string, BrowserExtensionRelease>();
   const seen = new Set<string>();
+  let newest: ReleaseFeed['latestBrowserExtensionRelease'] = null;
   for (const release of releases) {
     if (!Array.isArray(release.browser_extensions)) continue;
     const entries = release.browser_extensions;
@@ -76,6 +79,7 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
         ?? (browser === 'firefox' ? undefined : find(`${stem}${suffix}`));
       if (!asset) continue;
       seen.add(key);
+      newest ??= { version, publishedAt: release.published_at };
       const installer = { browser, url: asset.url, version };
       if (!latest.has(browser)) {
         latest.set(browser, installer);
@@ -104,6 +108,7 @@ export async function getReleaseFeed(): Promise<ReleaseFeed> {
       const installer = latest.get(browser);
       return installer ? [installer] : [];
     }),
+    latestBrowserExtensionRelease: newest,
     pastBrowserExtensionReleases: [...past.values()],
   };
 }

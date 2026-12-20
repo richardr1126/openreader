@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ fetchExternal: vi.fn(), logo: vi.fn() }));
-vi.mock('@/lib/server/external-fetch', () => ({ fetchExternal: state.fetchExternal }));
+vi.mock('@openreader/runtime-config/external-fetch', () => ({ fetchExternal: state.fetchExternal }));
 vi.mock('@/lib/server/auth/connected-apps', () => ({
   oauthClientLogo: state.logo,
   oauthCookieRequest: async (_request: NextRequest, run: () => Promise<Response>) => {

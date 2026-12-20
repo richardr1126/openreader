@@ -499,6 +499,38 @@
       ]
     },
     {
+      "name": "@base-ui/react",
+      "kind": "npm",
+      "license": "MIT",
+      "role": "Base UI is a library of headless ('unstyled') React components and low-level hooks. You gain complete control over your app's CSS and accessibility features.",
+      "url": "https://base-ui.com",
+      "versions": [
+        "1.9.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2019 Material-UI SAS"
+      ],
+      "textIds": [
+        "1847e0e06981"
+      ]
+    },
+    {
+      "name": "@base-ui/utils",
+      "kind": "npm",
+      "license": "MIT",
+      "role": "A collection of React utility functions for Base UI.",
+      "url": "https://github.com/mui/base-ui",
+      "versions": [
+        "0.5.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2019 Material-UI SAS"
+      ],
+      "textIds": [
+        "1847e0e06981"
+      ]
+    },
+    {
       "name": "@better-auth/cimd",
       "kind": "npm",
       "license": "MIT",
@@ -838,23 +870,6 @@
       ]
     },
     {
-      "name": "@floating-ui/react",
-      "kind": "npm",
-      "license": "MIT",
-      "role": "Floating UI for React",
-      "url": "https://floating-ui.com/docs/react",
-      "versions": [
-        "0.26.28"
-      ],
-      "copyright": [
-        "Copyright (c) 2021-present Floating UI contributors",
-        "COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER"
-      ],
-      "textIds": [
-        "99e99e397f14"
-      ]
-    },
-    {
       "name": "@floating-ui/react-dom",
       "kind": "npm",
       "license": "MIT",
@@ -886,22 +901,6 @@
       ],
       "textIds": [
         "99e99e397f14"
-      ]
-    },
-    {
-      "name": "@headlessui/react",
-      "kind": "npm",
-      "license": "MIT",
-      "role": "A set of completely unstyled, fully accessible UI components for React, designed to integrate beautifully with Tailwind CSS.",
-      "url": "https://github.com/tailwindlabs/headlessui",
-      "versions": [
-        "2.2.10"
-      ],
-      "copyright": [
-        "Copyright (c) 2020 Tailwind Labs"
-      ],
-      "textIds": [
-        "1847e0e06981"
       ]
     },
     {
@@ -966,54 +965,6 @@
       "notice": "By Lovell Fuller.",
       "copyright": [],
       "textIds": []
-    },
-    {
-      "name": "@internationalized/date",
-      "kind": "npm",
-      "license": "Apache-2.0",
-      "role": "Internationalized calendar, date, and time manipulation utilities",
-      "url": "https://github.com/adobe/react-spectrum/tree/main/packages/@internationalized/date",
-      "versions": [
-        "3.12.4"
-      ],
-      "copyright": [
-        "Copyright 2019 Adobe"
-      ],
-      "textIds": [
-        "283ea6cc2997"
-      ]
-    },
-    {
-      "name": "@internationalized/number",
-      "kind": "npm",
-      "license": "Apache-2.0",
-      "role": "Internationalized number formatting and parsing utilities",
-      "url": "https://github.com/adobe/react-spectrum",
-      "versions": [
-        "3.6.9"
-      ],
-      "copyright": [
-        "Copyright 2019 Adobe"
-      ],
-      "textIds": [
-        "283ea6cc2997"
-      ]
-    },
-    {
-      "name": "@internationalized/string",
-      "kind": "npm",
-      "license": "Apache-2.0",
-      "role": "Internationalized string formatting and locale negotiation",
-      "url": "https://github.com/adobe/react-spectrum",
-      "versions": [
-        "3.2.10"
-      ],
-      "copyright": [
-        "Copyright 2019 Adobe"
-      ],
-      "textIds": [
-        "283ea6cc2997"
-      ]
     },
     {
       "name": "@microsoft/antissrf",
@@ -1303,38 +1254,6 @@
       ]
     },
     {
-      "name": "@react-aria/focus",
-      "kind": "npm",
-      "license": "Apache-2.0",
-      "role": "Spectrum UI components in React",
-      "url": "https://github.com/adobe/react-spectrum",
-      "versions": [
-        "3.22.1"
-      ],
-      "copyright": [
-        "Copyright 2019 Adobe"
-      ],
-      "textIds": [
-        "283ea6cc2997"
-      ]
-    },
-    {
-      "name": "@react-aria/interactions",
-      "kind": "npm",
-      "license": "Apache-2.0",
-      "role": "Spectrum UI components in React",
-      "url": "https://github.com/adobe/react-spectrum",
-      "versions": [
-        "3.28.1"
-      ],
-      "copyright": [
-        "Copyright 2019 Adobe"
-      ],
-      "textIds": [
-        "283ea6cc2997"
-      ]
-    },
-    {
       "name": "@react-dnd/asap",
       "kind": "npm",
       "license": "MIT",
@@ -1375,22 +1294,6 @@
       "notice": "By Alberto Leal.",
       "copyright": [],
       "textIds": []
-    },
-    {
-      "name": "@react-types/shared",
-      "kind": "npm",
-      "license": "Apache-2.0",
-      "role": "Spectrum UI components in React",
-      "url": "https://github.com/adobe/react-spectrum",
-      "versions": [
-        "3.37.0"
-      ],
-      "copyright": [
-        "Copyright 2019 Adobe"
-      ],
-      "textIds": [
-        "283ea6cc2997"
-      ]
     },
     {
       "name": "@smithy/core",
@@ -1558,38 +1461,6 @@
       "url": "https://tanstack.com/query",
       "versions": [
         "5.105.0"
-      ],
-      "copyright": [
-        "Copyright (c) 2021-present Tanner Linsley"
-      ],
-      "textIds": [
-        "1847e0e06981"
-      ]
-    },
-    {
-      "name": "@tanstack/react-virtual",
-      "kind": "npm",
-      "license": "MIT",
-      "role": "Headless UI for virtualizing scrollable elements in React",
-      "url": "https://tanstack.com/virtual",
-      "versions": [
-        "3.14.23"
-      ],
-      "copyright": [
-        "Copyright (c) 2021-present Tanner Linsley"
-      ],
-      "textIds": [
-        "1847e0e06981"
-      ]
-    },
-    {
-      "name": "@tanstack/virtual-core",
-      "kind": "npm",
-      "license": "MIT",
-      "role": "Headless UI for virtualizing scrollable elements in TS/JS + Frameworks",
-      "url": "https://tanstack.com/virtual",
-      "versions": [
-        "3.19.8"
       ],
       "copyright": [
         "Copyright (c) 2021-present Tanner Linsley"
@@ -1883,22 +1754,6 @@
       ],
       "textIds": [
         "5a05e7c90488"
-      ]
-    },
-    {
-      "name": "aria-hidden",
-      "kind": "npm",
-      "license": "MIT",
-      "role": "Cast aria-hidden to everything, except...",
-      "url": "https://github.com/theKashey/aria-hidden#readme",
-      "versions": [
-        "1.2.6"
-      ],
-      "copyright": [
-        "Copyright (c) 2017 Anton Korzunov"
-      ],
-      "textIds": [
-        "1847e0e06981"
       ]
     },
     {
@@ -5931,22 +5786,6 @@
       ]
     },
     {
-      "name": "react-aria",
-      "kind": "npm",
-      "license": "Apache-2.0",
-      "role": "Spectrum UI components in React",
-      "url": "https://github.com/adobe/react-spectrum",
-      "versions": [
-        "3.53.1"
-      ],
-      "copyright": [
-        "Copyright 2019 Adobe"
-      ],
-      "textIds": [
-        "283ea6cc2997"
-      ]
-    },
-    {
       "name": "react-dnd",
       "kind": "npm",
       "license": "MIT",
@@ -6072,22 +5911,6 @@
       ],
       "textIds": [
         "1847e0e06981"
-      ]
-    },
-    {
-      "name": "react-stately",
-      "kind": "npm",
-      "license": "Apache-2.0",
-      "role": "Spectrum UI components in React",
-      "url": "https://github.com/adobe/react-spectrum",
-      "versions": [
-        "3.51.0"
-      ],
-      "copyright": [
-        "Copyright 2019 Adobe"
-      ],
-      "textIds": [
-        "283ea6cc2997"
       ]
     },
     {
@@ -6251,6 +6074,22 @@
       ],
       "textIds": [
         "b801c8d677ef"
+      ]
+    },
+    {
+      "name": "reselect",
+      "kind": "npm",
+      "license": "MIT",
+      "role": "Selectors for Redux.",
+      "url": "https://github.com/reduxjs/reselect",
+      "versions": [
+        "5.3.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2015-2018 Reselect Contributors"
+      ],
+      "textIds": [
+        "62b9b932cf5e"
       ]
     },
     {
@@ -6750,22 +6589,6 @@
       ],
       "copyright": [
         "Copyright (c) 2026 Spencer Kelly"
-      ],
-      "textIds": [
-        "62b9b932cf5e"
-      ]
-    },
-    {
-      "name": "tabbable",
-      "kind": "npm",
-      "license": "MIT",
-      "role": "Returns an array of all tabbable DOM nodes within a containing node.",
-      "url": "https://github.com/focus-trap/tabbable#readme",
-      "versions": [
-        "6.5.1"
-      ],
-      "copyright": [
-        "Copyright (c) 2015 David Clark"
       ],
       "textIds": [
         "62b9b932cf5e"

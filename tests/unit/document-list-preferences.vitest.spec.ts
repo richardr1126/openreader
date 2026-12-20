@@ -16,6 +16,7 @@ describe('document-list preferences', () => {
       sortDirection: 'desc',
       iosBannerDismissed: false,
       browserExtensionBannerDismissed: false,
+      newLookBannerDismissed: false,
       viewMode: 'icons',
       iconSize: 'md',
       sidebarWidth: 220,
@@ -64,6 +65,8 @@ describe('document-list preferences', () => {
       sortBy: 'name', sortDirection: 'asc', browserExtensionBannerDismissed: true,
     });
     expect(state.iosBannerDismissed).toBe(false);
+    expect(state.newLookBannerDismissed).toBe(false);
     expect(serializeDocumentListState(state).browserExtensionBannerDismissed).toBe(true);
+    expect(serializeDocumentListState({ ...state, newLookBannerDismissed: true }).newLookBannerDismissed).toBe(true);
   });
 });

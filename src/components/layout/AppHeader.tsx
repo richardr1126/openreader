@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { cn } from '@/components/ui/cn';
+import { cn } from '@openreader/ui';
+import { TopBar } from './TopBar';
 
 export function AppHeader({
   left,
@@ -13,8 +14,8 @@ export function AppHeader({
   className?: string;
 }) {
   return (
-    <div className={cn('titlebar sticky top-0 z-40 w-full border-b border-line-soft bg-surface', className)} data-app-header>
-      <div className="px-2 sm:px-3 py-1 flex items-center justify-between gap-2 min-h-10">
+    <TopBar>
+      <div className={cn('px-2 sm:px-3 py-1 flex items-center justify-between gap-2 min-h-10', className)}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {left}
           {typeof title === 'string' ? (
@@ -25,6 +26,6 @@ export function AppHeader({
         </div>
         <div className="flex items-center gap-2 min-w-0 justify-end">{right}</div>
       </div>
-    </div>
+    </TopBar>
   );
 }

@@ -76,6 +76,7 @@ export interface DocumentListState {
   sortDirection: SortDirection;
   iosBannerDismissed?: boolean;
   browserExtensionBannerDismissed?: boolean;
+  newLookBannerDismissed?: boolean;
   viewMode?: ViewMode | 'grid';
   iconSize?: IconSize;
   sidebarWidth?: number;

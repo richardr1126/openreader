@@ -6,6 +6,7 @@ import { ConsentAwareAnalytics } from "@/components/ConsentAwareAnalytics";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import { getResolvedRuntimeConfig, publicRuntimeConfig } from "@/lib/server/runtime-config";
 import { getSiteOrigin } from "@/lib/shared/urls";
+import { LiquidGlassFilters } from "@openreader/ui";
 
 const figtree = localFont({
   src: "./fonts/figtree.ttf",
@@ -27,6 +28,18 @@ const themeInitScript = `
   root.classList.remove(...themes);
   root.classList.add(effective);
   root.style.colorScheme = lightThemes.has(effective) ? 'light' : 'dark';
+  const corners = localStorage.getItem('corners');
+  if (corners === 'sharp' || corners === 'round') root.setAttribute('data-corners', corners);
+  if (localStorage.getItem('sidebar') === 'docked') root.setAttribute('data-sidebar', 'docked');
+  if (localStorage.getItem('header') === 'docked') root.setAttribute('data-header', 'docked');
+  if (localStorage.getItem('player') === 'docked') root.setAttribute('data-player', 'docked');
+  const glass = localStorage.getItem('glass');
+  const glassLevel = glass === 'off' ? 0 : Number(glass || 50);
+  if (glassLevel === 0) root.setAttribute('data-glass', 'off');
+  else if (glassLevel > 0 && glassLevel <= 100 && glassLevel !== 50) root.style.setProperty('--liquid', String(glassLevel / 100));
+  // Whether focus is moving by Tab, for panes that ring only then (styles.css).
+  addEventListener('keydown', (event) => { if (event.key === 'Tab') root.setAttribute('data-tabbing', ''); }, true);
+  addEventListener('pointerdown', () => root.removeAttribute('data-tabbing'), true);
 })();
 `;
 
@@ -72,6 +85,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body className="antialiased">
         {children}
+        <LiquidGlassFilters />
         {/* Desktop is a local app with no hosted analytics to consent to. */}
         {runtimeConfig.installProfile === 'server' ? (
           <>

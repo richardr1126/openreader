@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { requestJson } from '@/lib/client/api/http';
@@ -58,6 +59,7 @@ export function useFolders() {
       }
       return folder;
     },
+    onError: () => { toast.error('Could not create the folder'); },
     onSuccess: (folder) => {
       queryClient.setQueryData<ServerFolder[]>(foldersKey, (rows = []) => [...rows, folder]);
     },
@@ -75,6 +77,7 @@ export function useFolders() {
         });
       }
     },
+    onError: () => { toast.error('Could not move the documents'); },
     onSettled: refreshDocumentsAfterWrite,
   });
   const remove = useMutation({
@@ -90,6 +93,7 @@ export function useFolders() {
     },
     onError: (_error, _id, context) => {
       queryClient.setQueryData(foldersKey, context?.previousFolders);
+      toast.error('Could not delete the folder');
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: foldersKey }),
@@ -109,6 +113,7 @@ export function useFolders() {
     },
     onError: (_error, _input, context) => {
       queryClient.setQueryData(foldersKey, context?.previousFolders);
+      toast.error('Could not clear the folders');
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: foldersKey }),

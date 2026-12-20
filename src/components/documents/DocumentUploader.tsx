@@ -2,10 +2,10 @@
 
 import { useState, useCallback, type ReactNode } from 'react';
 import { useDropzone, type FileRejection } from 'react-dropzone';
-import { PlusIcon, UploadIcon } from '@/components/icons/Icons';
+import { PlusIcon, UploadIcon } from '@openreader/ui/icons';
 import { useDocuments } from '@/contexts/DocumentContext';
 import { useFeatureFlag } from '@/contexts/RuntimeConfigContext';
-import { dropzoneSurfaceClass } from '@/components/ui';
+import { dropzoneSurfaceClass, floatingPane } from '@openreader/ui';
 
 interface DocumentUploaderProps {
   className?: string;
@@ -101,7 +101,7 @@ export function DocumentUploader({
         )}
         {!isDragActive && validationError && (
           <div
-            className="absolute inset-x-4 bottom-4 z-40 rounded-md border border-danger bg-danger-wash px-3 py-2 text-center text-sm text-danger pointer-events-none"
+            className={`${floatingPane} absolute! inset-x-4 bottom-4 z-40 px-3 py-2 text-center text-sm text-danger! pointer-events-none`}
             role="alert"
           >
             {validationError}

@@ -1,13 +1,14 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { useTTS } from '@/contexts/TTSContext';
 import { useDocumentBookmarks } from '@/hooks/useDocumentBookmarks';
 import { ReaderSidebarShell } from '@/components/reader/ReaderSidebarShell';
 import { useReaderHighlights } from '@/components/reader/ReaderHighlights';
-import { Button, IconButton, Input, SearchField } from '@/components/ui';
-import { PencilIcon, SearchIcon } from '@/components/icons/Icons';
+import { useFindKeyboardControl } from '@/hooks/audio/usePlaybackKeyboardControls';
+import { Button, IconButton, Input, SearchField, SegmentedControl } from '@openreader/ui';
+import { PencilIcon, SearchIcon } from '@openreader/ui/icons';
 import { TrashIcon } from '@/components/doclist/window/finderIcons';
 import { formatBookmarkAge, highlightText, highlightsToMarkdown } from '@/lib/client/reader/bookmarks';
 import { resolveReadingPositionOrdinal } from '@/lib/shared/reading-position';
@@ -30,7 +31,8 @@ export function isReaderNavigationPanel(value: string | null): value is ReaderNa
 }
 
 /**
- * Contents (with find in book at its top), bookmarks and highlights for every reader. Each resolves to a
+ * Contents (with find in book at its top), and bookmarks and highlights as
+ * the two tabs of one panel, for every reader. Each resolves to a
  * worker-plan ordinal and seeks through the same command as tapping a
  * sentence, so none creates a playback session or moves the view
  * independently of the playback cursor.
@@ -41,13 +43,35 @@ export function ReaderNavigationSidebars({
   outline,
   documentTitle,
   documentId,
+  onShow,
 }: {
   open: ReaderNavigationPanel | null;
   onClose: () => void;
   outline: readonly OutlineEntry[];
   documentTitle: string;
   documentId: string;
+  /** Present once the reader is ready: switches tabs, and ⌘F / Ctrl+F opens contents with Find in book focused. */
+  onShow?: (panel: ReaderNavigationPanel) => void;
 }) {
+  const findId = useId();
+  const focusFind = useRef(false);
+  useFindKeyboardControl(onShow && (() => {
+    if (open === 'contents') {
+      document.getElementById(findId)?.focus();
+      return;
+    }
+    focusFind.current = true;
+    onShow('contents');
+  }));
+  // A request the panel did not take (the user chose something while it slid in) ends when it closes.
+  useEffect(() => {
+    if (open !== 'contents') focusFind.current = false;
+  }, [open]);
+  const takeFindFocus = () => {
+    if (!focusFind.current) return null;
+    focusFind.current = false;
+    return document.getElementById(findId);
+  };
   return (
     <>
       <ReaderSidebarShell
@@ -57,28 +81,34 @@ export function ReaderNavigationSidebars({
         title="Contents"
         panelClassName="w-full sm:w-[24rem]"
         bodyClassName="flex-1 min-h-0 flex flex-col"
+        initialFocus={takeFindFocus}
       >
-        <ContentsPanel outline={outline} documentTitle={documentTitle} onChoose={onClose} />
+        <ContentsPanel outline={outline} documentTitle={documentTitle} onChoose={onClose} findId={findId} />
       </ReaderSidebarShell>
       <ReaderSidebarShell
-        isOpen={open === 'bookmarks'}
+        isOpen={open === 'bookmarks' || open === 'highlights'}
         onClose={onClose}
-        ariaLabel="Bookmarks"
-        title="Bookmarks"
-        panelClassName="w-full sm:w-[24rem]"
-        bodyClassName="flex-1 overflow-y-auto px-2 py-2"
-      >
-        <BookmarksPanel documentId={documentId} />
-      </ReaderSidebarShell>
-      <ReaderSidebarShell
-        isOpen={open === 'highlights'}
-        onClose={onClose}
-        ariaLabel="Highlights"
-        title="Highlights"
+        ariaLabel="Bookmarks and highlights"
+        title="Bookmarks and highlights"
         panelClassName="w-full sm:w-[24rem]"
         bodyClassName="flex-1 min-h-0 flex flex-col"
       >
-        <HighlightsPanel documentId={documentId} documentTitle={documentTitle} />
+        <div className="border-b border-line-soft px-4 py-3">
+          <SegmentedControl
+            ariaLabel="Show"
+            value={open === 'highlights' ? 'highlights' : 'bookmarks'}
+            onChange={(panel) => onShow?.(panel)}
+            options={[{ value: 'bookmarks', label: 'Bookmarks' }, { value: 'highlights', label: 'Highlights' }]}
+            className="grid-cols-2"
+          />
+        </div>
+        {open === 'highlights' ? (
+          <HighlightsPanel documentId={documentId} documentTitle={documentTitle} />
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+            <BookmarksPanel documentId={documentId} />
+          </div>
+        )}
       </ReaderSidebarShell>
     </>
   );
@@ -140,10 +170,12 @@ function ContentsPanel({
   outline,
   documentTitle,
   onChoose,
+  findId,
 }: {
   outline: readonly OutlineEntry[];
   documentTitle: string;
   onChoose: () => void;
+  findId: string;
 }) {
   const { playbackSegments, skipToOrdinal } = useTTS();
   const [query, setQuery] = useState('');
@@ -164,6 +196,7 @@ function ContentsPanel({
     <>
       <div className="border-b border-line-soft px-4 py-3">
         <SearchField
+          id={findId}
           aria-label="Find in book"
           placeholder="Find in book"
           value={query}

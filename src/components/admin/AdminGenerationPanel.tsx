@@ -5,8 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { WorkerSettingsSnapshot } from '@openreader/runtime-config/compute-limit-broker';
 import {
   AudioWaveIcon, ClockIcon, CubeIcon, DatabaseIcon, HourglassIcon, MicrophoneIcon, RefreshIcon,
-} from '@/components/icons/Icons';
-import { InlineButton, Section, Select, SelectOptionDetail, SettingRow } from '@/components/ui';
+} from '@openreader/ui/icons';
+import { InlineButton, Section, Select, SelectOptionDetail, SettingRow } from '@openreader/ui';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { queryKeys } from '@/lib/client/query-keys';
 import { AdminSettingsSkeleton, useAdminSettingsDraft } from './admin-settings-draft';

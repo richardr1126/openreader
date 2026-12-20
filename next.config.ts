@@ -68,15 +68,12 @@ const nextConfig: NextConfig = {
       canvas: '@napi-rs/canvas',
     },
   },
-  transpilePackages: ['@openreader/database'],
+  transpilePackages: ['@openreader/database', '@openreader/ui'],
   serverExternalPackages,
   outputFileTracingIncludes: {
     '/api/documents/blob/preview/ensure': [
       // pdf.js runtime assets are resolved through filesystem paths at runtime,
       // so trace them explicitly for Vercel/standalone serverless bundles.
-      ...pdfjsTraceFiles,
-    ],
-    '/api/documents/blob/preview/presign': [
       ...pdfjsTraceFiles,
     ],
   },

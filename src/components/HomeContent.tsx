@@ -1,7 +1,7 @@
 import { DocumentList } from '@/components/doclist/DocumentList';
 import type { UploadRequest } from '@/components/doclist/useDocumentListController';
-import { SettingsIcon } from '@/components/icons/Icons';
-import { SidebarNavLink } from '@/components/ui';
+import { SettingsIcon } from '@openreader/ui/icons';
+import { SidebarNavLink } from '@/components/SidebarNavLink';
 import { UserMenu } from '@/components/auth/UserMenu';
 import { DesktopRestartToUpdateItem } from '@/components/layout/DesktopUpdateItems';
 

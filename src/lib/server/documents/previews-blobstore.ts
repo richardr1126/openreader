@@ -101,23 +101,37 @@ export async function getDocumentPreviewBuffer(documentId: string, namespace: st
   return bodyToBuffer(res.Body);
 }
 
+/** How long one signed cover address is reused, so the browser keeps the image it already has. */
+export const DOCUMENT_PREVIEW_SIGNING_WINDOW_SECONDS = 24 * 60 * 60;
+
+/**
+ * A presigned GET for a cover that is the same for a whole signing window: the
+ * signature is dated at the window's start and outlives it, so every request
+ * in the window redirects to one address and the browser serves the image from
+ * its own cache. The version names the file, so a replaced cover gets a new
+ * address even within the window.
+ */
 export async function presignDocumentPreviewGet(
   documentId: string,
   namespace: string | null,
-  options?: { expiresInSeconds?: number },
-): Promise<string> {
+  version: string,
+  nowMs = Date.now(),
+): Promise<{ url: string; reusableForSeconds: number }> {
   const cfg = getS3Config();
-  const client = getS3Client();
-  const key = documentPreviewKey(documentId, namespace);
-  return getSignedUrl(
-    client,
+  const windowMs = DOCUMENT_PREVIEW_SIGNING_WINDOW_SECONDS * 1000;
+  const windowStartMs = Math.floor(nowMs / windowMs) * windowMs;
+  const url = await getSignedUrl(
+    getS3Client(),
     new GetObjectCommand({
       Bucket: cfg.bucket,
-      Key: key,
+      Key: documentPreviewKey(documentId, namespace),
       ResponseContentType: DOCUMENT_PREVIEW_CONTENT_TYPE,
+      ResponseContentDisposition: `inline; filename="cover-${version.replace(/[^\w.-]/g, '')}.jpg"`,
+      ResponseCacheControl: 'private, max-age=604800, immutable',
     }),
-    { expiresIn: Math.max(30, Math.min(options?.expiresInSeconds ?? 300, 3600)) },
+    { signingDate: new Date(windowStartMs), expiresIn: 2 * DOCUMENT_PREVIEW_SIGNING_WINDOW_SECONDS },
   );
+  return { url, reusableForSeconds: Math.max(1, Math.floor((windowStartMs + windowMs - nowMs) / 1000)) };
 }
 
 export { isMissingBlobError };

@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { RangeInput, ResetButton, Select, SettingRow } from '@/components/ui';
+import { RangeInput, ResetButton, Select, SettingRow } from '@openreader/ui';
 import { AdvancedSettingsGroup } from './AdvancedSettings';
-import { TextCursorIcon, PauseIcon } from '@/components/icons/Icons';
+import { TextCursorIcon, PauseIcon } from '@openreader/ui/icons';
 import type { VoiceCustomization } from '@openreader/tts/voice-customization';
 
 export function VoiceCustomizationControls({ value, local, onChange, overrides, onReset }: {
@@ -30,7 +30,7 @@ export function VoiceCustomizationControls({ value, local, onChange, overrides, 
     const custom = current !== null && (customField === key || !presets.includes(current));
     return <SettingRow key={key} label={label} icon={length ? <TextCursorIcon /> : <PauseIcon />} info={info} labelAction={reset}
       controlClassName="w-40 max-w-[48%]">
-      <div className="space-y-2">
+      <div className="grid gap-2">
         <Select aria-label={label} value={options.find(option => option.value === current) ?? options.at(-1)} options={options}
           buttonClassName="pl-2! pr-6!" chevronClassName="h-4 w-4 text-soft"
           renderValue={option => length && option.value === null ? 'Automatic' : option.label}

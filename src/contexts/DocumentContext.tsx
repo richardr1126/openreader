@@ -1,5 +1,6 @@
 'use client';
 
+import toast from 'react-hot-toast';
 import { createContext, useCallback, useContext, useEffect, useMemo, ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { BaseDocument } from '@/types/documents';
@@ -55,6 +56,7 @@ export function DocumentProvider({ children }: { children: ReactNode }) {
 
   const deleteMutation = useMutation({
     mutationFn: (ids: string[]) => deleteServerDocuments({ ids }),
+    onError: (_error, ids) => { toast.error(ids.length === 1 ? 'Could not delete the document' : 'Could not delete the documents'); },
     onSettled: () => queryClient.invalidateQueries({ queryKey: documentsQueryKey }),
   });
 

@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { cn } from '@/components/ui/cn';
-import { DrawerFrame } from '@/components/ui';
+import { cn, DrawerFrame } from '@openreader/ui';
+import { TopBar } from './TopBar';
 
 const NARROW_QUERY = '(max-width: 767px)';
 
@@ -21,7 +21,6 @@ export function useIsNarrow(): boolean {
 
 export function LibraryFrame({
   toolbar,
-  banner,
   sidebar,
   children,
   sidebarOpen,
@@ -29,8 +28,6 @@ export function LibraryFrame({
   className,
 }: {
   toolbar: ReactNode;
-  /** Full-width strip between the toolbar and the sidebar/content panes. */
-  banner?: ReactNode;
   sidebar: ReactNode;
   children: ReactNode;
   sidebarOpen: boolean;
@@ -40,12 +37,16 @@ export function LibraryFrame({
   const isNarrow = useIsNarrow();
 
   return (
-    <div className={cn('flex h-full w-full flex-col overflow-hidden bg-surface-sunken', className)}>
-      {toolbar}
-      {banner}
+    <div className={cn('relative flex h-full w-full flex-col overflow-hidden bg-surface-sunken', className)}>
+      <TopBar>{toolbar}</TopBar>
       <div className="flex flex-1 min-h-0">
-        {!isNarrow && sidebarOpen && <div className="h-full">{sidebar}</div>}
-        <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">{children}</div>
+        {/* On wide screens the sidebar floats inset from the window, or docks to
+            its edge; on narrow ones it opens as a drawer instead. */}
+        {!isNarrow && sidebarOpen && <div className="h-full p-2 pr-0 pt-[calc(var(--header-inset,0px)+0.5rem)] docked:p-0 docked:pt-(--header-inset)">{sidebar}</div>}
+        {/* The views scroll under the top bar and start below it. */}
+        <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+          {children}
+        </div>
       </div>
       {isNarrow && (
         <LibrarySidebarDrawer open={sidebarOpen} onClose={onRequestSidebarClose}>
@@ -67,7 +68,7 @@ function LibrarySidebarDrawer({
 }) {
   return (
     <div className="md:hidden">
-      <DrawerFrame open={open} onClose={onClose ?? (() => undefined)} side="left" className="w-[80vw] max-w-[280px]">
+      <DrawerFrame open={open} onClose={onClose ?? (() => undefined)} side="left" label="Library" className="w-[80vw] max-w-[280px]">
         {children}
       </DrawerFrame>
     </div>

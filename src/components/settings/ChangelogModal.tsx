@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalFrame, ModalTitle } from '@/components/ui';
+import { ModalFrame, ModalTitle } from '@openreader/ui';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { SettingsChangelogPanel } from './SettingsChangelogPanel';
 

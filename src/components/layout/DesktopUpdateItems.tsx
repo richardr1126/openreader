@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { DownloadIcon, RefreshIcon } from '@/components/icons/Icons';
-import { SidebarNavItem } from '@/components/ui';
+import { DownloadIcon, RefreshIcon } from '@openreader/ui/icons';
+import { SidebarNavItem } from '@openreader/ui';
 import { useDesktopUpdates, type DesktopUpdates } from '@/hooks/useDesktopUpdates';
 
 /** What the update control says and does in each updater state. */

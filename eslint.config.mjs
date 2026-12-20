@@ -12,6 +12,7 @@ const SERVER_LOGGER_CALL_SELECTOR = `:matches(${STATIC_LOGGER_CALL_SELECTOR}${LO
 const NEXT_RESPONSE_ERROR_JSON_SELECTOR =
   "CallExpression[callee.type='MemberExpression'][callee.object.name='NextResponse'][callee.property.name='json'][arguments.0.type='ObjectExpression']:has(Property[key.name='error'])";
 const APP_DESIGN_SYSTEM_FILES = [
+  "packages/ui/src/**/*.{ts,tsx}",
   "src/app/(app)/**/*.{ts,tsx}",
   "src/components/**/*.{ts,tsx}",
 ];
@@ -37,20 +38,9 @@ const COMPUTE_WORKER_IMPORT_PATTERNS = [
 ];
 const UI_ARCHITECTURE_IMPORT_PATHS = [
   {
-    name: "@/components/formPrimitives",
+    name: "@base-ui/react",
     message:
-      "Use '@/components/ui' primitives; formPrimitives has been removed.",
-  },
-  {
-    name: "@/components/ui/buttonPrimitives",
-    message:
-      "Use '@/components/ui' button exports; buttonPrimitives has been removed.",
-  },
-  {
-    name: "@headlessui/react",
-    importNames: ["Button", "Input"],
-    message:
-      "Use app UI Button/Input primitives; Headless UI should be reserved for structural primitives such as Menu, Listbox, Popover, Dialog, and Transition.",
+      "Use '@openreader/ui' primitives; only the kit builds on Base UI.",
   },
 ];
 const RESTRICTED_APP_CLASS_PATTERNS = [
@@ -126,6 +116,21 @@ const eslintConfig = [
     files: APP_DESIGN_SYSTEM_FILES,
     rules: {
       "no-restricted-syntax": ["error", ...RESTRICTED_APP_CLASS_PATTERNS],
+    },
+  },
+  {
+    // The kit is shared with the browser extension: no Next.js, no app code.
+    files: ["packages/ui/src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { group: ["next", "next/*"], message: "The UI kit runs outside Next.js; keep Next-bound wrappers in the app." },
+            { group: ["@/*"], message: "The UI kit cannot import app code." },
+          ],
+        },
+      ],
     },
   },
   {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, ModalFrame, ModalTitle } from '@/components/ui';
+import { Button, ModalFrame, ModalTitle } from '@openreader/ui';
 import type { SystemCheckItem } from '@/lib/shared/system-check';
 import { SystemCheckRow } from './AdminSystemPanel';
 

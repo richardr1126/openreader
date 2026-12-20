@@ -227,8 +227,9 @@ Known risks:
   `409 READER_NEEDS_APPROVAL`; with no page open the message asks the user to
   open OpenReader. Nothing is shared while the default is `ask` unless the
   book itself is shared. Routes that wait set `maxDuration = 120`.
-- With one, the reader header shows which apps can see it, and a switch that
-  keeps the document from them. It is the document setting `shareWithApps`
+- With one, Reader settings (⋯ → Reader settings) gains a Connected apps
+  section listing which apps can see the reader, and a switch that keeps the
+  document from them. It is the document setting `shareWithApps`
   (left out means the default), saved with the book's other settings in
   `document_settings.data_json`, so it follows the user across devices without
   a migration, and saving it never re-plans. Turning it off takes effect

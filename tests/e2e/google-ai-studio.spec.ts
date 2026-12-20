@@ -13,7 +13,7 @@ test('Google AI Studio replaces the removed service and persists speech settings
   await expect(services.getByRole('button', { name: /DeepInfra/i })).toHaveCount(0);
   await services.getByRole('button', { name: /Google AI Studio/ }).click();
   const editor = page.getByRole('dialog', { name: 'Add Google AI Studio', exact: true });
-  await expect(editor.getByRole('button', { name: 'Default model', exact: true })).toContainText('Gemini 3.8 Flash TTS');
+  await expect(editor.getByRole('combobox', { name: 'Default model', exact: true })).toContainText('Gemini 3.8 Flash TTS');
   await expect(editor.getByRole('textbox', { name: 'TTS instructions', exact: true })).toBeVisible();
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.context().clearCookies(); await page.context().addCookies(anonymousCookies);
@@ -25,11 +25,11 @@ test('Google AI Studio replaces the removed service and persists speech settings
   });
   try {
     await page.goto('/app/settings?section=api');
-    await page.getByRole('button', { name: 'Provider', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Provider', exact: true }).click();
     await page.getByRole('option', { name, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Zephyr', exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Model speed', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Model', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Model', exact: true }).click();
     await expect(page.getByRole('option', { name: 'Other', exact: true })).toHaveCount(0);
     await page.getByRole('option', { name: 'Gemini 3.8 Flash-Lite TTS', exact: true }).click();
     await page.getByRole('button', { name: 'Kore', exact: true }).click();
@@ -37,7 +37,7 @@ test('Google AI Studio replaces the removed service and persists speech settings
     const unsaved = page.getByRole('region', { name: 'Unsaved changes', exact: true });
     await unsaved.getByRole('button', { name: 'Save', exact: true }).click(); await expect(unsaved).toBeHidden();
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Model', exact: true })).toContainText('Gemini 3.8 Flash-Lite TTS');
+    await expect(page.getByRole('combobox', { name: 'Model', exact: true })).toContainText('Gemini 3.8 Flash-Lite TTS');
     await expect(page.getByRole('button', { name: 'Kore', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('textbox', { name: 'Voice instructions', exact: true })).toHaveValue('Calm, warm narration');
     await page.screenshot({ path: test.info().outputPath('google-ai-studio.png') });

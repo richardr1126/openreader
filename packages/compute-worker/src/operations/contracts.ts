@@ -192,10 +192,13 @@ export interface TtsPlaybackExportArtifactResult {
 
 export type DocumentPreviewKind = 'card';
 
+/** What a cover is drawn from: a PDF's first page, an EPUB's cover image, or a text document's opening page. */
+export type DocumentPreviewSourceType = 'pdf' | 'epub' | 'markdown' | 'text';
+
 export interface DocumentPreviewJobRequest {
   documentId: string;
   namespace: string | null;
-  documentType: 'pdf' | 'epub';
+  documentType: DocumentPreviewSourceType;
   sourceObjectKey: string;
   sourceLastModifiedMs: number;
   previewKind: DocumentPreviewKind;
@@ -207,7 +210,7 @@ export interface DocumentPreviewArtifactMetadata {
   schemaVersion: 1;
   documentId: string;
   namespace: string | null;
-  documentType: 'pdf' | 'epub';
+  documentType: DocumentPreviewSourceType;
   sourceObjectKey: string;
   sourceLastModifiedMs: number;
   previewKind: DocumentPreviewKind;

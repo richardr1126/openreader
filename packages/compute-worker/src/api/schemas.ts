@@ -65,7 +65,7 @@ export const pdfOperationCreateSchema = z.object({
 export const documentPreviewOperationCreateSchema = z.object({
   documentId: documentIdSchema,
   namespace: namespaceSchema,
-  documentType: z.enum(['pdf', 'epub']),
+  documentType: z.enum(['pdf', 'epub', 'markdown', 'text']),
   sourceObjectKey: z.string().trim().min(1).max(2048),
   sourceLastModifiedMs: z.number().int().nonnegative(),
   previewKind: z.literal('card'),
@@ -446,7 +446,7 @@ export const documentPreviewArtifactMetadataSchema = z.object({
   schemaVersion: z.literal(1),
   documentId: z.string(),
   namespace: z.string().nullable(),
-  documentType: z.enum(['pdf', 'epub']),
+  documentType: z.enum(['pdf', 'epub', 'markdown', 'text']),
   sourceObjectKey: z.string(),
   sourceLastModifiedMs: z.number(),
   previewKind: z.literal('card'),

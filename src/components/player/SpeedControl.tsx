@@ -1,9 +1,9 @@
 'use client';
 
-import { ChevronUpDownIcon, SpeedometerIcon } from '@/components/icons/Icons';
+import { ChevronUpDownIcon, SpeedometerIcon } from '@openreader/ui/icons';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useCallback, useState } from 'react';
-import { PopoverRoot, PopoverSurface, PopoverTrigger, Tooltip } from '@/components/ui';
+import { PopoverRoot, PopoverSurface, PopoverTrigger, Tooltip } from '@openreader/ui';
 import { formatPlaybackSpeed, PlaybackSpeedPanel } from './PlaybackSpeedPanel';
 
 export { MIN_SPEED, MAX_SPEED } from './PlaybackSpeedPanel';
@@ -34,7 +34,7 @@ export const SpeedControl = ({
   }, [audioPlayerSpeed, setAudioPlayerSpeedAndRestart]);
 
   return (
-    <PopoverRoot className="relative">
+    <PopoverRoot>
       <Tooltip label="Playback speed" side="top">
       <PopoverTrigger
         disabled={disabled}
@@ -46,7 +46,7 @@ export const SpeedControl = ({
         <ChevronUpDownIcon className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
       </PopoverTrigger>
       </Tooltip>
-      <PopoverSurface anchor="top">
+      <PopoverSurface placement="top">
         <PlaybackSpeedPanel
           speed={localAudioSpeed}
           onChange={setLocalAudioSpeed}

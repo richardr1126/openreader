@@ -64,6 +64,34 @@ Rules:
   ordinary Chromium and WebKit projects still work without TTS. Use scoped runs
   for diagnosis, then run the full Vitest and browser suites for a changed user
   journey.
+
+## Which suite to run
+
+- `pnpm test:e2e` (with playback) when the change touches anything playback
+  rests on: the player, audio and TTS hooks (`src/components/player`,
+  `src/hooks/audio`), playback routes, sessions, cursor or tickets, operation
+  events/SSE, the worker's TTS and playback jobs
+  (`packages/compute-worker/src/jobs/playback`, `packages/tts`), provider or
+  voice configuration, document plans, parsing, PDF layout or DOCX conversion,
+  the EPUB, PDF or text reader surfaces and word highlighting, the
+  authentication boundaries, or startup and runtime configuration. Run it too
+  before opening or merging a PR, and when unsure.
+- The playback journeys add their documents and settings through the API and
+  open readers by address, so they click only what playback owns: the player,
+  the reader header and its menu, the document settings dialog, voice and speed
+  panels, the storage page's Delete all audio, and confirm dialogs, plus the
+  helpers in `tests/e2e/support`. A change to any of these, or to a role, label
+  or text the spec or those helpers look up (search them for the old name),
+  needs `pnpm test:e2e` too, and the journeys are updated in the same change.
+  Keep their setup on the API: library and upload UI belong to core journeys.
+- `pnpm test:e2e:core` (the bootstrap setup and the Chromium and WebKit
+  journeys, about half the time) for everything else: library looks, styling
+  and glass, admin, docs, and features that neither reach playback nor change
+  what the playback journeys click through. A skipped journey is not a passed
+  one: when a later full run fails, fix it on the branch that broke it.
+
+## CI
+
 - CI (`.github/workflows/playwright.yml`) sets `failOnFlakyTests` and two
   retries, so a retry that passes still fails the run. It caches the
   checksum-verified PDF layout model and prepares it before the tests, installs

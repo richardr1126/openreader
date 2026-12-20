@@ -2,8 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import { Button, Input, Section, SettingRow, ToggleRow } from '@/components/ui';
-import { BookIcon, GlobeIcon, KeyIcon } from '@/components/icons/Icons';
+import { Button, Input, Section, SettingRow, ToggleRow } from '@openreader/ui';
+import { BookIcon, GlobeIcon, KeyIcon } from '@openreader/ui/icons';
 
 type GutendexSettings = {
   enabled: boolean;

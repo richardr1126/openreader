@@ -2,8 +2,8 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ButtonLink } from '@/components/ui';
-import { LoadingSpinner } from '@/components/Spinner';
+import { LoadingSpinner } from '@openreader/ui';
+import { ButtonLink } from '@/components/ButtonLink';
 import { AuthCard, AuthFallback } from '@/components/auth/AuthCard';
 import { useAuthConfig } from '@/contexts/AuthRateLimitContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';

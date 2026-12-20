@@ -15,7 +15,7 @@ test('OpenRouter discovers models, gates instructions and layers user over provi
   await expect(services.nth(2)).toContainText('OpenAI');
   await services.nth(0).click();
   const editor = page.getByRole('dialog', { name: 'Add OpenRouter', exact: true });
-  await expect(editor.getByRole('button', { name: 'Default model', exact: true })).toContainText('S2.1 Pro Free');
+  await expect(editor.getByRole('combobox', { name: 'Default model', exact: true })).toContainText('S2.1 Pro Free');
   await expect(editor.getByRole('textbox', { name: 'TTS instructions', exact: true })).toBeVisible();
   await editor.getByText('Advanced', { exact: true }).click();
   await editor.getByRole('textbox', { name: 'Model options', exact: true }).fill('{"provider":');
@@ -31,13 +31,13 @@ test('OpenRouter discovers models, gates instructions and layers user over provi
   });
   try {
     await page.goto('/app/settings?section=api');
-    await page.getByRole('button', { name: 'Provider', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Provider', exact: true }).click();
     await page.getByRole('option', { name, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sarah', exact: true })).toBeVisible();
     const catalogResponse = await page.request.get('/api/tts/models');
     expect(catalogResponse.ok()).toBe(true);
     const { models } = await catalogResponse.json();
-    await page.getByRole('button', { name: 'Model', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Model', exact: true }).click();
     await expect(page.getByRole('option')).toHaveCount(models.length + 1);
     await page.getByRole('option', { name: /Fish Audio: S2.1 Pro Free/ }).click();
     const instructions = page.getByRole('textbox', { name: 'Voice instructions', exact: true });
@@ -61,13 +61,13 @@ test('OpenRouter discovers models, gates instructions and layers user over provi
     await disclosure.click();
     await expect(options).toHaveValue(/"temperature": 0.7/);
     await expect(page.getByRole('button', { name: 'Sarah', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: 'Model', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Model', exact: true }).click();
     await page.getByRole('option', { name: 'Google: Gemini 3.8 Flash Lite TTS', exact: true }).click();
     await expect(options).toHaveValue('');
     await expect(page.getByRole('textbox', { name: 'Voice instructions', exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Model speed', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Kore', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Model', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Model', exact: true }).click();
     await page.getByRole('option', { name: 'hexgrad: Kokoro 82M', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Voice instructions', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'af_heart', exact: true })).toBeVisible();

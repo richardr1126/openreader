@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { HourglassIcon, UserIcon, UserPlusIcon } from '@/components/icons/Icons';
-import { Section, SegmentedControl, SettingRow } from '@/components/ui';
+import { HourglassIcon, UserIcon, UserPlusIcon } from '@openreader/ui/icons';
+import { Section, SegmentedControl, SettingRow } from '@openreader/ui';
 import { fetchTasks } from '@/components/admin/AdminTasksPanel';
 import { queryKeys } from '@/lib/client/query-keys';
 import { useAuthSession } from '@/hooks/useAuthSession';

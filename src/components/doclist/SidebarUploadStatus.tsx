@@ -1,4 +1,4 @@
-import { Button } from '@/components/ui';
+import { Button } from '@openreader/ui';
 import { formatDocumentSize } from '@/components/doclist/formatSize';
 import type { DocumentUploadSummary } from '@/lib/client/uploads/state';
 import { StorageLimitMessage } from '@/components/StorageLimitMessage';

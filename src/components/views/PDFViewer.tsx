@@ -19,6 +19,7 @@ import { paintRangeHighlights } from '@/lib/client/highlight-range-painter';
 import { bindSelectionReporting, useReaderHighlights } from '@/components/reader/ReaderHighlights';
 import { bindTapToSeek } from '@/lib/client/reader/tap-to-seek';
 import { useLatestRef } from '@/hooks/useLatestRef';
+import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import {
   normalizePdfSegmentText,
   pdfPartWordRange,
@@ -58,6 +59,7 @@ interface PDFOnLinkClickArgs {
 
 export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  useRunsUnderBars(containerRef);
   const scrollPageRefs = useRef(new Map<number, HTMLDivElement>());
   const scrollSyncedPageRef = useRef<number | null>(null);
   const commandedScrollTopRef = useRef<number | null>(null);
@@ -791,7 +793,7 @@ export function PDFViewer({ zoomLevel, onReady, onError, pdfState }: PDFViewerPr
       onScroll={handleScroll}
       onWheel={() => setFollowingNarration(false)}
       onTouchMove={() => setFollowingNarration(false)}
-      className="flex flex-col items-center-safe overflow-auto w-full px-6 h-full pdf-viewer"
+      className="flex flex-col items-center-safe overflow-auto w-full px-6 pt-(--header-inset) pb-(--reader-player-inset) scroll-pt-(--header-inset) scroll-pb-(--reader-player-inset) h-full pdf-viewer"
     >
       <Document
         key={currDocId || 'pdf'}

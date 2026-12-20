@@ -13,13 +13,16 @@
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
+    "@openreader/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "turndown": "^7.2.4"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.0.13",
+    "@tailwindcss/postcss": "^4.3.5",
     "linkedom": "^0.18.14",
+    "tailwindcss": "^4.3.5",
     "vite": "8.3.5"
   }
 }

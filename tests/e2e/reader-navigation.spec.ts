@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
+import { chooseReaderMenu } from './support/reader';
 
 test('tapping a sentence, contents and find in book move the Markdown reading position', async ({ page }) => {
   test.setTimeout(45_000);
@@ -22,7 +23,7 @@ test('tapping a sentence, contents and find in book move the Markdown reading po
   await expect.poll(() => sentence.allTextContents().then((parts) => parts.join(' ')))
     .toBe('Visit OpenAI for more information');
 
-  await page.getByRole('button', { name: 'Open contents', exact: true }).click();
+  await chooseReaderMenu(page, 'Contents');
   const contents = page.getByRole('dialog', { name: 'Contents' });
   // The panel slides in; a click during the slide lands on a moving target.
   await expect(contents).toBeInViewport({ ratio: 1 });
@@ -30,7 +31,7 @@ test('tapping a sentence, contents and find in book move the Markdown reading po
   await expect(sentence).toContainText('Section One');
 
   // Searching replaces the chapter list until the query is cleared.
-  await page.getByRole('button', { name: 'Open contents', exact: true }).click();
+  await chooseReaderMenu(page, 'Contents');
   await expect(contents).toBeInViewport({ ratio: 1 });
   const search = contents.getByRole('searchbox', { name: 'Find in book' });
   // The panel's controls stay inert until it finishes entering, and fill does
@@ -69,7 +70,7 @@ test('bookmarking the current sentence lists it, seeks to it, and deletes it', a
   await expect(removeBookmark).toBeHidden();
 
   // Move away, then return through the bookmarks panel.
-  await page.getByRole('button', { name: 'Open contents', exact: true }).click();
+  await chooseReaderMenu(page, 'Contents');
   const contents = page.getByRole('dialog', { name: 'Contents' });
   // The panel slides in; a click during the slide lands on a moving target.
   await expect(contents).toBeInViewport({ ratio: 1 });
@@ -77,10 +78,18 @@ test('bookmarking the current sentence lists it, seeks to it, and deletes it', a
   await expect(sentence).toContainText('Section One');
   await more.click();
   await expect(saveBookmark).toBeVisible();
-  await page.getByRole('button', { name: 'View bookmarks', exact: true }).click();
-  const panel = page.getByRole('dialog', { name: 'Bookmarks' });
+  const marks = page.getByRole('button', { name: 'Bookmarks and highlights', exact: true });
+  await marks.click();
+  const panel = page.getByRole('dialog', { name: 'Bookmarks and highlights' });
   const list = panel.getByRole('list', { name: 'Bookmarks' });
   await expect(panel).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByRole('radio', { name: 'Bookmarks', exact: true })).toBeChecked();
+  // Like the other panels, its menu row stays marked while it is open.
+  await more.click();
+  await expect(marks).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(marks).toBeHidden();
+  await expect(panel).toBeVisible();
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await list.getByRole('button', { name: /^Visit/ }).click();
   // A sentence that crosses a link is painted as one span per text run.
@@ -88,7 +97,7 @@ test('bookmarking the current sentence lists it, seeks to it, and deletes it', a
     .toBe('Visit OpenAI for more information');
   await more.click();
   await expect(removeBookmark).toBeVisible();
-  await page.getByRole('button', { name: 'View bookmarks', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(panel).toBeInViewport({ ratio: 1 });
 
   await list.getByRole('button', { name: /^Rename bookmark/ }).click();
@@ -113,13 +122,13 @@ test('a PDF can be read as flowing text and tapped to seek', async ({ page }) =>
     timeout: 60_000,
   });
 
-  await page.getByRole('button', { name: 'Open settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
   const showPages = page.getByRole('switch', { name: 'Show the pages' });
   await expect(showPages).toBeChecked();
   await showPages.click();
   await expect(showPages).not.toBeChecked();
   await page.getByRole('region', { name: 'Unsaved changes', exact: true }).getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByRole('button', { name: 'Hide settings', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
 
   const reader = page.getByTestId('text-reader');
   const target = reader.getByText('This is chapter one text used for integration tests.');
@@ -153,9 +162,9 @@ test('a reader that cannot prepare keeps the way back to the library', async ({ 
 
   await page.getByRole('link', { name: 'sample.md', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'This document is not ready yet' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open settings', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeDisabled();
   // The header keeps the ready layout, with reading controls disabled.
-  await expect(page.getByRole('button', { name: 'Open contents', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeDisabled();
 
   const retry = page.waitForResponse((response) => new URL(response.url()).searchParams.get('retry') === 'true'

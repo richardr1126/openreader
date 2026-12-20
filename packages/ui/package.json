@@ -1,0 +1,22 @@
+{
+  "name": "@openreader/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./icons": "./src/icons.tsx",
+    "./styles.css": "./src/styles.css",
+    "./theme-colors.css": "./src/theme-colors.css"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0"
+  }
+}

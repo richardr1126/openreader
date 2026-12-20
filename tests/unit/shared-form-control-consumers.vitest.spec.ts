@@ -35,8 +35,8 @@ describe('shared form-control consumers', () => {
   });
 
   test('shared primitives own standard form-control chrome', () => {
-    const inputSource = readFileSync(resolve(process.cwd(), 'src/components/ui/input.tsx'), 'utf8');
-    const checkboxSource = readFileSync(resolve(process.cwd(), 'src/components/ui/checkbox.tsx'), 'utf8');
+    const inputSource = readFileSync(resolve(process.cwd(), 'packages/ui/src/input.tsx'), 'utf8');
+    const checkboxSource = readFileSync(resolve(process.cwd(), 'packages/ui/src/checkbox.tsx'), 'utf8');
     expect(inputSource).toContain('inputStyles');
     expect(inputSource).toContain('export function Textarea');
     expect(checkboxSource).toContain('checkboxClass');

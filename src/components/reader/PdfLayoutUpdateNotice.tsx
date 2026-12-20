@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Button } from '@/components/ui';
+import { Button, floatingPane } from '@openreader/ui';
 import { useTTS } from '@/contexts/TTSContext';
 import { clearDocumentCache, dismissPdfLayoutUpdate } from '@/lib/client/api/storage';
 import type { ReaderBootstrapRestart } from '@/types/reader-bootstrap';
@@ -43,7 +43,7 @@ export function PdfLayoutUpdateNotice({ documentId, onUpdate }: {
     <div
       role="region"
       aria-label="Page layout update"
-      className="pointer-events-auto absolute inset-x-4 top-3 z-10 mx-auto flex max-w-md flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line bg-surface px-3 py-2 shadow-md"
+      className={`${floatingPane} pointer-events-auto absolute! inset-x-4 top-[calc(var(--header-inset,0px)+0.75rem)] z-10 mx-auto flex max-w-md flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2`}
     >
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-foreground">Improved page layout available</p>

@@ -12,7 +12,7 @@ export const WIZARD_OF_OZ_DEMO: ReaderDemo = {
 
 export const FORMATS = ['EPUB', 'PDF', 'TXT', 'MD', 'DOCX'] as const;
 
-export const PROVIDERS = ['Kokoro', 'KittenTTS', 'Orpheus', 'OpenAI', 'Replicate', 'Google AI Studio'] as const;
+export const PROVIDERS = ['Kokoro', 'KittenTTS', 'Orpheus', 'Supertonic', 'OpenAI', 'Fish Audio', 'OpenRouter', 'Replicate', 'Google AI Studio'] as const;
 
 export const STEPS = [
   {
@@ -21,7 +21,7 @@ export const STEPS = [
   },
   {
     title: 'Pick a voice',
-    body: 'Hosted OpenAI, Replicate, or Google AI Studio, or your own Kokoro, KittenTTS, or Orpheus server. Set the language, choose a compatible voice, and tune the speed.',
+    body: 'Kokoro runs built in with no API key. Or use OpenAI, Fish Audio, OpenRouter, Replicate, Google AI Studio, or your own speech server, and narrate in your own recorded voice.',
   },
   {
     title: 'Read, listen, export',
@@ -40,13 +40,13 @@ export const FEATURES = [
     key: 'alignment',
     kicker: 'Alignment',
     title: 'Word-by-word timing',
-    body: 'ONNX Whisper alignment through a JetStream-backed compute worker maps each spoken word back to the page, so the cursor tracks speech precisely.',
+    body: 'Kokoro’s own phoneme timings, or Whisper alignment for every other voice, map each spoken word back to the page, so the highlight tracks speech precisely.',
   },
   {
     key: 'languages',
-    kicker: 'Languages',
-    title: 'Multilingual narration',
-    body: 'Choose a document language for language-aware narration, highlighting, and compatible voice selection.',
+    kicker: 'Voices',
+    title: 'Any language, even your own voice',
+    body: 'Pick a document language for language-aware narration and voices, or record a short sample and listen in your own voice.',
   },
   {
     key: 'export',
@@ -58,13 +58,13 @@ export const FEATURES = [
     key: 'sync',
     kicker: 'Sync',
     title: 'Progress that follows you',
-    body: 'Reading position, queue state, and per-document settings sync across sessions and devices through your account.',
+    body: 'Your place, highlights, and per-book settings follow your account across sessions and devices.',
   },
   {
-    key: 'stack',
-    kicker: 'Backend',
-    title: 'A stack you actually control',
-    body: 'Embedded SeaweedFS or any S3-compatible bucket, SQLite or Postgres, Docker on amd64 or arm64, with built-in auth and automatic startup migrations.',
+    key: 'apps',
+    kicker: 'Connected apps',
+    title: 'Works with your AI assistant',
+    body: 'A built-in MCP server and REST API let the apps you approve add documents, read along, and make audiobooks, with scoped sign-in and no keys to copy.',
   },
 ] as const;
 

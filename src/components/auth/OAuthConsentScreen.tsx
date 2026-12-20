@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Badge, Button, ButtonLink, Checkbox, Field, InlineButton, Input } from '@/components/ui';
+import { Badge, Button, Checkbox, Field, InlineButton, Input, LoadingSpinner } from '@openreader/ui';
+import { ButtonLink } from '@/components/ButtonLink';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { AppAvatar } from '@/components/auth/AppAvatar';
-import { CheckIcon } from '@/components/icons/Icons';
-import { LoadingSpinner } from '@/components/Spinner';
+import { CheckIcon } from '@openreader/ui/icons';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { useAuthConfig } from '@/contexts/AuthRateLimitContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';

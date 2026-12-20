@@ -1,5 +1,4 @@
-import { Fragment } from 'react';
-import { Transition } from '@headlessui/react';
+import { floatingPane, usePresence } from '@openreader/ui';
 import { ProgressCard } from './ProgressCard';
 
 interface ProgressPopupProps {
@@ -31,21 +30,16 @@ export function ProgressPopup({
   currentChapter,
   completedChapters
 }: ProgressPopupProps) {
+  const { mounted, presenceProps } = usePresence(isOpen);
+  if (!mounted) return null;
   return (
-    <Transition
-      show={isOpen}
-      as={Fragment}
-      enter="transform transition ease-standard duration-slow"
-      enterFrom="opacity-0 -translate-y-4"
-      enterTo="opacity-100 translate-y-0"
-      leave="transform transition ease-standard duration-base"
-      leaveFrom="opacity-100 translate-y-0"
-      leaveTo="opacity-0 -translate-y-4"
-    >
-      <div className="fixed inset-x-0 top-2 z-60 pointer-events-none px-4">
+      <div
+        {...presenceProps}
+        className="fixed inset-x-0 top-2 z-60 pointer-events-none px-4 transition-[opacity,translate,filter] duration-slow ease-standard starting:-translate-y-4 starting:opacity-0 starting:blur-xs data-[closing]:-translate-y-4 data-[closing]:opacity-0 data-[closing]:duration-base"
+      >
         <div className="w-full max-w-md mx-auto">
           <div 
-            className={`pointer-events-auto shadow-elev-3 ${
+            className={`pointer-events-auto ${floatingPane} ${
               onClick ? 'cursor-pointer' : ''
             }`}
             onClick={onClick}
@@ -67,6 +61,5 @@ export function ProgressPopup({
           </div>
         </div>
       </div>
-    </Transition>
   );
 }

@@ -117,3 +117,28 @@ test('a folder write does not override later sidebar navigation', async ({ page 
   await page.getByRole('button', { name: 'Later folder 1', exact: true }).click();
   await expect(page.getByRole('link', { name: 'sample.md', exact: true })).toBeVisible();
 });
+
+test('a click in the library banner keeps the selection, and a click on empty space clears it', async ({ page }) => {
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, [resolve('tests/files/sample.md'), resolve('tests/files/sample.pdf')]);
+  const bar = page.getByRole('toolbar', { name: 'Selected documents' });
+  const banner = page.getByRole('complementary', { name: 'New look', exact: true });
+  await expect(banner).toBeVisible();
+
+  for (const view of ['Icons view', 'List view']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Select sample.md', exact: true }).click();
+    await expect(bar).toContainText('1 selected');
+    await banner.getByText('OpenReader has a new look').click();
+    await expect(bar).toContainText('1 selected');
+    const scroller = banner.locator('xpath=../..');
+    const { height } = (await scroller.boundingBox())!;
+    await scroller.click({ position: { x: 5, y: height - 5 } });
+    await expect(bar).toBeHidden();
+  }
+
+  await page.getByRole('checkbox', { name: 'Select sample.md', exact: true }).click();
+  await banner.getByRole('button', { name: 'Dismiss new look banner', exact: true }).click();
+  await expect(banner).toBeHidden();
+  await expect(bar).toContainText('1 selected');
+});

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@/components/ui';
+import { Button } from '@openreader/ui';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { computeLocationPhrase } from '@/lib/shared/install-profile';
 import type { ReaderBootstrapProgress } from '@/types/reader-bootstrap';

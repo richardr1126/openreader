@@ -128,10 +128,10 @@ function Sync() {
   );
 }
 
-const LAYERS = ['Auth & accounts', 'Compute worker', 'SQLite or Postgres', 'S3 or SeaweedFS'];
+const LAYERS = ['MCP server', 'REST API', 'Scoped sign-in', 'Your library'];
 
-/** The stack assembles layer by layer. */
-function Stack() {
+/** Connected apps: the layers between an assistant and your library stack up. */
+function Apps() {
   return (
     <div className="lu-vk">
       {LAYERS.map((layer, i) => (
@@ -147,7 +147,7 @@ const VISUALS: Record<FeatureKey, () => ReactElement> = {
   languages: Languages,
   export: Export,
   sync: Sync,
-  stack: Stack,
+  apps: Apps,
 };
 
 /**

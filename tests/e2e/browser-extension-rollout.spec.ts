@@ -11,6 +11,8 @@ test('library offers one beta announcement and retains its dismissal', async ({ 
   await enterAnonymousLibrary(page);
   const banner = page.getByRole('complementary', { name: 'OpenReader Browser Extension beta' });
   const ios = page.getByRole('complementary', { name: 'OpenReader for iPhone, iPad, and Mac beta' });
+  // The newest announcement comes first; the betas wait behind it.
+  await page.getByRole('button', { name: 'Dismiss new look banner' }).click();
   await expect(ios).toHaveCount(0);
   resolveDownloads();
   await expect(banner.getByRole('link', { name: 'Get the extension' })).toHaveAttribute('href', '/extension');
@@ -59,7 +61,8 @@ test('extension page separates its Safari, Chrome, and Firefox install instructi
   const downloads = page.getByRole('region', { name: 'Browser extension downloads' });
   const cards = downloads.getByRole('article');
   await expect(cards).toHaveCount(3);
-  const cardLeftEdges = () => cards.evaluateAll(items => items.map(item => item.getBoundingClientRect().left));
+  // Layout columns, not painted boxes: cards below the fold are still scaled by their scroll reveal.
+  const cardLeftEdges = () => cards.evaluateAll(items => items.map(item => (item as HTMLElement).offsetLeft));
   await page.setViewportSize({ width: 680, height: 900 });
   await expect.poll(async () => new Set(await cardLeftEdges()).size).toBe(1);
   await page.setViewportSize({ width: 1024, height: 900 });

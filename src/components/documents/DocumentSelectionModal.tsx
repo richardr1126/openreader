@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { BaseDocument } from '@/types/documents';
-import { Button, Checkbox, ModalFrame, ModalTitle } from '@/components/ui';
+import { Button, Checkbox, ModalFrame, ModalTitle } from '@openreader/ui';
 
 interface DocumentSelectionModalProps {
   isOpen: boolean;

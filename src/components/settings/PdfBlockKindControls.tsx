@@ -1,8 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { CheckItem, InfoTip, ResetButton, RowIcon } from '@/components/ui';
-import { DisclosureIcon, DocumentIcon } from '@/components/icons/Icons';
+import { CheckItem, InfoTip, ResetButton, RowIcon } from '@openreader/ui';
+import { DisclosureIcon, DocumentIcon } from '@openreader/ui/icons';
 import { AnimatedCollapse } from './ExpandableSettingsCard';
 import type { ParsedPdfBlockKind } from '@/types/parsed-pdf';
 

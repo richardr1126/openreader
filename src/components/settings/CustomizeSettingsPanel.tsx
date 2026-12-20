@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useConfig } from '@/contexts/ConfigContext';
-import { getCustomThemeColors, type CustomThemeColors, useTheme } from '@/contexts/ThemeContext';
-import { ImageIcon, KeyboardIcon } from '@/components/icons/Icons';
-import { SaveBar, Section, SegmentedControl, SettingRow, Switch } from '@/components/ui';
+import { getCustomThemeColors, type Corners, type CustomThemeColors, type PaneStyle, type TileNames, useTheme } from '@/contexts/ThemeContext';
+import { CornerIcon, CoverNameIcon, GlassIcon, ImageIcon, KeyboardIcon, PlayerBarIcon, SidebarIcon, TopBarIcon } from '@openreader/ui/icons';
+import { RangeInput, SaveBar, Section, SegmentedControl, SettingRow, Switch } from '@openreader/ui';
 import { normalizeHighlightAppearance, normalizeTypography } from '@/lib/shared/reader-appearance';
 import { getHighlightVisibility, resolveReaderPresentation, type ReaderPresentation } from '@/lib/shared/reader-presentation';
 import type { AppConfigValues } from '@/types/config';
@@ -13,19 +13,27 @@ import { ReaderAppearanceSettings, type AppearanceDraft } from './ReaderAppearan
 import { ReaderPresentationControls } from './ReaderPresentationControls';
 import { ThemePicker, type ThemeId } from './ThemePicker';
 
+const cornerOptions = [{ value: 'sharp' as const, label: 'Sharp' }, { value: 'default' as const, label: 'Default' }, { value: 'round' as const, label: 'Round' }];
+const paneOptions = [{ value: 'floating' as const, label: 'Floating' }, { value: 'docked' as const, label: 'Docked' }];
+const tileNameOptions = [{ value: 'over' as const, label: 'Over cover' }, { value: 'under' as const, label: 'Under cover' }];
 const formats = [{ value: 'pdf' as const, label: 'PDF' }, { value: 'epub' as const, label: 'EPUB' }];
 const playbackKeys = [
   ['Space', 'Play or pause'], ['← →', 'Skip back or forward'],
   ['⇧← ⇧→', 'Previous or next page or section'], ['< >', 'Slower or faster'],
+  ['C', 'Contents'], ['⇧B', 'Bookmarks and highlights'], ['B', 'Save or remove a bookmark'],
+  ['H', 'Highlight the selection or current passage'], [',', 'Reader settings'], ['E', 'Export audiobook'],
+  ['− =', 'Zoom out or in'],
 ];
+
+type ThemeBaseline = { theme: ThemeId; colors: CustomThemeColors; corners: Corners; sidebarStyle: PaneStyle; headerStyle: PaneStyle; playerStyle: PaneStyle; glass: number; tileNames: TileNames };
 
 /** Theme, display, typography, highlights and shortcuts: every look-and-feel default, saved together. */
 export function CustomizeSettingsPanel() {
   const config = useConfig();
-  const { theme, setTheme: applyTheme, applyCustomColors } = useTheme();
+  const { theme, setTheme: applyTheme, applyCustomColors, corners, setCorners: applyCorners, tileNames, setTileNames: applyTileNames, sidebarStyle, setSidebarStyle: applySidebarStyle, headerStyle, setHeaderStyle: applyHeaderStyle, playerStyle, setPlayerStyle: applyPlayerStyle, glass, setGlass: applyGlass } = useTheme();
   const [customColors, setCustomColors] = useState<CustomThemeColors>(getCustomThemeColors);
-  // Theme choices preview live on the page; this holds what Discard (or leaving unapplied) restores.
-  const [themeBaseline, setThemeBaseline] = useState<{ theme: ThemeId; colors: CustomThemeColors } | null>(null);
+  // Theme and interface choices preview live on the page; this holds what Discard (or leaving unapplied) restores.
+  const [themeBaseline, setThemeBaseline] = useState<ThemeBaseline | null>(null);
   const savedAppearance = { typography: config.readerTypography, highlightAppearance: config.highlightAppearance, highlightVisibility: getHighlightVisibility(config) };
   const [appearanceDraft, setAppearance] = useState<AppearanceDraft | null>(null);
   const appearance = appearanceDraft ?? savedAppearance;
@@ -37,17 +45,29 @@ export function CustomizeSettingsPanel() {
   const appearanceDirty = JSON.stringify(appearance) !== JSON.stringify(savedAppearance);
   const readerDirty = Object.entries(readerDraft).some(([key, entry]) => entry !== config[key as keyof typeof config]);
   const themeDirty = themeBaseline !== null
-    && (themeBaseline.theme !== theme || JSON.stringify(themeBaseline.colors) !== JSON.stringify(customColors));
+    && (themeBaseline.theme !== theme || themeBaseline.corners !== corners || themeBaseline.tileNames !== tileNames || themeBaseline.sidebarStyle !== sidebarStyle || themeBaseline.headerStyle !== headerStyle || themeBaseline.playerStyle !== playerStyle || themeBaseline.glass !== glass || JSON.stringify(themeBaseline.colors) !== JSON.stringify(customColors));
   const dirty = appearanceDirty || readerDirty || themeDirty;
 
-  const holdBaseline = () => setThemeBaseline((current) => current ?? { theme, colors: customColors });
+  const holdBaseline = () => setThemeBaseline((current) => current ?? { theme, colors: customColors, corners, sidebarStyle, headerStyle, playerStyle, glass, tileNames });
   const selectTheme = (next: ThemeId) => { holdBaseline(); applyTheme(next); };
   const changeCustomColors = (next: CustomThemeColors) => { holdBaseline(); setCustomColors(next); applyCustomColors(next); };
-  const restoreTheme = useCallback((baseline: { theme: ThemeId; colors: CustomThemeColors }) => {
+  const selectCorners = (next: Corners) => { holdBaseline(); applyCorners(next); };
+  const selectSidebarStyle = (next: PaneStyle) => { holdBaseline(); applySidebarStyle(next); };
+  const selectHeaderStyle = (next: PaneStyle) => { holdBaseline(); applyHeaderStyle(next); };
+  const selectGlass = (next: number) => { holdBaseline(); applyGlass(next); };
+  const selectPlayerStyle = (next: PaneStyle) => { holdBaseline(); applyPlayerStyle(next); };
+  const selectTileNames = (next: TileNames) => { holdBaseline(); applyTileNames(next); };
+  const restoreTheme = useCallback((baseline: ThemeBaseline) => {
     // Colors first: switching back to custom reads the stored custom colors.
     applyCustomColors(baseline.colors);
     applyTheme(baseline.theme);
-  }, [applyCustomColors, applyTheme]);
+    applyCorners(baseline.corners);
+    applyTileNames(baseline.tileNames);
+    applySidebarStyle(baseline.sidebarStyle);
+    applyHeaderStyle(baseline.headerStyle);
+    applyPlayerStyle(baseline.playerStyle);
+    applyGlass(baseline.glass);
+  }, [applyCustomColors, applyTheme, applyCorners, applyTileNames, applySidebarStyle, applyHeaderStyle, applyPlayerStyle, applyGlass]);
   const changePresentation = (change: Partial<ReaderPresentation>) => {
     const patch: Partial<AppConfigValues> = {};
     if (change.showsLayout !== undefined && format !== 'html') patch[format === 'pdf' ? 'pdfShowsLayout' : 'epubShowsLayout'] = change.showsLayout;
@@ -96,6 +116,27 @@ export function CustomizeSettingsPanel() {
     <Section title="Theme" variant="group">
       <div className="py-3!"><ThemePicker theme={theme} customColors={customColors} onSelect={selectTheme} onCustomColorsChange={changeCustomColors} /></div>
     </Section>
+    <Section title="Interface" variant="group">
+      <SettingRow label="Corners" icon={<CornerIcon />}>
+        <SegmentedControl ariaLabel="Corners" value={corners} onChange={selectCorners} options={cornerOptions} className="grid-cols-3" />
+      </SettingRow>
+      <SettingRow label="Glass" icon={<GlassIcon />} meta={glass === 0 ? 'Solid' : `${glass}% liquid`}>
+        <RangeInput aria-label="Glass" aria-valuetext={glass === 0 ? 'Solid' : `${glass}% liquid`}
+          min={0} max={100} step={10} value={glass} onChange={(event) => selectGlass(Number(event.target.value))} />
+      </SettingRow>
+      <SettingRow label="Library and Settings sidebar" icon={<SidebarIcon />}>
+        <SegmentedControl ariaLabel="Library and Settings sidebar" value={sidebarStyle} onChange={selectSidebarStyle} options={paneOptions} className="grid-cols-2" />
+      </SettingRow>
+      <SettingRow label="Top bar" icon={<TopBarIcon />}>
+        <SegmentedControl ariaLabel="Top bar" value={headerStyle} onChange={selectHeaderStyle} options={paneOptions} className="grid-cols-2" />
+      </SettingRow>
+      <SettingRow label="Reader player bar" icon={<PlayerBarIcon />}>
+        <SegmentedControl ariaLabel="Reader player bar" value={playerStyle} onChange={selectPlayerStyle} options={paneOptions} className="grid-cols-2" />
+      </SettingRow>
+      <SettingRow label="Grid and gallery names" icon={<CoverNameIcon />}>
+        <SegmentedControl ariaLabel="Grid and gallery names" value={tileNames} onChange={selectTileNames} options={tileNameOptions} className="grid-cols-2" />
+      </SettingRow>
+    </Section>
     <ReaderPresentationControls readerType={format} value={resolveReaderPresentation(reader, format)} onChange={changePresentation}
       action={<SegmentedControl ariaLabel="Document format" value={format} onChange={setFormat} options={formats} className="w-32 grid-cols-2 [&>button]:py-0.5" />} />
     <ReaderAppearanceSettings value={appearance} onChange={setAppearance} />
@@ -103,7 +144,7 @@ export function CustomizeSettingsPanel() {
       <SettingRow label="Keyboard shortcuts" icon={<KeyboardIcon />} controlClassName="w-auto">
         <Switch ariaLabel="Keyboard shortcuts" checked={reader.playbackShortcuts} onChange={(playbackShortcuts) => setReaderDraft((current) => ({ ...current, playbackShortcuts }))} />
       </SettingRow>
-      {reader.playbackShortcuts && <dl aria-label="Playback keys" className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-xs text-soft">
+      {reader.playbackShortcuts && <dl aria-label="Reader keys" className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-xs text-soft">
         {playbackKeys.map(([keys, action]) => <div key={action} className="contents">
           <dt><kbd className="rounded border border-line-soft bg-surface px-1.5 py-0.5 font-mono text-[11px] text-foreground">{keys}</kbd></dt><dd>{action}</dd>
         </div>)}

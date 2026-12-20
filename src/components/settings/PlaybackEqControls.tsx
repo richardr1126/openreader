@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, RangeInput, SettingRow, Switch } from '@/components/ui';
+import { Button, RangeInput, SettingRow, Switch } from '@openreader/ui';
 import { useConfig } from '@/contexts/ConfigContext';
 import { DEFAULT_PLAYBACK_EQ, PLAYBACK_EQ_GAIN_LIMIT_DB } from '@/lib/shared/playback-eq-settings';
 

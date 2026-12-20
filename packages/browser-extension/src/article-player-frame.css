@@ -1,17 +1,25 @@
-@import '../../../src/app/theme-colors.css';
+@import 'tailwindcss' source(none);
+@import '@openreader/ui/styles.css';
+@source '../../ui/src';
+@source '../../../src/components/player/PlaybackSpeedPanel.tsx';
+
+/* The bar sits in an iframe over the article, so it cannot blur the page:
+   it keeps the kit's glass rim, glint and shadow on a solid fill. */
 
 html, body { color-scheme: light dark; margin: 0; color: var(--foreground); background: transparent; }
 body { padding: 6px; font: 13px/1.4 system-ui, sans-serif; }
 main { position: absolute; inset-inline: 6px; bottom: 14px; box-sizing: border-box; height: 48px; padding: 0 8px 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  border: 1px solid var(--line-soft); border-radius: 13px; background: var(--surface-solid);
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--foreground) 15%, transparent); }
+  border-radius: var(--radius-lg); background: var(--surface-solid);
+  box-shadow: inset 0 0 0 1px var(--glass-line), inset 0 1px 0 var(--glass-glint), var(--glass-shadow); }
 .status { flex: 1 1 0; min-width: 0; margin: 0; font-size: 12px; font-weight: 600; white-space: nowrap; }
 #status-label { display: block; overflow: hidden; text-overflow: ellipsis; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .controls { display: flex; align-items: center; justify-content: end; gap: 2px; flex: 0 0 auto; white-space: nowrap; }
 button, .speed { font: inherit; font-size: 11px; min-height: 32px; padding: 0 7px; border: 0;
-  border-radius: 6px; color: var(--soft); background: transparent; cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+  border-radius: var(--radius-sm); color: var(--soft); background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), scale var(--dur-fast) var(--spring); }
+button:not(:disabled):active { scale: 0.94; }
 button[hidden] { display: none; }
 button:not(:disabled):hover, .speed:hover { color: var(--accent); background: var(--accent-wash); }
 .transport { width: 36px; height: 36px; }
@@ -55,23 +63,35 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   margin-top: -5px; border-radius: 9px; background: var(--accent);
 }
 .article-scrub input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; border-radius: 5px; }
-.playback-summary { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 1px 5px; }
+/* Two fixed lines: the time and ready-ahead pill, then the voice. The time
+   shrinks before the pill would wrap onto a third line out of the bar. */
+.playback-summary { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, max-content) max-content; justify-content: start; align-items: center; gap: 1px 5px; }
 .time-control { min-width: 0; min-height: 18px; justify-content: start; padding: 0 3px; font: 10px/1.25 ui-monospace, monospace; }
 .time-control span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.playback-summary .status { flex: 0 0 100%; font-size: 10px; line-height: 1.12; color: var(--soft); }
+/* The voice spans both columns without sizing them: it fills the row the
+   time and pill set rather than widening the pill's column. */
+.playback-summary .status { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: 10px; line-height: 1.12; color: var(--soft); }
 .ahead-pill { white-space: nowrap; border-radius: 99px; background: var(--accent-wash); color: var(--accent); font-size: 10px; padding: 1px 5px; font-variant-numeric: tabular-nums; }
 .ahead-pill strong { font-weight: inherit; }
 .ahead-pill[hidden], .player-panel[hidden] { display: none; }
 .player-panel {
   position: absolute; left: 6px; right: 6px; bottom: 71px; box-sizing: border-box;
   min-height: 93px; max-height: 138px; overflow: auto; display: grid; align-content: start; gap: 4px;
-  padding: 8px 12px; border: 1px solid var(--line-soft); border-radius: 10px;
-  background: var(--surface-solid); box-shadow: 0 3px 12px color-mix(in srgb, var(--foreground) 15%, transparent);
-  font-size: 12px;
+  padding: 8px 12px; border-radius: var(--radius-md);
+  background: var(--surface-solid);
+  box-shadow: inset 0 0 0 1px var(--glass-line), inset 0 1px 0 var(--glass-glint), var(--glass-shadow);
+  font-size: 12px; transform-origin: bottom center;
+  animation: scaleIn var(--dur-base) var(--spring) both;
 }
 #article-speed-panel { left: auto; width: min(246px, calc(100% - 12px)); }
 .article-voice-name { color: var(--soft); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .timeline-legend { display: flex; align-items: center; gap: 5px; color: var(--soft); font-size: 11px; }
 .timeline-legend i { width: 15px; height: 4px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 34%, transparent); }
 #article-undo-scrub { position: absolute; top: 5px; right: 6px; min-height: 23px; font-size: 10px; background: var(--accent-wash); color: var(--accent); }
-@media (max-width: 340px) { .ahead-pill > span { display: none; } }
+@media (max-width: 340px) {
+  .ahead-pill > span, .speed [data-icon="speedChevron"] { display: none; }
+  .speed { min-width: 0; }
+}
+/* The elapsed time matters more than the pill and the speed icon: Playback
+   details still says how much is ready ahead, and the speed keeps its value. */
+@media (max-width: 300px) { .ahead-pill, .speed [data-icon="speed"] { display: none; } }

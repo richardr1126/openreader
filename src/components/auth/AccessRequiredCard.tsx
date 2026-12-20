@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Button, ButtonLink } from '@/components/ui';
+import { Button } from '@openreader/ui';
+import { ButtonLink } from '@/components/ButtonLink';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { useAuthConfig } from '@/contexts/AuthRateLimitContext';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';

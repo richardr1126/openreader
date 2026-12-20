@@ -6,8 +6,10 @@ import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { getAuthClient } from '@/lib/client/auth-client';
 import { useRouter } from 'next/navigation';
-import { LogoutIcon, UserIcon } from '@/components/icons/Icons';
-import { ButtonLink, IconButton, SidebarNavLink, Tooltip } from '@/components/ui';
+import { LogoutIcon, UserIcon } from '@openreader/ui/icons';
+import { IconButton, Tooltip } from '@openreader/ui';
+import { ButtonLink } from '@/components/ButtonLink';
+import { SidebarNavLink } from '@/components/SidebarNavLink';
 
 type UserMenuVariant = 'toolbar' | 'sidebar';
 
@@ -74,7 +76,7 @@ export function UserMenu({
 
   if (variant === 'sidebar') {
     return (
-      <div className={`flex min-w-0 overflow-hidden rounded-md border border-line bg-surface ${className}`}>
+      <div className={`flex min-w-0 overflow-hidden rounded-md glass-fill ${className}`}>
         <SidebarNavLink
           href="/app/settings?section=account"
           compact
@@ -99,7 +101,7 @@ export function UserMenu({
   }
 
   return (
-    <div className={`flex h-7 min-w-0 items-stretch overflow-hidden rounded-md border border-line bg-surface ${className}`}>
+    <div className={`flex h-7 min-w-0 items-stretch overflow-hidden rounded-md glass-fill ${className}`}>
       <Tooltip label="Account settings">
       <Link
         href="/app/settings?section=account"

@@ -1,12 +1,12 @@
 'use client';
 
 import { useTTS } from '@/contexts/TTSContext';
-import { AudioWaveIcon, InfoIcon } from '@/components/icons/Icons';
+import { AudioWaveIcon, InfoIcon } from '@openreader/ui/icons';
 import { getTtsLanguageCompatibilityWarnings } from '@openreader/tts/language';
 import { resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
 import { formatVoiceDockLabel } from '@/lib/client/tts/voice-draft';
 import { useClonedVoiceNames } from '@/hooks/useClonedVoiceNames';
-import { Tooltip, cn, focusRing } from '@/components/ui';
+import { Tooltip, cn, focusRing } from '@openreader/ui';
 
 /** The dock's voice button: shows the applied voice and opens the voice panel. */
 export const VoicesControl = ({ disabled = false, onOpen }: {

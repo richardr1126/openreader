@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ fetchExternal: vi.fn() }));
-vi.mock('@/lib/server/external-fetch', () => ({ fetchExternal: state.fetchExternal }));
+vi.mock('@openreader/runtime-config/external-fetch', () => ({ fetchExternal: state.fetchExternal }));
 
 import { fetchUrlSource } from '@/lib/server/documents/web-loader';
 
