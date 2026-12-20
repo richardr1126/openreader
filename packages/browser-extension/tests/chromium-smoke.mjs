@@ -426,7 +426,7 @@ try {
       await popup.screenshot({ path: resolve(process.env.OPENREADER_EXTENSION_SCREENSHOTS, `popup-${colorScheme}.png`), animations: 'disabled' });
     }
     const card = popup.locator('main > section').first();
-    await expect(card).toHaveCSS('backdrop-filter', /blur\(22px\)/);
+    await expect(card).toHaveCSS('backdrop-filter', /blur\(4\.5px\)/);
     const link = modes.getByRole('button', { name: 'Link', exact: true });
     await link.click(); // Remains hovered after activation.
     await expect(link).toHaveAttribute('aria-pressed', 'true');
