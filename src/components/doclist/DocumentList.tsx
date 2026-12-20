@@ -72,8 +72,9 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
   };
 
   // One announcement at a time, newest first. It opens the view's scroll, so
-  // it scrolls away under the top bar with the documents.
-  const banner = bannerReady && !newLookBannerDismissed ? (
+  // it scrolls away under the top bar with the documents. It is not the view's
+  // background: a click in it keeps the selection.
+  const announcement = bannerReady && !newLookBannerDismissed ? (
     <NewLookBanner onDismiss={() => controller.updateListState({ newLookBannerDismissed: true }, true)} />
   ) : bannerReady && extensionAvailable && !browserExtensionBannerDismissed ? (
     <BrowserExtensionBetaBanner onDismiss={() => controller.updateListState({ browserExtensionBannerDismissed: true }, true)} />
@@ -83,6 +84,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
       onDismiss={() => controller.updateListState({ iosBannerDismissed: true }, true)}
     />
   );
+  const banner = <div data-library-banner>{announcement}</div>;
 
   return (
     <FinderWindow

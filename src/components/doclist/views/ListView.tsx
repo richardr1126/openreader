@@ -218,7 +218,7 @@ export function ListView({
   const scrollRef = useRef<HTMLDivElement>(null);
   useRunsUnderBars(scrollRef);
   const handleBackgroundClick: React.MouseEventHandler = (e) => {
-    if ((e.target as HTMLElement).closest('[data-doc-tile]')) return;
+    if ((e.target as HTMLElement).closest('[data-doc-tile], [data-library-banner]')) return;
     clear();
   };
 

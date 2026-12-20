@@ -112,7 +112,7 @@ test('the library scrolls its banner and documents up under the glass top bar', 
   const barBottom = async () => { const box = (await topBar.boundingBox())!; return box.y + box.height; };
   const banner = page.getByRole('complementary', { name: 'New look', exact: true });
   // The banner opens the view's own scroll, so it goes up under the bar with the documents.
-  const scroller = banner.locator('xpath=..');
+  const scroller = banner.locator('xpath=../..');
   await expect(banner).toBeVisible();
   await expect.poll(() => topBar.evaluate(glass)).toBe(false);
 
