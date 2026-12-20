@@ -3,9 +3,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
 
-/** Read glyph geometry, then select with the mouse exactly as in the visible journey. */
-async function selectPassage(page: Page, surface: Locator, text: string) {
-  const points = await surface.evaluate(async (element, selected) => {
+/** Find the glyph coordinates for selecting a passage with the mouse. */
+function passagePoints(surface: Locator, text: string) {
+  return surface.evaluate(async (element, selected) => {
     const doc = element.ownerDocument;
     await doc.fonts.ready;
     // Coordinate-driven mouse actions need the same stable-layout guarantee
@@ -63,10 +63,17 @@ async function selectPassage(page: Page, surface: Locator, text: string) {
     }
     return { start: point(start, false), end: point(start + selected.length - 1, true) };
   }, text);
+}
+
+async function dragPassage(page: Page, points: Awaited<ReturnType<typeof passagePoints>>) {
   await page.mouse.move(points.start.x, points.start.y);
   await page.mouse.down();
   await page.mouse.move(points.end.x, points.end.y, { steps: 12 });
   await page.mouse.up();
+}
+
+async function selectPassage(page: Page, surface: Locator, text: string) {
+  await dragPassage(page, await passagePoints(surface, text));
   await expect.poll(() => surface.evaluate((element) => element.ownerDocument.getSelection()?.toString() ?? '')).toBe(text);
 }
 
@@ -78,6 +85,38 @@ const cases = [
   { file: 'sample.docx', title: 'sample.pdf', surface: 'pdf', passage: 'This document demonstrates the ability', cut: 'demonstrates', left: 'This document', right: 'the ability' },
   { file: 'sample.epub', title: 'sample.epub', surface: 'epub', passage: 'anyone anywhere in the United States', cut: 'anywhere', left: 'anyone', right: 'in the United States' },
 ] as const;
+
+test('a quick Highlight click saves the final selection, not its partial preview', async ({ page }) => {
+  const fixture = cases[0];
+  await page.clock.install();
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files', fixture.file));
+  await page.getByRole('link', { name: fixture.title, exact: true }).click();
+  const surface = page.getByTestId('text-reader');
+  await selectPassage(page, surface, 'ht');
+  const highlight = page.getByRole('button', { name: 'Highlight', exact: true });
+  await expect(highlight).toBeVisible();
+  const points = await passagePoints(surface, fixture.passage);
+  const button = await highlight.boundingBox();
+  if (!button) throw new Error('The partial selection must show the Highlight button');
+  // Pause the debounce clock so the second drag and real pointer press can
+  // land before the button moves, even when the CI runner is busy.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  try {
+    // Start outside the partial selection so the browser selects text rather
+    // than dragging the already selected text.
+    await dragPassage(page, { start: points.end, end: points.start });
+    expect(await surface.evaluate((element) => element.ownerDocument.getSelection()?.toString())).toBe(fixture.passage);
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  } finally {
+    await page.clock.resume();
+  }
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'View highlights', exact: true }).click();
+  const list = page.getByRole('dialog', { name: 'Highlights', exact: true }).getByRole('list', { name: 'Highlights' });
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list.getByRole('button', { name: fixture.passage, exact: true })).toBeVisible();
+});
 
 for (const fixture of cases) {
   test(`${fixture.file}: save selected text and remove only the middle of a highlight`, async ({ page }) => {
