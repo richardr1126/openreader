@@ -231,14 +231,28 @@ compile-time `satisfies` check.
     closely only once settled (`data-following`). Touch and reduced motion get
     no lean.
   Every cover is an image the worker makes once, when the document is added:
-  a PDF's first page, an EPUB's cover image, a Markdown document's first image,
-  or else a text document's opening drawn as a page (Markdown unless the name
-  ends in `.txt`, as in the reader, in the bundled Figtree). The worker fetches
-  a remote first image itself, whatever the reader's Load remote images
-  setting, through the AntiSSRF fetch in `@openreader/runtime-config`, and
-  decodes only a JPEG, PNG, GIF or WebP whose header gives a bounded size;
-  anything else keeps the text page, and a failed fetch is not retried. A tile loads it from `/api/documents/blob/preview?id&v`,
-  where `v` is the document's `lastModified`: a matching version is cached by
+  a PDF's first page, an EPUB's cover image, a Markdown document's image, or
+  else a text document's opening drawn as a page (Markdown unless the name
+  ends in `.txt`, as in the reader, in the bundled Figtree). The worker tries
+  the first six images in the document's opening, in order, and takes the first
+  that suits a cover (`document-preview-image.ts`): tiny images, banners and
+  square author photos never do, and a logo, icon, badge or small square
+  picture is used only when nothing later is better. It fetches remote images itself, whatever
+  the reader's Load remote images setting, through the AntiSSRF fetch in
+  `@openreader/runtime-config`, and decodes only a JPEG, PNG, GIF or WebP whose
+  header gives a bounded size. The request must not name AVIF even to refuse
+  it: image hosts that pick a format send it anyway. An image its host
+  refuses is asked for once more after a second, and one that fails gives way
+  to the next; when none is usable the text page is kept, not retried, and
+  the worker logs why, without addresses.
+  Markdown and text covers carry `TEXT_COVER_REVISION`
+  (`@openreader/runtime-config/document-cover`) in their file name, operation
+  key and browser address. Raise it when their drawing changes and each is made
+  again when next shown; PDF and EPUB covers are untouched. The app does not
+  record a cover under another name, so it can deploy before the worker.
+  A tile loads the cover from `/api/documents/blob/preview?id&v`, where `v` is
+  `documentCoverVersion` (the document's `lastModified`, plus the revision for
+  text): a matching version is cached by
   the browser, as immutable bytes in proxy transport or as a redirect to one
   signed address per day in presigned transport, so a reload shows covers
   without a request. A cover still being made answers 202; the tile then

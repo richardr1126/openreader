@@ -7,7 +7,7 @@ import type { JobAttempt } from '../operations/types';
 import { prepareArtifactWrite, publishOrAdoptArtifact } from '../storage/artifact-write';
 import { documentPreviewObjectMetadata, readDocumentPreviewMetadata } from '../storage/document-preview-metadata';
 import { renderEpubCoverToJpeg, renderImageBytesToJpeg, renderPdfFirstPageToJpeg, type RenderedDocumentPreview } from './document-preview-render';
-import { firstMarkdownImageSource, loadMarkdownCoverImage } from './document-preview-image';
+import { renderMarkdownImageCover } from './document-preview-image';
 import { renderTextPageToJpeg } from './document-preview-text';
 
 const requestSchema = z.object({
@@ -21,17 +21,14 @@ const requestSchema = z.object({
   targetWidth: z.number().int().positive().max(2048).optional(),
 }).strict();
 
-/** A Markdown document's first image as its cover, or its opening page when it has no image the worker can use. */
-async function renderMarkdownCover(sourceBytes: Buffer, targetWidth: number): Promise<RenderedDocumentPreview> {
-  const src = firstMarkdownImageSource(new TextDecoder().decode(sourceBytes));
-  if (src) {
-    const image = await loadMarkdownCoverImage(src).catch(() => null);
-    if (image) {
-      const rendered = await renderImageBytesToJpeg(image, targetWidth).catch(() => null);
-      if (rendered) return rendered;
-    }
-  }
-  return renderTextPageToJpeg(sourceBytes, 'markdown', targetWidth);
+/** A Markdown document's image as its cover, or its opening page when it has no image the worker can use. */
+async function renderMarkdownCover(sourceBytes: Buffer, targetWidth: number, logger: JobHandlerContext['logger']): Promise<RenderedDocumentPreview> {
+  const { cover, skipped } = await renderMarkdownImageCover(
+    new TextDecoder().decode(sourceBytes),
+    (image) => renderImageBytesToJpeg(image, targetWidth),
+  );
+  if (!cover && skipped.length > 0) logger?.warn({ skipped }, 'document cover has no usable image');
+  return cover ?? renderTextPageToJpeg(sourceBytes, 'markdown', targetWidth);
 }
 
 export function createDocumentPreviewHandler(input: JobHandlerContext) {
@@ -54,7 +51,7 @@ export function createDocumentPreviewHandler(input: JobHandlerContext) {
       : parsed.documentType === 'epub'
         ? await renderEpubCoverToJpeg(sourceBytes, targetWidth)
         : parsed.documentType === 'markdown'
-          ? await renderMarkdownCover(sourceBytes, targetWidth)
+          ? await renderMarkdownCover(sourceBytes, targetWidth, input.logger)
           : renderTextPageToJpeg(sourceBytes, 'text', targetWidth);
     const computeMs = Date.now() - computeStartedAt;
     const artifact: DocumentPreviewArtifactMetadata = {

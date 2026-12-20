@@ -21,7 +21,7 @@ const windowStart = Date.UTC(2026, 11, 14);
 // Signs at a given wall-clock time, as the route does, so the test follows the real clock.
 function signAt(version: string, nowMs: number) {
   vi.setSystemTime(nowMs);
-  return presignDocumentPreviewGet(documentId, null, version);
+  return presignDocumentPreviewGet(`openreader/${documentId}/card-400.jpg`, version);
 }
 
 describe('cover signed address', () => {

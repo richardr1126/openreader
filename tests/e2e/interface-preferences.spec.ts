@@ -1,4 +1,6 @@
+import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { createCanvas } from '@napi-rs/canvas';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
@@ -227,4 +229,30 @@ test('the new look banner opens Customize, switches back to the old look, and st
   }
   await expect(page.getByRole('slider', { name: 'Glass', exact: true })).toHaveValue('0');
   await expect(page.getByRole('radiogroup', { name: 'Grid and gallery names', exact: true }).getByRole('radio', { name: 'Under cover', exact: true })).toBeChecked();
+});
+
+test("an article's cover is its own picture, not the author's photo", async ({ page }, testInfo) => {
+  const picture = (width: number, height: number, color: string) => {
+    const canvas = createCanvas(width, height);
+    const context = canvas.getContext('2d');
+    context.fillStyle = color;
+    context.fillRect(0, 0, width, height);
+    return `data:image/png;base64,${canvas.toBuffer('image/png').toString('base64')}`;
+  };
+  const article = testInfo.outputPath('article.md');
+  await writeFile(article, `# Article\n\n![Author photo](${picture(300, 300, '#0000ff')})\n\nBy someone.\n\n![The \\[main\\] picture](${picture(800, 500, '#ff0000')})\n`);
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, article);
+
+  const cover = page.locator('[data-doc-tile]').filter({ hasText: 'article.md' }).locator('img[src*="/api/documents/blob/preview"]');
+  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(400);
+  const [red, , blue] = await cover.evaluate(async (img: HTMLImageElement) => {
+    const bitmap = await createImageBitmap(await (await fetch(img.src)).blob());
+    const canvas = new OffscreenCanvas(1, 1);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(bitmap, bitmap.width / 2, bitmap.height / 2, 1, 1, 0, 0, 1, 1);
+    return Array.from(context.getImageData(0, 0, 1, 1).data);
+  });
+  expect(red).toBeGreaterThan(200);
+  expect(blue).toBeLessThan(60);
 });

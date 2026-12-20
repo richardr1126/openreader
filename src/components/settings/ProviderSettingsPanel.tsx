@@ -141,7 +141,7 @@ export function ProviderSettingsPanel({
     model: finalModel,
     sharedProviders,
   });
-  const { availableVoices, voicesPending, voicesUnreachable } = useVoiceManagement(
+  const { availableVoices, standardVoices, voicesPending, voicesUnreachable } = useVoiceManagement(
     viewModel.selectedProviderRef,
     effectiveProviderType,
     finalModel,
@@ -149,9 +149,7 @@ export function ProviderSettingsPanel({
   const shownVoice = localVoice || availableVoices[0] || '';
   const favorites = useVoiceFavorites(viewModel.selectedProviderRef, finalModel);
   // A saved blend (e.g. Kokoro "a(0.5)+b(0.5)") is kept as its own option.
-  const voiceOptions = shownVoice && !availableVoices.includes(shownVoice)
-    ? [shownVoice, ...availableVoices]
-    : availableVoices;
+  const withSavedVoice = (voices: string[]) => localVoice && !voices.includes(localVoice) ? [localVoice, ...voices] : voices;
   /** What the admin set for a provider; the draft starts from it and saving it unchanged keeps following it. */
   const providerDefaultsFor = useCallback((ref: string, type: TtsProviderType, model: string) => {
     const defaults = resolveProviderDefaults({ providerRef: ref, providerType: type, sharedProviders });
@@ -499,25 +497,23 @@ export function ProviderSettingsPanel({
             ? 'Your saved default lets Fish choose a voice for each request. Select a named voice and Save to keep narration consistent.'
             : 'Named voices keep the same voice reference across narration segments. Custom voice IDs are also supported.'}</p>
         )}
-        {voicesPending ? (
-          <p className="text-xs text-soft">Loading voices…</p>
-        ) : (
-          <VoicePicker
-            cloning={{ providerRef: viewModel.selectedProviderRef, providerType: effectiveProviderType, model: finalModel }}
-            key={`${viewModel.selectedProviderRef}:${finalModel}`}
-            allowCustomVoice={providerModelPolicy.isResolvedProviderType && providerModelPolicy.providerType !== 'kokoro-local'}
-            favorites={favorites}
-            voices={voiceOptions}
-            value={shownVoice}
-            onChange={setLocalVoice}
-            pickPolicy={voicePickPolicy}
-            groupByLanguage={providerModelPolicy.isKokoroModel}
-            preview={pickerPreview}
-            notices={voicesUnreachable
-              ? <p className="text-xs text-warning">The provider did not answer, so these are its standard voices and may not all work.</p>
-              : undefined}
-          />
-        )}
+        <VoicePicker
+          cloning={{ providerRef: viewModel.selectedProviderRef, providerType: effectiveProviderType, model: finalModel }}
+          key={`${viewModel.selectedProviderRef}:${finalModel}`}
+          allowCustomVoice={providerModelPolicy.isResolvedProviderType && providerModelPolicy.providerType !== 'kokoro-local'}
+          favorites={favorites}
+          voices={withSavedVoice(availableVoices)}
+          loading={voicesPending}
+          standIns={withSavedVoice(standardVoices)}
+          value={shownVoice}
+          onChange={setLocalVoice}
+          pickPolicy={voicePickPolicy}
+          groupByLanguage={providerModelPolicy.isKokoroModel}
+          preview={pickerPreview}
+          notices={voicesUnreachable
+            ? <p className="text-xs text-warning">The provider did not answer, so these are its standard voices and may not all work.</p>
+            : undefined}
+        />
       </Section>
 
       <Section title="Skip when reading aloud" variant="group" footer="Each book can override these from its Voice panel.">

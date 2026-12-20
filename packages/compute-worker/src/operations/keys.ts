@@ -4,6 +4,7 @@ import {
   buildTtsPlaybackCanonicalScopeKey,
   buildTtsPlaybackExportArtifactId,
 } from '@openreader/tts/playback-scope';
+import { isTextCoverType, TEXT_COVER_REVISION } from '@openreader/runtime-config/document-cover';
 import { DOCX_CONVERTER_VERSION, DOCUMENT_PREVIEW_RENDERER_VERSION, PDF_PARSER_VERSION, type DownloadableModel } from './contracts';
 import type { DocumentPreviewSourceType, MaintenanceJobRequest, MaintenanceTask } from './contracts';
 
@@ -60,6 +61,7 @@ export function buildDocumentPreviewOperationKey(input: {
     input.sourceObjectKey,
     String(Math.max(0, Math.floor(input.sourceLastModifiedMs))),
     ...(width === 400 ? [] : [`width=${width}`]),
+    ...(isTextCoverType(input.documentType) ? [`text-cover=${TEXT_COVER_REVISION}`] : []),
   ].join('|');
 }
 

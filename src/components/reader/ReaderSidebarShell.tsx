@@ -56,11 +56,11 @@ export function ReaderSidebarShell({
   const close = useEffectEvent(() => onClose());
   useEffect(() => {
     if (!isOpen) return;
-    // A panel a key opened takes focus only once it settles; Escape before then reaches the page.
+    // Focus can be outside the panel: before it settles, when a closing menu
+    // hands focus back late, or once the user tabs out. Open menus prevent the
+    // default of an Escape they take.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      const active = document.activeElement;
-      if (active !== document.body && active !== openerRef.current) return;
       if (document.querySelector('dialog[open]')) return;
       event.preventDefault();
       close();

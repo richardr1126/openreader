@@ -47,5 +47,5 @@ export function useVoiceManagement(
 
   /** The provider did not answer, so the voices shown are its defaults, unconfirmed. */
   const voicesUnreachable = query.data?.status === 'unreachable';
-  return { availableVoices, voicesPending: query.isPending, voicesUnreachable, query };
+  return { availableVoices, standardVoices: fallbackVoices, voicesPending: query.isPending, voicesUnreachable, query };
 }

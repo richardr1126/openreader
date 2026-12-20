@@ -135,3 +135,61 @@ test('added pauses keep Automatic defaults and independent book inheritance', as
     await admin.deleteProvider(provider.id);
   }
 });
+
+// The standard voices hold the list's space: six for this model, over fifty for Kokoro.
+for (const model of ['tts-1', 'kokoro']) test(`settings below the voice list stay put while the voices load for ${model}`, async ({ page, playwright }, testInfo) => {
+  await enterAnonymousLibrary(page);
+  const admin = await signInAdmin(playwright);
+  const providerName = `Voice list ${model} ${testInfo.project.name}`;
+  const provider = await admin.createProvider({
+    slug: `voice-list-${model}-${testInfo.project.name}`, displayName: providerName,
+    providerType: 'custom-openai', baseUrl: 'http://127.0.0.1:9/v1', defaultModel: model,
+  });
+  const advanced = page.getByRole('button', { name: 'Advanced', exact: true });
+  const loading = page.getByText('Loading voices…', { exact: true });
+  const top = async () => Math.round((await advanced.boundingBox())!.y);
+  const data = Array.from({ length: 20 }, (_, index) => ({ id: `Reader ${index + 1}` }));
+  let listing = Promise.withResolvers<void>();
+  listing.resolve();
+  await page.route('**/api/v1/voices?**', async (route) => {
+    await listing.promise;
+    await route.fulfill({ json: { data, status: 'listed' } });
+  });
+  const openWhileVoicesLoad = async () => {
+    listing = Promise.withResolvers<void>();
+    await page.goto('/app/settings?section=api');
+    await expect(loading).toBeVisible();
+    await advanced.scrollIntoViewIfNeeded();
+    // The page's own entrance has to finish before its position means anything.
+    let before = NaN;
+    await expect.poll(async () => {
+      const last = before;
+      before = await top();
+      return before === last;
+    }, { intervals: [250] }).toBe(true);
+    listing.resolve();
+    await expect(loading).toHaveCount(0);
+    expect(await top()).toBe(before);
+  };
+  const save = async () => {
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Unsaved changes', exact: true })).toBeHidden();
+  };
+  try {
+    await page.goto('/app/settings?section=api');
+    await choose(page, 'Provider', providerName);
+    await save();
+    await openWhileVoicesLoad();
+    await page.getByRole('button', { name: /^Show \d+ more$/ }).click();
+    await page.getByRole('button', { name: 'Reader 20', exact: true }).click();
+    await save();
+    // A saved voice from far down the list still shows without growing it.
+    await openWhileVoicesLoad();
+    await expect(page.getByRole('button', { name: 'Reader 20', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Show \d+ more$/ })).toBeVisible();
+  } finally {
+    listing.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+    await admin.deleteProvider(provider.id);
+  }
+});
