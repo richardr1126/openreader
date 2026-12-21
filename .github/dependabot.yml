@@ -1,67 +1,47 @@
 version: 2
 
-# Routine version bumps only. GitHub's repository security settings control
-# advisory alerts and security-fix PRs independently of this weekly schedule.
-multi-ecosystem-groups:
-  weekly-dependencies:
+# Security updates only. The schema requires a schedule, but the zero PR
+# limit disables routine version updates for every configured location.
+updates:
+  - package-ecosystem: npm
+    directory: /
     schedule:
       interval: weekly
       day: monday
-
-updates:
-  # Give each independent lockfile its own update job. All three still feed
-  # the same weekly PR; the root workspace includes the worker and extension.
+    open-pull-requests-limit: 0
   - package-ecosystem: npm
-    directory: "/"
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
-    allow:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
-
+    directory: /desktop
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
   - package-ecosystem: npm
-    directory: "/desktop"
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
-    allow:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
-
-  - package-ecosystem: npm
-    directory: "/docs-site"
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
-    allow:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
-
+    directory: /docs-site
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
-    directory: "/"
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
-    allow:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
-
-  # Review Node bumps together with the Node version staged by desktop.yml.
-  # Dependabot's Actions updater does not change setup-node's node-version input.
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
   - package-ecosystem: docker
-    directories: ["/", "/packages/compute-worker"]
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
-    allow:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
-
+    directories:
+      - /
+      - /packages/compute-worker
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
   - package-ecosystem: docker-compose
-    directory: "/examples/docker"
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
-    allow:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
+    directory: /examples/docker
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
     ignore:
-      # The application images are updated by our own release workflows.
-      - dependency-name: "ghcr.io/richardr1126/openreader*"
-      - dependency-name: "openreader"
-      - dependency-name: "openreader-compute-worker"
+      - dependency-name: ghcr.io/richardr1126/openreader*
+      - dependency-name: openreader
+      - dependency-name: openreader-compute-worker
