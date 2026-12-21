@@ -1,8 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createCanvas } from '@napi-rs/canvas';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
+import { chooseReaderMenu } from './support/reader';
 import { uploadLibraryFiles } from './support/upload';
 
 test('corner style previews live, discards, and persists after save', async ({ page }) => {
@@ -256,4 +257,69 @@ test("an article's cover is its own picture, not the author's photo", async ({ p
   });
   expect(red).toBeGreaterThan(200);
   expect(blue).toBeLessThan(60);
+});
+
+test('the floating player rises above the home indicator rather than growing', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can pretend that part of the screen is covered.');
+  const screen = { width: 905, height: 700 };
+  const homeIndicator = 34;
+  await page.setViewportSize(screen);
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  await page.getByRole('link', { name: 'Open sample.md', exact: true }).click();
+  const player = page.getByRole('region', { name: 'Playback controls', exact: true });
+  await expect(player).toBeVisible();
+  const uncovered = (await player.boundingBox())!;
+
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: homeIndicator } });
+  await expect.poll(async () => {
+    const box = (await player.boundingBox())!;
+    return { height: box.height, bottom: box.y + box.height };
+  }).toEqual({ height: uncovered.height, bottom: screen.height - homeIndicator });
+});
+
+test('controls stay clear of a camera and clock over the page while the library fills the screen', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can pretend that part of the screen is covered.');
+  const front = { width: 466, height: 678 };
+  const covered = 84;
+  await page.setViewportSize(front);
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { right: covered } });
+
+  const rightEdge = async (control: Locator) => {
+    const box = (await control.boundingBox())!;
+    return box.x + box.width;
+  };
+  const viewOptions = page.getByRole('button', { name: 'View, sort, and filter options' });
+  await expect(viewOptions).toBeVisible();
+  await expect.poll(() => rightEdge(viewOptions)).toBeLessThanOrEqual(front.width - covered);
+  expect(await rightEdge(page.locator('[data-bar="top"]').first())).toBe(front.width);
+
+  await viewOptions.click();
+  await page.getByRole('radio', { name: 'List', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Modified', exact: true })).toBeVisible();
+  const row = page.locator('[data-doc-tile]').first();
+  const rowMenu = row.getByRole('button', { name: 'Actions for sample.md' });
+  expect(await rightEdge(rowMenu)).toBeLessThanOrEqual(front.width - covered);
+  expect(await rightEdge(row)).toBe(front.width);
+
+  // Wider, the bars float, and move in from the screen's rounded corners.
+  await page.setViewportSize({ width: 951, height: 669 });
+  await expect.poll(async () => {
+    const bar = (await page.locator('[data-bar="top"]').first().boundingBox())!;
+    return { x: bar.x, y: bar.y };
+  }).toEqual({ x: 16, y: 16 });
+
+  await page.setViewportSize(front);
+  await page.getByRole('link', { name: 'sample.md', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Playback controls', exact: true })).toBeVisible();
+  await chooseReaderMenu(page, 'Reader settings');
+  const panel = page.locator('.reader-sidebar-panel');
+  await expect(panel).toBeVisible();
+  await expect.poll(() => rightEdge(panel)).toBe(front.width);
+  expect(await rightEdge(panel.getByRole('button', { name: /close/i }))).toBeLessThanOrEqual(front.width - covered);
 });

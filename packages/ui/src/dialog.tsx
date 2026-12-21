@@ -231,7 +231,7 @@ export function ModalFrame({
       onClose={onClose}
       onKeyDown={onKeyDown}
       labelledBy={titleId}
-      overlayClassName="relative flex min-h-full items-start justify-center p-4 pt-6 text-center sm:items-center sm:pt-4"
+      overlayClassName="relative flex min-h-full items-start justify-center px-safe-4 pt-6 pb-4 text-center sm:items-center sm:pt-4"
     >
       <TitleIdContext.Provider value={titleId}>
         <div data-testid={panelTestId} className={dialogPanelStyles({ size, className: panelClassName })}>

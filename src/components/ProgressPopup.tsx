@@ -35,7 +35,7 @@ export function ProgressPopup({
   return (
       <div
         {...presenceProps}
-        className="fixed inset-x-0 top-2 z-60 pointer-events-none px-4 transition-[opacity,translate,filter] duration-slow ease-standard starting:-translate-y-4 starting:opacity-0 starting:blur-xs data-[closing]:-translate-y-4 data-[closing]:opacity-0 data-[closing]:duration-base"
+        className="fixed inset-x-0 top-2 z-60 pointer-events-none px-safe-4 transition-[opacity,translate,filter] duration-slow ease-standard starting:-translate-y-4 starting:opacity-0 starting:blur-xs data-[closing]:-translate-y-4 data-[closing]:opacity-0 data-[closing]:duration-base"
       >
         <div className="w-full max-w-md mx-auto">
           <div 

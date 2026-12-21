@@ -191,8 +191,9 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
     {/* The bar lies over the reader's bottom edge, positioned against the reader.
         Floating or docked sets its shape (phones are always flush); the Glass
         setting decides whether the page shows through, once the reader's
-        content is under it (`useRunsUnderBars`): until then it is solid. */}
-    <div ref={barRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-30 sm:px-2 sm:pb-2 sm:docked-player:p-0" data-app-ttsbar>
+        content is under it (`useRunsUnderBars`): until then it is solid.
+        A floating bar rises above the home indicator; a flush one pads to it. */}
+    <div ref={barRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-30 sm:px-(--floating-gap) sm:pb-[max(var(--floating-gap),env(safe-area-inset-bottom))] sm:docked-player:p-0" data-app-ttsbar>
     <section aria-label="Playback controls" data-bar="bottom" className="pointer-events-auto relative w-full border-t border-line-soft glass-pane max-sm:glass-flush sm:rounded-lg sm:border-t-0 sm:docked-player:glass-flush sm:docked-player:rounded-none sm:docked-player:border-t">
       {/* Top Edge Scrubber bar */}
       <div className="group/scrubber absolute -top-2.5 left-0 right-0 z-40 sm:left-4 sm:right-4 sm:docked-player:left-0 sm:docked-player:right-0 h-5 hover:[--playback-rail-height:4px] active:[--playback-rail-height:4px] sm:top-[-5px] sm:h-2.5">
@@ -299,7 +300,7 @@ export default function TTSPlayer({ isPlaybackReady: rendererPlaybackReady = tru
         )}
       </div>
 
-      <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] grid-rows-[auto_auto] items-center gap-x-2 gap-y-1 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:flex sm:justify-between sm:gap-4 sm:py-1.5 sm:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] grid-rows-[auto_auto] items-center gap-x-2 gap-y-1 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:flex sm:justify-between sm:gap-4 sm:py-1.5 sm:docked-player:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         {/* Left side: Speed control & Voice control */}
         <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:items-center sm:justify-start sm:gap-1">
           <div className="col-start-1 row-start-2 justify-self-start">

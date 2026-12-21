@@ -269,6 +269,10 @@ compile-time `satisfies` check.
   first thing in its view's scroll, so it scrolls away under the bar with the
   documents. The List view's column headings (`listHeadings.ts`) are a second
   `data-bar="top"` that sticks below the top bar with its shape and glass.
+  On a phone that draws a camera, a clock or rounded corners over the page,
+  backgrounds and covers still fill the screen; what holds controls or page
+  text pads by the side insets with the kit's `px-safe-*`, and floating bars
+  and sidebars keep `--floating-gap` (`globals.css`) from the edges.
   Only what floats over content is glass: both
   bars look like the sidebar (`--surface` with its `--line-soft` edge) until
   content scrolls under them, then fade to glass. The HTML and PDF readers, the

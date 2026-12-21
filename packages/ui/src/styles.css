@@ -298,6 +298,14 @@ html:not([data-glass='off']) :where(.glass-pane) > *,
 
 /* A glass control that is hovered or on: the accent's wash under one accent
    rim, in place of glass-fill's, so the edge never doubles. */
+/* Side padding that also clears a notch, or a camera and clock, drawn over the
+   page's side: `px-safe-4` is `px-4` beyond the covered part. It goes on what
+   holds controls or page text, so backgrounds and covers still fill the screen. */
+@utility px-safe-* {
+  padding-left: calc(var(--spacing) * --value(number) + env(safe-area-inset-left, 0px));
+  padding-right: calc(var(--spacing) * --value(number) + env(safe-area-inset-right, 0px));
+}
+
 @utility accent-fill {
   background: var(--accent-wash);
   box-shadow: inset 0 0 0 1px var(--accent-line), inset 0 1px 0 var(--glass-glint);
