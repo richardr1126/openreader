@@ -5,6 +5,7 @@ import { useRunsUnderBars } from '@/hooks/useRunsUnderBars';
 import type { DocumentListDocument, IconSize } from '@/types/documents';
 import type { DocumentActions } from '../document-actions';
 import { DocumentTile } from './DocumentTile';
+import { LoadMoreOnScroll, type LibraryPaging } from './LoadMoreOnScroll';
 import { useDocumentSelection } from '../dnd/DocumentSelectionContext';
 import { iconsGridStyle, maxColumnsForIconGrid } from './iconsGrid';
 
@@ -15,6 +16,7 @@ interface IconsViewProps {
   onMergeIntoFolder: (sources: DocumentListDocument[], target: DocumentListDocument) => void;
   /** An announcement at the top of the scroll, so it scrolls away under the top bar. */
   banner?: ReactNode;
+  paging: LibraryPaging;
 }
 
 export function IconsView({
@@ -23,6 +25,7 @@ export function IconsView({
   actions,
   onMergeIntoFolder,
   banner,
+  paging,
 }: IconsViewProps) {
   const { setVisibleOrder, clear } = useDocumentSelection();
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -81,6 +84,7 @@ export function IconsView({
           ))}
         </div>
       </div>
+      <LoadMoreOnScroll paging={paging} className="h-14" />
     </div>
   );
 }

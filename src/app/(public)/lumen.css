@@ -144,7 +144,7 @@
 .lu-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
 /* ── Nav ──────────────────────────────────────────────────────────── */
-.lu-nav { position: sticky; top: 0.75rem; z-index: 50; padding-inline: 1rem; }
+.lu-nav { position: sticky; top: 0.75rem; z-index: 50; --lu-nav-pad: 1rem; padding-inline: calc(env(safe-area-inset-left, 0px) + var(--lu-nav-pad)) calc(env(safe-area-inset-right, 0px) + var(--lu-nav-pad)); }
 .lu-nav-inner {
   width: min(1120px, 100%);
   margin: 0.75rem auto 0;
@@ -1463,7 +1463,7 @@
 }
 @media (max-width: 760px) {
   .lu-wrap { width: calc(100% - 2rem); }
-  .lu-nav { padding-inline: 0.75rem; }
+  .lu-nav { --lu-nav-pad: 0.75rem; }
   .lu-nav-links > a:not(.lu-btn, .lu-nav-gh) { display: none; }
   .lu-steps, .lu-tiles, .lu-glance ol, .lu-footer-slab, .lu-platforms, .lu-platforms-3 { grid-template-columns: 1fr; }
   .lu-steps::before { display: none; }

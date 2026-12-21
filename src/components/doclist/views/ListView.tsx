@@ -16,6 +16,7 @@ import { DocumentActionsMenu } from '../DocumentActionsMenu';
 import { documentKindLabel } from '../document-list-model';
 import type { DocumentActions } from '../document-actions';
 import { SelectCheck } from '../SelectCheck';
+import { LoadMoreOnScroll, type LibraryPaging } from './LoadMoreOnScroll';
 import { listHeadingsClass, listRowsClass } from './listHeadings';
 import { useDocumentSelection } from '../dnd/DocumentSelectionContext';
 import { DND_DOCUMENT, documentIdentityKey, type DocumentDragItem } from '../dnd/dndTypes';
@@ -29,6 +30,7 @@ interface ListViewProps {
   onMergeIntoFolder: (sources: DocumentListDocument[], target: DocumentListDocument) => void;
   /** An announcement at the top of the scroll, so it scrolls away under the top bar. */
   banner?: ReactNode;
+  paging: LibraryPaging;
 }
 
 function formatDate(ms: number): string {
@@ -209,6 +211,7 @@ export function ListView({
   actions,
   onMergeIntoFolder,
   banner,
+  paging,
 }: ListViewProps) {
   const { setVisibleOrder, clear, selectAll, selectionSize } = useDocumentSelection();
   const allSelected = documents.length > 0 && selectionSize === documents.length;
@@ -253,6 +256,7 @@ export function ListView({
           />
         ))}
       </div>
+      <LoadMoreOnScroll paging={paging} className="h-14" />
     </div>
   );
 }

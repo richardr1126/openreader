@@ -54,13 +54,10 @@ describe('document-list ownership', () => {
     expect(dialog.split('if (isAbortError(err)) return;')).toHaveLength(3);
   });
 
-  test('keys preview state by document version and keeps gallery scroll dependencies stable', () => {
+  test('keys preview state by document version', () => {
     const preview = source('src/components/doclist/DocumentPreview.tsx');
-    const gallery = source('src/components/doclist/views/GalleryView.tsx');
 
     expect(preview).toContain('state.identity !== identity');
     expect(preview).toContain('documentPreviewImageUrl(doc.id, version)');
-    expect(gallery).toContain('documentOrderSignature');
-    expect(gallery).toContain('}, [documentOrderSignature]);');
   });
 });

@@ -42,7 +42,7 @@ export function LibraryFrame({
       <div className="flex flex-1 min-h-0">
         {/* On wide screens the sidebar floats inset from the window, or docks to
             its edge; on narrow ones it opens as a drawer instead. */}
-        {!isNarrow && sidebarOpen && <div className="h-full p-2 pr-0 pt-[calc(var(--header-inset,0px)+0.5rem)] docked:p-0 docked:pt-(--header-inset)">{sidebar}</div>}
+        {!isNarrow && sidebarOpen && <div className="h-full p-(--floating-gap) pr-0 pt-[calc(var(--header-inset,0px)+0.5rem)] docked:p-0 docked:pt-(--header-inset)">{sidebar}</div>}
         {/* The views scroll under the top bar and start below it. */}
         <div id="main-content" tabIndex={-1} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
           {children}

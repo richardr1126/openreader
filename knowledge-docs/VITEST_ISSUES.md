@@ -36,6 +36,10 @@ an effect or an event stream's callbacks goes unproven:
 - `src/components/reader/ReaderNavigationSidebars.tsx`: a ⌘F request to focus
   Find in book that the panel did not take ends when the panel closes, so a
   later Contents open keeps focus on Close.
+- `src/components/doclist/useDocumentListController.ts`: a view chosen while
+  saved settings load is dropped, not saved, if the account changes before
+  they arrive. A browser test can't switch accounts while the library stays
+  mounted.
 
 Proposed fix: a `happy-dom` Vitest project for `*.dom.vitest.spec.tsx` files
 with Testing Library, faking `subscribeDocumentPreviewEvents` and

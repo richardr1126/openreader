@@ -70,9 +70,20 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   const folderState = useFolders();
   const preferencesKey = queryKeys.preferences(sessionId);
 
+  /**
+   * Choices made while the saved ones load, which would otherwise replace them. They belong to the
+   * account that made them, or to the one about to load (null) when made before the session was known.
+   */
+  const [pendingChoices, setPendingChoices] = useState<{ owner: string | null; patch: Partial<NormalizedDocumentListState> } | null>(null);
+  const choiceOwner = isSessionPending ? null : sessionId;
+  /** The waiting choices already applied, which a later handover must not apply again. */
+  const spentChoices = useRef<Partial<NormalizedDocumentListState> | null>(null);
+  const earlyChoices = pendingChoices && (pendingChoices.owner === null || pendingChoices.owner === sessionId)
+    ? pendingChoices.patch
+    : null;
   const listState = useMemo(
-    () => normalizeDocumentListState(preferencesQuery.data?.preferences.documentListState),
-    [preferencesQuery.data?.preferences.documentListState],
+    () => ({ ...normalizeDocumentListState(preferencesQuery.data?.preferences.documentListState), ...earlyChoices }),
+    [earlyChoices, preferencesQuery.data?.preferences.documentListState],
   );
 
   useEffect(() => {
@@ -90,8 +101,9 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
   });
   const documentsQueryState = deriveQueryState({
     hasData: documentsQuery.data !== undefined,
-    isFetching: isSessionPending || preferencesQuery.isPending || documentsQuery.isFetching,
-    isError: documentsQuery.isError,
+    // The end of the list shows a next page loading or failing. Neither is a refresh.
+    isFetching: isSessionPending || preferencesQuery.isPending || (documentsQuery.isFetching && !documentsQuery.isFetchingNextPage),
+    isError: documentsQuery.isError && !documentsQuery.isFetchNextPageError,
     error: documentsQuery.error,
   });
 
@@ -131,6 +143,21 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     persistImmediately = false,
   ) => {
     if (patch.sidebarFilter !== undefined) sidebarNavigation.current++;
+    if (!queryClient.getQueryData(preferencesKey)) {
+      setPendingChoices((current) => {
+        const kept = current && (current.owner === null || current.owner === choiceOwner) ? current : null;
+        return { owner: kept?.owner ?? choiceOwner, patch: { ...kept?.patch, ...patch } };
+      });
+      return;
+    }
+    // A choice still waiting goes in beneath this newer one, and is spent so a handover not yet run skips it.
+    if (earlyChoices && spentChoices.current !== earlyChoices) {
+      spentChoices.current = earlyChoices;
+      patch = { ...earlyChoices, ...patch };
+      setPendingChoices(null);
+    }
+    // A refresh already on its way would put the old choice back.
+    void queryClient.cancelQueries({ queryKey: preferencesKey });
     queryClient.setQueryData<PreferencesResponse>(preferencesKey, (previous) => ({
       preferences: {
         ...(previous?.preferences ?? {}),
@@ -152,7 +179,20 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       preferenceWriteTimer.current = null;
       persistLatestListState();
     }, 250);
-  }, [persistLatestListState, preferencesKey, queryClient]);
+  }, [choiceOwner, earlyChoices, persistLatestListState, preferencesKey, queryClient]);
+
+  useEffect(() => {
+    if (!pendingChoices) return;
+    // Another account's choices are dropped; this one's are handed over once, with the saved state they are added to.
+    if (!earlyChoices) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPendingChoices(null);
+      return;
+    }
+    if (!preferencesQuery.data) return;
+    setPendingChoices(null);
+    if (spentChoices.current !== earlyChoices) updateListState(earlyChoices);
+  }, [earlyChoices, pendingChoices, preferencesQuery.data, updateListState]);
 
   useEffect(() => () => {
     if (!preferenceWriteTimer.current) return;
@@ -309,15 +349,19 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
     setIsUploadDialogOpen(true);
     window.history.replaceState(null, '', '/app');
   }, [folders, preferencesReady, updateListState, uploadRequest]);
-  // A pending upload link needs folders and preferences too, so their failure shows the retry.
-  const listQueryState = useMemo(() => uploadRequest
+  // A pending upload link needs folders and preferences too, and a choice waiting to be saved needs
+  // preferences, so their failure shows the retry.
+  const waitsForPreferences = Boolean(uploadRequest || earlyChoices);
+  const listQueryState = useMemo(() => waitsForPreferences
     ? combineQueryStates([
       documentsQueryState,
-      deriveQueryState({ hasData: Boolean(folders), isFetching: folderState.query.isFetching, isError: folderState.query.isError, error: folderState.query.error }),
+      ...(uploadRequest
+        ? [deriveQueryState({ hasData: Boolean(folders), isFetching: folderState.query.isFetching, isError: folderState.query.isError, error: folderState.query.error })]
+        : []),
       deriveQueryState({ hasData: preferencesReady, isFetching: preferencesQuery.isFetching, isError: preferencesQuery.isError, error: preferencesQuery.error }),
     ])
     : documentsQueryState, [documentsQueryState, folderState.query.error, folderState.query.isError, folderState.query.isFetching, folders,
-    preferencesQuery.error, preferencesQuery.isError, preferencesQuery.isFetching, preferencesReady, uploadRequest]);
+    preferencesQuery.error, preferencesQuery.isError, preferencesQuery.isFetching, preferencesReady, uploadRequest, waitsForPreferences]);
 
   const activeFolderId = listState.sidebarFilter.startsWith('folder:')
     ? listState.sidebarFilter.slice('folder:'.length)
@@ -343,10 +387,11 @@ export function useDocumentListController({ uploadTo }: { uploadTo?: UploadReque
       if (isNarrow) setMobileSidebarOpen(false);
     },
     documentsQueryState: listQueryState,
-    hasMore: documentsQuery.hasNextPage,
-    loadingMore: documentsQuery.isFetchingNextPage,
-    loadMoreFailed: documentsQuery.isFetchNextPageError,
-    loadMore: () => { if (!documentsQuery.isFetching) void documentsQuery.fetchNextPage(); },
+    paging: documentsQuery.hasNextPage ? {
+      busy: documentsQuery.isFetching,
+      failed: documentsQuery.isFetchNextPageError,
+      load: () => { if (!documentsQuery.isFetching) void documentsQuery.fetchNextPage(); },
+    } : null,
     retryQueries,
     requestDeleteDocuments,
     documentsToDelete,

@@ -22,7 +22,7 @@ export function NewLookBanner({ onDismiss }: { onDismiss: () => void }) {
   };
   return (
     <aside aria-label="New look"
-      className="m-2 mb-0 flex shrink-0 items-center gap-2.5 rounded-md border border-line-soft bg-surface px-3 py-1.5 sm:gap-3">
+      className="m-2 mb-0 sm:mx-(--floating-gap) flex shrink-0 items-center gap-2.5 rounded-md border border-line-soft bg-surface px-safe-3 py-1.5 sm:gap-3">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent-wash text-accent" aria-hidden="true">
         <SparkleIcon className="size-4" />
       </span>

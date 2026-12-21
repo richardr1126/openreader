@@ -1,7 +1,7 @@
 'use client';
 
 import type { KeyboardEvent, ReactNode } from 'react';
-import { ConfirmDialog, QueryError, RefreshIndicator, Button } from '@openreader/ui';
+import { ConfirmDialog, QueryError, RefreshIndicator } from '@openreader/ui';
 import { CreateFolderDialog } from '@/components/doclist/CreateFolderDialog';
 import { DocumentListSkeleton } from '@/components/doclist/DocumentListSkeleton';
 import { DocumentUploader } from '@/components/documents/DocumentUploader';
@@ -190,6 +190,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
               banner={banner}
+              paging={controller.paging}
             />
           )}
           {viewMode === 'list' && (
@@ -204,6 +205,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
               banner={banner}
+              paging={controller.paging}
             />
           )}
           {viewMode === 'gallery' && (
@@ -213,6 +215,7 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
               actions={actions}
               onMergeIntoFolder={controller.requestMergeIntoFolder}
               banner={banner}
+              paging={controller.paging}
             />
           )}
           {viewMode !== 'gallery'
@@ -221,14 +224,6 @@ function DocumentListInner({ brand, appActions, uploadTo }: DocumentListInnerPro
             <p className="pointer-events-none absolute inset-x-0 top-1/3 px-6 text-center text-[12px] text-soft">
               No documents match the current search or filter
             </p>
-          )}
-          {controller.hasMore && (
-            <div className="flex shrink-0 items-center justify-center gap-2 border-t border-line p-2">
-              {controller.loadMoreFailed && <span className="text-xs text-soft" role="status">Couldn’t load more documents.</span>}
-              <Button variant="secondary" disabled={controller.loadingMore || documentsQueryState.refreshing} onClick={controller.loadMore}>
-                {controller.loadingMore ? 'Loading…' : controller.loadMoreFailed ? 'Retry loading more' : 'Load more'}
-              </Button>
-            </div>
           )}
           <SelectionActionBar actions={actions} />
         </DocumentUploader>

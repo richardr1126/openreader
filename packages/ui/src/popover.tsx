@@ -1,12 +1,14 @@
 'use client';
 
 import { Popover } from '@base-ui/react/popover';
-import { forwardRef, useCallback, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, forwardRef, useCallback, useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn } from './cn';
 import { IconButton } from './icon-button';
 import { POPUP_PORTAL_ATTRIBUTE, placementProps, popupMotion, usePopupContainer, type PopupPlacement } from './portal';
 
 type PopoverState = { open: boolean; close: () => void };
+
+const PopoverCloseContext = createContext<(() => void) | null>(null);
 
 /**
  * Owns the open state so content can close the popover after an action:
@@ -29,9 +31,11 @@ export function PopoverRoot({
   }, [controlledOpen, onOpenChange]);
   const close = useCallback(() => setOpen(false), [setOpen]);
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      {typeof children === 'function' ? children({ open, close }) : children}
-    </Popover.Root>
+    <PopoverCloseContext.Provider value={close}>
+      <Popover.Root open={open} onOpenChange={setOpen}>
+        {typeof children === 'function' ? children({ open, close }) : children}
+      </Popover.Root>
+    </PopoverCloseContext.Provider>
   );
 }
 
@@ -72,7 +76,12 @@ export function PopoverSurface({
   const container = usePopupContainer();
   return (
     <Popover.Portal container={container} {...{ [POPUP_PORTAL_ATTRIBUTE]: '' }}>
-      <Popover.Positioner {...placementProps(placement, gap)} className="z-50 outline-hidden">
+      {/* A trigger that a wider or narrower layout hides closes its popover, which stays shut when the trigger returns. */}
+      <Popover.Positioner
+        {...placementProps(placement, gap)}
+        className="z-50 outline-hidden data-[anchor-hidden]:invisible"
+        render={(positionerProps, state) => <PopoverPositioner anchorHidden={state.anchorHidden} {...positionerProps} />}
+      >
         <Popover.Popup
           className={cn('glass-pane rounded-lg text-foreground outline-hidden', popupMotion, !flush && 'p-3', className)}
           {...props}
@@ -82,4 +91,12 @@ export function PopoverSurface({
       </Popover.Positioner>
     </Popover.Portal>
   );
+}
+
+function PopoverPositioner({ anchorHidden, ...props }: ComponentProps<'div'> & { anchorHidden: boolean }) {
+  const close = useContext(PopoverCloseContext);
+  useEffect(() => {
+    if (anchorHidden) close?.();
+  }, [anchorHidden, close]);
+  return <div {...props} />;
 }

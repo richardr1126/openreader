@@ -14,6 +14,7 @@ import { DocumentActionsMenu } from '../DocumentActionsMenu';
 import { documentKindLabel } from '../document-list-model';
 import { readingPercent } from '../ReadingProgressBar';
 import type { DocumentActions } from '../document-actions';
+import { LoadMoreOnScroll, type LibraryPaging } from './LoadMoreOnScroll';
 import { SelectCheck } from '../SelectCheck';
 import { useDocumentSelection } from '../dnd/DocumentSelectionContext';
 import { DND_DOCUMENT, documentIdentityKey, type DocumentDragItem } from '../dnd/dndTypes';
@@ -25,6 +26,7 @@ interface GalleryViewProps {
   onMergeIntoFolder: (sources: DocumentListDocument[], target: DocumentListDocument) => void;
   /** An announcement at the top of the scroll, so it scrolls away under the top bar. */
   banner?: ReactNode;
+  paging: LibraryPaging;
 }
 
 function formatDateTime(value: number | undefined): string {
@@ -190,6 +192,7 @@ export function GalleryView({
   actions,
   onMergeIntoFolder,
   banner,
+  paging,
 }: GalleryViewProps) {
   const { setVisibleOrder } = useDocumentSelection();
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -200,7 +203,6 @@ export function GalleryView({
     () => documents.map((document) => documentIdentityKey(document)),
     [documents],
   );
-  const documentOrderSignature = useMemo(() => JSON.stringify(documentKeys), [documentKeys]);
   const activeIdx = Math.max(0, activeDocumentKey ? documentKeys.indexOf(activeDocumentKey) : 0);
   const activeDoc = documents[activeIdx];
   const openHref = activeDoc ? `/${activeDoc.type}/${encodeURIComponent(activeDoc.id)}` : null;
@@ -214,11 +216,13 @@ export function GalleryView({
     setActiveDocumentKey(documentKeys[0] ?? null);
   }
 
+  // Another order starts again from its first document. A further page keeps the place.
+  const previousKeys = useRef<string[]>([]);
   useEffect(() => {
-    const rail = railRef.current;
-    if (!rail) return;
-    rail.scrollLeft = 0;
-  }, [documentOrderSignature]);
+    const previous = previousKeys.current;
+    previousKeys.current = documentKeys;
+    if (railRef.current && previous.some((key, index) => key !== documentKeys[index])) railRef.current.scrollLeft = 0;
+  }, [documentKeys]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -227,16 +231,10 @@ export function GalleryView({
       if (document.querySelector('dialog[open], [role="menu"], [role="listbox"]')) return;
       const target = e.target as HTMLElement;
       if (target?.closest('input, textarea, select, button, a, [contenteditable], [role="slider"], [role="radio"], [role="separator"]')) return;
-      if (e.key === 'ArrowRight') {
-        setActiveDocumentKey((current) => {
-          const index = current ? documentKeys.indexOf(current) : 0;
-          return documentKeys[Math.min(documentKeys.length - 1, Math.max(0, index) + 1)] ?? null;
-        });
-      } else if (e.key === 'ArrowLeft') {
-        setActiveDocumentKey((current) => {
-          const index = current ? documentKeys.indexOf(current) : 0;
-          return documentKeys[Math.max(0, index - 1)] ?? null;
-        });
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const index = Math.min(documentKeys.length - 1, Math.max(0, activeIdx + (e.key === 'ArrowRight' ? 1 : -1)));
+        setActiveDocumentKey(documentKeys[index]);
+        railRef.current?.children[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         const doc = activeDoc;
         if (doc) {
@@ -247,7 +245,7 @@ export function GalleryView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeDoc, documentKeys, documents.length, actions]);
+  }, [activeDoc, activeIdx, documentKeys, documents.length, actions]);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
@@ -321,6 +319,7 @@ export function GalleryView({
               onMergeIntoFolder={onMergeIntoFolder}
             />
           ))}
+          <LoadMoreOnScroll paging={paging} className="min-w-14" />
         </div>
       </div>
     </div>

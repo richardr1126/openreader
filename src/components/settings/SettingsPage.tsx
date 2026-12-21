@@ -96,7 +96,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
       </TopBar>
 
       <div className="flex min-h-0 flex-1">
-        <Sidebar className="m-2 mr-0 mt-[calc(var(--header-inset,0px)+0.5rem)] docked:m-0 docked:mt-(--header-inset) hidden w-[220px] shrink-0 flex-col md:flex">
+        <Sidebar className="m-(--floating-gap) mr-0 mt-[calc(var(--header-inset,0px)+0.5rem)] docked:m-0 docked:mt-(--header-inset) hidden w-[220px] shrink-0 flex-col md:flex">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <SidebarNav className="p-2">
               {navGroups.map((group, index) => (
@@ -148,7 +148,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
         <div className="flex min-w-0 flex-1 flex-col">
           <nav
             aria-label="Settings sections"
-            className="mt-(--header-inset) shrink-0 overflow-x-auto border-b border-line-soft bg-surface px-2 py-1.5 md:hidden scrollbar-none [&::-webkit-scrollbar]:hidden"
+            className="mt-(--header-inset) shrink-0 overflow-x-auto border-b border-line-soft bg-surface px-safe-2 py-1.5 md:hidden scrollbar-none [&::-webkit-scrollbar]:hidden"
           >
             <div className="flex min-w-max gap-1">
               {navGroups.map((group, index) => [
@@ -180,7 +180,7 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
 
           <section ref={scrollRef} id="main-content" tabIndex={-1} aria-label={currentSection?.label ?? 'Settings'} className="relative min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both md:pt-(--header-inset) md:scroll-pt-(--header-inset)">
             {currentSection ? (
-              <div className={`mx-auto w-full p-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-5 lg:p-8 ${currentSection.group === 'admin' ? 'max-w-6xl' : 'max-w-4xl'}`}>
+              <div className={`mx-auto w-full px-safe-3 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-safe-5 sm:py-5 lg:px-safe-8 lg:py-8 ${currentSection.group === 'admin' ? 'max-w-6xl' : 'max-w-4xl'}`}>
                 <h2 className="mb-4 text-lg font-semibold tracking-tight text-foreground sm:mb-5">
                   {currentSection.label}
                 </h2>
