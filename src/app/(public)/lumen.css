@@ -144,7 +144,7 @@
 .lu-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
 /* ── Nav ──────────────────────────────────────────────────────────── */
-.lu-nav { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 0.75rem); z-index: 50; padding-inline: 1rem; }
+.lu-nav { position: sticky; top: 0.75rem; z-index: 50; padding-inline: 1rem; }
 .lu-nav-inner {
   width: min(1120px, 100%);
   margin: 0.75rem auto 0;

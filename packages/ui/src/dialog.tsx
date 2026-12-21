@@ -166,8 +166,7 @@ function NativeModal({
       ref={ref}
       aria-labelledby={labelledBy}
       aria-label={labelledBy ? undefined : label}
-      // The dialog scrolls, so it sits inside the safe area rather than padding to it.
-      className="fixed inset-x-safe bottom-0 top-[env(safe-area-inset-top,0px)] m-0 h-auto max-h-none w-auto max-w-none overflow-y-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-transparent"
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-transparent"
       onCancel={(event) => {
         event.preventDefault();
         onCloseRef.current();
@@ -278,18 +277,12 @@ export function DrawerFrame({
       open={open}
       onClose={onClose}
       label={label}
-      overlayClassName={cn(
-        'fixed inset-y-0 flex',
-        // Ends short of the far edge's safe area, which a narrow screen may reach.
-        side === 'left' ? 'left-0 max-w-[calc(100%-env(safe-area-inset-right,0px))]' : 'right-0 max-w-[calc(100%-env(safe-area-inset-left,0px))]',
-      )}
+      overlayClassName={cn('fixed inset-y-0 flex max-w-full', side === 'left' ? 'left-0' : 'right-0')}
     >
       <div
         className={cn(
-          'glass-pane h-full min-w-0 max-w-full rounded-none pt-[env(safe-area-inset-top,0px)]',
-          side === 'left'
-            ? 'animate-slide-in-left pl-[env(safe-area-inset-left,0px)]'
-            : 'animate-slide-in-right pr-[env(safe-area-inset-right,0px)]',
+          'glass-pane h-full rounded-none',
+          side === 'left' ? 'animate-slide-in-left' : 'animate-slide-in-right',
           className,
         )}
       >

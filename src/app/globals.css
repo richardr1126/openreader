@@ -343,8 +343,6 @@ h1, h2, h3, h4, h5, h6 {
 
 /* App shell utility (fullscreen, vertical layout) */
 .app-shell {
-  /* The screen's height below the body's safe area. */
-  --app-height: calc(100dvh - env(safe-area-inset-top, 0px));
   --header-height: 3.25rem;
 }
 

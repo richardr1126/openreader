@@ -265,11 +265,7 @@ compile-time `satisfies` check.
   reader) and the player bar lie over their screen, and its content scrolls
   under them: each publishes its height on `<body>` through
   `usePublishedHeight`, as `--header-inset` and `--reader-player-inset`, and
-  scroll areas pad by it so their ends stay clear. `<body>` itself keeps clear
-  of what a device draws over its top and side edges (`p-safe`), so anything
-  placed against the screen instead uses `inset-x-safe`, and full-height
-  screens use `--app-height`. The bottom inset stays with the bars there. A
-  library banner is the
+  scroll areas pad by it so their ends stay clear. A library banner is the
   first thing in its view's scroll, so it scrolls away under the bar with the
   documents. The List view's column headings (`listHeadings.ts`) are a second
   `data-bar="top"` that sticks below the top bar with its shape and glass.

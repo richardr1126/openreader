@@ -83,7 +83,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: runtimeConfigInit }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="antialiased p-safe">
+      <body className="antialiased">
         {children}
         <LiquidGlassFilters />
         {/* Desktop is a local app with no hosted analytics to consent to. */}
