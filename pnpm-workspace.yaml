@@ -23,6 +23,6 @@ overrides:
   kysely: 0.28.18
   lodash: ^4.17.23
   postcss: 8.5.32
-  vite: 8.3.5
+  vite: 8.3.7
 
 strictDepBuilds: false
