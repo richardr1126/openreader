@@ -427,6 +427,7 @@ describe('runtime config JSON seeding', () => {
       enableAudiobookExport: false,
       enableDocxConversion: false,
       showAllProviderModels: false,
+      showNarrationStoragePicker: false,
       ttsCacheMaxSizeBytes: 16 * 1024 * 1024,
       ttsCacheTtlMs: 600_000,
       ttsUpstreamMaxRetries: 3,
@@ -460,6 +461,8 @@ describe('runtime config JSON seeding', () => {
       expect(parseStoredValue(byKey.get('signupPolicy')?.valueJson)).toBe('approval');
       expect(parseStoredValue(byKey.get('ttsUpstreamTimeoutMs')?.valueJson)).toBe(120_000);
       expect(parseStoredValue(byKey.get('maxUploadMb')?.valueJson)).toBe(150);
+      expect(parseStoredValue(byKey.get('showNarrationStoragePicker')?.valueJson)).toBe(false);
+      expect(byKey.get('showNarrationStoragePicker')?.source).toBe('json-seed');
       expect(byKey.get('defaultTtsProvider')?.source).toBe('json-seed');
     } finally {
       await restoreSettings(keys, snapshot);
