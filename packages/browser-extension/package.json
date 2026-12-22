@@ -16,7 +16,7 @@
     "@openreader/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "turndown": "^7.2.4"
+    "turndown": "^7.2.5"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.0.13",

@@ -1572,7 +1572,7 @@
       "role": "TypeScript definitions for react",
       "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react",
       "versions": [
-        "19.3.0"
+        "19.3.4"
       ],
       "copyright": [
         "Copyright (c) Microsoft Corporation."
@@ -2293,7 +2293,7 @@
       "role": "CmpStr is a lightweight, fast and well performing package for calculating string similarity",
       "url": "https://komed3.github.io/cmpstr",
       "versions": [
-        "3.4.0"
+        "3.4.1"
       ],
       "copyright": [
         "Copyright (c) 2023-2026 Paul Köhler (komed3)"
@@ -2471,7 +2471,7 @@
       "role": "a CSS selector parser",
       "url": "https://github.com/fb55/css-what",
       "versions": [
-        "8.0.0"
+        "8.1.0"
       ],
       "copyright": [
         "Copyright (c) Felix Böhm"
@@ -2783,7 +2783,7 @@
       "role": "Loads environment variables from .env file",
       "url": "https://github.com/motdotla/dotenv#readme",
       "versions": [
-        "18.0.9"
+        "18.0.10"
       ],
       "copyright": [
         "Copyright (c) 2015, Scott Motte"
@@ -3281,7 +3281,7 @@
       "role": "Build XML from JSON without C/C++ based libraries",
       "url": "https://github.com/NaturalIntelligence/fast-xml-builder",
       "versions": [
-        "1.3.1"
+        "1.3.2"
       ],
       "copyright": [
         "Copyright (c) 2026 Natural Intelligence"
@@ -3297,7 +3297,7 @@
       "role": "Validate XML, Parse XML, Build XML without C/C++ based libraries",
       "url": "https://github.com/NaturalIntelligence/fast-xml-parser",
       "versions": [
-        "5.11.2"
+        "5.12.1"
       ],
       "copyright": [
         "Copyright (c) 2017 Amit Kumar Gupta"
@@ -3313,7 +3313,7 @@
       "role": "Fast and low overhead web framework, for Node.js",
       "url": "https://fastify.dev/",
       "versions": [
-        "5.12.7"
+        "5.12.10"
       ],
       "copyright": [
         "Copyright (c) 2016-present The Fastify team <https://github.com/fastify/fastify#team>"
@@ -3825,7 +3825,7 @@
       "role": "Zero-dependency, DOM-free, pure predicate for detecting unsafe strings across HTML, XML, SVG, SQL, SHELL, and REGEX contexts",
       "url": "https://github.com/NaturalIntelligence/is-unsafe",
       "versions": [
-        "2.0.2"
+        "2.0.3"
       ],
       "copyright": [
         "Copyright (c) 2026 Natural Intelligence"
@@ -5566,7 +5566,7 @@
       "role": "Tool for transforming styles with JS plugins",
       "url": "https://postcss.org/",
       "versions": [
-        "8.5.32"
+        "8.5.35"
       ],
       "copyright": [
         "Copyright 2013 Andrey Sitnik <andrey@sitnik.es>",
@@ -6293,7 +6293,7 @@
       "role": "Parses set-cookie headers into objects",
       "url": "https://github.com/nfriedly/set-cookie-parser",
       "versions": [
-        "3.2.1"
+        "3.2.3"
       ],
       "copyright": [
         "Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)"
@@ -6391,7 +6391,7 @@
       "role": "Generates and consumes source maps",
       "url": "https://github.com/7rulnik/source-map-js",
       "versions": [
-        "1.2.2"
+        "1.3.0"
       ],
       "copyright": [
         "Copyright (c) 2009-2011, Mozilla Foundation and contributors"
@@ -6776,7 +6776,7 @@
       "role": "A library that converts HTML to Markdown",
       "url": "https://github.com/mixmark-io/turndown",
       "versions": [
-        "7.2.4"
+        "7.2.5"
       ],
       "copyright": [
         "Copyright (c) 2017 Dom Christie"

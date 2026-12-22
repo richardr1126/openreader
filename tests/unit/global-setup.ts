@@ -23,5 +23,14 @@ export default function setup(project: TestProject) {
   migrate(drizzle(sqlite), { migrationsFolder });
   sqlite.close();
   project.provide('sqliteDbPath', databasePath);
-  return () => fs.rmSync(directory, { recursive: true, force: true });
+  return () => {
+    // Windows can briefly retain a handle after the test workers exit.
+    // Retry only removal; a persistent cleanup error still fails the run.
+    fs.rmSync(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: process.platform === 'win32' ? 5 : 0,
+      retryDelay: 100,
+    });
+  };
 }
