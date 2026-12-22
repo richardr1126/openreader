@@ -103,7 +103,7 @@ try {
   const desktopAddress = popup.getByRole('textbox', { name: 'Desktop address' });
   const useDesktop = popup.getByRole('button', { name: 'Use OpenReader Desktop', exact: true });
   const start = async () => {
-    if (!await desktopAddress.isVisible()) await useDesktop.click();
+    // Approval attempts keep the Desktop form selected; wait for it to return.
     await desktopAddress.fill(address(local) + '/api/mcp');
     const [tab] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Connect to Desktop' }).click()]);
     await expect(tab.getByRole('heading', { name: 'Desktop approval fixture' })).toBeVisible();
@@ -117,7 +117,7 @@ try {
   };
 
   await settings().click();
-  if (!await desktopAddress.isVisible()) await useDesktop.click();
+  await useDesktop.click();
   await desktopAddress.fill(address(local) + '/api/mcp');
   await popup.getByRole('button', { name: 'Connect to Desktop' }).click();
   await expect(popup.getByRole('alert')).toContainText('Update OpenReader Desktop');
