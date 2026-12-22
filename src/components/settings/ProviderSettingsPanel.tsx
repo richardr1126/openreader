@@ -79,9 +79,11 @@ export function ProviderSettingsPanel({
   const [localSpeechText, setLocalSpeechText] = useState(speechText);
   const [localCustomization, setLocalCustomization] = useState(voiceCustomization);
   const [draftAudioFormat, setDraftAudioFormat] = useState<TtsStoredAudioFormat>(audioStorageFormat);
+  const showNarrationStoragePicker = runtimeConfig.showNarrationStoragePicker;
+  const audioFormatChanged = showNarrationStoragePicker && draftAudioFormat !== audioStorageFormat;
   const { data: availableFormats } = useQuery({
     queryKey: queryKeys.narrationStorageCapabilities(),
-    enabled: active,
+    enabled: active && showNarrationStoragePicker,
     queryFn: async ({ signal }) => {
       const response = await fetch('/api/tts/storage-capabilities', { signal, cache: 'no-store' });
       const worker = response.ok ? await response.json() : {};
@@ -284,7 +286,7 @@ export function ProviderSettingsPanel({
     || customizationChanged
     || localMaxSegmentLength !== ttsSegmentMaxBlockLength
     || pdfSkipKindsChanged
-    || draftAudioFormat !== audioStorageFormat
+    || audioFormatChanged
     || speechTextChanged
     || (providerModelPolicy.supportsNativeModelSpeed && localSpeed !== voiceSpeed);
 
@@ -306,7 +308,7 @@ export function ProviderSettingsPanel({
         ttsModelOptions: savedModelOptions,
         // Store only what changed. A default saved here would read as the
         // user's choice, so a later default change would never reach them.
-        ...(draftAudioFormat !== audioStorageFormat ? { audioStorageFormat: draftAudioFormat } : {}),
+        ...(audioFormatChanged ? { audioStorageFormat: draftAudioFormat } : {}),
         ...(speechTextChanged ? { speechText: localSpeechText } : {}),
         ...(customizationChanged ? { voiceCustomization: localCustomization } : {}),
         ...(localMaxSegmentLength !== ttsSegmentMaxBlockLength ? { ttsSegmentMaxBlockLength: localMaxSegmentLength } : {}),
@@ -523,7 +525,7 @@ export function ProviderSettingsPanel({
 
       <Section title="Audio" variant="group">
         <PlaybackEqControls />
-        <SettingRow label="Narration storage" icon={<CubeIcon />}
+        {showNarrationStoragePicker && <SettingRow label="Narration storage" icon={<CubeIcon />}
           info="Choose one format for newly generated audio. Matching provider audio can be kept without re-encoding. Existing audio is not converted or deleted.">
           <select aria-label="Narration storage" className="rounded-md border border-line bg-base px-2 py-1 text-sm"
             value={draftAudioFormat} onChange={event => {
@@ -537,7 +539,7 @@ export function ProviderSettingsPanel({
           </select>
           {availableFormats && draftAudioFormat !== 'mp3' && !availableFormats[draftAudioFormat]
             && <p className="mt-1 text-xs text-soft">This format is unavailable on this setup. This reader uses MP3.</p>}
-        </SettingRow>
+        </SettingRow>}
       </Section>
 
       <AdvancedSettings>

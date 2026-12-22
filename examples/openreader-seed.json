@@ -16,6 +16,7 @@
     "enableAudiobookExport": true,
     "enableDocxConversion": true,
     "showAllProviderModels": true,
+    "showNarrationStoragePicker": true,
     "ttsCacheMaxSizeBytes": 268435456,
     "ttsCacheTtlMs": 1800000,
     "ttsUpstreamMaxRetries": 2,

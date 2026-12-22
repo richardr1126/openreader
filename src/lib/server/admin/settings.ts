@@ -110,6 +110,7 @@ export const RUNTIME_CONFIG_SCHEMA = {
   enableAudiobookExport: booleanFlag(true),
   enableDocxConversion: booleanFlag(true),
   showAllProviderModels: runtimeBoolean(true),
+  showNarrationStoragePicker: runtimeBoolean(true),
   ttsCacheMaxSizeBytes: positiveIntValue(256 * 1024 * 1024),
   ttsCacheTtlMs: positiveIntValue(1000 * 60 * 30),
   ttsUpstreamMaxRetries: positiveIntValue(2),
