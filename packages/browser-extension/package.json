@@ -21,8 +21,8 @@
   "devDependencies": {
     "@napi-rs/canvas": "^1.0.13",
     "@tailwindcss/postcss": "^4.3.5",
-    "linkedom": "^0.18.14",
+    "linkedom": "^0.18.15",
     "tailwindcss": "^4.3.5",
-    "vite": "8.3.7"
+    "vite": "8.4.4"
   }
 }

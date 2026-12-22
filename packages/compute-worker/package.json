@@ -14,31 +14,31 @@
     "openapi:generate": "tsx scripts/generate-openapi.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1158.0",
-    "@fastify/swagger": "^9.9.2",
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@fastify/swagger": "^9.10.0",
     "@huggingface/tokenizers": "^0.2.0",
     "@napi-rs/canvas": "^1.0.13",
-    "@nats-io/jetstream": "^3.4.0",
-    "@nats-io/kv": "^3.4.0",
-    "@nats-io/transport-node": "^3.4.0",
+    "@nats-io/jetstream": "^3.5.0",
+    "@nats-io/kv": "^3.5.0",
+    "@nats-io/transport-node": "^3.5.0",
     "@openreader/runtime-config": "workspace:*",
     "@openreader/tts": "workspace:*",
     "archiver": "^8.0.0",
-    "compromise": "14.19.0",
+    "compromise": "14.22.0",
     "fast-xml-parser": "^5.12.1",
     "fastify": "^5.12.10",
     "jszip": "^3.10.2",
-    "linkedom": "^0.18.14",
-    "lru-cache": "^11.5.3",
+    "linkedom": "^0.18.15",
+    "lru-cache": "^11.6.4",
     "onnxruntime-node": "1.30.0",
     "pdfjs-dist": "4.8.69",
     "pino-pretty": "^13.2.0",
-    "resend": "^6.35.0",
+    "resend": "^6.50.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/archiver": "^8.0.0",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }

@@ -37,8 +37,8 @@
     "./ffmpeg-bin": "./src/ffmpeg-bin.ts"
   },
   "dependencies": {
-    "lru-cache": "^11.5.3",
-    "openai": "^7.45.1",
+    "lru-cache": "^11.6.4",
+    "openai": "^7.80.0",
     "pino": "^10.4.0",
     "pino-pretty": "^13.2.0",
     "replicate": "^1.4.0"
