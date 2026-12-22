@@ -22,6 +22,7 @@ export interface RuntimeConfig {
   enableAudiobookExport: boolean;
   enableDocxConversion: boolean;
   showAllProviderModels: boolean;
+  showNarrationStoragePicker: boolean;
   ttsCacheMaxSizeBytes: number;
   ttsCacheTtlMs: number;
   ttsUpstreamMaxRetries: number;
@@ -45,6 +46,7 @@ const RUNTIME_DEFAULTS: RuntimeConfig = {
   enableAudiobookExport: true,
   enableDocxConversion: true,
   showAllProviderModels: true,
+  showNarrationStoragePicker: true,
   ttsCacheMaxSizeBytes: 256 * 1024 * 1024,
   ttsCacheTtlMs: 1000 * 60 * 30,
   ttsUpstreamMaxRetries: 2,

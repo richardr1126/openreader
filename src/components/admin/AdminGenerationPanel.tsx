@@ -66,6 +66,12 @@ export function AdminGenerationPanel() {
           icon: <CubeIcon />,
           info: 'Let users choose any model a provider offers. When off, each provider uses its default model.',
         })}
+        {toggle({
+          key: 'showNarrationStoragePicker',
+          label: 'Show narration storage picker',
+          icon: <DatabaseIcon />,
+          info: 'Let users choose how new narration is stored. Turning this off hides the picker without changing saved choices or existing audio.',
+        })}
       </Section>
 
       <Section title="Generation" variant="group">
