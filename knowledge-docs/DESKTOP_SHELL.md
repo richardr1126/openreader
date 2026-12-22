@@ -230,7 +230,7 @@ the hardened runtime and Electron's JIT entitlements, which the bundled Node.js
 needs; a local build uses whatever identity is in the keychain.
 
 There is no Intel Mac build: onnxruntime-node has shipped no darwin-x64 binary
-since 1.24, so `stage` stops there. Desktop and Docker bundle SeaweedFS 4.48.
+since 1.24, so `stage` stops there. Desktop and Docker bundle SeaweedFS 4.59.
 It must stay at 4.25 or later: older `weed mini` routes its internal gRPC
 through `/tmp` Unix sockets, which do not exist on Windows (seaweedfs#9430).
 Newer `weed mini` keeps its SSE-S3 key in `.mini_sse_kek` and ignores the key
@@ -238,7 +238,9 @@ an older version stored on the filer, so an upgraded data directory's objects
 would stop decrypting. After weed starts, bootstrap reads the filer's key
 (unwrapping it with `.mini_kek_passphrase` when weed has wrapped it), writes it
 to `.mini_sse_kek` when the two differ, and restarts weed once. This also
-repairs a directory a newer weed already opened without that step.
+repairs a directory a newer weed already opened without that step. Embedded mini
+disables unused listeners (including the 4.59 legacy admin port and MQ broker)
+so they cannot collide with another runtime.
 
 ## CI
 

@@ -153,7 +153,7 @@ Upgrading a v4 instance? Follow [Upgrade from v4](/deploy/upgrade-from-v4) first
 
 ### Full stacks from 5.3.0 or earlier
 
-Those full stacks ran SeaweedFS 4.18; newer ones run 4.48, which keeps its encryption key differently. Before you pull, while the old stack is still running, copy the existing key into `examples/docker/.env`, or the update leaves your documents and audio unreadable:
+Those full stacks ran SeaweedFS 4.18; newer ones run 4.59, which keeps its encryption key differently. Before you pull, while the old stack is still running, copy the existing key into `examples/docker/.env`, or the update leaves your documents and audio unreadable:
 
 ```bash
 KEK=$(docker compose -f examples/docker/compose.full.yml exec -T seaweedfs wget -qO- http://127.0.0.1:8888/etc/s3/sse_kek 2>kek-error.txt)
