@@ -74,7 +74,7 @@
     {
       "name": "Electron",
       "versions": [
-        "45.3.2"
+        "45.8.2"
       ],
       "kind": "binary",
       "license": "MIT",
@@ -176,29 +176,13 @@
       "textIds": []
     },
     {
-      "name": "@acemir/cssom",
-      "kind": "npm",
-      "license": "MIT",
-      "role": "CSS Object Model implementation and CSS parser",
-      "url": "acemir/CSSOM",
-      "versions": [
-        "0.9.32"
-      ],
-      "copyright": [
-        "Copyright (c) Nikita Vasilyev"
-      ],
-      "textIds": [
-        "8793aa4141de"
-      ]
-    },
-    {
       "name": "@aws-sdk/checksums",
       "kind": "npm",
       "license": "Apache-2.0",
       "role": "Checksum algorithms and flexible checksums middleware for the AWS SDK",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/checksums",
       "versions": [
-        "3.1001.6"
+        "3.1003.0"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -214,7 +198,7 @@
       "role": "AWS SDK for JavaScript S3 Client for Node.js, Browser and React Native",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-s3",
       "versions": [
-        "3.1158.0"
+        "3.1194.0"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -230,7 +214,7 @@
       "role": "Core functions & classes shared by multiple AWS SDK clients.",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/core",
       "versions": [
-        "3.978.6"
+        "3.982.2"
       ],
       "copyright": [
         "Copyright 2018 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -246,7 +230,7 @@
       "role": "AWS credential provider that sources credentials from known environment variables",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-env",
       "versions": [
-        "3.972.77"
+        "3.972.91"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -262,7 +246,7 @@
       "role": "AWS credential provider for containers and HTTP sources",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-http",
       "versions": [
-        "3.972.79"
+        "3.973.2"
       ],
       "notice": "By AWS SDK for JavaScript Team.",
       "copyright": [],
@@ -275,7 +259,7 @@
       "role": "AWS credential provider that sources credentials from ~/.aws/credentials and ~/.aws/config",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-ini",
       "versions": [
-        "3.973.22"
+        "3.974.2"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -291,7 +275,7 @@
       "role": "AWS credential provider that sources credentials from aws login cached tokens",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-login",
       "versions": [
-        "3.972.84"
+        "3.973.2"
       ],
       "notice": "By AWS SDK for JavaScript Team.",
       "copyright": [],
@@ -304,7 +288,7 @@
       "role": "AWS credential provider that sources credentials from a Node.JS environment. ",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-node",
       "versions": [
-        "3.972.89"
+        "3.973.2"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -320,7 +304,7 @@
       "role": "AWS credential provider that sources credential_process from ~/.aws/credentials and ~/.aws/config",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-process",
       "versions": [
-        "3.972.77"
+        "3.972.91"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -336,7 +320,7 @@
       "role": "AWS credential provider that exchanges a resolved SSO login token file for temporary AWS credentials",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-sso",
       "versions": [
-        "3.973.21"
+        "3.974.2"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -352,7 +336,7 @@
       "role": "AWS credential provider that calls STS assumeRole for temporary AWS credentials",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-web-identity",
       "versions": [
-        "3.972.83"
+        "3.973.2"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -367,7 +351,7 @@
       "license": "Apache-2.0",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/middleware-sdk-s3",
       "versions": [
-        "3.972.82"
+        "3.972.98"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -383,7 +367,7 @@
       "role": "Nested clients for AWS SDK packages.",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/nested-clients",
       "versions": [
-        "3.997.51"
+        "3.998.10"
       ],
       "notice": "By AWS SDK for JavaScript Team.",
       "copyright": [],
@@ -395,7 +379,7 @@
       "license": "Apache-2.0",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/s3-request-presigner",
       "versions": [
-        "3.1158.0"
+        "3.1194.0"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -410,7 +394,7 @@
       "license": "Apache-2.0",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/signature-v4-multi-region",
       "versions": [
-        "3.996.49"
+        "3.996.53"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -426,7 +410,7 @@
       "role": "A collection of token providers",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages/token-providers",
       "versions": [
-        "3.1157.0"
+        "3.1194.0"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -442,7 +426,7 @@
       "role": "Types for the AWS SDK",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/types",
       "versions": [
-        "3.975.0"
+        "3.975.2"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -458,7 +442,7 @@
       "role": "XML utilities for the AWS SDK",
       "url": "https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/xml-builder",
       "versions": [
-        "3.972.41"
+        "3.972.45"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -505,7 +489,7 @@
       "role": "Base UI is a library of headless ('unstyled') React components and low-level hooks. You gain complete control over your app's CSS and accessibility features.",
       "url": "https://base-ui.com",
       "versions": [
-        "1.9.0"
+        "1.10.0"
       ],
       "copyright": [
         "Copyright (c) 2019 Material-UI SAS"
@@ -521,7 +505,7 @@
       "role": "A collection of React utility functions for Base UI.",
       "url": "https://github.com/mui/base-ui",
       "versions": [
-        "0.5.0"
+        "0.6.0"
       ],
       "copyright": [
         "Copyright (c) 2019 Material-UI SAS"
@@ -537,7 +521,7 @@
       "role": "Client ID Metadata Document plugin for Better Auth",
       "url": "https://www.better-auth.com/docs/plugins/cimd",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -553,7 +537,7 @@
       "role": "The most comprehensive authentication framework for TypeScript.",
       "url": "https://www.better-auth.com",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -569,7 +553,7 @@
       "role": "Drizzle adapter for Better Auth",
       "url": "https://www.better-auth.com/docs/adapters/drizzle",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -585,7 +569,7 @@
       "role": "Kysely adapter for Better Auth",
       "url": "https://www.better-auth.com/docs/adapters/kysely",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -601,7 +585,7 @@
       "role": "Memory adapter for Better Auth",
       "url": "https://www.better-auth.com",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -617,7 +601,7 @@
       "role": "Mongo adapter for Better Auth",
       "url": "https://www.better-auth.com/docs/adapters/mongodb",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -633,7 +617,7 @@
       "role": "An oauth provider plugin for Better Auth",
       "url": "https://www.better-auth.com/docs/plugins/oauth-provider",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -649,7 +633,7 @@
       "role": "Prisma adapter for Better Auth",
       "url": "https://www.better-auth.com/docs/adapters/prisma",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -665,7 +649,7 @@
       "role": "Telemetry package for Better Auth",
       "url": "https://www.better-auth.com",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -681,7 +665,7 @@
       "role": "A collection of utilities for better-auth",
       "url": "https://github.com/better-auth/utils",
       "versions": [
-        "0.5.1"
+        "0.5.3"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -826,7 +810,7 @@
       "role": "Serve Swagger/OpenAPI documentation for Fastify, supporting dynamic generation",
       "url": "https://github.com/fastify/fastify-swagger#readme",
       "versions": [
-        "9.9.2"
+        "9.10.0"
       ],
       "copyright": [
         "Copyright (c) 2017-present The Fastify team <https://github.com/fastify/fastify#team>"
@@ -945,7 +929,7 @@
       "role": "Prebuilt sharp for use with macOS 64-bit ARM",
       "url": "https://sharp.pixelplumbing.com",
       "versions": [
-        "0.35.5"
+        "0.35.6"
       ],
       "notice": "By Lovell Fuller.",
       "copyright": [],
@@ -960,7 +944,7 @@
       "role": "Prebuilt libvips and dependencies for use with sharp on macOS 64-bit ARM",
       "url": "https://sharp.pixelplumbing.com",
       "versions": [
-        "1.3.4"
+        "1.3.5"
       ],
       "notice": "By Lovell Fuller.",
       "copyright": [],
@@ -1005,7 +989,7 @@
       "role": "Model Context Protocol for TypeScript — public Zod schemas (spec + OAuth/OpenID)",
       "url": "https://modelcontextprotocol.io",
       "versions": [
-        "2.4.0"
+        "2.6.0"
       ],
       "copyright": [
         "Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC."
@@ -1021,7 +1005,7 @@
       "role": "Model Context Protocol implementation for TypeScript - Server package",
       "url": "https://modelcontextprotocol.io",
       "versions": [
-        "2.4.0"
+        "2.6.0"
       ],
       "copyright": [
         "Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC."
@@ -1082,7 +1066,7 @@
       "role": "jetstream library - this library implements all the base functionality for NATS JetStream for javascript clients",
       "url": "https://github.com/nats-io/nats.js",
       "versions": [
-        "3.4.0"
+        "3.5.0"
       ],
       "notice": "By The NATS Authors.",
       "copyright": [],
@@ -1097,7 +1081,7 @@
       "role": "kv library - this library implements all the base functionality for NATS KV javascript clients",
       "url": "https://github.com/nats-io/nats.js",
       "versions": [
-        "3.4.0"
+        "3.5.0"
       ],
       "notice": "By The NATS Authors.",
       "copyright": [],
@@ -1112,7 +1096,7 @@
       "role": "nats-core library - this library implements all the base functionality for NATS javascript clients",
       "url": "https://github.com/nats-io/nats.js",
       "versions": [
-        "3.4.0"
+        "3.5.0"
       ],
       "notice": "By The NATS Authors.",
       "copyright": [],
@@ -1127,7 +1111,7 @@
       "role": "A public-key signature system based on Ed25519 for the NATS ecosystem in javascript",
       "url": "https://github.com/nats-io/nkeys.js",
       "versions": [
-        "2.0.3"
+        "2.1.0"
       ],
       "notice": "By The NATS Authors.",
       "copyright": [],
@@ -1142,7 +1126,7 @@
       "role": "NUID - A highly performant unique identifier generator.",
       "url": "https://nats.io/nuid.js",
       "versions": [
-        "3.0.0"
+        "3.1.0"
       ],
       "copyright": [
         "Copyright 2016-2018 The NATS Authors"
@@ -1158,7 +1142,7 @@
       "role": "Node.js client for NATS, a lightweight, high-performance cloud native messaging system",
       "url": "https://nats.io",
       "versions": [
-        "3.4.0"
+        "3.5.0"
       ],
       "copyright": [
         "Copyright 2013-2018 The NATS Authors"
@@ -1174,11 +1158,46 @@
       "role": "Next.js dotenv file loading",
       "url": "https://github.com/vercel/next.js",
       "versions": [
-        "16.4.6"
+        "16.5.3"
       ],
-      "notice": "By Next.js Team.",
-      "copyright": [],
-      "textIds": []
+      "copyright": [
+        "Copyright (c) 2025 Vercel, Inc."
+      ],
+      "textIds": [
+        "62b9b932cf5e"
+      ]
+    },
+    {
+      "name": "@next/safe-image-optimization",
+      "kind": "npm",
+      "license": "MIT",
+      "role": "A safer image optimization library for Node.js, built on memory-safe Rust decoders",
+      "url": "https://github.com/vercel-labs/next-safe-image-optimization#readme",
+      "versions": [
+        "0.0.5"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "textIds": [
+        "62b9b932cf5e"
+      ]
+    },
+    {
+      "name": "@next/safe-image-optimization-<platform>",
+      "kind": "npm",
+      "license": "MIT",
+      "role": "The darwin-arm64 worker binary for @next/safe-image-optimization.",
+      "url": "https://github.com/vercel-labs/next-safe-image-optimization#readme",
+      "versions": [
+        "0.0.5"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "textIds": [
+        "62b9b932cf5e"
+      ]
     },
     {
       "name": "@next/swc-<platform>",
@@ -1186,10 +1205,14 @@
       "license": "MIT",
       "url": "https://github.com/vercel/next.js",
       "versions": [
-        "16.4.6"
+        "16.5.3"
       ],
-      "copyright": [],
-      "textIds": []
+      "copyright": [
+        "Copyright (c) 2025 Vercel, Inc."
+      ],
+      "textIds": [
+        "62b9b932cf5e"
+      ]
     },
     {
       "name": "@noble/ciphers",
@@ -1236,6 +1259,21 @@
       "notice": "By Amit Gupta.",
       "copyright": [],
       "textIds": []
+    },
+    {
+      "name": "@opentelemetry/api",
+      "kind": "npm",
+      "license": "Apache-2.0",
+      "role": "Public API for OpenTelemetry",
+      "url": "https://github.com/open-telemetry/opentelemetry-js/tree/main/api",
+      "versions": [
+        "1.9.1"
+      ],
+      "notice": "By OpenTelemetry Authors.",
+      "copyright": [],
+      "textIds": [
+        "283ea6cc2997"
+      ]
     },
     {
       "name": "@pinojs/redact",
@@ -1301,7 +1339,7 @@
       "license": "Apache-2.0",
       "url": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/core",
       "versions": [
-        "3.37.0"
+        "3.43.3"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -1317,7 +1355,7 @@
       "role": "AWS credential provider that sources credentials from the EC2 instance metadata service and ECS container metadata service",
       "url": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/credential-provider-imds",
       "versions": [
-        "4.5.2"
+        "4.6.0"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -1333,7 +1371,7 @@
       "role": "Provides a way to make requests",
       "url": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/fetch-http-handler",
       "versions": [
-        "5.8.0"
+        "5.8.1"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -1349,7 +1387,7 @@
       "role": "Provides a way to make requests",
       "url": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/node-http-handler",
       "versions": [
-        "4.13.0"
+        "4.14.2"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -1365,7 +1403,7 @@
       "role": "A standalone implementation of the AWS Signature V4 request signing algorithm",
       "url": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/signature-v4",
       "versions": [
-        "5.7.4"
+        "5.7.6"
       ],
       "copyright": [
         "Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -1380,7 +1418,7 @@
       "license": "Apache-2.0",
       "url": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/types",
       "versions": [
-        "4.19.0"
+        "4.21.0"
       ],
       "copyright": [
         "Copyright 2019 Amazon.com, Inc. or its affiliates. All Rights Reserved."
@@ -1428,7 +1466,7 @@
       "role": "External helpers for the swc project.",
       "url": "https://swc.rs",
       "versions": [
-        "0.5.23"
+        "0.5.24"
       ],
       "copyright": [
         "Copyright 2024 SWC contributors."
@@ -1444,7 +1482,7 @@
       "role": "The framework agnostic core that powers TanStack Query",
       "url": "https://tanstack.com/query",
       "versions": [
-        "5.105.0"
+        "5.108.9"
       ],
       "copyright": [
         "Copyright (c) 2021-present Tanner Linsley"
@@ -1460,7 +1498,7 @@
       "role": "Hooks for managing, caching and syncing asynchronous and remote data in React",
       "url": "https://tanstack.com/query",
       "versions": [
-        "5.105.0"
+        "5.108.9"
       ],
       "copyright": [
         "Copyright (c) 2021-present Tanner Linsley"
@@ -1981,7 +2019,7 @@
       "role": "The most comprehensive authentication framework for TypeScript.",
       "url": "https://better-auth.com",
       "versions": [
-        "1.7.15"
+        "1.7.31"
       ],
       "copyright": [
         "Copyright (c) 2024 - present, Bereket Engida"
@@ -1996,7 +2034,7 @@
       "license": "MIT",
       "url": "https://github.com/better-auth/better-call",
       "versions": [
-        "1.4.4"
+        "1.4.6"
       ],
       "copyright": [
         "Copyright (c) 2025 Bereket Engida"
@@ -2357,7 +2395,7 @@
       "role": "modest natural language processing",
       "url": "https://compromise.cool",
       "versions": [
-        "14.19.0"
+        "14.22.0"
       ],
       "copyright": [
         "Copyright (c) 2026 Spencer Kelly"
@@ -2390,7 +2428,7 @@
       "role": "Standard library",
       "url": "https://core-js.io",
       "versions": [
-        "3.51.0"
+        "3.52.0"
       ],
       "copyright": [
         "Copyright (c) 2013–2025 Denis Pushkarev (zloirock.ru)",
@@ -2478,6 +2516,20 @@
       ],
       "textIds": [
         "90540526fc6c"
+      ]
+    },
+    {
+      "name": "cssomnom",
+      "kind": "npm",
+      "license": "Apache-2.0",
+      "role": "Fast, spec-compliant CSS Object Model (CSSOM) and Typed OM parser in pure TypeScript",
+      "url": "https://github.com/GoogleChromeLabs/cssomnom#readme",
+      "versions": [
+        "0.1.12"
+      ],
+      "copyright": [],
+      "textIds": [
+        "283ea6cc2997"
       ]
     },
     {
@@ -2812,7 +2864,7 @@
       "role": "neato compression of key-value data",
       "url": "https://github.com/spencermountain/efrt",
       "versions": [
-        "2.9.0"
+        "2.9.1"
       ],
       "copyright": [
         "Copyright (c) 2026 Spencer Kelly"
@@ -3361,7 +3413,7 @@
       "role": "Convert DataTransfer object to a list of File objects",
       "url": "https://github.com/react-dropzone/file-selector",
       "versions": [
-        "5.0.1"
+        "5.0.3"
       ],
       "copyright": [
         "Copyright (c) 2020 Roland Groza"
@@ -4032,7 +4084,7 @@
       "role": "A triple-linked lists based DOM implementation",
       "url": "https://github.com/WebReflection/linkedom#readme",
       "versions": [
-        "0.18.14"
+        "0.18.15"
       ],
       "copyright": [
         "Copyright (c) 2021, Andrea Giammarchi, @WebReflection"
@@ -4113,7 +4165,7 @@
       "role": "A cache object that deletes the least-recently-used items.",
       "url": "ssh://git@github.com/isaacs/node-lru-cache",
       "versions": [
-        "11.5.3"
+        "11.6.4"
       ],
       "notice": "By Isaac Z. Schlueter.",
       "copyright": [],
@@ -5055,7 +5107,7 @@
       "role": "The React Framework",
       "url": "https://nextjs.org",
       "versions": [
-        "16.4.6"
+        "16.5.3"
       ],
       "copyright": [
         "Copyright (c) 2025 Vercel, Inc."
@@ -5225,7 +5277,7 @@
       "role": "The official TypeScript library for the OpenAI API",
       "url": "https://github.com/openai/openai-node",
       "versions": [
-        "7.45.1"
+        "7.80.0"
       ],
       "copyright": [
         "Copyright 2026 OpenAI"
@@ -5840,7 +5892,7 @@
       "role": "Simple HTML5 drag-drop zone with React.js",
       "url": "https://github.com/react-dropzone/react-dropzone",
       "versions": [
-        "20.1.4"
+        "20.2.3"
       ],
       "copyright": [
         "Copyright (c) 2018 Param Aggarwal"
@@ -6099,7 +6151,7 @@
       "role": "Node.js library for the Resend API",
       "url": "https://github.com/resend/resend-node#readme",
       "versions": [
-        "6.35.0"
+        "6.50.0"
       ],
       "copyright": [
         "Copyright (c) 2023 Plus Five Five, Inc."
@@ -6261,7 +6313,8 @@
       "role": "The semantic version parser used by npm.",
       "url": "https://github.com/npm/node-semver",
       "versions": [
-        "7.8.5"
+        "7.8.5",
+        "7.8.6"
       ],
       "copyright": [
         "Copyright (c) Isaac Z. Schlueter and Contributors"
@@ -6325,7 +6378,7 @@
       "role": "High performance Node.js image processing, the fastest module to resize JPEG, PNG, WebP, GIF, AVIF and TIFF images",
       "url": "https://sharp.pixelplumbing.com",
       "versions": [
-        "0.35.5"
+        "0.35.6"
       ],
       "notice": "By Lovell Fuller.",
       "copyright": [],
@@ -6585,7 +6638,7 @@
       "role": "learn transformations between two sets of words",
       "url": "https://github.com/spencermountain/suffix-thumb",
       "versions": [
-        "6.0.0"
+        "6.1.0"
       ],
       "copyright": [
         "Copyright (c) 2026 Spencer Kelly"
