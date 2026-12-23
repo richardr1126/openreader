@@ -50,6 +50,8 @@ let container: HTMLElement;
 
 beforeEach(() => {
   const dom = parseHTML('<html><body><div id="root"></div><div id="text"><p>The <strong>quick</strong> brown fox</p><p>Next sentence</p></div></body></html>');
+  // The synthetic document has no active selection; LinkeDOM does not implement getSelection.
+  Object.defineProperty(dom.document, 'getSelection', { configurable: true, value: () => null });
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.document);
   vi.stubGlobal('Node', dom.window.Node);

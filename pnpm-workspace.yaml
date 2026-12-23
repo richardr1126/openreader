@@ -18,9 +18,13 @@ allowBuilds:
 
 overrides:
   '@types/localforage': npm:empty-module@0.0.2
+  '@esbuild-kit/core-utils>esbuild': ^0.25.0
   '@tailwindcss/typography>postcss-selector-parser': ^6.1.6
+  archiver>readdir-glob: ^4.0.0
   '@xmldom/xmldom': ^0.9.8
   kysely: 0.28.18
+  # Linkedom still requests htmlparser2 10, which depends on vulnerable domutils 3.
+  linkedom>htmlparser2: ^12.0.0
   lodash: ^4.17.23
   postcss: 8.5.35
   vite: 8.4.4
