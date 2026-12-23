@@ -129,6 +129,27 @@ const MAX_PAIRED_PORT = 65535 - WEED_GRPC_PORT_OFFSET;
 // configured) must stay off.
 export const WEED_MINI_DISABLED_COMPONENTS = ['-webdav=false', '-s3.port.iceberg=0', '-admin.ui=false'];
 
+// Newer mini versions start additional listeners by default. In particular,
+// 4.59 adds a legacy admin listener and MQ broker that bypass our port allocation.
+// Detect supported flags so locally installed older weed binaries still start.
+export function resolveWeedMiniDisabledComponents(helpText = getWeedMiniHelp()) {
+  const flags = [...WEED_MINI_DISABLED_COMPONENTS];
+  const supported = new Set(helpText.split('\n').map((line) => line.trim().split(/\s+/)[0]));
+  for (const [name, value] of [
+    ['s3.port.lance', '0'], ['admin.port.legacy', '0'],
+    ['mq.broker', 'false'], ['vector', 'false'],
+  ]) {
+    if (supported.has(`-${name}`)) flags.push(`-${name}=${value}`);
+  }
+  return flags;
+}
+
+function getWeedMiniHelp() {
+  const result = spawnSync('weed', ['mini', '-h'], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  return `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+}
+
 /** Reads `key=value` lines from the mini.options file weed mini persists in its data directory. */
 export function readWeedMiniOptions(dir) {
   const options = new Map();

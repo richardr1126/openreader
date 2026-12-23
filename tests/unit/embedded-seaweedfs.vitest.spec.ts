@@ -9,6 +9,7 @@ import {
   ensureS3Bucket,
   reconcileWeedMiniKek,
   resolveWeedMiniAdvertiseHost,
+  resolveWeedMiniDisabledComponents,
   resolveWeedMiniInternalPorts,
   unwrapWeedFilerKek,
   WEED_MINI_DISABLED_COMPONENTS,
@@ -155,6 +156,16 @@ describe('embedded SeaweedFS internal ports', () => {
 
   test('turns off components OpenReader never uses, including the admin UI', () => {
     expect(WEED_MINI_DISABLED_COMPONENTS).toEqual(['-webdav=false', '-s3.port.iceberg=0', '-admin.ui=false']);
+  });
+
+  test('disables optional listeners without passing unsupported flags to older weed', () => {
+    expect(resolveWeedMiniDisabledComponents('  -admin.port int\n')).toEqual(WEED_MINI_DISABLED_COMPONENTS);
+    expect(resolveWeedMiniDisabledComponents('  -s3.port.lance int\n')).toEqual([
+      ...WEED_MINI_DISABLED_COMPONENTS, '-s3.port.lance=0',
+    ]);
+    expect(resolveWeedMiniDisabledComponents('  -s3.port.lance int\n  -admin.port.legacy int\n  -mq.broker\n  -vector\n')).toEqual([
+      ...WEED_MINI_DISABLED_COMPONENTS, '-s3.port.lance=0', '-admin.port.legacy=0', '-mq.broker=false', '-vector=false',
+    ]);
   });
 });
 

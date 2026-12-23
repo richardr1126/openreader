@@ -17,7 +17,7 @@ import {
   resolveWeedMiniAdvertiseHost,
   resolveWeedMiniInternalPorts,
   waitForEndpoint,
-  WEED_MINI_DISABLED_COMPONENTS,
+  resolveWeedMiniDisabledComponents,
 } from './embedded-seaweedfs.mjs';
 import { resolveDevelopmentFfmpeg, resolveEmbeddedWorkerLaunch } from './embedded-worker.mjs';
 import { evaluateStartupConfig, formatConfigProblems, formatConfigWarnings } from './preflight.mjs';
@@ -302,7 +302,7 @@ async function main() {
       weedArgs.push(`-ip=${runtimeEnv.WEED_MINI_ADVERTISE_HOST}`);
       weedArgs.push(`-ip.bind=${runtimeEnv.WEED_MINI_BIND_HOST}`);
       for (const [key, port] of weedInternalPorts) weedArgs.push(`-${key}=${port}`);
-      weedArgs.push(...WEED_MINI_DISABLED_COMPONENTS);
+      weedArgs.push(...resolveWeedMiniDisabledComponents());
       const weedEnv = embeddedServiceEnv(runtimeEnv);
 
       const launchWeed = () => {
