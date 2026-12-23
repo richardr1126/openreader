@@ -4,3 +4,8 @@ packages:
 allowBuilds:
   electron: true
   electron-winstaller: false
+
+# Electron tooling still pins an older 7.x minor. Keep its semver dependency
+# on the patched major until those parent ranges catch up.
+overrides:
+  semver@7: ^7.8.6
