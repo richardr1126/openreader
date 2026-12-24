@@ -9,3 +9,10 @@ allowBuilds:
 # on the patched major until those parent ranges catch up.
 overrides:
   semver@7: ^7.8.6
+  # tar 8 no longer implements the Node stream API used by node-gyp 12.
+  '@electron/rebuild>node-gyp': ^13.2.0
+  app-builder-lib>tar: ^8.0.2
+  # Packaging-only dependencies; existing matcher and plist APIs are exercised by packaging tests.
+  app-builder-lib>minimatch: ^11.0.8
+  '@electron/universal>minimatch': ^11.0.8
+  plist@3: ^5.0.1
