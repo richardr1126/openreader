@@ -26,7 +26,7 @@ public static class NativeWindow {
 
 [NativeWindow]::SetProcessDPIAware() | Out-Null
 $window = (Get-Process -Id $ProcessId).MainWindowHandle
-if (!$window) { throw 'OpenReader has no visible window' }
+if ($window -eq [IntPtr]::Zero) { throw 'OpenReader has no visible window' }
 if ($Width -gt 0) {
   if (![NativeWindow]::SetWindowPos($window, [IntPtr]::Zero, 20, 20, $Width, $Height, 0x14)) { throw 'Resize failed' }
   exit 0
