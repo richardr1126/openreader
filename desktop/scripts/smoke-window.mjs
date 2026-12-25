@@ -42,7 +42,9 @@ try {
   assert.ok(page, 'Desktop window did not load its local app');
   await page.waitForURL(/\/app(?:\/|$|\?)/, { timeout: 60_000 });
   const screen = await page.evaluate(() => ({ width: screen.availWidth, height: screen.availHeight }));
-  nativeInput(['-Width', String(Math.min(1000, screen.width - 100)), '-Height', String(Math.min(700, screen.height - 100))]);
+  const positionWindow = () => nativeInput(['-Width', String(Math.min(1000, screen.width - 100)),
+    '-Height', String(Math.min(700, screen.height - 100))]);
+  positionWindow();
 
   // Use the service setup path to avoid downloading voices in a click test.
   await page.getByRole('button', { name: 'Set up a service', exact: true }).click({ timeout: 60_000 });
@@ -79,6 +81,7 @@ try {
     }
     await expect(choice).toBeChecked();
     for (const scrolled of [false, true]) {
+      positionWindow(); // leave room for every real drag, even on a small VM display
       await section.evaluate((el, bottom) => el.scrollTo(0, bottom ? el.scrollHeight : 0), scrolled);
       await expect.poll(() => bar.evaluate(el => getComputedStyle(el).backdropFilter !== 'none')).toBe(scrolled);
       console.log(`Checking ${mode}, ${scrolled ? 'glass' : 'solid'} top bar`);
