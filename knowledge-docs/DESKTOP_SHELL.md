@@ -130,13 +130,16 @@ import, so the smoke test runs the shell's own startup and sign-in code.
 - The renderer runs with context isolation and the sandbox and no Node.js
   integration.
 - There is no system title bar. The window uses `titleBarStyle: 'hidden'` with
-  the Window Controls Overlay, so the app's own top bar (`AppHeader` and
-  `Toolbar`, both marked `.titlebar` in `globals.css`) is the title bar. The
+  the Window Controls Overlay, so the app's own `TopBar` (marked `.titlebar`
+  in `globals.css`) is the title bar. The
   traffic lights (macOS) or the minimize/maximize/close buttons (Windows and
   Linux) sit inside it. `.titlebar` pads itself with `env(titlebar-area-*)` to
   clear the controls and is a drag region whose controls opt out; pages without
   a top bar keep a drag strip from `body::before`. Outside the desktop shell the
-  env values are unset and the rule changes nothing.
+  env values are unset and the rule changes nothing. Paint the shared bar's
+  background and border on the bar itself: a decorative pseudo-element can
+  inherit the native drag region and swallow clicks on its controls. Windows
+  packaging CI exercises native pointer clicks and window dragging.
 - On Windows and Linux the shell draws the controls, so the page reports the
   theme's `--base` and `--foreground` through `setTitleBarColors` whenever the
   theme changes (`DesktopTitleBarColors`); macOS draws its own.

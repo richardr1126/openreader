@@ -69,9 +69,13 @@ test('the top bar floats over the library, which runs under it, and docks to the
   expect((await page.locator('#main-content').boundingBox())!.y).toBe(0);
 
   await page.goto('/app/settings?section=customize');
+  await page.getByRole('link', { name: 'Close settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await page.goto('/app/settings?section=customize');
   await page.getByRole('radiogroup', { name: 'Top bar', exact: true }).getByRole('radio', { name: 'Docked', exact: true }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.goto('/app');
+  await page.getByRole('link', { name: 'Close settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
   await expect.poll(gapAbove).toBe(0);
   expect((await page.locator('#main-content').boundingBox())!.y).toBe(0);
 });
@@ -82,7 +86,18 @@ test('the bars are solid, and glass only while content scrolls under them', asyn
   await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
   const topBar = page.locator('[data-app-header] > .titlebar');
   const glass = (element: HTMLElement) => getComputedStyle(element).backdropFilter !== 'none';
+  const solidFill = (element: HTMLElement) => {
+    const style = getComputedStyle(element);
+    // The fill belongs to the bar, not to an overlay that can intercept native clicks.
+    const expected = document.createElement('span');
+    expected.style.color = style.getPropertyValue('--surface');
+    element.appendChild(expected);
+    const color = getComputedStyle(expected).color;
+    expected.remove();
+    return style.backgroundColor === color;
+  };
   expect(await topBar.evaluate(glass)).toBe(false);
+  await expect.poll(() => topBar.evaluate(solidFill)).toBe(true);
 
   await page.getByRole('link', { name: 'Open sample.md', exact: true }).click();
   const text = page.getByRole('region', { name: 'Document text', exact: true });
@@ -91,10 +106,14 @@ test('the bars are solid, and glass only while content scrolls under them', asyn
   // At the start, text runs on under the player bar but nothing is above it.
   await expect.poll(() => topBar.evaluate(glass)).toBe(false);
   await expect.poll(() => player.evaluate(glass)).toBe(true);
+  await expect(topBar).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(player).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
   await text.evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await expect.poll(() => topBar.evaluate(glass)).toBe(true);
   await expect.poll(() => player.evaluate(glass)).toBe(false);
+  await expect(topBar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect.poll(() => player.evaluate(solidFill)).toBe(true);
 
   await page.goto('/app/settings?section=customize');
   const settings = page.getByRole('region', { name: 'Customize', exact: true });
@@ -102,6 +121,8 @@ test('the bars are solid, and glass only while content scrolls under them', asyn
   await expect.poll(() => topBar.evaluate(glass)).toBe(false);
   await settings.evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await expect.poll(() => topBar.evaluate(glass)).toBe(true);
+  await page.getByRole('link', { name: 'Close settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
 });
 
 test('the library scrolls its banner and documents up under the glass top bar', async ({ page }) => {
