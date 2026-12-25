@@ -44,8 +44,8 @@ const close=by('a[aria-label="Close settings"]');
 try{
   await poll(()=>e('document.readyState==="complete"&&location.pathname.startsWith("/app")'),120000);
   await wait(4500);
-  const b=await cdp('Browser.getWindowForTarget');const screen=await e('({width:screen.availWidth,height:screen.availHeight})'); log('screen',screen,b.bounds);
-  if(screen.width<1300 || screen.height<880) {await cdp('Browser.setWindowBounds',{windowId:b.windowId,bounds:{left:0,top:0,width:Math.min(1274,screen.width),height:Math.min(859,screen.height)}}); await wait(500);}
+  const screen=await e('({width:screen.availWidth,height:screen.availHeight,x:screenX,y:screenY,outerWidth,outerHeight})'); log('screen',screen);
+  if(screen.x<0 || screen.y<0 || screen.x+screen.outerWidth>screen.width || screen.y+screen.outerHeight>screen.height){execFileSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File','.github/diagnostics/native-click.ps1','-Width',String(Math.min(1274,screen.width)),'-Height',String(Math.min(859,screen.height))]);await wait(500);}
   await dismiss();
   log('start',await e('location.pathname+location.search'),await e('document.title'));
   if(await e('location.pathname!=="/app/settings"')){
@@ -68,7 +68,23 @@ try{
     await native(close,'Native close '+mode);
     let ok=await e('location.pathname==="/app"');
     log('NATIVE RESULT',version,mode,ok);
-    if(!ok){failed=true;await snap('failed-'+mode);await renderer(close,'Renderer-level comparison');log('CDP RESULT',await e('location.pathname==="/app"'));}
+    if(!ok){
+      failed=true;await snap('failed-'+mode);
+      for(const [name,css] of [
+        ['no initial drag strip','body::before { app-region: no-drag !important; -webkit-app-region: no-drag !important; }'],
+        ['no stacking isolation','[data-bar=top] { isolation: auto !important; }'],
+        ['no outer pointer-events','[data-app-header] { pointer-events: auto !important; }'],
+        ['disable title bar drag (diagnostic only)','.titlebar { app-region: no-drag !important; -webkit-app-region: no-drag !important; }'],
+        ['no drag anywhere (diagnostic only)','body::before,.titlebar,.titlebar * { app-region: no-drag !important; -webkit-app-region: no-drag !important; }']
+      ]){
+        await e(`(()=>{document.querySelector('#diagstyle')?.remove();const s=document.createElement('style');s.id='diagstyle';s.textContent=${JSON.stringify(css)};document.head.append(s)})()`);
+        await wait(400);await native(close,'CSS isolation '+name);
+        const restored=await e('location.pathname==="/app"');log('CSS RESULT',name,restored);
+        if(restored){await native(by('a[aria-label="Settings"]'),'Reopen after isolated change');await poll(()=>e('location.pathname==="/app/settings"'));await dismiss();}
+      }
+      await e("document.querySelector('#diagstyle')?.remove()");await wait(400);
+      await renderer(close,'Renderer-level comparison');log('CDP RESULT',await e('location.pathname==="/app"'));
+    }
     if(await e('location.pathname==="/app"')){
       await native(by('a[aria-label="Settings"]'),'Reopen settings');await poll(()=>e('location.pathname==="/app/settings"'));await dismiss();
       if(await e(expr(custom))) await native(custom,'Customize sidebar');
