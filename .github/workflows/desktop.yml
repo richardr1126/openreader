@@ -134,6 +134,16 @@ jobs:
       - name: Package
         if: env.SIGN_MAC == '' || runner.os != 'macOS'
         run: pnpm --dir desktop package
+      - name: Smoke test native window controls
+        if: matrix.os == 'windows-2025'
+        run: node desktop/scripts/smoke-window.mjs
+      - uses: actions/upload-artifact@v7
+        if: failure() && matrix.os == 'windows-2025'
+        with:
+          name: desktop-window-smoke-failure
+          path: desktop/window-smoke-failure.png
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Package, sign and notarize
         if: env.SIGN_MAC != '' && runner.os == 'macOS'
         env:

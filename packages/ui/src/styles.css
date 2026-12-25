@@ -399,32 +399,22 @@ html:not([data-tabbing]) :is(div, section, main)[tabindex]:focus-visible {
 /* Only what floats over content is glass. The top bar and the player bar
    look like the sidebar (its fill, and its soft border where they float)
    until a reader's text or page is under them, then fade to glass; the reader
-   sets data-under-top and data-under-bottom. The sidebar's look is a layer
-   over the glass, so the two can fade into each other. Unlayered, so it wins
-   over the panes' utilities. */
+   sets data-under-top and data-under-bottom. Paint the solid fill beneath
+   the glass gradient on the bar itself; a full-size pseudo-element would
+   also inherit the desktop title bar's native window drag region and cover
+   its non-draggable controls. Unlayered, so it wins over the panes' utilities. */
 [data-bar] {
   isolation: isolate;
-  transition-property: box-shadow, -webkit-backdrop-filter, backdrop-filter;
+  transition-property: background-color, box-shadow, -webkit-backdrop-filter, backdrop-filter;
   transition-duration: 250ms;
   transition-timing-function: ease-out;
 }
-[data-bar]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
-  opacity: 0;
-  transition: opacity 250ms ease-out;
-}
 html:not([data-under-top]) [data-bar='top'],
 html:not([data-under-bottom]) [data-bar='bottom'] {
+  background-color: var(--surface);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--line-soft);
 }
 /* A bar's controls keep their glass rim. Without it a control that is off
    shows only its top glint, an open shape beside the closed accent rim of one
@@ -432,18 +422,15 @@ html:not([data-under-bottom]) [data-bar='bottom'] {
 html [data-bar] > * {
   --glass-line: inherit;
 }
-html:not([data-under-top]) [data-bar='top']::after,
-html:not([data-under-bottom]) [data-bar='bottom']::after {
-  opacity: 1;
-}
 /* A bar flush with the window edge keeps its own border line, as the docked
    sidebar does. */
-html[data-header='docked'] [data-bar='top']::after,
-html[data-player='docked'] [data-bar='bottom']::after {
+html[data-header='docked']:not([data-under-top]) [data-bar='top'],
+html[data-player='docked']:not([data-under-bottom]) [data-bar='bottom'] {
   box-shadow: none;
 }
 @media (width < 40rem) {
-  [data-bar]::after {
+  html:not([data-under-top]) [data-bar='top'],
+  html:not([data-under-bottom]) [data-bar='bottom'] {
     box-shadow: none;
   }
 }
