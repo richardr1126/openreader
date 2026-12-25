@@ -43,7 +43,10 @@ async function dismiss() {
 const close=by('a[aria-label="Close settings"]');
 try{
   await poll(()=>e('document.readyState==="complete"&&location.pathname.startsWith("/app")'),120000);
-  await wait(4500);await dismiss();
+  await wait(4500);
+  const b=await cdp('Browser.getWindowForTarget');const screen=await e('({width:screen.availWidth,height:screen.availHeight})'); log('screen',screen,b.bounds);
+  if(screen.width<1300 || screen.height<880) {await cdp('Browser.setWindowBounds',{windowId:b.windowId,bounds:{left:0,top:0,width:Math.min(1274,screen.width),height:Math.min(859,screen.height)}}); await wait(500);}
+  await dismiss();
   log('start',await e('location.pathname+location.search'),await e('document.title'));
   if(await e('location.pathname!=="/app/settings"')){
     const settings=by('a[aria-label="Settings"]');await native(settings,'Open settings using OS');await poll(()=>e('location.pathname==="/app/settings"'));

@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 26.15.1
+          package-manager-cache: false
       - name: Install released desktop
         shell: pwsh
         env:
