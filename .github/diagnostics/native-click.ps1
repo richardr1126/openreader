@@ -1,4 +1,4 @@
-param([int]$X=0,[int]$Y=0,[int]$Width=0,[int]$Height=0)
+param([int]$X=0,[int]$Y=0,[int]$Width=0,[int]$Height=0,[switch]$Probe)
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -32,6 +32,7 @@ Start-Sleep -Milliseconds 120
 $lparam = [IntPtr](($pt.Y -band 0xffff) * 65536 + ($pt.X -band 0xffff))
 $hit = [Native]::SendMessage($h,0x84,[IntPtr]::Zero,$lparam)
 Write-Output "WM_NCHITTEST: $hit, WindowFromPoint: $([Native]::WindowFromPoint($pt))"
+if($Probe){exit 0}
 [Native]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
 Start-Sleep -Milliseconds 60
 [Native]::mouse_event(4,0,0,0,[UIntPtr]::Zero)

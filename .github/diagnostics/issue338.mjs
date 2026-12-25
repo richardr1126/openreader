@@ -37,7 +37,7 @@ async function dismiss() {
       const query=`Array.from(document.querySelectorAll('[role="dialog"] button,dialog[open] button')).find(x=>x.textContent.trim()===${JSON.stringify(name)} || x.getAttribute('aria-label')===${JSON.stringify(name)})`;
       if(await e(expr(query))){await renderer(query,'Dismiss '+name);acted=true;break;}
     }
-    if(!acted){if(!state?.length) return; await wait(750);}
+    if(!acted){if(!state?.length) return; if(state.some(x=>x.startsWith('Changelog'))){await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:4,y:60,button:'left',clickCount:1});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:4,y:60,button:'left',clickCount:1});await wait(500);}else await wait(750);}
   }
 }
 const close=by('a[aria-label="Close settings"]');
@@ -55,6 +55,7 @@ try{
   const custom=by('button[aria-label="Customize"]');
   if(await e(expr(custom))) await native(custom,'Customize sidebar positive control');
   await wait(1500);
+  await e(`document.documentElement.classList.remove('light','dark','lavender','rose','sky','slate','ocean','forest','sunset','sea','mint','custom'); document.documentElement.classList.add('sand')`);
   await snap('before');
   const version=process.env.VERSION;
   let failed=false;
@@ -71,14 +72,21 @@ try{
     if(!ok){
       failed=true;await snap('failed-'+mode);
       for(const [name,css] of [
-        ['no initial drag strip','body::before { app-region: no-drag !important; -webkit-app-region: no-drag !important; }'],
+        ['no decorative overlay','[data-bar=top]::after { display:none !important; }'],
+        ['header position relative','[data-app-header] { position:relative !important; }'],
+        ['titlebar pseudo no-drag','[data-bar=top]::after { app-region:no-drag !important; -webkit-app-region:no-drag !important; }'],
+        ['toolbar row no-drag','.titlebar > div > div { app-region:no-drag !important; -webkit-app-region:no-drag !important; }'],
+        ['explicit drag spacer only','body::before,.titlebar { app-region:no-drag !important; -webkit-app-region:no-drag !important; } .titlebar > div > div > .flex-1 { app-region:drag !important; -webkit-app-region:drag !important; }'],
         ['no stacking isolation','[data-bar=top] { isolation: auto !important; }'],
         ['no outer pointer-events','[data-app-header] { pointer-events: auto !important; }'],
         ['disable title bar drag (diagnostic only)','.titlebar { app-region: no-drag !important; -webkit-app-region: no-drag !important; }'],
         ['no drag anywhere (diagnostic only)','body::before,.titlebar,.titlebar * { app-region: no-drag !important; -webkit-app-region: no-drag !important; }']
       ]){
         await e(`(()=>{document.querySelector('#diagstyle')?.remove();const s=document.createElement('style');s.id='diagstyle';s.textContent=${JSON.stringify(css)};document.head.append(s)})()`);
-        await wait(400);await native(close,'CSS isolation '+name);
+        await wait(400);
+        const spacer=await e(expr(by('.titlebar > div > div > .flex-1')));
+        if(spacer)log('BLANK TITLEBAR PROBE',name,execFileSync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File','.github/diagnostics/native-click.ps1','-X',String(Math.round(spacer.x*spacer.scale)),'-Y',String(Math.round(spacer.y*spacer.scale)),'-Probe'],{encoding:'utf8'}).trim());
+        await native(close,'CSS isolation '+name);
         const restored=await e('location.pathname==="/app"');log('CSS RESULT',name,restored);
         if(restored){await native(by('a[aria-label="Settings"]'),'Reopen after isolated change');await poll(()=>e('location.pathname==="/app/settings"'));await dismiss();}
       }
