@@ -1,0 +1,50 @@
+name: Diagnose issue 338 native desktop click
+on:
+  push:
+    branches: [diagnose/issue-338-desktop]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['5.7.2', '5.8.0']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26.15.1
+      - name: Install released desktop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          gh release download "v$env:VERSION" --repo richardr1126/openreader --pattern "OpenReader-Desktop-$env:VERSION-x64.exe" --dir "$env:RUNNER_TEMP"
+          $target = "C:\or338"
+          $installer = "$env:RUNNER_TEMP\OpenReader-Desktop-$env:VERSION-x64.exe"
+          $p = Start-Process -FilePath $installer -ArgumentList '/S',"/D=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited $($p.ExitCode)" }
+          $exe = Join-Path $target 'OpenReader Desktop.exe'
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          # On a disposable runner only: stop any installer auto-launch.
+          Get-Process 'OpenReader Desktop' -ErrorAction SilentlyContinue | Stop-Process -Force
+          $profile = "C:\or338-profile"
+          Start-Process -FilePath $exe -ArgumentList "--user-data-dir=$profile","--remote-debugging-port=9338","--remote-debugging-address=127.0.0.1","--force-device-scale-factor=1"
+      - name: Check OS pointer input and renderer navigation
+        shell: pwsh
+        env:
+          VERSION: ${{ matrix.version }}
+        run: node .github/diagnostics/issue338.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: issue338-${{ matrix.version }}
+          path: issue338-output/
+          if-no-files-found: warn
+          retention-days: 3
