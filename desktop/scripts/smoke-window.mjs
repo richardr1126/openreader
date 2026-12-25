@@ -85,6 +85,15 @@ try {
       await input(bar, true); // blank middle must remain a native caption
       await input(close); // the in-app X must receive a real OS click
       await page.waitForURL(/\/app$/);
+      if (!scrolled) {
+        const sidebar = page.getByRole('button', { name: 'Toggle sidebar', exact: true });
+        const initial = await sidebar.getAttribute('aria-pressed');
+        assert.ok(initial === 'true' || initial === 'false');
+        await input(sidebar);
+        await expect(sidebar).toHaveAttribute('aria-pressed', initial === 'true' ? 'false' : 'true');
+        await input(sidebar);
+        await expect(sidebar).toHaveAttribute('aria-pressed', initial);
+      }
       await input(page.getByRole('link', { name: 'Settings', exact: true }));
       await page.waitForURL(/\/app\/settings(?:\?|$)/);
       await customize.click();
