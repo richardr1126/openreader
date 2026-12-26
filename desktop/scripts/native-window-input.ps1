@@ -2,7 +2,7 @@ param(
   [Parameter(Mandatory=$true)][int]$ProcessId,
   [int]$X=0, [int]$Y=0,
   [int]$Width=0, [int]$Height=0,
-  [switch]$Drag
+  [switch]$Drag, [switch]$Touch
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,6 +12,36 @@ using System.Runtime.InteropServices;
 public static class NativeWindow {
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINTER_INFO {
+    public uint pointerType, pointerId, frameId, pointerFlags;
+    public IntPtr sourceDevice, hwndTarget;
+    public POINT ptPixelLocation, ptHimetricLocation, ptPixelLocationRaw, ptHimetricLocationRaw;
+    public uint dwTime, historyCount;
+    public int InputData;
+    public uint dwKeyStates;
+    public ulong PerformanceCount;
+    public uint ButtonChangeType;
+  }
+  [StructLayout(LayoutKind.Sequential)] public struct POINTER_TOUCH_INFO {
+    public POINTER_INFO pointerInfo;
+    public uint touchFlags, touchMask;
+    public RECT rcContact, rcContactRaw;
+    public uint orientation, pressure;
+  }
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool InitializeTouchInjection(uint maxCount, uint feedback);
+  [DllImport("user32.dll", SetLastError=true)] public static extern bool InjectTouchInput(uint count, [In] POINTER_TOUCH_INFO[] contacts);
+  public static void Tap(POINT p) {
+    if (!InitializeTouchInjection(1, 3)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+    var i = new POINTER_TOUCH_INFO();
+    i.pointerInfo.pointerType = 2; // PT_TOUCH
+    i.pointerInfo.pointerId = 1;
+    i.pointerInfo.ptPixelLocation = p;
+    i.pointerInfo.pointerFlags = 0x10006; // DOWN | INRANGE | INCONTACT
+    if (!InjectTouchInput(1, new[]{i})) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+    System.Threading.Thread.Sleep(60);
+    i.pointerInfo.pointerFlags = 0x40000; // UP
+    if (!InjectTouchInput(1, new[]{i})) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+  }
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -39,6 +69,11 @@ $point = New-Object NativeWindow+POINT
 $point.X = $X
 $point.Y = $Y
 if (![NativeWindow]::ClientToScreen($window, [ref]$point)) { throw 'ClientToScreen failed' }
+if ($Touch) {
+  [NativeWindow]::Tap($point)
+  Write-Output "Native touch injected at $X,$Y"
+  exit 0
+}
 if (![NativeWindow]::SetCursorPos($point.X, $point.Y)) { throw 'SetCursorPos failed' }
 Start-Sleep -Milliseconds 120
 $lparam = [IntPtr](($point.Y -band 0xffff) * 65536 + ($point.X -band 0xffff))

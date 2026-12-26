@@ -104,6 +104,37 @@ try {
     }
   }
   console.log('Native Windows window dragging and Settings close passed.');
+  // Diagnostic: inject OS-level touch, not renderer mouse/click.
+  await page.evaluate(() => {
+    window.__touchEvents = [];
+    for (const type of ['pointerdown','pointerup','click','touchstart','touchend','mousedown','mouseup']) {
+      document.addEventListener(type, event => window.__touchEvents.push({
+        type, pointerType: event.pointerType, label: event.target.closest('button,[role]')?.getAttribute('aria-label')
+      }), true);
+    }
+  });
+  async function touch(locator) {
+    await locator.scrollIntoViewIfNeeded();
+    await expect(locator).toBeVisible();
+    const box = await locator.boundingBox();
+    await page.evaluate(() => window.__touchEvents = []);
+    nativeInput(['-X', String(Math.round((box.x+box.width/2)*scale)), '-Y', String(Math.round((box.y+box.height/2)*scale)), '-Touch']);
+    await expect.poll(() => page.evaluate(() => window.__touchEvents.some(e => e.pointerType === 'touch' && e.type === 'pointerdown'))).toBe(true);
+    console.log('Native touch events',JSON.stringify(await page.evaluate(() => window.__touchEvents)));
+  }
+  await touch(page.getByRole('button', {name:'Model & Voice', exact:true}));
+  await expect(page.getByRole('region', {name:'Model & Voice'})).toBeVisible();
+  for(const name of ['Provider','Model','Skip bracketed text']) {
+    const control=page.getByRole('combobox',{name,exact:true});
+    if(!(await control.count())) {console.log('Unavailable control',name);continue;}
+    await touch(control);
+    await expect(control).toHaveAttribute('aria-expanded','true');
+    const id=await control.getAttribute('aria-controls');
+    const option=page.locator(`[id="${id}"]`).getByRole('option').first();
+    await touch(option);
+    await expect(control).toHaveAttribute('aria-expanded','false');
+    console.log('Verified Windows native touch open/select',name);
+  }
 } catch (error) {
   if (page) {
     await page.screenshot({ path: join(desktopDir, 'window-smoke-failure.png') }).catch(() => {});
