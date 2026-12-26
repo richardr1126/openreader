@@ -30,3 +30,8 @@ overrides:
   vite: 8.4.4
 
 strictDepBuilds: false
+
+patchedDependencies:
+  # WebKit standalone web apps can report a negative visualViewport height after folding.
+  # Fall back to the layout viewport in Floating UI only when its dimensions are invalid.
+  '@floating-ui/dom@1.8.0': patches/@floating-ui__dom@1.8.0.patch

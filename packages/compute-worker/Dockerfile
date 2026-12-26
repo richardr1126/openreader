@@ -10,6 +10,7 @@ RUN npm install -g pnpm@12.18.0
 WORKDIR /workspace
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 COPY packages/compute-worker/package.json packages/compute-worker/package.json
 COPY packages/runtime-config/package.json packages/runtime-config/package.json
 COPY packages/tts/package.json packages/tts/package.json
