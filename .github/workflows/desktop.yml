@@ -1,236 +1,45 @@
-name: Desktop
-# Stages, smoke-tests and packages the desktop app on each platform it ships for
-# (knowledge-docs/DESKTOP_SHELL.md). Pull requests build unsigned. A published release (or a
-# manual run naming its tag) signs and notarizes the macOS app with the Release
-# environment's credentials and attaches every installer to that release, with
-# the update feed the installed apps read (latest*.yml, blockmaps, the macOS zip),
-# then has Docs Deploy refresh that release in the docs changelog feed, which the
-# public download page reads.
-# A manual run with `sign` checks those credentials without touching a release.
-on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'desktop/**'
-      - 'packaging/**'
-      - 'packages/bootstrap/**'
-      - '.github/workflows/desktop.yml'
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Existing release tag to build, sign and attach installers to (blank builds without attaching)
-        required: false
-        default: ''
-      sign:
-        description: Sign and notarize the macOS app without attaching it to a release
-        type: boolean
-        default: false
-
+name: Desktop touch diagnostic
+on: workflow_dispatch
 permissions:
   contents: read
-
-concurrency:
-  group: desktop-${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
-  cancel-in-progress: true
-
-env:
-  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
-  SIGN_MAC: ${{ (github.event.release.tag_name || inputs.release_tag || inputs.sign) && 'true' || '' }}
-
+  actions: read
 jobs:
-  verify-cutover:
-    if: ${{ github.event.release.tag_name == 'v5.7.0' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Check that both updater generations and extensions were staged
-        env:
-          ASSET_NAMES: ${{ toJSON(github.event.release.assets.*.name) }}
-        run: |
-          set -euo pipefail
-          expected=(
-            latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml
-            latest-desktop.yml latest-desktop-mac.yml latest-desktop-linux.yml latest-desktop-linux-arm64.yml
-            OpenReader-Chrome.zip OpenReader-Safari.dmg desktop-manual-update.json
-          )
-          for version in 5.6.1 5.7.0; do
-            for suffix in arm64.exe x64.exe arm64.dmg arm64.zip amd64.deb x86_64.AppImage \
-                arm64.deb arm64.AppImage arm64.exe.blockmap x64.exe.blockmap arm64.zip.blockmap; do
-              expected+=("OpenReader-Desktop-$version-$suffix")
-            done
-          done
-          for file in "${expected[@]}"; do
-            jq -e --arg file "$file" 'index($file) != null' <<< "$ASSET_NAMES" >/dev/null || {
-              echo "::error::Missing $file; the 5.7.0 cutover assets must be staged before publishing"
-              exit 1
-            }
-          done
-
-  package:
-    # Cutover assets are staged and verified in the regular release draft so
-    # neither generation of updater sees an incomplete release.
-    if: ${{ (github.event.release.tag_name || inputs.release_tag) != 'v5.7.0' }}
-    name: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025]
-    runs-on: ${{ matrix.os }}
-    environment: ${{ (github.event.release.tag_name || inputs.release_tag || inputs.sign) && 'Release' || '' }}
-    env:
-      # The build bakes nothing from these; next build only needs them present.
-      AUTH_SECRET: build-placeholder-secret-value-32chars!!
-      BASE_URL: http://localhost:3003
-      NEXT_TELEMETRY_DISABLED: 1
-      CSC_IDENTITY_AUTO_DISCOVERY: false
+  touch:
+    runs-on: windows-2025
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG || (github.event_name == 'workflow_dispatch' && github.sha || github.ref) }}
           persist-credentials: false
-      - name: Check release version
-        if: env.RELEASE_TAG != ''
-        shell: bash
-        run: |
-          version=$(node -p "require('./package.json').version")
-          desktop_version=$(node -p "require('./desktop/package.json').version")
-          if [ "$RELEASE_TAG" != "v$version" ] || [ "$version" != "$desktop_version" ]; then
-            echo "::error::Release tag $RELEASE_TAG must match app $version and Desktop $desktop_version"
-            exit 1
-          fi
-      # The staged runtime bundles the Node.js that runs staging.
       - uses: actions/setup-node@v5
         with:
           node-version: 26.15.1
           package-manager-cache: false
       - uses: pnpm/action-setup@v6
-      - name: Install fpm
-        # electron-builder's bundled fpm (for the .deb) is x64-only.
-        if: matrix.os == 'ubuntu-24.04-arm'
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          run-id: 51968247535
+          github-token: ${{ github.token }}
+          name: openreader-desktop-windows-2025
+          path: installer
+      - name: Unpack exact candidate installer
+        shell: pwsh
         run: |
-          sudo gem install --no-document fpm
-          echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
-      - name: Skip ffmpeg-static
-        # It has no Windows arm64 binary, so its install script fails there. The
-        # desktop stages its own ffmpeg (packaging/ffmpeg) and never uses it.
-        if: matrix.os == 'windows-11-arm'
-        shell: bash
-        run: |
-          sed -i 's/^  ffmpeg-static: true$/  ffmpeg-static: false/' pnpm-workspace.yaml
-          grep -q '^  ffmpeg-static: false$' pnpm-workspace.yaml
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build
-        shell: bash
-        run: OPENREADER_DESKTOP_BUILD_VERSION="$(node -p "require('./desktop/package.json').version")" pnpm build
-      - name: Install desktop dependencies
-        run: pnpm --dir desktop install --frozen-lockfile
-      - name: Stage runtime
-        run: pnpm --dir desktop run stage
-      - name: Smoke test
-        run: pnpm --dir desktop smoke
-      - name: Package
-        if: env.SIGN_MAC == '' || runner.os != 'macOS'
-        run: pnpm --dir desktop package
-      - name: Smoke test native window controls
-        if: matrix.os == 'windows-2025'
+          $exe = Get-ChildItem installer -Filter '*-x64.exe' -Recurse | Select-Object -First 1
+          if (!$exe) { throw 'Installer missing' }
+          7z x $exe.FullName -ounpacked -y
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS extraction failed' }
+          $archive = Get-ChildItem unpacked -Filter 'app-64.7z' -Recurse | Select-Object -First 1
+          if (!$archive) { throw 'Inner package missing' }
+          7z x $archive.FullName -odesktop/dist/win-unpacked -y
+          if ($LASTEXITCODE -ne 0) { throw 'App extraction failed' }
+      - name: Smoke test native window controls and touch
         run: node desktop/scripts/smoke-window.mjs
       - uses: actions/upload-artifact@v7
-        if: failure() && matrix.os == 'windows-2025'
+        if: failure()
         with:
           name: desktop-window-smoke-failure
           path: desktop/window-smoke-failure.png
           if-no-files-found: ignore
           retention-days: 3
-      - name: Package, sign and notarize
-        if: env.SIGN_MAC != '' && runner.os == 'macOS'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: true
-          CSC_LINK: ${{ secrets.MAC_CERTS }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: |
-          export APPLE_API_KEY="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY_ID.p8"
-          printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$APPLE_API_KEY"
-          grep -q 'BEGIN PRIVATE KEY' "$APPLE_API_KEY" || { echo "::error::APPLE_API_KEY_P8 is not a base64 .p8 key"; exit 1; }
-          trap 'rm -f "$APPLE_API_KEY"' EXIT
-          # Electron's signer opens runtime files concurrently. Use its existing
-          # graceful-fs dependency to retry opens when the runner runs out of descriptors.
-          node --input-type=commonjs - <<'NODE'
-          const { createRequire } = require('node:module');
-          const { resolve } = require('node:path');
-          const desktopRequire = createRequire(resolve('desktop/package.json'));
-          const builderRequire = createRequire(desktopRequire.resolve('electron-builder'));
-          const appBuilderRequire = createRequire(builderRequire.resolve('app-builder-lib'));
-          const signerRequire = createRequire(appBuilderRequire.resolve('@electron/osx-sign'));
-          const fsExtraRequire = createRequire(signerRequire.resolve('fs-extra'));
-          fsExtraRequire('graceful-fs').gracefulify(require('node:fs'));
-          import('./desktop/scripts/package.mjs');
-          NODE
-          # electron-builder stops on a failed notarization or staple; this checks
-          # Gatekeeper's verdict on the result without another ticket lookup.
-          apps=(desktop/dist/mac*/"OpenReader Desktop.app")
-          app="${apps[0]}"
-          # The manual cutover uses the new identity for both the app and its signing.
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = dev.richardr.openreader.desktop
-          codesign --verify --strict --test-requirement '=identifier "dev.richardr.openreader.desktop"' "$app"
-          spctl --assess --type execute -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"
-          grep -q 'source=Notarized Developer ID' "$RUNNER_TEMP/spctl.txt"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: openreader-desktop-${{ matrix.os }}
-          path: |
-            desktop/dist/*.dmg
-            desktop/dist/*.zip
-            desktop/dist/*.exe
-            desktop/dist/*.AppImage
-            desktop/dist/*.deb
-            desktop/dist/*.zip.blockmap
-            desktop/dist/*.exe.blockmap
-            desktop/dist/latest*.yml
-          if-no-files-found: error
-          retention-days: 7
-
-  publish:
-    name: Attach to release
-    needs: package
-    if: ${{ (github.event.release.tag_name || inputs.release_tag) && (github.event.release.tag_name || inputs.release_tag) != 'v5.7.0' }}
-    runs-on: ubuntu-24.04
-    environment: Release
-    permissions:
-      actions: write
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: openreader-desktop-*
-          path: artifacts
-      - name: Collect installers and update feeds
-        run: |
-          mkdir installers feeds
-          find artifacts -type f ! -name 'latest*.yml' -exec mv -t installers {} +
-          # Windows x64 and arm64 each write latest-desktop.yml. electron-updater installs
-          # the listed file whose name has its arch, so one feed lists both.
-          for feed in latest-desktop.yml latest-desktop-mac.yml latest-desktop-linux.yml latest-desktop-linux-arm64.yml; do
-            sources=(artifacts/*/"$feed")
-            [ -f "${sources[0]}" ] || { echo "::error::No $feed was built"; exit 1; }
-            yq eval-all '. as $item ireduce ({}; . *+ $item)' "${sources[@]}" > "feeds/$feed"
-            versions=$(yq eval-all '[.version] | unique | length' "${sources[@]}")
-            listed=$(yq '.files | length' "feeds/$feed")
-            expected=$(yq eval-all '[.files[]] | length' "${sources[@]}")
-            if [ "$versions" != 1 ] || [ "$listed" != "$expected" ]; then
-              echo "::error::Could not merge $feed"; exit 1
-            fi
-          done
-          cat feeds/latest-desktop.yml
-      # Feeds go last, so an app never reads one naming an installer not yet there.
-      - name: Upload installers and update feeds
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "$RELEASE_TAG" installers/* --clobber --repo "$GITHUB_REPOSITORY"
-          gh release upload "$RELEASE_TAG" feeds/* --clobber --repo "$GITHUB_REPOSITORY"

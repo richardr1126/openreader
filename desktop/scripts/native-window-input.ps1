@@ -31,16 +31,23 @@ public static class NativeWindow {
   [DllImport("user32.dll", SetLastError=true)] public static extern bool InitializeTouchInjection(uint maxCount, uint feedback);
   [DllImport("user32.dll", SetLastError=true)] public static extern bool InjectTouchInput(uint count, [In] POINTER_TOUCH_INFO[] contacts);
   public static void Tap(POINT p) {
-    if (!InitializeTouchInjection(1, 3)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+    if (!InitializeTouchInjection(1, 3)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "InitializeTouchInjection failed");
     var i = new POINTER_TOUCH_INFO();
     i.pointerInfo.pointerType = 2; // PT_TOUCH
     i.pointerInfo.pointerId = 1;
     i.pointerInfo.ptPixelLocation = p;
+    i.touchMask = 7;
+    i.rcContact = new RECT { Left = p.X-2, Top = p.Y-2, Right = p.X+2, Bottom = p.Y+2 };
+    i.orientation = 90;
+    i.pressure = 512;
     i.pointerInfo.pointerFlags = 0x10006; // DOWN | INRANGE | INCONTACT
-    if (!InjectTouchInput(1, new[]{i})) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-    System.Threading.Thread.Sleep(60);
+    if (!InjectTouchInput(1, new[]{i})) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Touch DOWN failed");
+    System.Threading.Thread.Sleep(30);
+    i.pointerInfo.pointerFlags = 0x20006;
+    if (!InjectTouchInput(1, new[]{i})) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Touch UPDATE failed");
+    System.Threading.Thread.Sleep(30);
     i.pointerInfo.pointerFlags = 0x40000; // UP
-    if (!InjectTouchInput(1, new[]{i})) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+    if (!InjectTouchInput(1, new[]{i})) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Touch UP failed");
   }
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
