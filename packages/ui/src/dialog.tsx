@@ -281,7 +281,9 @@ export function DrawerFrame({
     >
       <div
         className={cn(
-          'glass-pane h-full rounded-none',
+          // The Library sidebar is a solid window surface at every width. A glass
+          // ancestor clears its line tokens, hiding the footer rule and upload border.
+          'bg-surface h-full rounded-none',
           side === 'left' ? 'animate-slide-in-left' : 'animate-slide-in-right',
           className,
         )}
