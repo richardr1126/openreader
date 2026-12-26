@@ -13,9 +13,10 @@ async function expectUsableList(list: Locator) {
 test('touch selects remain usable when a standalone viewport reports a negative height', async ({ page, playwright }, testInfo) => {
   await enterAnonymousLibrary(page);
   const admin = await signInAdmin(playwright);
-  const name = `Viewport test provider ${testInfo.project.name}`;
+  const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
+  const name = `Viewport test provider ${suffix}`;
   const provider = await admin.createProvider({
-    slug: `viewport-${testInfo.project.name}`, displayName: name, providerType: 'google-ai-studio',
+    slug: `viewport-${suffix}`, displayName: name, providerType: 'google-ai-studio',
     defaultModel: 'gemini-3.8-flash-tts',
   });
   try {
@@ -32,12 +33,14 @@ test('touch selects remain usable when a standalone viewport reports a negative 
     });
     await expectUsableList(list);
     await page.getByRole('option', { name, exact: true }).tap();
+    await expect(list).toHaveCount(0);
     const model = page.getByRole('combobox', { name: 'Model', exact: true });
     await expect(model).toBeEnabled();
     await model.tap();
     await expectUsableList(list);
     await page.getByRole('option', { name: 'Gemini 3.8 Flash-Lite TTS', exact: true }).tap();
     await expect(model).toContainText('Gemini 3.8 Flash-Lite TTS');
+    await expect(list).toHaveCount(0);
     await page.evaluate(() => {
       const viewport = window.visualViewport!;
       Reflect.deleteProperty(viewport, 'height');
