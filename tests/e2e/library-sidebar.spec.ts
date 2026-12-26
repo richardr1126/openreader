@@ -44,8 +44,16 @@ test.describe('library footer actions', () => {
         return { footer: read(footer), upload: read(upload), settings: read(settings), profile: read(profile), logout: read(logout) };
       });
       const wideStyles = await sidebarStyles(wideSidebar);
-      expect(wideStyles.footer.borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
-      expect(wideStyles.upload.borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
+      // The reference must itself have visible borders; comparing two
+      // missing outlines is not enough to catch the original regression.
+      for (const border of [wideStyles.footer, wideStyles.upload]) {
+        expect(Number.parseFloat(border.borderTopWidth)).toBeGreaterThan(0);
+        expect(border.borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
+        expect(border.line).not.toBe('');
+        expect(border.line).not.toBe('transparent');
+      }
+      expect(wideStyles.footer.borderTopStyle).toBe('solid');
+      expect(wideStyles.upload.borderTopStyle).toBe('dashed');
       await wideSidebar.screenshot({ path: testInfo.outputPath('footer-wide.png'), animations: 'disabled' });
       for (const width of [390, 660]) {
         await page.setViewportSize({ width, height: 844 });
