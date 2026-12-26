@@ -11,7 +11,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
 # Only tracked build inputs from the same commit as the submitted bundle.
-git archive HEAD -- LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml postcss.config.mjs tsconfig.json \
+git archive HEAD -- LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml patches postcss.config.mjs tsconfig.json \
   desktop/src/protocol.mjs public/figtree-OFL.txt \
   packages/{bootstrap,compute-worker,database,runtime-config,tts,ui,browser-extension}/package.json \
   packages/{tts,ui}/src packages/browser-extension/{article-player.html,index.html,artwork,scripts,src} \

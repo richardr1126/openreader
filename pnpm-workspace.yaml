@@ -30,3 +30,7 @@ overrides:
   vite: 8.4.4
 
 strictDepBuilds: false
+
+# Remove when Base UI handles pointer activation clicks without compatibility mousedown.
+patchedDependencies:
+  '@base-ui/react@1.10.0': patches/@base-ui__react@1.10.0.patch

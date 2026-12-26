@@ -50,26 +50,34 @@ export function SidebarNavGroup({
   );
 }
 
+export type SidebarNavTone = 'navigation' | 'footer' | 'footer-part';
+
 export function sidebarNavItemClass({
   active = false,
   compact = false,
+  tone = 'navigation',
   isDropTarget = false,
   className,
 }: {
   active?: boolean;
   compact?: boolean;
+  tone?: SidebarNavTone;
   isDropTarget?: boolean;
   className?: string;
 } = {}) {
   return cn(
-    'group w-full min-w-0 border text-left font-medium',
+    'group w-full min-w-0 text-left font-medium',
+    tone === 'footer-part' ? 'border-0 rounded-l-md rounded-r-none focus-visible:ring-inset' : 'border rounded-md',
     'inline-flex items-center',
     focusRing,
     motionColors,
-    compact ? 'gap-1.5 rounded-md px-2 py-1 text-xs' : 'gap-2 rounded-md px-2.5 py-1.5 text-sm',
+    compact ? 'gap-1.5 px-2 py-1 text-xs' : 'gap-2 px-2.5 py-1.5 text-sm',
+    tone !== 'navigation' && 'min-h-9 [@media(any-pointer:coarse)]:min-h-11',
     active
       ? 'border-accent-line bg-surface-sunken text-accent'
-      : 'border-transparent bg-transparent text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent',
+      : tone === 'footer'
+        ? 'border-line-strong bg-surface-solid text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent'
+        : 'border-transparent bg-transparent text-foreground hover:border-accent-line hover:bg-accent-wash hover:text-accent',
     isDropTarget ? 'ring-1 ring-accent-line' : '',
     className,
   );
@@ -136,6 +144,7 @@ export function SidebarNavItem({
   isDropTarget = false,
   className,
   compact = false,
+  tone = 'navigation',
   type = 'button',
   children,
   ...props
@@ -148,12 +157,13 @@ export function SidebarNavItem({
   trailing?: ReactNode;
   isDropTarget?: boolean;
   compact?: boolean;
+  tone?: SidebarNavTone;
 }) {
   return (
     <button
       type={type}
       aria-current={active ? 'true' : undefined}
-      className={sidebarNavItemClass({ active, compact, isDropTarget, className })}
+      className={sidebarNavItemClass({ active, compact, tone, isDropTarget, className })}
       {...props}
     >
       <SidebarNavItemContent

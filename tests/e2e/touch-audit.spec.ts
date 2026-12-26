@@ -1,14 +1,17 @@
 import { resolve } from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '@playwright/test';
 
 async function enterByTouch(page: Page) {
   await page.goto('/app');
+  // On a small screen the delayed consent banner can cover the guest button.
+  const decline = page.getByRole('button', { name: 'Decline Non-Essential', exact: true });
+  await decline.tap();
+  await expect(decline).toBeHidden();
   await page.getByRole('button', { name: 'Continue as guest', exact: true }).tap();
   const privacy = page.getByRole('dialog', { name: 'Privacy & Data Usage', exact: true });
   await privacy.getByRole('checkbox').tap();
   await privacy.getByRole('button', { name: 'Continue', exact: true }).tap();
   await page.getByRole('button', { name: 'Close changelog', exact: true }).tap();
-  await page.getByRole('button', { name: 'Decline Non-Essential', exact: true }).tap();
 }
 
 async function chooseByTouch(page: Page, name: string | RegExp, option?: string) {
@@ -144,5 +147,142 @@ test.describe('hybrid input', () => {
     await page.keyboard.press('Escape');
     await expect(model).toHaveAttribute('aria-expanded', 'false');
     await expect(model).toBeFocused();
+  });
+});
+
+test.describe('foldable display', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('Model & Voice stays touch-operable when unfolding and crossing responsive breakpoints', async ({ page }) => {
+    test.setTimeout(120_000);
+    await enterByTouch(page);
+    await page.goto('/app/settings?section=api');
+    const control = page.getByRole('combobox', { name: 'Model', exact: true });
+    await expect(control).toBeVisible();
+    for (const width of [390, 480, 540, 600, 639, 640, 660, 767, 768, 820, 900, 1024, 390]) {
+      await test.step(`viewport ${width}px`, async () => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : Math.round(width * 1.22) });
+        await control.scrollIntoViewIfNeeded();
+        await control.tap();
+        await expect(control).toHaveAttribute('aria-expanded', 'true');
+        await expect(control).toHaveAttribute('aria-controls', /.+/);
+        const list = page.locator(`[id="${await control.getAttribute('aria-controls')}"]`);
+        await expect(list).toBeVisible();
+        const next = (await control.innerText()).includes('KittenTTS') ? 'Orpheus' : 'KittenTTS';
+        await list.getByRole('option', { name: next, exact: true }).tap();
+        await expect(control).toHaveAttribute('aria-expanded', 'false');
+        await expect(control).toContainText(next);
+      });
+    }
+  });
+});
+
+test.describe('library footer actions', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('signed-in footer actions have independent touch targets in the phone and wide drawers', async ({ page, playwright }, testInfo) => {
+    test.setTimeout(70_000);
+    const { createAccount } = await import('./support/admin');
+    const account = await createAccount(playwright, `footer-${testInfo.project.name}`);
+    try {
+      await page.goto('/signin');
+      await page.getByRole('button', { name: 'Decline Non-Essential', exact: true }).tap();
+      await page.getByPlaceholder('me@example.com').fill(account.email);
+      await page.getByPlaceholder('Password', { exact: true }).fill(account.password);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).tap();
+      await expect(page).toHaveURL(/\/app$/);
+      const privacy = page.getByRole('dialog', { name: 'Privacy & Data Usage', exact: true });
+      await privacy.getByRole('checkbox').tap();
+      await privacy.getByRole('button', { name: 'Continue', exact: true }).tap();
+      await page.getByRole('button', { name: 'Close changelog', exact: true }).tap();
+      for (const width of [390, 660]) {
+        await page.setViewportSize({ width, height: 844 });
+        const drawer = page.getByRole('dialog', { name: 'Library', exact: true });
+        await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).tap();
+        await expect(drawer).toBeVisible();
+        const settings = drawer.getByRole('link', { name: 'Settings', exact: true });
+        const profile = drawer.getByRole('link', { name: 'Open account settings', exact: true });
+        const signOut = drawer.getByRole('button', { name: 'Sign out', exact: true });
+        await expect(settings).toBeInViewport({ ratio: 1 });
+        await expect(profile).toBeInViewport({ ratio: 1 });
+        await expect(settings).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+        await expect(signOut).not.toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
+        const a = (await settings.boundingBox())!;
+        const b = (await profile.boundingBox())!;
+        const c = (await signOut.boundingBox())!;
+        expect(Math.round(a.height)).toBeGreaterThanOrEqual(44);
+        expect(Math.round(b.height)).toBeGreaterThanOrEqual(44);
+        expect(Math.round(c.width)).toBeGreaterThanOrEqual(44);
+        expect(Math.abs(b.y - c.y)).toBeLessThanOrEqual(1);
+        expect(b.x + b.width).toBeLessThanOrEqual(c.x + 1);
+        expect(a.y + a.height).toBeLessThan(b.y);
+        await drawer.getByRole('complementary').screenshot({ path: testInfo.outputPath(`footer-${width}.png`), animations: 'disabled' });
+        await settings.tap();
+        await expect(page).toHaveURL(/\/app\/settings(?:\?|$)/);
+        await page.getByRole('link', { name: 'Close settings', exact: true }).tap();
+        await expect(page).toHaveURL(/\/app$/);
+        await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).tap();
+        await profile.tap();
+        await expect(page).toHaveURL(/section=account/);
+        await page.getByRole('link', { name: 'Close settings', exact: true }).tap();
+        await expect(page).toHaveURL(/\/app$/);
+      }
+      await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).tap();
+      await page.getByRole('dialog', { name: 'Library', exact: true }).getByRole('button', { name: 'Sign out', exact: true }).tap();
+      await expect(page).toHaveURL(/\/signin(?:\?|$)/);
+    } finally {
+      await account.remove();
+    }
+  });
+});
+
+// Browser touch activation can arrive without a compatibility mousedown.
+async function tapWithoutCompatibilityMouseDown(control: Locator) {
+  await expect(control).toBeVisible();
+  await control.evaluate(element => {
+    element.addEventListener('pointerdown', event => {
+      if ((event as PointerEvent).pointerType !== 'touch') return;
+      event.preventDefault();
+      (element as HTMLElement).focus({ preventScroll: true });
+    }, { once: true });
+    const events: string[] = [];
+    element.addEventListener('mousedown', () => events.push('mousedown'), { once: true });
+    element.addEventListener('click', () => events.push('click'), { once: true });
+    Object.assign(element, { touchTestEvents: events });
+  });
+  await control.tap();
+  expect(await control.evaluate(element => (element as HTMLElement & { touchTestEvents: string[] }).touchTestEvents)).toEqual(['click']);
+}
+
+test.describe('touch click without compatibility mouse events', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 660, height: 800 } });
+
+  test('a focused model selector opens on a touch click even without mousedown', async ({ page }) => {
+    await enterByTouch(page);
+    await page.goto('/app/settings?section=api');
+    const model = page.getByRole('combobox', { name: 'Model', exact: true });
+    await tapWithoutCompatibilityMouseDown(model);
+    await expect(model).toHaveAttribute('aria-expanded', 'true');
+    await expect(model).toHaveAttribute('aria-controls', /.+/);
+    const list = page.locator(`[id="${await model.getAttribute('aria-controls')}"]`);
+    await list.getByRole('option', { name: 'KittenTTS', exact: true }).tap();
+    await expect(model).toContainText('KittenTTS');
+    await expect(model).toHaveAttribute('aria-expanded', 'false');
+    // A normal touch press must still open exactly once after the click-only path.
+    await model.tap();
+    await expect(model).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(model).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('the library folder action menu opens on the same click-only touch path', async ({ page }) => {
+    await enterByTouch(page);
+    await page.getByRole('button', { name: 'Toggle sidebar', exact: true }).tap();
+    const folderActions = page.getByRole('button', { name: 'Folder actions', exact: true });
+    await tapWithoutCompatibilityMouseDown(folderActions);
+    await expect(folderActions).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(folderActions).toHaveAttribute('aria-expanded', 'false');
   });
 });

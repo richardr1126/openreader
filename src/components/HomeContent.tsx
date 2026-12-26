@@ -17,12 +17,13 @@ const Brand = () => (
 
 export function HomeContent({ uploadTo }: { uploadTo?: UploadRequest } = {}) {
   const appActions = (
-    <div className="flex flex-col gap-0.5 w-full">
+    <div className="flex flex-col gap-1.5 w-full">
       <DesktopRestartToUpdateItem />
       <SidebarNavLink
         href="/app/settings"
         compact
         aria-label="Settings"
+        tone="footer"
         icon={<SettingsIcon className="h-3.5 w-3.5" />}
         label="Settings"
       />

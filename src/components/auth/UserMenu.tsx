@@ -39,10 +39,11 @@ export function UserMenu({
   if (!session || session.user.isAnonymous) {
     if (variant === 'sidebar') {
       return (
-        <div className={`flex w-full flex-col gap-0.5 ${className}`}>
+        <div className={`flex w-full flex-col gap-1.5 ${className}`}>
           <SidebarNavLink
             href="/signin"
             compact
+            tone="footer"
             icon={<UserIcon className="h-3.5 w-3.5" />}
             label="Sign in"
           />
@@ -50,6 +51,7 @@ export function UserMenu({
             <SidebarNavLink
               href="/signup"
               compact
+              tone="footer"
               icon={<UserIcon className="h-3.5 w-3.5" />}
               label="Sign up"
             />
@@ -76,11 +78,12 @@ export function UserMenu({
 
   if (variant === 'sidebar') {
     return (
-      <div className={`relative ${className}`}>
+      <div className={`flex min-w-0 rounded-md border border-line-strong bg-surface-solid ${className}`}>
         <SidebarNavLink
           href="/app/settings?section=account"
           compact
-          className="pr-9"
+          tone="footer-part"
+          className="min-w-0 flex-1"
           title="Account settings"
           aria-label="Open account settings"
           icon={<UserIcon className="h-3.5 w-3.5" />}
@@ -91,7 +94,7 @@ export function UserMenu({
             onClick={handleSignOut}
             aria-label="Sign out"
             size="sm"
-            className="absolute inset-y-0 right-0 h-auto w-8 hover:bg-danger-wash hover:text-danger"
+            className="h-auto w-9 shrink-0 self-stretch rounded-l-none border-l border-line-strong focus-visible:ring-inset hover:bg-danger-wash hover:text-danger [@media(any-pointer:coarse)]:w-11"
           >
             <LogoutIcon className="h-3.5 w-3.5 shrink-0" aria-hidden />
           </IconButton>

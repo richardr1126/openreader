@@ -99,6 +99,7 @@ export function DesktopRestartToUpdateItem() {
       icon={<DownloadIcon className="h-3.5 w-3.5" />}
       label="Restart to update"
       trailing={control.version ? <span className="text-[11px] text-soft">v{control.version}</span> : undefined}
+      tone="footer"
       className="text-accent"
     />
   );
