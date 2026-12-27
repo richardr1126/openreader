@@ -1,4 +1,5 @@
 import { repoUrl } from './shared';
+import { desktopInstallers } from './desktop-installers';
 
 const API = `https://api.github.com/repos/${new URL(repoUrl).pathname.slice(1)}`;
 export const REVALIDATE_SECONDS = 600;
@@ -26,36 +27,6 @@ async function github<T>(path: string): Promise<T> {
   });
   if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${path}`);
   return response.json() as Promise<T>;
-}
-
-// Desktop installers the download page lists (.github/workflows/desktop.yml).
-// The macOS zip, blockmaps and latest*.yml exist only for the updater.
-const INSTALLER = /^OpenReader-Desktop-.+\.(dmg|exe|AppImage|deb)$/;
-const PLATFORM_BY_EXT: Record<string, string> = {
-  dmg: 'mac',
-  exe: 'windows',
-  AppImage: 'linux',
-  deb: 'linux',
-};
-
-function desktopInstallers(assets: GitHubRelease['assets'], tag: string) {
-  const version = /^(?:desktop-)?v(\d+\.\d+\.\d+)$/.exec(tag)?.[1];
-  if (!version) return [];
-  return assets.flatMap((asset) => {
-    // A cutover release also hosts the previous updater’s packages.
-    if (!asset.name.startsWith(`OpenReader-Desktop-${version}-`)) return [];
-    const extension = INSTALLER.exec(asset.name)?.[1];
-    if (!extension) return [];
-    return {
-      name: asset.name,
-      url: asset.browser_download_url,
-      size: asset.size,
-      platform: PLATFORM_BY_EXT[extension],
-      // electron-builder spells x64 as x86_64 for AppImage and amd64 for .deb.
-      arch: /[-_.](arm64|aarch64)[-_.]/.test(asset.name) ? 'arm64' : 'x64',
-      format: extension === 'AppImage' ? 'AppImage' : `.${extension}`,
-    };
-  });
 }
 
 function browserExtensions(assets: GitHubRelease['assets'], tag: string) {

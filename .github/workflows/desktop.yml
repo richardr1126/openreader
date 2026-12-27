@@ -134,6 +134,9 @@ jobs:
       - name: Package
         if: env.SIGN_MAC == '' || runner.os != 'macOS'
         run: pnpm --dir desktop package
+      - name: Verify AppImage update and stable launcher path
+        if: runner.os == 'Linux'
+        run: node desktop/scripts/verify-appimage-update.mjs
       - name: Smoke test native window controls
         if: matrix.os == 'windows-2025'
         run: node desktop/scripts/smoke-window.mjs
