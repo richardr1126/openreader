@@ -6,7 +6,8 @@ import { useTTS } from '@/contexts/TTSContext';
 import { usePlanChangeConfirm } from '@/components/PlanChangeConfirm';
 import { SaveBar } from '@openreader/ui';
 import { VoiceCustomizationControls } from './VoiceCustomizationControls';
-import { AdvancedSettings } from './AdvancedSettings';
+import { AdvancedSettings, AdvancedSettingsGroup } from './AdvancedSettings';
+import { PlaybackEqControls } from './PlaybackEqControls';
 import { MaxSegmentLengthControl } from './MaxSegmentLengthControl';
 import type { BookSpeechSettings } from '@/types/document-settings';
 import { normalizeVoiceCustomization, VOICE_CUSTOMIZATION_FIELDS } from '@openreader/tts/voice-customization';
@@ -30,7 +31,11 @@ export function BookAdvancedSettings() {
       if (await setBookSpeechSettings(own)) setDraft(null);
     } finally { setBusy(false); }
   };
-  return <AdvancedSettings><fieldset disabled={busy} className="min-w-0 space-y-5">
+  return <AdvancedSettings>
+    <AdvancedSettingsGroup title="Audio (all books)">
+      <PlaybackEqControls />
+    </AdvancedSettingsGroup>
+    <fieldset disabled={busy} className="min-w-0 space-y-5">
     <VoiceCustomizationControls value={effective} local={providerType === 'kokoro-local'} overrides={ownVoice}
       onChange={change => {
         const next = { ...ownVoice, ...change };

@@ -40,7 +40,7 @@ test('OpenRouter discovers models, gates instructions and layers user over provi
     const modelPicker = page.getByRole('combobox', { name: 'Model', exact: true });
     const modelOptions = page.getByRole('listbox').getByRole('option');
     await modelPicker.click();
-    // The narration storage select also exposes native options on this page.
+    // Scope to the open model list, not other selects in settings.
     await expect(modelOptions).toHaveCount(models.length + 1);
     await modelOptions.filter({ hasText: /Fish Audio: S2.1 Pro Free/ }).click();
     const instructions = page.getByRole('textbox', { name: 'Voice instructions', exact: true });

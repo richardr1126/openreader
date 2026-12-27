@@ -20,6 +20,10 @@ test('an admin can hide the narration storage picker without resetting a reader 
     })).ok()).toBe(true);
     await page.goto('/app/settings?section=api');
     const picker = page.getByRole('combobox', { name: 'Narration storage', exact: true });
+    const advanced = page.getByRole('button', { name: 'Advanced', exact: true });
+    await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+    await expect(picker).toHaveCount(0);
+    await advanced.click();
     await expect(picker).toHaveValue('opus');
 
     await adminPage.goto('/app/settings?section=providers');
@@ -35,6 +39,7 @@ test('an admin can hide the narration storage picker without resetting a reader 
     expect(response.status()).toBe(200);
     expect((await response.json()).values[key]).toBe(false);
     await page.reload();
+    await advanced.click();
     await expect(page.getByRole('switch', { name: 'Playback EQ', exact: true })).toBeVisible();
     await expect(picker).toHaveCount(0);
     expect((await (await page.request.get('/api/user/state/preferences')).json()).preferences.audioStorageFormat).toBe('opus');
@@ -43,6 +48,7 @@ test('an admin can hide the narration storage picker without resetting a reader 
     expect(reset.status()).toBe(200);
     changed = false;
     await page.reload();
+    await advanced.click();
     await expect(picker).toHaveValue('opus');
   } finally {
     try {
@@ -75,10 +81,16 @@ test('a reader sees the picker only when enabled and keeps their format', async 
 
   await page.goto('/app/settings?section=api');
   const picker = page.getByRole('combobox', { name: 'Narration storage', exact: true });
+  const advanced = page.getByRole('button', { name: 'Advanced', exact: true });
+  await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+  await expect(picker).toHaveCount(0);
+  await advanced.click();
   await expect(picker).toHaveValue('opus');
+  await expect(picker.getByRole('option')).toHaveCount(4);
 
   visible = false;
   await page.reload();
+  await advanced.click();
   await expect(page.getByRole('switch', { name: 'Playback EQ', exact: true })).toBeVisible();
   await expect(picker).toHaveCount(0);
   const preferences = await page.request.get('/api/user/state/preferences');
@@ -87,5 +99,23 @@ test('a reader sees the picker only when enabled and keeps their format', async 
 
   visible = true;
   await page.reload();
+  await advanced.click();
   await expect(picker).toHaveValue('opus');
+
+  // A changed choice remains a draft when the section is collapsed, just
+  // like the other Model & Voice preferences.
+  await picker.selectOption('mp3');
+  await advanced.click();
+  await expect(picker).toHaveCount(0);
+  await advanced.click();
+  await expect(picker).toHaveValue('mp3');
+  const saveBar = page.getByRole('region', { name: 'Unsaved changes', exact: true });
+  await saveBar.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(picker).toHaveValue('opus');
+  await picker.selectOption('mp3');
+  await saveBar.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveBar).toBeHidden();
+  await page.reload();
+  await advanced.click();
+  await expect(picker).toHaveValue('mp3');
 });

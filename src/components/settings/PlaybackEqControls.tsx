@@ -9,7 +9,7 @@ const bands = [['lowDb', 'Low'], ['midDb', 'Mid'], ['highDb', 'High']] as const;
 export function PlaybackEqControls() {
   const { playbackEq: values, updatePlaybackEq: update, playbackEqSaveFailed: saveFailed } = useConfig();
   return (
-    <div role="group" aria-label="Playback EQ" className="border-b border-line-soft pb-3">
+    <div role="group" aria-label="Playback EQ" className="space-y-2">
       <SettingRow label="Playback EQ" controlClassName="w-auto"
         info="Changes what you hear in the reader. Turning EQ on or off applies on the next Play. Saved audio and exports stay unchanged.">
         <Switch ariaLabel="Playback EQ" checked={values.enabled}
