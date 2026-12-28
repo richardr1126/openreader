@@ -3,6 +3,38 @@ import { describe, expect, test } from 'vitest';
 import { buildSegmentKey, buildSegmentKeyPrefix, planCanonicalTtsSegments } from '@openreader/tts/segment-plan';
 
 describe('planCanonicalTtsSegments', () => {
+  test('keeps a clause spanning PDF pages intact and maps its punctuation boundary to the next page', () => {
+    const pageOne = 'Mrs Joe was prodigiously busy in getting the house';
+    const pageTwo = 'ready for the festivities of the day, and Joe had been put upon the kitchen door-step to keep him out of the dust-pan an article into which his destiny always led him sooner or later, when my sister was vigorously reaping the floors of her establishment.';
+    const plan = planCanonicalTtsSegments([
+      { sourceKey: 'page:1', locator: { page: 1, readerType: 'pdf' }, text: pageOne },
+      { sourceKey: 'page:2', locator: { page: 2, readerType: 'pdf' }, text: pageTwo },
+    ], { readerType: 'pdf', maxBlockLength: 150, keyPrefix: 'doc:v1' });
+    expect(plan.segments[0]).toMatchObject({
+      text: `${pageOne} ready for the festivities of the day,`,
+      ownerSourceKey: 'page:1',
+      startAnchor: { sourceKey: 'page:1', offset: 0 },
+      endAnchor: { sourceKey: 'page:2', offset: pageTwo.indexOf(',') + 1 },
+      spansSourceBoundary: true,
+    });
+    expect(plan.segments[1]).toMatchObject({
+      ownerSourceKey: 'page:2',
+      startAnchor: { sourceKey: 'page:2', offset: pageTwo.indexOf('and Joe') },
+    });
+    expect(plan.segments.map(segment => segment.text).join(' ')).toBe(`${pageOne} ${pageTwo}`);
+  });
+
+  test('respects the enforced PDF layout block boundary even without punctuation', () => {
+    const pageOne = 'Mrs Joe was prodigiously busy in getting the house';
+    const pageTwo = 'ready for the festivities of the day, and Joe continued with the rest of the work.';
+    const plan = planCanonicalTtsSegments([
+      { sourceKey: 'page:1', locator: { page: 1, blockId: 'one', readerType: 'pdf' }, text: pageOne },
+      { sourceKey: 'page:2', locator: { page: 2, blockId: 'two', readerType: 'pdf' }, text: pageTwo },
+    ], { readerType: 'pdf', maxBlockLength: 150, enforceSourceBoundaries: true });
+    expect(plan.segments.map(segment => segment.text)).toEqual([pageOne, pageTwo]);
+    expect(plan.segments.every(segment => !segment.spansSourceBoundary)).toBe(true);
+  });
+
   test('emits a cross-boundary segment once and assigns it to the source where it starts', () => {
     const plan = planCanonicalTtsSegments([
       {

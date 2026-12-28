@@ -18,7 +18,7 @@ export function MaxSegmentLengthControl({ value, onChange, overridden = false, o
   ];
   return <AdvancedSettingsGroup title="Narration segments">
     <SettingRow label="Max segment length" icon={<TextCursorIcon />} controlClassName="w-40 max-w-[48%]"
-      info="The longest passage narrated as one segment. Changing it rebuilds the narration plan."
+      info="Target narration segment length. Longer sentences may extend to nearby punctuation. Changing it rebuilds the narration plan."
       labelAction={overridden && onReset ? <ResetButton label="Use app default for max segment length" onClick={onReset} /> : null}>
       <div className="grid gap-2">
         <Select aria-label="Max segment length" value={options.find(option => option.value === value) ?? options.at(-1)} options={options}

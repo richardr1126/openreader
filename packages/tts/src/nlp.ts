@@ -35,64 +35,39 @@ const splitOversizedText = (text: string, maxLen: number): string[] => {
   const CLOSERS = new Set(['"', "'", '”', '’', ')', ']', '}', '」', '』', '】']);
   const BREAK_CHARS = new Set(['.', '!', '?', '。', '！', '？', '؟', '।']);
   const SOFT_BREAK_CHARS = new Set([';', ':', '；', '：']);
+  const CLAUSE_BREAK_CHARS = new Set([',', '，', '、', '،', '—']);
 
-  const findPunctuationCut = (s: string, limit: number): number | null => {
+  const punctuationCutAt = (s: string, i: number, chars: Set<string>): number | null => {
+    const ch = s[i];
+    if (!chars.has(ch)) return null;
+    const prev = s[i - 1] ?? '';
+    const next = s[i + 1] ?? '';
+    // Avoid decimals, thousands separators and numeric ranges.
+    if ((ch === '.' || chars === CLAUSE_BREAK_CHARS) && /\p{Nd}/u.test(prev) && /\p{Nd}/u.test(next)) return null;
+
+    let cut = i + 1;
+    while (cut < s.length && CLOSERS.has(s[cut])) cut++;
+    const after = s[cut] ?? '';
+
+    // Em dashes and non-Latin commas can delimit clauses without whitespace.
+    // Otherwise allow a boundary at end/whitespace or an uppercase letter
+    // immediately following punctuation (a common PDF extraction artifact).
+    if (chars === CLAUSE_BREAK_CHARS && cut > maxLen + MAX_OVERFLOW) return null;
+    return (chars === CLAUSE_BREAK_CHARS && ch !== ',') || !after || /\s/u.test(after) || /\p{Lu}/u.test(after) ? cut : null;
+  };
+
+  const findBackwardPunctuationCut = (s: string, limit: number, chars: Set<string>): number | null => {
     for (let i = limit; i >= 0; i--) {
-      const ch = s[i];
-      if (!BREAK_CHARS.has(ch)) continue;
-
-      const prev = i > 0 ? s[i - 1] : '';
-      const next = i + 1 < s.length ? s[i + 1] : '';
-
-      // Avoid splitting inside decimals like 3.14
-      if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) continue;
-
-      let end = i + 1;
-      while (end < s.length && CLOSERS.has(s[end])) end++;
-      const after = end < s.length ? s[end] : '';
-
-      // Allow a boundary at end/whitespace, or common PDF artifact where
-      // the next sentence starts immediately with an uppercase letter.
-      if (!after || /\s/u.test(after) || /\p{Lu}/u.test(after)) return end;
+      const cut = punctuationCutAt(s, i, chars);
+      if (cut !== null) return cut;
     }
     return null;
   };
 
-  const findForwardPunctuationCut = (
-    s: string,
-    startIndex: number,
-    endIndex: number,
-    chars: Set<string>
-  ): number | null => {
-    const start = Math.max(0, startIndex);
-    const end = Math.min(endIndex, s.length - 1);
-    for (let i = start; i <= end; i++) {
-      const ch = s[i];
-      if (!chars.has(ch)) continue;
-
-      const prev = i > 0 ? s[i - 1] : '';
-      const next = i + 1 < s.length ? s[i + 1] : '';
-
-      if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) continue;
-
-      let cut = i + 1;
-      while (cut < s.length && CLOSERS.has(s[cut])) cut++;
-      const after = cut < s.length ? s[cut] : '';
-
-      if (!after || /\s/u.test(after) || /\p{Lu}/u.test(after)) return cut;
-    }
-    return null;
-  };
-
-  const findSoftPunctuationCut = (s: string, limit: number): number | null => {
-    for (let i = limit; i >= 0; i--) {
-      const ch = s[i];
-      if (!SOFT_BREAK_CHARS.has(ch)) continue;
-
-      let end = i + 1;
-      while (end < s.length && CLOSERS.has(s[end])) end++;
-      const after = end < s.length ? s[end] : '';
-      if (!after || /\s/u.test(after) || /\p{Lu}/u.test(after)) return end;
+  const findForwardPunctuationCut = (s: string, startIndex: number, endIndex: number, chars: Set<string>): number | null => {
+    for (let i = Math.max(0, startIndex); i <= Math.min(endIndex, s.length - 1); i++) {
+      const cut = punctuationCutAt(s, i, chars);
+      if (cut !== null) return cut;
     }
     return null;
   };
@@ -103,10 +78,12 @@ const splitOversizedText = (text: string, maxLen: number): string[] => {
     const forwardLimit = Math.min(maxLen + MAX_OVERFLOW, remaining.length - 1);
 
     let cut =
-      findPunctuationCut(remaining, backwardLimit) ??
+      findBackwardPunctuationCut(remaining, backwardLimit, BREAK_CHARS) ??
       findForwardPunctuationCut(remaining, maxLen, forwardLimit, BREAK_CHARS) ??
-      findSoftPunctuationCut(remaining, backwardLimit) ??
+      findBackwardPunctuationCut(remaining, backwardLimit, SOFT_BREAK_CHARS) ??
       findForwardPunctuationCut(remaining, maxLen, forwardLimit, SOFT_BREAK_CHARS) ??
+      findBackwardPunctuationCut(remaining, backwardLimit, CLAUSE_BREAK_CHARS) ??
+      findForwardPunctuationCut(remaining, maxLen, forwardLimit, CLAUSE_BREAK_CHARS) ??
       remaining.lastIndexOf(' ', maxLen);
 
     if (cut === 0 || cut === -1) {

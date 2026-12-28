@@ -225,6 +225,69 @@ describe('splitTextToTtsBlocksEPUB (highlight-friendly)', () => {
   });
 });
 
+describe.each([
+  { name: 'PDF/text', split: splitTextToTtsBlocks },
+  { name: 'EPUB', split: splitTextToTtsBlocksEPUB },
+])('oversized sentence clause breaks ($name)', ({ split }) => {
+  test('prefers commas over a mid-clause word break in the reported passage', () => {
+    const input = 'Mrs Joe was prodigiously busy in getting the house ready for the festivities of the day, and Joe had been put upon the kitchen door-step to keep him out of the dust-pan an article into which his destiny always led him sooner or later, when my sister was vigorously reaping the floors of her establishment.';
+    const blocks = split(input, { maxBlockLength: 150 });
+    expect(blocks[0]).toBe('Mrs Joe was prodigiously busy in getting the house ready for the festivities of the day,');
+    expect(blocks.join(' ')).toBe(input);
+    expectNormalizedBlocks(blocks, 300);
+  });
+
+  test('prefers commas and em dashes for the other reported passage', () => {
+    const input = 'If one forlorn wanderer then pacing the dark streets, could have heard her innocent disclosure, and could have seen the drops of pity kissed away by her husband from the soft blue eyes so loving of that husband, he might have cried to the night—and the words would not have parted from his lips for the first time— “God bless her for her sweet compassion!”';
+    const blocks = split(input, { maxBlockLength: 150 });
+    expect(blocks[0]).toMatch(/disclosure,$/);
+    expect(blocks.join(' ')).toBe(input);
+    expectNormalizedBlocks(blocks, 300);
+  });
+
+  test('preserves sentence and semicolon preference ahead of commas', () => {
+    const complete = `${'word '.repeat(10)}clause, ${'word '.repeat(12)}end.`;
+    expect(split(complete, { maxBlockLength: 100 })).toEqual([complete]);
+    const longer = `${'word '.repeat(12)}clause; ${'word '.repeat(5)}another, ${'word '.repeat(45)}end.`;
+    expect(split(longer, { maxBlockLength: 100 })[0]).toMatch(/clause;$/);
+  });
+
+  test('uses a forward comma before a word break and keeps the overflow bounded', () => {
+    const first = `${'word '.repeat(24)}clause,`;
+    const input = `${first} ${'word '.repeat(45)}end.`;
+    const blocks = split(input, { maxBlockLength: 100 });
+    expect(blocks[0]).toBe(first);
+    expect(blocks.join(' ')).toBe(input);
+    expectNormalizedBlocks(blocks, 200);
+  });
+
+  test('allows unspaced em dashes as clause boundaries', () => {
+    const first = `${'word '.repeat(18)}clause—`;
+    const input = `${first}${'word '.repeat(50)}end.`;
+    const blocks = split(input, { maxBlockLength: 100 });
+    expect(blocks[0]).toBe(first);
+    expect(blocks[1]).toMatch(/^word /);
+    expectNormalizedBlocks(blocks, 200);
+  });
+
+  test('uses unspaced CJK commas without cutting numeric separators', () => {
+    const first = `${'今天阅读的内容'.repeat(5)}，`;
+    const input = `${first}${'接下来继续阅读'.repeat(30)}。`;
+    const blocks = split(input, { language: 'zh', maxBlockLength: 50 });
+    expect(blocks[0]).toBe(first);
+    expect(blocks.join('')).toBe(input);
+    expectNormalizedBlocks(blocks, 100);
+  });
+
+  test('does not split numeric punctuation or ordinary hyphenated words as clauses', () => {
+    const input = `${'word '.repeat(12)}1,234 3.14 state-of-the-art ${'word '.repeat(40)}end.`;
+    const blocks = split(input, { maxBlockLength: 100 });
+    expect(blocks[0]).toContain('1,234 3.14 state-of-the-art');
+    expect(blocks.join(' ')).toBe(input);
+    expectNormalizedBlocks(blocks, 200);
+  });
+});
+
 describe('normalizeTextForTts', () => {
   test('returns a single normalized string without newlines', () => {
     const input = 'Hello.\nWorld.\n\nNext paragraph.';

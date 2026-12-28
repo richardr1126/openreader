@@ -203,6 +203,15 @@ cached audio.
 
 ### Segment Audio
 
+Oversized narration sentences prefer sentence endings, then semicolons and
+colons, then commas and em dashes, before falling back to word boundaries.
+The parser looks before the selected target and within its existing bounded
+overflow window. Previously persisted plans and audio remain paired by ordinal;
+clearing a document's cache rebuilds its plan using the current segmenter.
+If a persisted plan is missing but its cached narration survives, the worker
+refuses to rebuild that plan under the old identity until the document cache
+is cleared; it must not attach cached audio to a different passage.
+
 Segment audio is content-addressed by text plus voice/model/settings/language and
 segmentation inputs. The deterministic key is the source of deduplication. If two
 workers synthesize the same segment concurrently, they write the same bytes to the
