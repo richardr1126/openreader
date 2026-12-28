@@ -179,7 +179,7 @@ test.each(['alloy', 'echo'])('does not rebuild a lost plan while prior ordinal s
   expect(rebuilt.plannedSegments[0].text).toMatch(/day,$/);
 });
 
-test('a missing plan with an outline and an unidentified legacy voice cache is not reconstructed', async () => {
+test('a missing plan with an unidentified legacy voice cache is not reconstructed even without an outline', async () => {
   const storage = memoryS3();
   await storage.putParsedPdf(DOCUMENT_ID, null, layout('A sentence.'), {
     operationId: 'first-parse', expected: null, signal: AbortSignal.timeout(1_000),
@@ -189,6 +189,8 @@ test('a missing plan with an outline and an unidentified legacy voice cache is n
   await storage.putObject(sidecarKey, Buffer.from(JSON.stringify({ ordinal: 0, status: 'completed' })));
   await storage.deleteObject(original.planObjectKey);
   await expect(resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX })).rejects.toMatchObject({ code: 'PLAN_CACHE_MISSING' });
+  await storage.deleteObject(playbackOutlineKey(original.planObjectKey));
+  await expect(resolveAndPersistTtsPlaybackPlan({ request: { ...request, settingsHash: 'different-voice' }, storage, s3Prefix: PREFIX })).rejects.toMatchObject({ code: 'PLAN_CACHE_MISSING' });
 });
 
 test('an existing empty plan stays authoritative', async () => {

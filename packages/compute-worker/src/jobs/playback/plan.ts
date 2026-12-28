@@ -396,7 +396,6 @@ async function hasCachedNarrationForMissingPlan(
   storage: ArtifactStorage,
   s3Prefix: string,
   layoutRevision: string | null,
-  potentialPriorPlan: boolean,
 ): Promise<boolean> {
   const sidecarRoot = `${s3Prefix}/tts_playback_segments_v1/users/${storageUserHash(request.storageUserId)}/docs/${request.documentId}/${Math.max(0, Math.floor(request.documentVersion))}/`;
   const variants = await storage.listChildPrefixes(sidecarRoot);
@@ -411,18 +410,13 @@ async function hasCachedNarrationForMissingPlan(
   };
   for (const hash of variants) {
     const rawSettings = await readVariantSettings(storage, `${sidecarRoot}${hash}/segments/`, true);
-    // With evidence of a previous plan, an unidentifiable legacy variant
-    // cannot safely prove that its old ordinal cache is unrelated.
-    if (rawSettings === null) {
-      if (potentialPriorPlan) return true;
-      continue;
-    }
+    // A legacy or unreadable variant cannot prove its ordinal cache is
+    // unrelated, even if both the plan and its outline have disappeared.
+    if (rawSettings === null) return true;
     try {
       const settings = parseTtsSettings(rawSettings);
       if (buildTtsPlaybackSettingsHash(settings, segmentation, layoutRevision) === hash) return true;
-    } catch {
-      if (potentialPriorPlan) return true;
-    }
+    } catch { return true; }
   }
   return false;
 }
@@ -481,7 +475,7 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
       // Plan keys are deliberately stable across segmenter changes. If an
       // immutable plan is lost while its ordinal-addressed audio survives,
       // rebuilding under that key could serve the wrong passage.
-      if (await hasCachedNarrationForMissingPlan(input.request, input.storage, input.s3Prefix, revision, outline !== null || Boolean(heldPlanObjectKey))) {
+      if (await hasCachedNarrationForMissingPlan(input.request, input.storage, input.s3Prefix, revision)) {
         // A concurrent planner may have published the plan and begun synthesis
         // since our first read. Adopt that plan instead of rejecting it.
         plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);

@@ -217,7 +217,7 @@ test('retry adopts a new pending operation when settings refetch failed over cac
   await act(async () => {
     await expect(latest!.updateSettings({ ...initial.settings, language: 'de' })).rejects.toThrow('Settings refetch failed');
   });
-  await waitFor(() => latest?.replanError === 'Settings refetch failed');
+  await waitFor(() => latest?.replanError?.message === 'Settings refetch failed');
   mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'pending', operationId: 'retry-operation' });
   await act(async () => { await latest!.retry(); });
   await waitFor(() => mocks.subscribeReaderBootstrap.mock.calls.length > 0);

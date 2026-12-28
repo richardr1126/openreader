@@ -298,6 +298,7 @@ export function ReaderShell<T extends ReaderType>({
         <ReaderReplanStatus
           error={bootstrap.replanError}
           onRetry={() => void bootstrap.retry()}
+          cacheRepairDocumentId={bootstrap.replanError?.code === 'PLAN_CACHE_MISSING' ? documentId : undefined}
         />
       ) : null}
       <div className="relative min-h-0 flex-1">

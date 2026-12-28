@@ -67,4 +67,24 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   expect(rebuilt.payload.plan.planId).not.toBe(result.payload.plan.planId);
   expect(rebuilt.payload.plan.segments.map(segment => segment.text)).toEqual(texts);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 60_000 });
+
+  // An already-open reader may hit the same terminal response while changing
+  // segment length. Keep the reader visible, but offer repair instead of Retry.
+  await chooseReaderMenu(page, 'Reader settings');
+  await settings.getByRole('button', { name: 'Advanced', exact: true }).click();
+  await length.click();
+  await page.getByRole('option', { name: '300 characters', exact: true }).click();
+  await page.route(bootstrap, route => route.fulfill({ json: {
+    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false,
+    message: 'The reading plan is missing. Clear the document cache to rebuild it safely.',
+  } }));
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Change and regenerate', exact: true }).click();
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  const replanStatus = page.getByRole('status').filter({ hasText: 'Couldn\'t update playback' });
+  await expect(replanStatus.getByRole('button', { name: 'Clear document cache', exact: true })).toBeVisible();
+  await expect(replanStatus.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+  await replanStatus.getByRole('button', { name: 'Clear document cache', exact: true }).click();
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(clearRequests).toBe(1);
 });
