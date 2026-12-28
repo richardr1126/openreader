@@ -251,7 +251,7 @@ export function ReaderShell<T extends ReaderType>({
         error={bootstrap.retryError ?? new Error(result.message)}
         onRetry={result.retryable ? () => void bootstrap.retry() : undefined}
         retrying={bootstrap.retrying}
-        cacheRepair={documentId && result.cacheRepair ? { documentId, ...result.cacheRepair } : undefined}
+        storageDocumentId={result.code === 'PLAN_CACHE_MISSING' ? documentId : undefined}
       />
     );
   } else if (result.payload.readerType !== readerType) {
@@ -298,7 +298,6 @@ export function ReaderShell<T extends ReaderType>({
         <ReaderReplanStatus
           error={bootstrap.replanError}
           onRetry={() => void bootstrap.retry()}
-          cacheRepair={documentId && bootstrap.replanError?.cacheRepair ? { documentId, ...bootstrap.replanError.cacheRepair } : undefined}
         />
       ) : null}
       <div className="relative min-h-0 flex-1">

@@ -5,8 +5,6 @@ import {
 import type { StreamedOperationState } from '../../operations/recovery';
 import type { OrchestratorLike, OperationStateStoreLike } from '../route-context';
 import type { PlaybackScope, PlaybackSessionRow } from './session-read-model';
-import type { ArtifactStorage } from '../../infrastructure/storage';
-import type { TtsPlaybackPlanJobResult } from '../../operations/contracts';
 
 export function operationMatchesPlaybackResetScope(
   state: StreamedOperationState,
@@ -19,38 +17,6 @@ export function operationMatchesPlaybackResetScope(
     && (scope.documentVersion === undefined
       || keyScope.documentVersion === Math.max(0, Math.floor(scope.documentVersion)))
     && (scope.settingsHash === undefined || keyScope.settingsHash === scope.settingsHash);
-}
-
-/** Claim only the missing plan observed by the reader. A duplicate request or
- * a request from an earlier cache incarnation must not clear replacement work. */
-export async function claimMissingPlanRepair(input: {
-  scope: PlaybackScope;
-  repair: { operationId: string; updatedAt: number };
-  operationStateStore: OperationStateStoreLike;
-  orchestrator: OrchestratorLike;
-  storage: Pick<ArtifactStorage, 'objectExists'>;
-}): Promise<boolean> {
-  const { scope, repair, operationStateStore, orchestrator, storage } = input;
-  if (!operationStateStore.getOpStateRecord || !operationStateStore.getOpIndex || !orchestrator.markFailedIfUnchanged) return false;
-  const record = await operationStateStore.getOpStateRecord(repair.operationId);
-  if (!record) return false;
-  const { state, revision } = record;
-  if (state.kind !== 'tts_playback_plan' || state.updatedAt !== repair.updatedAt
-    || ttsPlaybackResetScopeFromOperationKey(state.opKey)?.storageUserId !== scope.storageUserId
-    || !operationMatchesPlaybackResetScope(state, scope)) return false;
-  if ((await operationStateStore.getOpIndex(state.opKey))?.opId !== state.opId) return false;
-  const result = state.result as TtsPlaybackPlanJobResult | undefined;
-  const missing = state.status === 'failed' && state.error?.code === 'PLAN_CACHE_MISSING';
-  if (!missing && !(state.status === 'succeeded' && result?.planObjectKey
-    && !await storage.objectExists(result.planObjectKey))) return false;
-  // Update the exact revision before attempting cleanup. If the connection
-  // times out, the stale confirmation cannot be submitted again. A new
-  // bootstrap may offer repair again if cleanup never reached invalidation.
-  const claimed = await orchestrator.markFailedIfUnchanged({
-    current: state, expectedRevision: revision,
-    error: { code: 'PLAN_CACHE_MISSING', message: 'The reading plan is missing. Clear the document cache to rebuild it safely.' },
-  });
-  return Boolean(claimed) && (await operationStateStore.getOpIndex(state.opKey))?.opId === state.opId;
 }
 
 export async function invalidatePlaybackOperationsForScope(input: {

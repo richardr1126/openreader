@@ -49,10 +49,7 @@ export type ReaderPayload =
   | ReaderPayloadBase<'epub'>
   | ReaderPayloadBase<'html'>;
 
-/** A conditional repair applies to exactly the operation snapshot that failed. */
-export type ReaderCacheRepair = { operationId: string; updatedAt: number };
-
 export type ReaderBootstrapResult =
   | { status: 'pending'; progress?: ReaderBootstrapProgress; operationId?: string }
   | { status: 'ready'; payload: ReaderPayload }
-  | { status: 'error'; message: string; retryable: boolean; notFound?: boolean; code?: string; cacheRepair?: ReaderCacheRepair };
+  | { status: 'error'; message: string; retryable: boolean; notFound?: boolean; code?: string };

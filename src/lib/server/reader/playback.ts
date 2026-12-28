@@ -303,9 +303,7 @@ export async function resolveReaderPlaybackPlan(
         status: 'error',
         message: operation.error?.message || 'The reading plan could not be prepared.',
         retryable: operation.error?.code !== 'PLAN_CACHE_MISSING',
-        ...(operation.error?.code === 'PLAN_CACHE_MISSING' ? {
-          code: operation.error.code, cacheRepair: { operationId: operation.opId, updatedAt: operation.updatedAt },
-        } : {}),
+        ...(operation.error?.code === 'PLAN_CACHE_MISSING' ? { code: operation.error.code } : {}),
       },
     };
   }
@@ -325,8 +323,7 @@ export async function resolveReaderPlaybackPlan(
     throw error;
   });
   if (!read) return { result: { status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false,
-    message: 'The reading plan is missing. Clear the document cache to rebuild it safely.',
-    cacheRepair: { operationId: operation.opId, updatedAt: operation.updatedAt } } };
+    message: 'The reading plan is missing. Clear the document cache in Storage to rebuild it safely.' } };
   const { artifact, body } = read;
   if (artifact.storageUserId && artifact.storageUserId !== scope.storageUserId) {
     return {

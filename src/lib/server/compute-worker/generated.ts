@@ -1157,10 +1157,6 @@ export interface paths {
                         namespace: string | null;
                         /** @enum {string} */
                         readerType?: "pdf" | "epub" | "html";
-                        repair?: {
-                            operationId: string;
-                            updatedAt: number;
-                        };
                     };
                 };
             };
@@ -1183,19 +1179,6 @@ export interface paths {
                 };
                 /** @description Default Response */
                 400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            error: string;
-                        } & {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-                /** @description Default Response */
-                409: {
                     headers: {
                         [name: string]: unknown;
                     };

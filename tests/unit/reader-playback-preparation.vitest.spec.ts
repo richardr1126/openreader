@@ -86,8 +86,7 @@ describe('bootstrap playback preparation', () => {
     const failed = { opId: 'lost-plan', updatedAt: 100, status: 'failed', error: { code: 'PLAN_CACHE_MISSING', message: 'Clear the document cache.' } };
     mocks.resolvePlan.mockResolvedValue(failed);
     const prepared = await resolveReaderPlaybackPlan(request, documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);
-    expect(prepared).toEqual({ result: { status: 'error', code: 'PLAN_CACHE_MISSING', message: 'Clear the document cache.', retryable: false,
-      cacheRepair: { operationId: 'lost-plan', updatedAt: 100 } } });
+    expect(prepared).toEqual({ result: { status: 'error', code: 'PLAN_CACHE_MISSING', message: 'Clear the document cache.', retryable: false } });
     expect(mocks.enqueue).not.toHaveBeenCalled();
     mocks.resolvePlan.mockResolvedValue({ ...failed, error: { code: 'TTS_PLAYBACK_CACHE_CLEARED', message: 'Cache cleared' } });
     await resolveReaderPlaybackPlan(request, documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);

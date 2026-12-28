@@ -383,7 +383,7 @@ export class PlanCacheMissingError extends Error {
   readonly retryable = false;
 
   constructor() {
-    super('The reading plan is missing while cached narration still exists. Clear the document cache to rebuild it safely.');
+    super('The reading plan is missing while cached narration still exists. Clear the document cache in Storage to rebuild it safely.');
     this.name = 'PlanCacheMissingError';
   }
 }

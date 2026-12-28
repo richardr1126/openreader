@@ -104,8 +104,8 @@ const audiobookLocks = (globalThis as typeof globalThis & {
   audiobookLocks?: Map<string, Promise<void>>;
 }).audiobookLocks ??= new Map<string, Promise<void>>();
 
-export async function withDocumentAudiobookLock<T>(storageUserId: string, documentId: string, run: () => Promise<T>): Promise<T> {
-  const key = JSON.stringify([storageUserId, documentId]);
+async function withAudiobookLock<T>(caller: AudiobookCaller, documentId: string, run: () => Promise<T>): Promise<T> {
+  const key = JSON.stringify([caller.scope.storageUserId, documentId]);
   if (process.env.POSTGRES_URL) {
     try {
       return await withPostgresAdvisoryLock(`audiobook:${key}`, run);
@@ -125,10 +125,6 @@ export async function withDocumentAudiobookLock<T>(storageUserId: string, docume
     release();
     if (audiobookLocks.get(key) === tail) audiobookLocks.delete(key);
   }
-}
-
-function withAudiobookLock<T>(caller: AudiobookCaller, documentId: string, run: () => Promise<T>): Promise<T> {
-  return withDocumentAudiobookLock(caller.scope.storageUserId, documentId, run);
 }
 
 function audiobookId(caller: AudiobookCaller, intent: AudiobookIntent, settingsHash: string): string {

@@ -34,17 +34,8 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
 
   // Remove only this disposable fixture's plan. The warm app can still have
-  // its immutable artifact cached, so model the cold-reader error using the
-  // real operation snapshot. The worker independently verifies the lost plan
-  // before accepting the repair; the clear and reopen are not mocked.
-  const planId = result.payload.plan.planId;
-  if (!planId) throw new Error('Expected the fixture to have a durable plan operation.');
-  const operationResponse = await page.request.get(`http://127.0.0.1:8081/v1/operations/${encodeURIComponent(planId)}`, {
-    headers: { Authorization: 'Bearer openreader-e2e-worker-test-only' },
-  });
-  expect(operationResponse.ok()).toBe(true);
-  const operation = await operationResponse.json() as { opId: string; updatedAt: number };
-  const repair = { operationId: operation.opId, updatedAt: operation.updatedAt };
+  // its immutable artifact cached, so model the cold-reader error. Opening
+  // storage, confirming the existing manual clear and reopening are real.
   const key = result.payload.plan.planObjectKey!;
   expect(key).toMatch(/^openreader-e2e\/tts_playback_plan_v1\//);
   const s3 = new S3Client({ endpoint: 'http://127.0.0.1:8333', region: 'us-east-1', forcePathStyle: true,
@@ -53,15 +44,17 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   finally { s3.destroy(); }
   const bootstrap = '**/reader-bootstrap*';
   await page.route(bootstrap, route => route.fulfill({ json: {
-    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false, cacheRepair: repair,
-    message: 'The reading plan is missing while cached narration still exists. Clear the document cache to rebuild it safely.',
+    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false,
+    message: 'The reading plan is missing while cached narration still exists. Clear the document cache in Storage to rebuild it safely.',
   } }));
   await page.reload();
   let clearRequests = 0;
   page.on('request', request => {
     if (new URL(request.url()).pathname === '/api/tts/segments/clear') clearRequests += 1;
   });
-  const clear = page.getByRole('button', { name: 'Clear document cache', exact: true });
+  await page.getByRole('button', { name: 'Manage document storage', exact: true }).click();
+  const storage = page.getByRole('dialog', { name: 'Document storage', exact: true });
+  const clear = storage.getByRole('button', { name: 'Clear document cache', exact: true });
   await expect(clear).toBeVisible();
   await clear.click();
   const confirmation = page.getByRole('dialog', { name: 'Clear document cache?', exact: true });
@@ -84,29 +77,24 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   expect(rebuilt.payload.plan.segments.map(segment => segment.text)).toEqual(texts);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 60_000 });
 
-  // Another tab holding the previous confirmation cannot erase its replacement.
-  const stale = await page.request.post('/api/tts/segments/clear', { data: { documentId: result.payload.documentId, repair } });
-  expect(stale.status()).toBe(409);
-  const current = await page.request.post(`/api/documents/${result.payload.documentId}/reader-bootstrap`);
-  expect((await current.json()).payload.plan.planId).toBe(rebuilt.payload.plan.planId);
-
   // An already-open reader may hit the same terminal response while changing
-  // segment length. Keep the reader visible, but offer repair instead of Retry.
+  // segment length. Keep the reader and its normal Storage settings visible.
   await chooseReaderMenu(page, 'Reader settings');
   await settings.getByRole('button', { name: 'Advanced', exact: true }).click();
   await length.click();
   await page.getByRole('option', { name: '300 characters', exact: true }).click();
   await page.route(bootstrap, route => route.fulfill({ json: {
-    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false, cacheRepair: repair,
-    message: 'The reading plan is missing. Clear the document cache to rebuild it safely.',
+    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false,
+    message: 'The reading plan is missing. Clear the document cache in Storage to rebuild it safely.',
   } }));
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('button', { name: 'Change and regenerate', exact: true }).click();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   const replanStatus = page.getByRole('status').filter({ hasText: 'Couldn\'t update playback' });
-  await expect(replanStatus.getByRole('button', { name: 'Clear document cache', exact: true })).toBeVisible();
+  await expect(replanStatus).toContainText('Clear the document cache in Storage');
   await expect(replanStatus.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
-  await replanStatus.getByRole('button', { name: 'Clear document cache', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
+  await settings.getByRole('button', { name: 'Clear document cache', exact: true }).click();
   await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(clearRequests).toBe(1);
 });

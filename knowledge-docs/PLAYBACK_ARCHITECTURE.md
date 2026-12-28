@@ -213,10 +213,10 @@ refuses to rebuild that plan under the old identity until the document cache
 is cleared; it must not attach cached audio to a different passage. The check
 matches stored voice variants against the requested segmentation signature, not
 the presence of an outline (which can be published before the plan). The
-reader exposes a confirmed document-scoped cache repair on this terminal error.
-The worker claims the exact failed or missing-artifact operation revision before
-resetting the cache; an obsolete confirmation cannot delete a replacement.
-The app serializes cache clear and audiobook admission for that document.
+reader exposes the existing document Storage controls on this terminal error.
+Cache deletion remains an explicit user-selected reset of the entire document's
+generated cache, not a conditional repair command attached to a failed plan.
+If another reader has recovered the plan, reloading is sufficient.
 App plan reads are cached within an operation/session incarnation so a cache
 clear can rebuild an object key without reusing the previous segment grid.
 

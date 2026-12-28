@@ -27,10 +27,7 @@ vi.mock('@/lib/server/compute-worker/client', async (importOriginal) => ({
     reclaimTtsPlaybackCache: mocks.reclaim,
   }),
 }));
-vi.mock('@/lib/server/audiobooks/audiobooks', () => ({
-  deleteDocumentAudiobookRequests: mocks.deleteAudiobooks,
-  withDocumentAudiobookLock: async (_user: string, _document: string, run: () => Promise<unknown>) => run(),
-}));
+vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ deleteDocumentAudiobookRequests: mocks.deleteAudiobooks }));
 vi.mock('@/lib/server/auth/auth', () => ({
   requireAuthContext: async () => (mocks.authorized
     ? { userId: 'user-1' }

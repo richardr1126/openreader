@@ -1,6 +1,6 @@
 import { requestJson } from '@/lib/client/api/http';
 import { pdfLayoutRedoRestart, type PdfLayoutRedoSnapshot } from '@/lib/client/api/documents';
-import type { ReaderBootstrapRestart, ReaderCacheRepair } from '@/types/reader-bootstrap';
+import type { ReaderBootstrapRestart } from '@/types/reader-bootstrap';
 import type { TtsPlaybackPlanPayload } from '@/lib/client/api/tts';
 
 export type DocumentStorageUsage = {
@@ -70,11 +70,11 @@ export function reclaimUnusedDocumentAudio(payload: TtsPlaybackPlanPayload): Pro
 
 export async function clearDocumentCache(
   documentId: string,
-  options: { layout?: 'update' | 'redo'; repair?: ReaderCacheRepair } = {},
+  options: { layout?: 'update' | 'redo' } = {},
 ): Promise<DocumentCacheClearResult> {
   const { layout, ...result } = await requestJson<Omit<DocumentCacheClearResult, 'layoutRestart'> & {
     layout: PdfLayoutRedoSnapshot | null;
-  }>('/api/tts/segments/clear', jsonPost({ documentId, ...options }), 'Failed to clear the document cache');
+  }>('/api/tts/segments/clear', jsonPost({ documentId, ...(options.layout ? { layout: options.layout } : {}) }), 'Failed to clear the document cache');
   // An update to a layout that is already parsed has nothing to wait for.
   const layoutRestart = layout ? pdfLayoutRedoRestart(layout) : options.layout === 'update' ? {} : null;
   return { ...result, layoutRestart };

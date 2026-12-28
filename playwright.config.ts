@@ -45,9 +45,6 @@ export default defineConfig({
       USE_EMBEDDED_WEED_MINI: 'true',
       WEED_MINI_DIR: resolve(e2eRuntimeDir, 'seaweedfs'),
       EMBEDDED_NATS_STORE_DIR: resolve(e2eRuntimeDir, 'nats'),
-      // Only the disposable local worker: regression tests inspect the exact
-      // operation snapshot before simulating loss of its own test artifact.
-      COMPUTE_WORKER_TOKEN: 'openreader-e2e-worker-test-only',
       S3_ACCESS_KEY_ID: 'openreader-e2e',
       S3_SECRET_ACCESS_KEY: 'openreader-e2e-secret',
       S3_BUCKET: 'openreader-e2e',
