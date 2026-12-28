@@ -40,7 +40,7 @@ const config = {
   copyright: 'Copyright © Richard R',
   extraMetadata: { version },
   directories: { output: 'dist' },
-  // One name shape for every platform, so a release holds each arch side by side.
+  // Versioned installers by default; each architecture ships side by side.
   artifactName: 'OpenReader-Desktop-${version}-${arch}.${ext}',
   files: ['src/**/*', 'package.json'],
   // The runtime runs as separate Node.js processes, so it stays outside the asar.
@@ -71,6 +71,9 @@ const config = {
   // The static AppImage runtime, which needs no libfuse2 on the system. The
   // default is still the legacy one in electron-builder 26.
   toolsets: { appimage: '1.0.3' },
+  // electron-updater preserves the installed path when its filename has no
+  // version. Keep integrated Linux launchers pointing to the same AppImage.
+  appImage: { artifactName: 'OpenReader-Desktop-${arch}.${ext}' },
   linux: {
     target: ['AppImage', 'deb'],
     category: 'Office',
