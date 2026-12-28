@@ -10,8 +10,6 @@ export const LINKS = {
   license: 'https://github.com/richardr1126/openreader/blob/main/LICENSE',
   releases: 'https://github.com/richardr1126/openreader/releases',
   releaseFeed: 'https://docs.openreader.richardr.dev/changelog/manifest.json',
+  appStore: 'https://apps.apple.com/app/id6815458359',
   testflight: 'https://testflight.apple.com/join/eJTYjDwV',
 } as const;
-
-/** The native Swift app for iPhone, iPad, and Mac, before any voice downloads. */
-export const NATIVE_APP_BYTES = 38_200_000;

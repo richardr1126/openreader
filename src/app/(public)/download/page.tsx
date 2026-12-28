@@ -7,9 +7,9 @@ import { PLATFORM_ORDER, formatReleaseDate } from '../desktop-downloads';
 import { DesktopDownloads, InstallerRow } from './DesktopDownloads';
 
 export const metadata: Metadata = {
-  title: 'Download OpenReader Desktop',
+  title: 'Download OpenReader',
   description:
-    'OpenReader Desktop for macOS, Windows, and Linux: the full read-along reader with local voices and audiobook export, no server required.',
+    'Download OpenReader for iPhone, iPad, and Mac on the App Store, or install OpenReader Desktop for macOS, Windows, and Linux.',
   alternates: { canonical: '/download' },
   robots: { index: true, follow: true },
 };
@@ -23,14 +23,14 @@ export default async function DownloadPage() {
       <header className="lu-wrap lu-policy-head">
         <p className="lu-pill lu-glass lu-in" style={{ '--d': 0 } as CSSProperties}>
           <span className="lu-pill-dot" aria-hidden="true" />
-          {latest ? `OpenReader Desktop ${latest.version} · ${formatReleaseDate(latest.publishedAt)}` : 'OpenReader Desktop'}
+          macOS · Windows · Linux · iPhone · iPad
         </p>
         <h1 className="lu-policy-title lu-in" style={{ '--d': 1 } as CSSProperties}>
-          The whole reading room, <mark className="lu-mark">on your desktop.</mark>
+          Your reading room, <mark className="lu-mark">on your devices.</mark>
         </h1>
         <p className="lu-lede lu-in" style={{ '--d': 2 } as CSSProperties}>
-          Read-along audio, local voices, and audiobook export in one app, with no server, Docker, or account to
-          set up. Your library stays on your computer.
+          Read along, listen offline with local voices, and export audiobooks. Choose the native Apple app or
+          OpenReader Desktop. No server or account to set up.
         </p>
       </header>
 
@@ -38,7 +38,7 @@ export default async function DownloadPage() {
 
       <section className="lu-wrap lu-dl-past" aria-labelledby="lu-dl-past">
         <header>
-          <h2 id="lu-dl-past" className="lu-eyebrow">Past versions</h2>
+          <h2 id="lu-dl-past" className="lu-eyebrow">Past Desktop versions</h2>
           <div className="lu-actions">
             {latest ? (
               <a href={latest.notesUrl} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-glass lu-btn-sm">

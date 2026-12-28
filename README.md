@@ -26,7 +26,7 @@ OpenReader is an open-source, self-host-friendly text-to-speech document reader 
 
 **[Download for your computer](https://openreader.richardr.dev/download)** · [Desktop docs](https://docs.openreader.richardr.dev/desktop-app) · [All releases](https://github.com/richardr1126/openreader/releases)
 
-Want to self-host for several people instead? **Get started in the [docs](https://docs.openreader.richardr.dev/)**. On iPhone, iPad, or Mac, try the separate native app on [TestFlight](https://testflight.apple.com/join/eJTYjDwV).
+Want to self-host for several people instead? **Get started in the [docs](https://docs.openreader.richardr.dev/)**. On iPhone, iPad, or Mac, get the separate native app on the **[App Store](https://apps.apple.com/app/id6815458359)** or join the [TestFlight beta](https://testflight.apple.com/join/eJTYjDwV).
 
 ## ✨ Highlights
 
