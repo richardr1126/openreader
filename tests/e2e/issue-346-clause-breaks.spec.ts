@@ -41,12 +41,17 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
     message: 'The reading plan is missing while cached narration still exists. Clear the document cache to rebuild it safely.',
   } }));
   await page.reload();
+  let clearRequests = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/tts/segments/clear') clearRequests += 1;
+  });
   const clear = page.getByRole('button', { name: 'Clear document cache', exact: true });
   await expect(clear).toBeVisible();
   await clear.click();
   const confirmation = page.getByRole('dialog', { name: 'Clear document cache?', exact: true });
   await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(confirmation).toBeHidden();
+  expect(clearRequests).toBe(0);
   await clear.click();
   await page.unroute(bootstrap);
   const cleared = page.waitForResponse(response => new URL(response.url()).pathname === '/api/tts/segments/clear' && response.ok());
@@ -57,6 +62,7 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   }, { timeout: 60_000 });
   await confirmation.getByRole('button', { name: 'Clear cache', exact: true }).click();
   await cleared;
+  expect(clearRequests).toBe(1);
   const rebuilt = await (await reopened).json() as Extract<ReaderBootstrapResult, { status: 'ready' }>;
   expect(rebuilt.payload.plan.planId).not.toBe(result.payload.plan.planId);
   expect(rebuilt.payload.plan.segments.map(segment => segment.text)).toEqual(texts);

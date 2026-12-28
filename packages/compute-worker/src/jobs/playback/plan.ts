@@ -24,7 +24,7 @@ import {
   parsedPdfArtifactKey,
   ttsPlaybackPlanArtifactKey,
 } from '../../storage/artifact-addressing';
-import { PARSED_PDF_NARRATION_REVISION_METADATA, type ArtifactStorage } from '../../infrastructure/storage';
+import { isNotFound, PARSED_PDF_NARRATION_REVISION_METADATA, type ArtifactStorage } from '../../infrastructure/storage';
 import { storageUserHash } from '../../storage/prefix-cleanup';
 import { readVariantSettings } from '../../storage/cached-variants';
 import type { TtsPlaybackPlanCapableRequest } from './schemas';
@@ -331,8 +331,9 @@ export async function readPersistedTtsPlaybackPlanSegments(
   let bytes: ArrayBuffer;
   try {
     bytes = await storage.readObject(planObjectKey);
-  } catch {
-    return null;
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
   }
   const parsed = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
     schemaVersion?: unknown;
@@ -395,6 +396,7 @@ async function hasCachedNarrationForMissingPlan(
   storage: ArtifactStorage,
   s3Prefix: string,
   layoutRevision: string | null,
+  potentialPriorPlan: boolean,
 ): Promise<boolean> {
   const sidecarRoot = `${s3Prefix}/tts_playback_segments_v1/users/${storageUserHash(request.storageUserId)}/docs/${request.documentId}/${Math.max(0, Math.floor(request.documentVersion))}/`;
   const variants = await storage.listChildPrefixes(sidecarRoot);
@@ -408,14 +410,18 @@ async function hasCachedNarrationForMissingPlan(
     namespace: null,
   };
   for (const hash of variants) {
-    const rawSettings = await readVariantSettings(storage, `${sidecarRoot}${hash}/segments/`);
-    // Legacy/unreadable metadata cannot prove association with this plan.
-    if (rawSettings === null) continue;
+    const rawSettings = await readVariantSettings(storage, `${sidecarRoot}${hash}/segments/`, true);
+    // With evidence of a previous plan, an unidentifiable legacy variant
+    // cannot safely prove that its old ordinal cache is unrelated.
+    if (rawSettings === null) {
+      if (potentialPriorPlan) return true;
+      continue;
+    }
     try {
       const settings = parseTtsSettings(rawSettings);
       if (buildTtsPlaybackSettingsHash(settings, segmentation, layoutRevision) === hash) return true;
     } catch {
-      // A malformed record is not evidence about a different settings variant.
+      if (potentialPriorPlan) return true;
     }
   }
   return false;
@@ -475,7 +481,7 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
       // Plan keys are deliberately stable across segmenter changes. If an
       // immutable plan is lost while its ordinal-addressed audio survives,
       // rebuilding under that key could serve the wrong passage.
-      if (await hasCachedNarrationForMissingPlan(input.request, input.storage, input.s3Prefix, revision)) {
+      if (await hasCachedNarrationForMissingPlan(input.request, input.storage, input.s3Prefix, revision, outline !== null || Boolean(heldPlanObjectKey))) {
         // A concurrent planner may have published the plan and begun synthesis
         // since our first read. Adopt that plan instead of rejecting it.
         plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);

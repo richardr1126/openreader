@@ -88,6 +88,9 @@ describe('bootstrap playback preparation', () => {
     const prepared = await resolveReaderPlaybackPlan(request, documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);
     expect(prepared).toEqual({ result: { status: 'error', code: 'PLAN_CACHE_MISSING', message: 'Clear the document cache.', retryable: false } });
     expect(mocks.enqueue).not.toHaveBeenCalled();
+    mocks.resolvePlan.mockResolvedValue({ ...failed, error: { code: 'TTS_PLAYBACK_CACHE_CLEARED', message: 'Cache cleared' } });
+    await resolveReaderPlaybackPlan(request, documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);
+    expect(mocks.enqueue).toHaveBeenCalledOnce();
   });
   test('reads a failed plan without re-enqueueing it during audiobook advancement', async () => {
     const parsed = await resolveDefaultPlaybackRequest(documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);

@@ -1,5 +1,5 @@
 import { STREAM_AUDIO_BYTES_PER_SECOND } from '@openreader/tts/audio-format';
-import type { ArtifactStorage } from '../infrastructure/storage';
+import { isNotFound, type ArtifactStorage } from '../infrastructure/storage';
 import { storageUserHash } from './prefix-cleanup';
 
 export type CachedPlaybackVariant = {
@@ -57,11 +57,18 @@ export async function listCachedPlaybackVariants(input: {
   return variants.sort((left, right) => right.updatedAt - left.updatedAt).slice(0, VARIANT_LIMIT);
 }
 
-export async function readVariantSettings(storage: ArtifactStorage, prefix: string): Promise<unknown> {
+export async function readVariantSettings(storage: ArtifactStorage, prefix: string, strict = false): Promise<unknown> {
   for await (const page of storage.listPrefixPages(prefix)) {
     for (const object of page) {
+      let bytes: ArrayBuffer;
       try {
-        const record = JSON.parse(Buffer.from(await storage.readObject(object.key)).toString('utf8')) as { settingsJson?: unknown };
+        bytes = await storage.readObject(object.key);
+      } catch (error) {
+        if (strict && !isNotFound(error)) throw error;
+        continue;
+      }
+      try {
+        const record = JSON.parse(Buffer.from(bytes).toString('utf8')) as { settingsJson?: unknown };
         const settings = typeof record.settingsJson === 'string' ? JSON.parse(record.settingsJson) : record.settingsJson;
         if (settings && typeof settings === 'object') return settings;
       } catch {

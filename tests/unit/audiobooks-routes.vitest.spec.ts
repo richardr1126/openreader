@@ -948,6 +948,16 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
       expect(json.generation).toMatchObject({ state: 'failed', issue: { code: 'PLAN_LAYOUT_CHANGED' } });
     });
 
+    test('a cold reader with a deleted old plan receives the same reload state', async () => {
+      hoisted.scopes.value = ['documents:read'];
+      hoisted.readPlan.mockRejectedValueOnce(Object.assign(new Error('missing'), { name: 'NoSuchKey' }));
+      hoisted.findPlan.mockRejectedValue(Object.assign(new Error('refused'), { status: 409, code: 'PLAN_LAYOUT_CHANGED' }));
+      const { json } = await lookup();
+      expect(json.generation).toMatchObject({ state: 'failed', issue: { code: 'PLAN_LAYOUT_CHANGED' } });
+      expect(hoisted.createPlayback).not.toHaveBeenCalled();
+      expect(hoisted.createArtifact).not.toHaveBeenCalled();
+    });
+
     test.each([
       ['the whole book', {}],
       ['a chapter', { chapter: 0 }],

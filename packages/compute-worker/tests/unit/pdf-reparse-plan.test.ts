@@ -149,6 +149,14 @@ test.each(['alloy', 'echo'])('does not rebuild a lost plan while prior ordinal s
   // An intact plan is still used, rather than silently invalidating cached audio.
   const intact = await resolveAndPersistTtsPlaybackPlan({ request: shortRequest, storage, s3Prefix: PREFIX });
   expect(intact.plannedSegments[0].text).toBe(oldFirst);
+  const readObject = storage.readObject.bind(storage);
+  storage.readObject = async (key, signal) => {
+    if (key === fresh.planObjectKey) throw new Error('Temporary storage outage');
+    return readObject(key, signal);
+  };
+  await expect(resolveAndPersistTtsPlaybackPlan({ request: shortRequest, storage, s3Prefix: PREFIX }))
+    .rejects.toThrow('Temporary storage outage');
+  storage.readObject = readObject;
   await storage.deleteObject(fresh.planObjectKey);
   await expect(resolveAndPersistTtsPlaybackPlan({ request: shortRequest, storage, s3Prefix: PREFIX }))
     .rejects.toThrow('Clear the document cache');
@@ -169,6 +177,18 @@ test.each(['alloy', 'echo'])('does not rebuild a lost plan while prior ordinal s
   await storage.deleteObject(sidecarKey);
   const rebuilt = await resolveAndPersistTtsPlaybackPlan({ request: shortRequest, storage, s3Prefix: PREFIX });
   expect(rebuilt.plannedSegments[0].text).toMatch(/day,$/);
+});
+
+test('a missing plan with an outline and an unidentified legacy voice cache is not reconstructed', async () => {
+  const storage = memoryS3();
+  await storage.putParsedPdf(DOCUMENT_ID, null, layout('A sentence.'), {
+    operationId: 'first-parse', expected: null, signal: AbortSignal.timeout(1_000),
+  });
+  const original = await resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX });
+  const sidecarKey = ttsPlaybackSegmentSidecarArtifactKey({ ...request, settingsHash: 'legacy-voice', storageUserHash: storageUserHash(request.storageUserId), prefix: PREFIX, ordinal: 0 });
+  await storage.putObject(sidecarKey, Buffer.from(JSON.stringify({ ordinal: 0, status: 'completed' })));
+  await storage.deleteObject(original.planObjectKey);
+  await expect(resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX })).rejects.toMatchObject({ code: 'PLAN_CACHE_MISSING' });
 });
 
 test('an existing empty plan stays authoritative', async () => {

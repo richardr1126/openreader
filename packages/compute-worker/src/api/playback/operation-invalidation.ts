@@ -52,13 +52,17 @@ export async function invalidatePlaybackOperationsForScope(input: {
 
   const states = await operationStateStore.listOpStates();
   let invalidated = 0;
-  const candidates = states.filter((state) => state.status !== 'failed'
+  // The reader deliberately holds a failed missing-plan operation until an
+  // explicit cache clear. Replace its error as well so the next boot may retry.
+  const canInvalidate = (state: StreamedOperationState) => state.status !== 'failed'
+    || state.error?.code === 'PLAN_CACHE_MISSING';
+  const candidates = states.filter((state) => canInvalidate(state)
     && operationMatchesPlaybackResetScope(state, scope));
   for (let index = 0; index < candidates.length; index += 16) {
     await Promise.all(candidates.slice(index, index + 16).map(async (state) => {
       if (!await belongsToScope(state)) return;
       const record = await operationStateStore.getOpStateRecord!(state.opId);
-      if (!record || record.state.status === 'failed' || !await belongsToScope(record.state)) return;
+      if (!record || !canInvalidate(record.state) || !await belongsToScope(record.state)) return;
       const updated = await orchestrator.markFailedIfUnchanged!({
         current: record.state,
         expectedRevision: record.revision,
