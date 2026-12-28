@@ -25,6 +25,7 @@ import {
   ttsPlaybackPlanArtifactKey,
 } from '../../storage/artifact-addressing';
 import { PARSED_PDF_NARRATION_REVISION_METADATA, type ArtifactStorage } from '../../infrastructure/storage';
+import { storageUserHash } from '../../storage/prefix-cleanup';
 import type { TtsPlaybackPlanCapableRequest } from './schemas';
 
 export type TtsPlaybackSegmentInput = {
@@ -425,6 +426,23 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
     const write = await prepareArtifactWrite(input.storage, planObjectKey, input.attempt);
     let plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);
     let outline = await readPlaybackOutline(input.storage, planObjectKey);
+    if (!plannedSegments?.length) {
+      // Plan keys are deliberately stable across segmenter changes. If an
+      // immutable plan is lost while its ordinal-addressed audio survives,
+      // rebuilding under that key could serve the wrong passage. The outline
+      // or a held key is evidence of a previous plan, shared across voices.
+      const request = input.request;
+      const sidecarRoot = `${input.s3Prefix}/tts_playback_segments_v1/users/${storageUserHash(request.storageUserId)}/docs/${request.documentId}/${Math.max(0, Math.floor(request.documentVersion))}/`;
+      const variants = await input.storage.listChildPrefixes(sidecarRoot);
+      if (variants.includes(request.settingsHash) || ((outline !== null || heldPlanObjectKey) && variants.length > 0)) {
+        // A concurrent planner may have published the plan and begun synthesis
+        // since our first read. Adopt that plan instead of rejecting it.
+        plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);
+        if (!plannedSegments?.length) {
+          throw new Error('The reading plan is missing while cached narration still exists. Clear the document cache to rebuild it safely.');
+        }
+      }
+    }
     const persistOutline = async () => {
       const outlineWrite = await prepareArtifactWrite(input.storage, playbackOutlineKey(planObjectKey), input.attempt);
       await publishOrAdoptArtifact(

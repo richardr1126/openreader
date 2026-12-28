@@ -95,6 +95,7 @@ test('a released plan gains an outline once without replacing its segments or ob
       return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     }),
     putObject: vi.fn(async (key: string, bytes: Buffer) => { objects.set(key, Buffer.from(bytes)); }),
+    listChildPrefixes: vi.fn(async () => []),
   } as unknown as ArtifactStorage;
   const request = { sessionId: 'plan', documentId, documentVersion: 1, storageUserId: 'u1', userId: 'u1', readerType: 'html' as const,
     settingsHash: 'settings', settingsJson: { providerRef: 'p', providerType: 'openai', ttsModel: 'm', voice: 'v', nativeSpeed: 1 },
