@@ -153,12 +153,12 @@ export function openRouterRequestOptions(value: string | undefined, model: strin
 }
 
 /** Split only at the provider boundary; preserve every source character. */
-export function splitOpenRouterInput(text: string): string[] {
+export function splitOpenRouterInput(text: string, limit = 1000): string[] {
   const result: string[] = []; let rest = text;
-  while (rest.length > 1000) {
-    let cut = 1000;
+  while (rest.length > limit) {
+    let cut = limit;
     const space = rest.lastIndexOf(' ', cut);
-    if (space >= 500) cut = space + 1;
+    if (space >= limit / 2) cut = space + 1;
     if (/[\uD800-\uDBFF]/.test(rest[cut - 1])) cut--;
     result.push(rest.slice(0, cut)); rest = rest.slice(cut);
   }
@@ -206,8 +206,8 @@ export async function validateOpenRouterReferences(model: string, options: Omit<
   }
 }
 
-async function readPublicMetadata(response: Response): Promise<string> {
-  if (!response.body) throw new Error('OpenRouter returned empty metadata');
+export async function readPublicMetadata(response: Response, provider = 'OpenRouter'): Promise<string> {
+  if (!response.body) throw new Error(`${provider} returned empty metadata`);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = []; let bytes = 0;
   try {
@@ -215,7 +215,7 @@ async function readPublicMetadata(response: Response): Promise<string> {
       const { value, done } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 2_000_000) throw new Error('OpenRouter metadata exceeded its size limit');
+      if (bytes > 2_000_000) throw new Error(`${provider} metadata exceeded its size limit`);
       chunks.push(value);
     }
   } finally { await reader.cancel(); reader.releaseLock(); }

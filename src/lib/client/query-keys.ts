@@ -2,6 +2,7 @@ export const queryKeys = {
   clonedVoicesRoot: (sessionId: string) => ['cloned-voices', sessionId] as const,
   clonedVoices: (sessionId: string, providerRef: string, model: string) => ['cloned-voices', sessionId, providerRef, model] as const,
   openRouterModels: () => ['openrouter-speech-models'] as const,
+  trustedRouterModels: () => ['trustedrouter-speech-models'] as const,
   browserExtensionDownloads: () => ['browser-extension-downloads'] as const,
   documents: (sessionId: string) => ['documents', sessionId] as const,
   readerBootstraps: () => ['reader-bootstrap'] as const,

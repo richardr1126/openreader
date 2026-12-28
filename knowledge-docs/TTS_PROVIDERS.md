@@ -103,6 +103,22 @@ never converted, and cached audio is kept).
   Whisper. Existing saved audio, voice previews, and `/speech` are unchanged.
 - Guide: [OpenRouter TTS](https://openrouter.ai/docs/guides/overview/multimodal/tts).
 
+## TrustedRouter
+
+- Discover models with
+  `GET https://api.trustedrouter.com/v1/models?output_modalities=speech`, which
+  needs no key and never gets one, and synthesize with
+  `POST https://api.trustedrouter.com/v1/audio/speech`. Default:
+  `x-ai/grok-voice-tts-1.0`.
+- Voices come from `supported_voices`. `trustedrouter.speech` in the same entry
+  holds the response formats, the longest input and the speed range. Unlike
+  OpenRouter, a value outside them is rejected, so the request uses the first of
+  MP3, WAV and PCM the model has, splits text at its limit, and sends a speed only
+  to models with a range (xAI, 0.7 to 1.5).
+- `voice` is required; `default` is a real value there and is sent.
+- There are no Instructions, model options, personal voices or word timings.
+- Provider checks use `GET /v1/key`; the public catalog proves nothing about a key.
+
 ## Personal voices (cloning)
 
 Available for native Fish Audio and for OpenRouter endpoints that advertise

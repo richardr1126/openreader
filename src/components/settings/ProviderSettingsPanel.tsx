@@ -3,6 +3,7 @@ import { SpeechTextControls } from './SpeechTextControls';
 import { VoiceCustomizationControls } from './VoiceCustomizationControls';
 import { OpenRouterOptionsControls, readableOpenRouterOptions } from './OpenRouterOptionsControls';
 import { useOpenRouterModels } from '@/hooks/useOpenRouterModels';
+import { useTrustedRouterModels } from '@/hooks/useTrustedRouterModels';
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
 import { AdvancedSettings, AdvancedSettingsGroup } from './AdvancedSettings';
 import { PlaybackEqControls } from './PlaybackEqControls';
@@ -74,6 +75,7 @@ export function ProviderSettingsPanel({
   const [localInstructions, setLocalInstructions] = useState(ttsInstructions);
   const [localModelOptions, setLocalModelOptions] = useState('');
   const catalog = useOpenRouterModels(localProviderType === 'openrouter');
+  const trustedRouterCatalog = useTrustedRouterModels(localProviderType === 'trustedrouter');
   const [localVoice, setLocalVoice] = useState(voice);
   const [localSpeed, setLocalSpeed] = useState(voiceSpeed);
   const [localSpeechText, setLocalSpeechText] = useState(speechText);
@@ -106,6 +108,7 @@ export function ProviderSettingsPanel({
     showAllProviderModels: runtimeConfig.showAllProviderModels,
     sharedProviders,
     openRouterModels: catalog.data,
+    trustedRouterModels: trustedRouterCatalog.data,
   }), [
     customModelInput,
     localProviderRef,
@@ -114,6 +117,7 @@ export function ProviderSettingsPanel({
     runtimeConfig.showAllProviderModels,
     sharedProviders,
     catalog.data,
+    trustedRouterCatalog.data,
   ]);
 
   // The picker can resolve an empty or stale saved model to a preset. Every
@@ -486,7 +490,8 @@ export function ProviderSettingsPanel({
             <RangeInput
               id="default-model-speed"
               min={MODEL_SPEED_MIN}
-              max={effectiveProviderType === 'fish-audio' || effectiveProviderType === 'openrouter' ? 2 : MODEL_SPEED_MAX}
+              max={effectiveProviderType === 'trustedrouter' ? providerModelPolicy.maxNativeModelSpeed
+                : effectiveProviderType === 'fish-audio' || effectiveProviderType === 'openrouter' ? 2 : MODEL_SPEED_MAX}
               step={0.1}
               value={localSpeed}
               onChange={(event) => setLocalSpeed(Number(Number(event.target.value).toFixed(2)))}

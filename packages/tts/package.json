@@ -8,6 +8,7 @@
     "./cloned-voices": "./src/cloned-voices.ts",
     "./google-ai-studio": "./src/google-ai-studio.ts",
     "./openrouter": "./src/openrouter.ts",
+    "./trustedrouter": "./src/trustedrouter.ts",
     "./audio-format": "./src/audio-format.ts",
     "./audio-text": "./src/audio-text.ts",
     "./speech-text": "./src/speech-text.ts",

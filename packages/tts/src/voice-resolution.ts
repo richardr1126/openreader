@@ -1,5 +1,6 @@
 import { LRUCache } from 'lru-cache';
 import { fetchOpenRouterModels } from './openrouter';
+import { fetchTrustedRouterModels } from './trustedrouter';
 import { logTtsError, ttsLogger } from './logger';
 import {
   OPENAI_DEFAULT_VOICES,
@@ -477,9 +478,9 @@ async function fetchCustomOpenAiVoices(baseUrl: string, apiKey: string, model: s
 export type VoiceListStatus = 'listed' | 'defaults' | 'unreachable';
 
 export async function resolveVoices({ provider, model, apiKey = '', baseUrl = '' }: ResolveVoicesOptions): Promise<{ voices: string[]; status: VoiceListStatus }> {
-  if (provider === 'openrouter') {
+  if (provider === 'openrouter' || provider === 'trustedrouter') {
     const defaults = () => resolveTtsProviderModelPolicy({ providerRef: provider, model }).defaultVoices;
-    const catalog = await fetchOpenRouterModels().catch(() => null);
+    const catalog = await (provider === 'openrouter' ? fetchOpenRouterModels() : fetchTrustedRouterModels()).catch(() => null);
     if (!catalog) return { voices: defaults(), status: 'unreachable' };
     const listed = catalog.find(entry => entry.id === model)?.supportedVoices;
     return listed?.length ? { voices: listed, status: 'listed' } : { voices: defaults(), status: 'defaults' };

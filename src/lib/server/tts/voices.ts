@@ -1,4 +1,5 @@
 import { fetchOpenRouterModels } from '@openreader/tts/openrouter';
+import { fetchTrustedRouterModels } from '@openreader/tts/trustedrouter';
 import { catalogVoiceName, providerSupportsCustomModel, resolveProviderModels } from '@openreader/tts/provider-catalog';
 import { defaultModelForProviderType, resolveTtsModelForProvider } from '@openreader/tts/provider-policy';
 import { resolveVoices } from '@openreader/tts/voice-resolution';
@@ -30,9 +31,11 @@ export async function listSpeechProviders(principal: ApiPrincipal): Promise<Spee
   const enabled = providers.filter(provider => provider.enabled);
   const openRouterModels = enabled.some(provider => provider.providerType === 'openrouter')
     ? await fetchOpenRouterModels().catch(() => []) : [];
+  const trustedRouterModels = enabled.some(provider => provider.providerType === 'trustedrouter')
+    ? await fetchTrustedRouterModels().catch(() => []) : [];
   return enabled.map(provider => {
     const defaultModel = provider.defaultModel || defaultModelForProviderType(provider.providerType);
-    const catalogue = resolveProviderModels(provider.providerType, { openRouterModels });
+    const catalogue = resolveProviderModels(provider.providerType, { openRouterModels, trustedRouterModels });
     const models = !runtime.showAllProviderModels ? catalogue.filter(({ id }) => id === defaultModel) : catalogue;
     const selected = provider.slug === saved.providerRef;
     return {

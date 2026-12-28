@@ -16,6 +16,7 @@ export const BUILT_IN_PROVIDER_IDS: readonly TtsProviderId[] = [
   'openai',
   'fish-audio',
   'openrouter',
+  'trustedrouter',
   'kokoro-local',
 ];
 

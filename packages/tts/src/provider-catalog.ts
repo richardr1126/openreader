@@ -1,7 +1,8 @@
 import { isKokoroModel } from './kokoro';
 import { OPENROUTER_DEFAULT_MODEL, openRouterCapabilities, type OpenRouterSpeechModel } from './openrouter';
+import { TRUSTEDROUTER_DEFAULT_MODEL, TRUSTEDROUTER_DEFAULT_VOICES, trustedRouterSupportsSpeed, type TrustedRouterSpeechModel } from './trustedrouter';
 
-export type TtsProviderId = 'custom-openai' | 'replicate' | 'google-ai-studio' | 'openai' | 'fish-audio' | 'openrouter' | 'kokoro-local';
+export type TtsProviderId = 'custom-openai' | 'replicate' | 'google-ai-studio' | 'openai' | 'fish-audio' | 'openrouter' | 'trustedrouter' | 'kokoro-local';
 export type TtsProviderType = TtsProviderId | 'unknown';
 export type TtsVoiceSource = 'static' | 'custom-openai-api' | 'replicate-api';
 export type ReplicateVoiceInputKey = 'voice' | 'voice_id' | 'speaker';
@@ -35,6 +36,7 @@ export interface TtsProviderDefinition {
 export interface ResolveProviderModelsContext {
   apiKey?: string;
   openRouterModels?: OpenRouterSpeechModel[];
+  trustedRouterModels?: TrustedRouterSpeechModel[];
 }
 
 export interface ResolveVoicesOptions {
@@ -190,6 +192,10 @@ export const TTS_PROVIDER_DEFINITIONS: TtsProviderDefinition[] = [
     models: () => GOOGLE_AI_STUDIO_MODELS,
   },
   {
+    id: 'trustedrouter', kind: 'external', name: 'TrustedRouter', supportsCustomModel: true,
+    models: (context) => [...(context?.trustedRouterModels ?? [{ id: TRUSTEDROUTER_DEFAULT_MODEL, name: 'xAI: Grok Voice TTS 1.0' }]), { id: 'custom', name: 'Other' }],
+  },
+  {
     id: 'openai',
     kind: 'external',
     name: 'OpenAI',
@@ -232,6 +238,7 @@ const REPLICATE_MODELS_WITHOUT_NATIVE_SPEED = new Set([
 
 export function supportsTtsInstructions(model: string | null | undefined, provider?: string): boolean {
   if (provider === 'google-ai-studio') return GOOGLE_AI_STUDIO_MODELS.some(({ id }) => id === model);
+  if (provider === 'trustedrouter') return false;
   return !!model && (provider === 'openrouter' ? openRouterCapabilities(model).instructions : MODELS_WITH_INSTRUCTIONS.has(model));
 }
 
@@ -266,6 +273,7 @@ export function resolveProviderType(
 export function supportsNativeModelSpeed(provider: TtsProviderId, model: string | null | undefined): boolean {
   if (provider === 'google-ai-studio') return false;
   if (provider === 'openrouter') return openRouterCapabilities(model || '').nativeSpeed;
+  if (provider === 'trustedrouter') return trustedRouterSupportsSpeed(model || '');
   if (!model) {
     return true;
   }
@@ -295,6 +303,7 @@ export function getDefaultVoices(provider: TtsProviderId, model: string): string
   if (provider === 'openrouter') return model.startsWith('fish-audio/')
     ? [...FISH_AUDIO_VOICES.map(({ id }) => id), 'default']
     : openRouterCapabilities(model).automaticVoice ? ['default'] : [];
+  if (provider === 'trustedrouter') return model === TRUSTEDROUTER_DEFAULT_MODEL ? [...TRUSTEDROUTER_DEFAULT_VOICES] : [];
   if (provider === 'fish-audio') return FISH_AUDIO_MODELS.some(({ id }) => id === model)
     ? [...FISH_AUDIO_VOICES.map(({ id }) => id), 'default'] : [];
   if (provider === 'openai') {
