@@ -26,6 +26,7 @@ WORKDIR /app
 
 # Copy workspace manifests needed for dependency installation
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 COPY packages/bootstrap/package.json ./packages/bootstrap/package.json
 COPY packages/compute-worker/package.json ./packages/compute-worker/package.json
 COPY packages/database/package.json ./packages/database/package.json

@@ -1,0 +1,52 @@
+diff --git a/dist/floating-ui.dom.browser.mjs b/dist/floating-ui.dom.browser.mjs
+index 93af5b07d727335fc541a1c97f9b007b946f0b7d..ec460e90271be7f1eac0f1d41965af851a6a9b8a 100644
+--- a/dist/floating-ui.dom.browser.mjs
++++ b/dist/floating-ui.dom.browser.mjs
+@@ -412,7 +412,7 @@ function getViewportRect(element, strategy, rootBoundary) {
+         x = -visualViewport.offsetLeft;
+         y = -visualViewport.offsetTop;
+       }
+-    } else {
++    } else if (Number.isFinite(visualViewport.width) && visualViewport.width > 0 && Number.isFinite(visualViewport.height) && visualViewport.height > 0) {
+       width = visualViewport.width;
+       height = visualViewport.height;
+       if (layoutRelativeClientCoords) {
+diff --git a/dist/floating-ui.dom.esm.js b/dist/floating-ui.dom.esm.js
+index 078fcb5ee68ae38884a0bf4961506f89af8e5649..620909fc83887f1ee2faac8e83d2e3f60f67f32d 100644
+--- a/dist/floating-ui.dom.esm.js
++++ b/dist/floating-ui.dom.esm.js
+@@ -237,7 +237,7 @@ function getViewportRect(element, strategy, rootBoundary) {
+         x = -visualViewport.offsetLeft;
+         y = -visualViewport.offsetTop;
+       }
+-    } else {
++    } else if (Number.isFinite(visualViewport.width) && visualViewport.width > 0 && Number.isFinite(visualViewport.height) && visualViewport.height > 0) {
+       width = visualViewport.width;
+       height = visualViewport.height;
+       if (layoutRelativeClientCoords) {
+diff --git a/dist/floating-ui.dom.mjs b/dist/floating-ui.dom.mjs
+index 078fcb5ee68ae38884a0bf4961506f89af8e5649..620909fc83887f1ee2faac8e83d2e3f60f67f32d 100644
+--- a/dist/floating-ui.dom.mjs
++++ b/dist/floating-ui.dom.mjs
+@@ -237,7 +237,7 @@ function getViewportRect(element, strategy, rootBoundary) {
+         x = -visualViewport.offsetLeft;
+         y = -visualViewport.offsetTop;
+       }
+-    } else {
++    } else if (Number.isFinite(visualViewport.width) && visualViewport.width > 0 && Number.isFinite(visualViewport.height) && visualViewport.height > 0) {
+       width = visualViewport.width;
+       height = visualViewport.height;
+       if (layoutRelativeClientCoords) {
+diff --git a/dist/floating-ui.dom.umd.js b/dist/floating-ui.dom.umd.js
+index d3df8b7e4e60afbd21bae9b4bc282f8d62fb0fa4..86972fb6c59b3295bb96a5995fe4bfd0f4f08212 100644
+--- a/dist/floating-ui.dom.umd.js
++++ b/dist/floating-ui.dom.umd.js
+@@ -416,7 +416,7 @@
+           x = -visualViewport.offsetLeft;
+           y = -visualViewport.offsetTop;
+         }
+-      } else {
++      } else if (Number.isFinite(visualViewport.width) && visualViewport.width > 0 && Number.isFinite(visualViewport.height) && visualViewport.height > 0) {
+         width = visualViewport.width;
+         height = visualViewport.height;
+         if (layoutRelativeClientCoords) {
