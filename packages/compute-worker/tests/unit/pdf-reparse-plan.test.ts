@@ -193,6 +193,19 @@ test('a missing plan with an unidentified legacy voice cache is not reconstructe
   await expect(resolveAndPersistTtsPlaybackPlan({ request: { ...request, settingsHash: 'different-voice' }, storage, s3Prefix: PREFIX })).rejects.toMatchObject({ code: 'PLAN_CACHE_MISSING' });
 });
 
+test.each(['hash', 'another-voice'])('empty sidecar directory after cache clear is not cached narration (%s)', async (settingsHash) => {
+  const storage = memoryS3();
+  await storage.putParsedPdf(DOCUMENT_ID, null, layout('A sentence.'), {
+    operationId: 'first-parse', expected: null, signal: AbortSignal.timeout(1_000),
+  });
+  const original = await resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX });
+  const sidecarKey = ttsPlaybackSegmentSidecarArtifactKey({ ...request, settingsHash, storageUserHash: storageUserHash(request.storageUserId), prefix: PREFIX, ordinal: 0 });
+  await storage.putObject(sidecarKey.slice(0, -'0.json'.length), Buffer.alloc(0));
+  await storage.deleteObject(original.planObjectKey);
+  await storage.deleteObject(playbackOutlineKey(original.planObjectKey));
+  await expect(resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX })).resolves.toMatchObject({ plannedSegments: original.plannedSegments });
+});
+
 test('an existing empty plan stays authoritative', async () => {
   const storage = memoryS3();
   await storage.putParsedPdf(DOCUMENT_ID, null, layout(''), {

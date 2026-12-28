@@ -26,7 +26,7 @@ import {
 } from '../../storage/artifact-addressing';
 import { isNotFound, PARSED_PDF_NARRATION_REVISION_METADATA, type ArtifactStorage } from '../../infrastructure/storage';
 import { storageUserHash } from '../../storage/prefix-cleanup';
-import { readVariantSettings } from '../../storage/cached-variants';
+import { inspectVariantSettings } from '../../storage/cached-variants';
 import type { TtsPlaybackPlanCapableRequest } from './schemas';
 
 export type TtsPlaybackSegmentInput = {
@@ -399,7 +399,7 @@ async function hasCachedNarrationForMissingPlan(
 ): Promise<boolean> {
   const sidecarRoot = `${s3Prefix}/tts_playback_segments_v1/users/${storageUserHash(request.storageUserId)}/docs/${request.documentId}/${Math.max(0, Math.floor(request.documentVersion))}/`;
   const variants = await storage.listChildPrefixes(sidecarRoot);
-  if (variants.includes(request.settingsHash)) return true;
+  if (variants.length === 0) return false;
   const segmentation = {
     maxBlockLength: request.planning.maxBlockLength ?? null,
     language: request.planning.language ?? parseTtsSettings(request.settingsJson).language ?? null,
@@ -409,7 +409,9 @@ async function hasCachedNarrationForMissingPlan(
     namespace: null,
   };
   for (const hash of variants) {
-    const rawSettings = await readVariantSettings(storage, `${sidecarRoot}${hash}/segments/`, true);
+    const { hasSidecars, settingsJson: rawSettings } = await inspectVariantSettings(storage, `${sidecarRoot}${hash}/segments/`, true);
+    if (!hasSidecars) continue;
+    if (hash === request.settingsHash) return true;
     // A legacy or unreadable variant cannot prove its ordinal cache is
     // unrelated, even if both the plan and its outline have disappeared.
     if (rawSettings === null) return true;
