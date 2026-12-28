@@ -264,7 +264,7 @@ export default async function LandingPage() {
               <h3>Desktop app</h3>
               <p>The whole reader, local voices included, with your library kept on your computer.</p>
               <div className="lu-actions">
-                <DownloadLink className="lu-btn lu-btn-solid lu-btn-sm" />
+                <Link href="/download#platforms" className="lu-btn lu-btn-solid lu-btn-sm">Desktop downloads</Link>
                 <Link href="/desktop-privacy" className="lu-btn lu-btn-glass lu-btn-sm">Privacy</Link>
               </div>
             </article>
@@ -277,13 +277,14 @@ export default async function LandingPage() {
                   ))}
                 </span>
               </div>
-              <p className="lu-eyebrow">iPhone · iPad · Mac <span className="lu-beta">Beta</span></p>
+              <p className="lu-eyebrow">iPhone · iPad · Mac</p>
               <h3>Apple devices</h3>
-              <p>Entirely on-device, with voice cloning. No account and no data collected.</p>
+              <p>Native Swift app with on-device voices and voice cloning. No account required.</p>
               <div className="lu-actions">
-                <a href={LINKS.testflight} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid lu-btn-sm">
-                  Join the TestFlight beta
+                <a href={LINKS.appStore} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid lu-btn-sm">
+                  Get on the App Store
                 </a>
+                <a href={LINKS.testflight} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-glass lu-btn-sm">TestFlight beta</a>
                 <Link href="/ios-privacy" className="lu-btn lu-btn-glass lu-btn-sm">Privacy</Link>
               </div>
             </article>
