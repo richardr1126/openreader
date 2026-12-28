@@ -57,7 +57,7 @@ export async function listCachedPlaybackVariants(input: {
   return variants.sort((left, right) => right.updatedAt - left.updatedAt).slice(0, VARIANT_LIMIT);
 }
 
-async function readVariantSettings(storage: ArtifactStorage, prefix: string): Promise<unknown> {
+export async function readVariantSettings(storage: ArtifactStorage, prefix: string): Promise<unknown> {
   for await (const page of storage.listPrefixPages(prefix)) {
     for (const object of page) {
       try {

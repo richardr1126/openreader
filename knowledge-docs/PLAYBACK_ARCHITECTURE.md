@@ -210,7 +210,12 @@ overflow window. Previously persisted plans and audio remain paired by ordinal;
 clearing a document's cache rebuilds its plan using the current segmenter.
 If a persisted plan is missing but its cached narration survives, the worker
 refuses to rebuild that plan under the old identity until the document cache
-is cleared; it must not attach cached audio to a different passage.
+is cleared; it must not attach cached audio to a different passage. The check
+matches stored voice variants against the requested segmentation signature, not
+the presence of an outline (which can be published before the plan). The
+reader exposes a confirmed document-scoped cache repair on this terminal error.
+App plan reads are cached within an operation/session incarnation so a cache
+clear can rebuild an object key without reusing the previous segment grid.
 
 Segment audio is content-addressed by text plus voice/model/settings/language and
 segmentation inputs. The deterministic key is the source of deduplication. If two

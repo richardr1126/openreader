@@ -1,8 +1,11 @@
 'use client';
 
-import { Button } from '@openreader/ui';
+import { useState } from 'react';
+import toast from 'react-hot-toast';
+import { Button, ConfirmDialog } from '@openreader/ui';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { computeLocationPhrase } from '@/lib/shared/install-profile';
+import { clearDocumentCache } from '@/lib/client/api/storage';
 import type { ReaderBootstrapProgress } from '@/types/reader-bootstrap';
 import styles from './ReaderLoader.module.css';
 
@@ -82,11 +85,27 @@ export function ReaderError({
   error,
   onRetry,
   retrying = false,
+  cacheRepairDocumentId,
 }: {
   error: Error;
   onRetry?: () => void;
   retrying?: boolean;
+  cacheRepairDocumentId?: string;
 }) {
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const repairCache = async () => {
+    if (!cacheRepairDocumentId || clearing) return;
+    setConfirmClear(false);
+    setClearing(true);
+    try {
+      await clearDocumentCache(cacheRepairDocumentId);
+      window.location.reload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to clear the document cache.');
+      setClearing(false);
+    }
+  };
   return (
     <div className={styles.root}>
       <div className={styles.ambient} aria-hidden />
@@ -101,6 +120,14 @@ export function ReaderError({
             {retrying ? 'Trying again…' : 'Try again'}
           </Button>
         ) : null}
+        {cacheRepairDocumentId ? (
+          <Button type="button" variant="secondary" size="sm" disabled={clearing} onClick={() => setConfirmClear(true)}>
+            {clearing ? 'Clearing…' : 'Clear document cache'}
+          </Button>
+        ) : null}
+        <ConfirmDialog isOpen={confirmClear} onClose={() => setConfirmClear(false)} onConfirm={() => void repairCache()}
+          title="Clear document cache?" message="This deletes the document's generated audio, reading plan and audiobooks. They are rebuilt next time you play or export. Your document and reading position are kept."
+          confirmText="Clear cache" isDangerous />
       </div>
     </div>
   );

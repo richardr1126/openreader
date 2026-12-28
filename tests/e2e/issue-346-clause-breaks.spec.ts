@@ -31,4 +31,34 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   await expect(length).toHaveText('150 characters');
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+
+  // Model the terminal storage-loss response without damaging a real book.
+  // The confirmation, document-scoped clear and reopened reader use the
+  // normal application and worker, rather than a mocked successful clear.
+  const bootstrap = '**/reader-bootstrap*';
+  await page.route(bootstrap, route => route.fulfill({ json: {
+    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false,
+    message: 'The reading plan is missing while cached narration still exists. Clear the document cache to rebuild it safely.',
+  } }));
+  await page.reload();
+  const clear = page.getByRole('button', { name: 'Clear document cache', exact: true });
+  await expect(clear).toBeVisible();
+  await clear.click();
+  const confirmation = page.getByRole('dialog', { name: 'Clear document cache?', exact: true });
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirmation).toBeHidden();
+  await clear.click();
+  await page.unroute(bootstrap);
+  const cleared = page.waitForResponse(response => new URL(response.url()).pathname === '/api/tts/segments/clear' && response.ok());
+  const reopened = page.waitForResponse(async response => {
+    if (!new URL(response.url()).pathname.endsWith('/reader-bootstrap') || !response.ok()) return false;
+    const body = await response.json() as ReaderBootstrapResult;
+    return body.status === 'ready' && body.payload.playback.request.planning?.maxBlockLength === 150;
+  }, { timeout: 60_000 });
+  await confirmation.getByRole('button', { name: 'Clear cache', exact: true }).click();
+  await cleared;
+  const rebuilt = await (await reopened).json() as Extract<ReaderBootstrapResult, { status: 'ready' }>;
+  expect(rebuilt.payload.plan.planId).not.toBe(result.payload.plan.planId);
+  expect(rebuilt.payload.plan.segments.map(segment => segment.text)).toEqual(texts);
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 60_000 });
 });

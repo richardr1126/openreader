@@ -11,6 +11,8 @@ import {
 import { ttsPlaybackPlanArtifactKey, ttsPlaybackSegmentSidecarArtifactKey } from '../../src/storage/artifact-addressing';
 import { storageUserHash } from '../../src/storage/prefix-cleanup';
 import { buildSegmentKey, buildSegmentKeyPrefix } from '@openreader/tts/segment-plan';
+import { buildTtsPlaybackSettingsHash } from '@openreader/tts/segments';
+import { playbackOutlineKey } from '@openreader/tts/chapters';
 
 const PREFIX = 'openreader';
 const DOCUMENT_ID = 'b'.repeat(64);
@@ -46,6 +48,9 @@ function memoryS3() {
       }
       if (command instanceof ListObjectsV2Command) {
         const prefix = command.input.Prefix ?? '';
+        if (!command.input.Delimiter) {
+          return { Contents: [...objects].filter(([key]) => key.startsWith(prefix)).map(([Key, value]) => ({ Key, Size: value.body.length })) };
+        }
         const names = new Set<string>();
         for (const key of objects.keys()) {
           if (!key.startsWith(prefix)) continue;
@@ -123,21 +128,24 @@ test('Force reparse gives narration a plan from the new layout and keeps the old
   })).rejects.toThrow('earlier PDF layout');
 });
 
-test.each(['hash', 'another-voice-hash'])('does not rebuild a lost plan while prior ordinal sidecars survive (%s)', async (settingsHash) => {
+test.each(['alloy', 'echo'])('does not rebuild a lost plan while prior ordinal sidecars survive (%s)', async (voice) => {
   const storage = memoryS3();
   const text = 'Mrs Joe was prodigiously busy in getting the house ready for the festivities of the day, and Joe had been put upon the kitchen door-step to keep him out of the dust-pan an article into which his destiny always led him sooner or later, when my sister was vigorously reaping the floors of her establishment.';
   const oldFirst = text.slice(0, text.indexOf(' out of the dust-pan'));
   await storage.putParsedPdf(DOCUMENT_ID, null, layout(text), {
     operationId: 'first-parse', expected: null, signal: AbortSignal.timeout(1_000),
   });
-  const shortRequest = { ...request, planning: { ...request.planning, maxBlockLength: 150, enforceSourceBoundaries: true } };
+  const settingsForVoice = (voice: string) => ({ ...request.settingsJson, providerType: 'openai' as const, language: 'en', voice });
+  const segmentation = { maxBlockLength: 150, language: 'en', enforceSourceBoundaries: true, skipBlockKinds: [], isPlainText: false, namespace: null };
+  const settingsHash = buildTtsPlaybackSettingsHash(settingsForVoice(voice), segmentation, 'first-parse');
+  const shortRequest = { ...request, settingsHash: buildTtsPlaybackSettingsHash(settingsForVoice('alloy'), segmentation, 'first-parse'), planning: { ...request.planning, maxBlockLength: 150, enforceSourceBoundaries: true } };
   const fresh = await resolveAndPersistTtsPlaybackPlan({ request: shortRequest, storage, s3Prefix: PREFIX });
   expect(fresh.plannedSegments[0].text).toMatch(/day,$/);
   const oldKey = buildSegmentKey(buildSegmentKeyPrefix(DOCUMENT_ID, 'pdf'), oldFirst);
   const oldArtifact = { schemaVersion: 1, ...shortRequest, segments: [{ ordinal: 0, segmentKey: oldKey, text: oldFirst, locator: { readerType: 'pdf', page: 1, blockId: 'b1' } }] };
   await storage.putObject(fresh.planObjectKey, Buffer.from(JSON.stringify(oldArtifact)), 'application/json');
   const sidecarKey = ttsPlaybackSegmentSidecarArtifactKey({ ...shortRequest, settingsHash, storageUserHash: storageUserHash(request.storageUserId), prefix: PREFIX, ordinal: 0 });
-  await storage.putObject(sidecarKey, Buffer.from(JSON.stringify({ ordinal: 0, segmentKey: oldKey, status: 'completed' })), 'application/json');
+  await storage.putObject(sidecarKey, Buffer.from(JSON.stringify({ ordinal: 0, segmentKey: oldKey, status: 'completed', settingsJson: settingsForVoice(voice) })), 'application/json');
   // An intact plan is still used, rather than silently invalidating cached audio.
   const intact = await resolveAndPersistTtsPlaybackPlan({ request: shortRequest, storage, s3Prefix: PREFIX });
   expect(intact.plannedSegments[0].text).toBe(oldFirst);
@@ -146,12 +154,33 @@ test.each(['hash', 'another-voice-hash'])('does not rebuild a lost plan while pr
     .rejects.toThrow('Clear the document cache');
   expect(await storage.objectExists(fresh.planObjectKey)).toBe(false);
   expect(await storage.objectExists(sidecarKey)).toBe(true);
+  // Even if the outline is also gone, the sidecar settings identify this plan.
+  await storage.deleteObject(playbackOutlineKey(fresh.planObjectKey));
+  await expect(resolveAndPersistTtsPlaybackPlan({ request: shortRequest, storage, s3Prefix: PREFIX }))
+    .rejects.toMatchObject({ code: 'PLAN_CACHE_MISSING', retryable: false });
   // Different length generates a distinct plan, even though this audio exists.
-  const other = await resolveAndPersistTtsPlaybackPlan({ request: { ...shortRequest, settingsHash: 'other-length', planning: { ...shortRequest.planning, maxBlockLength: 450 } }, storage, s3Prefix: PREFIX });
+  const otherRequest = { ...shortRequest, settingsHash: buildTtsPlaybackSettingsHash(settingsForVoice('alloy'), { ...segmentation, maxBlockLength: 450 }, 'first-parse'), planning: { ...shortRequest.planning, maxBlockLength: 450 } };
+  const other = await resolveAndPersistTtsPlaybackPlan({ request: otherRequest, storage, s3Prefix: PREFIX });
   expect(other.plannedSegments[0].text).toBe(text);
+  // An outline can have been written by an interrupted first attempt, before
+  // its plan existed. Unrelated cached narration must not block recovery.
+  await storage.deleteObject(other.planObjectKey);
+  await expect(resolveAndPersistTtsPlaybackPlan({ request: otherRequest, storage, s3Prefix: PREFIX })).resolves.toMatchObject({ plannedSegments: other.plannedSegments });
   await storage.deleteObject(sidecarKey);
   const rebuilt = await resolveAndPersistTtsPlaybackPlan({ request: shortRequest, storage, s3Prefix: PREFIX });
   expect(rebuilt.plannedSegments[0].text).toMatch(/day,$/);
+});
+
+test('an existing empty plan stays authoritative', async () => {
+  const storage = memoryS3();
+  await storage.putParsedPdf(DOCUMENT_ID, null, layout(''), {
+    operationId: 'first-parse', expected: null, signal: AbortSignal.timeout(1_000),
+  });
+  const empty = await resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX });
+  expect(empty.plannedSegments).toEqual([]);
+  const sidecarKey = ttsPlaybackSegmentSidecarArtifactKey({ ...request, storageUserHash: storageUserHash(request.storageUserId), prefix: PREFIX, ordinal: 0 });
+  await storage.putObject(sidecarKey, Buffer.from('{}'));
+  await expect(resolveAndPersistTtsPlaybackPlan({ request, storage, s3Prefix: PREFIX })).resolves.toMatchObject({ plannedSegments: [] });
 });
 
 test('a plan for a named layout is never built from a different layout', async () => {

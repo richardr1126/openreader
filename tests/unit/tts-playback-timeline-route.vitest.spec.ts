@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(resolveUserDocumentScope).mockResolvedValue({ storageUserId: 'owner', documentVersion: 1, readerType: 'epub' } as never);
   vi.mocked(resolveOwnedTtsPlaybackSession).mockResolvedValue({
-    sessionId: 'session', documentId, storageUserId: 'owner', documentVersion: 1, readerType: 'epub', status: 'running', settingsJson: {},
+    sessionId: 'session', sessionInstanceId: 'incarnation', documentId, storageUserId: 'owner', documentVersion: 1, readerType: 'epub', status: 'running', settingsJson: {},
     planObjectKey: 'plan', generationStartOrdinal: 8000, updatedAt: 10,
   } as never);
   vi.mocked(readTtsPlaybackPlanArtifact).mockResolvedValue({
@@ -63,7 +63,7 @@ test('an overview still reads every cached chapter', async () => {
   const response = await GET(new NextRequest(route), ctx);
   expect(response.status).toBe(200);
   expect(listCompletedTtsPlaybackSegments).toHaveBeenCalledWith(expect.anything(), undefined);
-  expect(readTtsPlaybackPlanArtifact).toHaveBeenCalledWith('plan');
+  expect(readTtsPlaybackPlanArtifact).toHaveBeenCalledWith('plan', 'incarnation');
   expect((await response.json()).readWindow).toBeUndefined();
 });
 

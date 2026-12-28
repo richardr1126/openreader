@@ -82,6 +82,13 @@ async function resolveReaderPlayback(...args: Parameters<typeof resolveReaderPla
 }
 
 describe('bootstrap playback preparation', () => {
+  test('surfaces a missing cached plan as a terminal repairable state without re-enqueueing', async () => {
+    const failed = { opId: 'lost-plan', status: 'failed', error: { code: 'PLAN_CACHE_MISSING', message: 'Clear the document cache.' } };
+    mocks.resolvePlan.mockResolvedValue(failed);
+    const prepared = await resolveReaderPlaybackPlan(request, documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);
+    expect(prepared).toEqual({ result: { status: 'error', code: 'PLAN_CACHE_MISSING', message: 'Clear the document cache.', retryable: false } });
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+  });
   test('reads a failed plan without re-enqueueing it during audiobook advancement', async () => {
     const parsed = await resolveDefaultPlaybackRequest(documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);
     if ('error' in parsed) throw new Error(parsed.error);

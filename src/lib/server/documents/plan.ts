@@ -26,6 +26,6 @@ export async function readDocumentPlan(caller: AudiobookCaller, documentId: stri
     throw new ApiRequestError(422, 'DOCUMENT_UNAVAILABLE', 'This document could not be prepared for reading.');
   }
 
-  const { artifact } = await readTtsPlaybackPlanArtifact(planObjectKey);
+  const { artifact } = await readTtsPlaybackPlanArtifact(planObjectKey, operation.opId);
   return artifact;
 }

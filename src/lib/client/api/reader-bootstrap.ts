@@ -25,6 +25,7 @@ async function fetchBootstrap(documentId: string, params: URLSearchParams, signa
         status: 'error',
         message: body.message,
         retryable: body.retryable !== false,
+        ...(body.code ? { code: body.code } : {}),
       };
     }
     throw error;
