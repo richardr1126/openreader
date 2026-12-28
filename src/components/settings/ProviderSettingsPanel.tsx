@@ -4,7 +4,7 @@ import { VoiceCustomizationControls } from './VoiceCustomizationControls';
 import { OpenRouterOptionsControls, readableOpenRouterOptions } from './OpenRouterOptionsControls';
 import { useOpenRouterModels } from '@/hooks/useOpenRouterModels';
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
-import { AdvancedSettings } from './AdvancedSettings';
+import { AdvancedSettings, AdvancedSettingsGroup } from './AdvancedSettings';
 import { PlaybackEqControls } from './PlaybackEqControls';
 import { MaxSegmentLengthControl } from './MaxSegmentLengthControl';
 import { PdfBlockKindControls } from './PdfBlockKindControls';
@@ -523,26 +523,25 @@ export function ProviderSettingsPanel({
         <PdfBlockKindControls value={localPdfSkipKinds} onChange={setLocalPdfSkipKinds} />
       </Section>
 
-      <Section title="Audio" variant="group">
-        <PlaybackEqControls />
-        {showNarrationStoragePicker && <SettingRow label="Narration storage" icon={<CubeIcon />}
-          info="Choose one format for newly generated audio. Matching provider audio can be kept without re-encoding. Existing audio is not converted or deleted.">
-          <select aria-label="Narration storage" className="rounded-md border border-line bg-base px-2 py-1 text-sm"
-            value={draftAudioFormat} onChange={event => {
-              const value = event.target.value;
-              setDraftAudioFormat(isTtsStandaloneAudioFormat(value) ? value : 'mp3');
-            }}>
-            <option value="mp3">MP3 (default)</option>
-            <option value="flac" disabled={availableFormats?.flac !== true}>FLAC (lossless)</option>
-            <option value="wav" disabled={availableFormats?.wav !== true}>WAV (uncompressed)</option>
-            <option value="opus" disabled={availableFormats?.opus !== true}>Opus (Ogg)</option>
-          </select>
-          {availableFormats && draftAudioFormat !== 'mp3' && !availableFormats[draftAudioFormat]
-            && <p className="mt-1 text-xs text-soft">This format is unavailable on this setup. This reader uses MP3.</p>}
-        </SettingRow>}
-      </Section>
-
       <AdvancedSettings>
+        <AdvancedSettingsGroup title="Audio">
+          {showNarrationStoragePicker && <SettingRow label="Narration storage" icon={<CubeIcon />}
+            info="Choose one format for newly generated audio. Matching provider audio can be kept without re-encoding. Existing audio is not converted or deleted.">
+            <select aria-label="Narration storage" className="w-full rounded-md border border-line bg-base px-2 py-1 text-sm"
+              value={draftAudioFormat} onChange={event => {
+                const value = event.target.value;
+                setDraftAudioFormat(isTtsStandaloneAudioFormat(value) ? value : 'mp3');
+              }}>
+              <option value="mp3">MP3 (default)</option>
+              <option value="flac" disabled={availableFormats?.flac !== true}>FLAC (lossless)</option>
+              <option value="wav" disabled={availableFormats?.wav !== true}>WAV (uncompressed)</option>
+              <option value="opus" disabled={availableFormats?.opus !== true}>Opus (Ogg)</option>
+            </select>
+            {availableFormats && draftAudioFormat !== 'mp3' && !availableFormats[draftAudioFormat]
+              && <p className="mt-1 text-xs text-soft">This format is unavailable on this setup. This reader uses MP3.</p>}
+          </SettingRow>}
+          <PlaybackEqControls />
+        </AdvancedSettingsGroup>
         <VoiceCustomizationControls value={localCustomization} local={effectiveProviderType === 'kokoro-local'}
           onChange={change => setLocalCustomization({ ...localCustomization, ...change })} />
         <MaxSegmentLengthControl value={localMaxSegmentLength} onChange={setLocalMaxSegmentLength} />

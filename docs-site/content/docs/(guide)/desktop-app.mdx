@@ -55,6 +55,8 @@ To turn off automatic updates, go to **Settings → Features → Desktop app**. 
 
 On Linux, a `.deb` update asks for your password. An AppImage moved to a read-only location cannot update itself.
 
+AppImage downloads use a stable filename for each architecture, so automatic updates keep existing launcher shortcuts working. If you installed an older AppImage with a version in its filename, you may need to point your launcher at the new filename once. Keep the AppImage in a writable location.
+
 ## Your data
 
 Your library, settings, generated audio, and voice models are stored in the app's data folder (`OpenReader` in your system's application data folder). **Settings → Library and storage → Show data folder** opens it. **Settings → Maintenance → Open logs folder** opens the logs, which are useful when reporting a problem.
@@ -65,4 +67,4 @@ What the app sends over the network, and when, is in the [desktop privacy policy
 
 ## Native iPhone, iPad, and Mac app
 
-OpenReader for iPhone, iPad, and Mac is a separate Swift app with on-device voices. It is in beta on [TestFlight](https://testflight.apple.com/join/eJTYjDwV). It is a different product from OpenReader Desktop and does not share its library.
+OpenReader for iPhone, iPad, and Mac is a separate Swift app with on-device voices. Get it on the [App Store](https://apps.apple.com/app/id6815458359), or join the [TestFlight beta](https://testflight.apple.com/join/eJTYjDwV) to try upcoming builds. It is a different product from OpenReader Desktop and does not share its library.

@@ -252,7 +252,12 @@ so they cannot collide with another runtime.
 published. Each of macos-15, windows-2025, windows-11-arm, ubuntu-24.04 and
 ubuntu-24.04-arm builds the app with Node.js 26.12.1, stages, runs
 `pnpm --dir desktop smoke`, packages and uploads the installers for seven days.
-Installers are named `OpenReader-Desktop-<version>-<arch>.<ext>` on every platform.
+Installers are named `OpenReader-Desktop-<version>-<arch>.<ext>` except Linux
+AppImages, which use `OpenReader-Desktop-<arch>.AppImage` (x86_64 or arm64).
+electron-updater preserves an unversioned installed filename, so launchers stay
+valid across updates; existing versioned installs may need a one-time re-link.
+Both the docs release manifest and web download page accept stable AppImages
+using their release-scoped URLs and retain historical versioned installers.
 
 Pull requests package unsigned. A published release builds its tag, which must
 be `v` plus the root package version. Its macOS job runs in the `Release`

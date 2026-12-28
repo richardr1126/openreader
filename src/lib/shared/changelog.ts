@@ -29,7 +29,11 @@ export function desktopVersionFromTag(tag: string): string | null {
 export function desktopInstallersForTag(tag: string, installers: DesktopInstaller[]): DesktopInstaller[] {
   const version = desktopVersionFromTag(tag);
   const prefix = `OpenReader-Desktop-${version}-`;
-  return version ? installers.filter((asset) => asset.name.startsWith(prefix)) : [];
+  return version ? installers.filter((asset) => asset.name.startsWith(prefix)
+    // Unlike versioned installers, stable AppImages identify the release by
+    // their tag-scoped GitHub download URL, not the filename.
+    || (/^OpenReader-Desktop-(x86_64|arm64)\.AppImage$/.test(asset.name)
+      && asset.url.endsWith(`/releases/download/${tag}/${asset.name}`))) : [];
 }
 
 export interface BrowserExtensionInstaller {

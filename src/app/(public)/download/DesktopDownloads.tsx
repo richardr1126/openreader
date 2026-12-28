@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
 import type { DesktopInstaller } from '@/lib/shared/changelog';
-import { LINKS, NATIVE_APP_BYTES } from '../links';
+import { LINKS } from '../links';
 import type { DesktopRelease } from '../release-feed';
 import { PLATFORMS, PLATFORM_ORDER, formatBytes, installerLabel, pickInstaller } from '../desktop-downloads';
 import { useVisitorPlatform } from '../useVisitorPlatform';
@@ -29,42 +29,31 @@ export function InstallerRow({ installer, showPlatform = false }: { installer: D
   );
 }
 
-/** The native Swift app, with its size beside the desktop build's so the difference is plain. */
-function NativeMacCard({ desktopBytes }: { desktopBytes: number | null }) {
-  const sizes = [
-    { name: 'OpenReader for Mac', note: 'Native Swift', bytes: NATIVE_APP_BYTES },
-    ...(desktopBytes ? [{ name: 'OpenReader Desktop', note: 'Full stack', bytes: desktopBytes }] : []),
-  ];
-  const max = Math.max(...sizes.map((s) => s.bytes));
+function AppleAppCard() {
   return (
-    <section className="lu-dl-native lu-glass" aria-labelledby="lu-dl-native">
+    <section id="apple" className="lu-dl-native lu-glass" aria-labelledby="lu-dl-native">
       <div>
-        <p className="lu-eyebrow">On a Mac · TestFlight beta</p>
-        <h2 id="lu-dl-native">Prefer a <Lit>native</Lit> Mac app?</h2>
+        <p className="lu-eyebrow">iPhone · iPad · Mac</p>
+        <h2 id="lu-dl-native">OpenReader for <Lit>Apple devices.</Lit></h2>
         <p>
-          OpenReader for iPhone, iPad, and Mac is a separate Swift app with on-device voices and voice cloning,
-          powered by Apple&rsquo;s Core AI. No account, no data collected, and a fraction of the download.
+          The native Swift app with on-device voices, optional external providers, and voice cloning.
+          No account required. A separate library from OpenReader Desktop.
         </p>
         <div className="lu-actions">
-          <a href={LINKS.testflight} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid">
-            Join the TestFlight beta
+          <a href={LINKS.appStore} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid">
+            Get on the App Store
           </a>
+          <a href={LINKS.testflight} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-glass">Join TestFlight beta</a>
           <Link href="/ios-privacy" className="lu-btn lu-btn-glass">Privacy</Link>
         </div>
       </div>
-      <figure className="lu-dl-sizes">
-        <figcaption className="lu-eyebrow">Download size</figcaption>
-        <ul>
-          {sizes.map((s) => (
-            <li key={s.name} style={{ '--w': `${Math.max(4, (s.bytes / max) * 100)}%` } as CSSProperties}>
-              <span><strong>{s.name}</strong> {s.note}</span>
-              <b>{formatBytes(s.bytes)}</b>
-              <i aria-hidden="true" />
-            </li>
-          ))}
-        </ul>
-        <p>Before voices, which either app downloads only when you choose them.</p>
-      </figure>
+      <div className="lu-dl-compat">
+        <p className="lu-eyebrow">Compatibility</p>
+        <dl>
+          <div><dt>iPhone &amp; iPad</dt><dd>iOS / iPadOS 27 or later</dd></div>
+          <div><dt>Mac</dt><dd>macOS 27 or later · Apple silicon</dd></div>
+        </dl>
+      </div>
     </section>
   );
 }
@@ -74,72 +63,82 @@ export function DesktopDownloads({ latest }: { latest: DesktopRelease | null }) 
   const installers = latest?.installers ?? [];
   const desktopOs = os === 'mac' || os === 'windows' || os === 'linux' ? os : null;
   const primary = desktopOs ? pickInstaller(installers, desktopOs, arch) : null;
-  const macDmg = pickInstaller(installers, 'mac', 'arm64');
-  const native = <NativeMacCard desktopBytes={macDmg?.size ?? null} />;
+  const appleVisitor = os === 'mac' || os === 'ios';
+  const native = <AppleAppCard />;
 
   return (
     <>
       <div className="lu-wrap lu-dl-cta lu-in" style={{ '--d': 3 } as CSSProperties}>
         <div className="lu-actions">
+          {appleVisitor ? (
+            <a href={LINKS.appStore} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid">
+              Get on the App Store
+            </a>
+          ) : null}
           {primary ? (
-            <a href={primary.url} className="lu-btn lu-btn-solid">
+            <a href={primary.url} className={appleVisitor ? 'lu-btn lu-btn-glass' : 'lu-btn lu-btn-solid'}>
               <DownloadGlyph />
-              Download for {PLATFORMS[primary.platform].name}
-              <span className="lu-dl-btn-size">{formatBytes(primary.size)}</span>
+              Download Desktop for {PLATFORMS[primary.platform].name}
+              {!appleVisitor && <span className="lu-dl-btn-size">{formatBytes(primary.size)}</span>}
             </a>
-          ) : os === 'ios' ? (
-            <a href={LINKS.testflight} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid">
-              Get the iPhone and iPad beta
-            </a>
-          ) : !latest ? (
+          ) : !latest && !appleVisitor ? (
             <a href={LINKS.releases} target="_blank" rel="noopener noreferrer" className="lu-btn lu-btn-solid">
               Watch GitHub releases
             </a>
           ) : null}
-          <a href="#platforms" className="lu-btn lu-btn-glass">All platforms</a>
+          <a href="#platforms" className="lu-btn lu-btn-glass">All Desktop installers</a>
+          {!appleVisitor && <a href="#apple" className="lu-btn lu-btn-glass">iPhone, iPad &amp; Mac app</a>}
         </div>
         <p className="lu-dl-meta">
-          {!latest
-            ? 'The first desktop builds ship with OpenReader 5.3.0.'
+          {appleVisitor
+            ? 'Native app for iPhone, iPad and Apple silicon Macs.'
+            : !latest
+              ? 'Desktop installers are temporarily unavailable.'
             : primary
               ? `${installerLabel(primary)} · ${PLATFORMS[primary.platform].requirement}`
-              : os === 'ios' || os === 'android'
+              : os === 'android'
                 ? 'OpenReader Desktop runs on macOS, Windows, and Linux computers.'
                 : `Version ${latest.version} for macOS, Windows, and Linux.`}
         </p>
       </div>
 
       <div className="lu-wrap lu-dl-body">
-        {os === 'mac' ? native : null}
+        {appleVisitor ? native : null}
 
-        <section id="platforms" className="lu-dl-grid" aria-label="Downloads by platform">
-          {PLATFORM_ORDER.map((platform, i) => {
-            const rows = installers.filter((x) => x.platform === platform);
-            return (
-              <article
-                key={platform}
-                className="lu-dl-card lu-glass lu-reveal"
-                data-current={platform === desktopOs || undefined}
-                style={{ '--i': i } as CSSProperties}
-              >
-                <header>
-                  <h2>{PLATFORMS[platform].name}</h2>
-                  {platform === desktopOs ? <span className="lu-dl-badge">Your system</span> : null}
-                </header>
-                <p>{PLATFORMS[platform].requirement}</p>
-                {rows.length ? (
-                  <ul>
-                    {rows.map((installer) => <InstallerRow key={installer.name} installer={installer} />)}
-                  </ul>
-                ) : (
-                  <p className="lu-dl-empty">{latest ? 'No build in this release.' : 'Arrives with 5.3.0.'}</p>
-                )}
-              </article>
-            );
-          })}
+        <section id="platforms" className="lu-dl-platforms" aria-labelledby="lu-dl-desktop">
+          <header className="lu-dl-section-head">
+            <h2 id="lu-dl-desktop">OpenReader Desktop</h2>
+            {latest && <span className="lu-eyebrow">Version {latest.version}</span>}
+          </header>
+          <div className="lu-dl-grid">
+            {PLATFORM_ORDER.map((platform, i) => {
+              const rows = installers.filter((x) => x.platform === platform);
+              return (
+                <article
+                  key={platform}
+                  className="lu-dl-card lu-glass lu-reveal"
+                  data-current={platform === desktopOs || undefined}
+                  style={{ '--i': i } as CSSProperties}
+                >
+                  <header>
+                    <h3>{PLATFORMS[platform].name}</h3>
+                    {platform === desktopOs ? <span className="lu-dl-badge">Your system</span> : null}
+                  </header>
+                  <p>{PLATFORMS[platform].requirement}</p>
+                  {rows.length ? (
+                    <ul>
+                      {rows.map((installer) => <InstallerRow key={installer.name} installer={installer} />)}
+                    </ul>
+                  ) : (
+                    <p className="lu-dl-empty">{latest ? 'No build in this release.' : 'Check GitHub releases for installers.'}</p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
         </section>
 
-        {os === 'mac' ? null : native}
+        {appleVisitor ? null : native}
       </div>
     </>
   );
