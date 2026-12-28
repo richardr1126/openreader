@@ -4,7 +4,7 @@ import { ttsPlaybackResetScopeFromOperationKey } from '../../operations/keys';
 import { cleanupUserStorageArtifacts } from '../../storage/user-storage-cleanup';
 import { collectStorageUsage, reclaimableVariants } from '../../storage/storage-usage';
 import { createDocumentAudioReporter } from '../../storage/audio-usage';
-import { invalidatePlaybackOperationsForScope } from '../playback/operation-invalidation';
+import { claimMissingPlanRepair, invalidatePlaybackOperationsForScope } from '../playback/operation-invalidation';
 import type { PlaybackSessionReadModel } from '../playback/session-read-model';
 import type { ComputeWorkerRouteContext } from '../route-context';
 import {
@@ -127,6 +127,7 @@ export function registerCleanupRoutes(
           ],
         },
         400: errorResponseSchema,
+        409: errorResponseSchema,
         503: errorResponseSchema,
       },
     },
@@ -136,7 +137,7 @@ export function registerCleanupRoutes(
       reply.code(400);
       return { error: 'Invalid request body', issues: parsed.error.issues };
     }
-    const { namespace, readerType, ...scope } = parsed.data;
+    const { namespace, readerType, repair, ...scope } = parsed.data;
     if (scope.settingsHash !== undefined && scope.documentVersion === undefined) {
       reply.code(400);
       return { error: 'settingsHash requires documentVersion' };
@@ -144,6 +145,11 @@ export function registerCleanupRoutes(
     if (!playbackStorage) {
       reply.code(503);
       return { error: 'TTS playback storage is unavailable' };
+    }
+    if (repair && (scope.documentVersion === undefined || scope.settingsHash !== undefined || namespace !== null
+      || !await claimMissingPlanRepair({ scope, repair, operationStateStore: deps.operationStateStore,
+        orchestrator: deps.orchestrator, storage }))) {
+      return reply.code(409).send({ error: 'The reading plan has changed. Reload the document before clearing its cache.', code: 'PLAN_REPAIR_STALE' });
     }
     return resetPlaybackScope(playbackStorage, request.id, scope, { namespace, readerType });
   });

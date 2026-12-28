@@ -4,7 +4,7 @@ import {
   buildTtsPlaybackOperationKey,
   buildTtsPlaybackPlanOperationKey,
 } from '../../src/operations/keys';
-import { invalidatePlaybackOperationsForScope } from '../../src/api/playback/operation-invalidation';
+import { claimMissingPlanRepair, invalidatePlaybackOperationsForScope } from '../../src/api/playback/operation-invalidation';
 import type { OrchestratorLike, OperationStateStoreLike } from '../../src/api/route-context';
 
 function state(input: { opId: string; kind: StreamedOperationState['kind']; opKey: string }): StreamedOperationState {
@@ -18,6 +18,45 @@ function state(input: { opId: string; kind: StreamedOperationState['kind']; opKe
 }
 
 describe('playback operation invalidation', () => {
+  test('a missing plan repair is conditional on the exact current owned operation revision', async () => {
+    const scope = { storageUserId: 'storage-1', documentId: 'doc-1', documentVersion: 2 };
+    const original = { ...state({ opId: 'plan', kind: 'tts_playback_plan',
+      opKey: buildTtsPlaybackPlanOperationKey({ ...scope, readerType: 'pdf', settingsHash: 'settings', planSignature: 'signature' }) }),
+      status: 'failed' as const, error: { code: 'PLAN_CACHE_MISSING', message: 'lost' } };
+    let current: StreamedOperationState = original;
+    let index = 'plan';
+    let revision = 1;
+    const operationStateStore = {
+      getOpState: async () => current,
+      getOpStateRecord: async () => ({ state: current, revision }),
+      getOpIndex: async () => ({ opId: index }),
+    };
+    const markFailedIfUnchanged = vi.fn(async (input: Parameters<NonNullable<OrchestratorLike['markFailedIfUnchanged']>>[0]) => {
+      if (input.expectedRevision !== revision) return null;
+      revision++;
+      current = { ...current, updatedAt: current.updatedAt + 1 };
+      return current;
+    });
+    const objectExists = vi.fn(async () => true);
+    const args = { scope, repair: { operationId: 'plan', updatedAt: 1 }, operationStateStore,
+      orchestrator: { markFailedIfUnchanged } as unknown as OrchestratorLike, storage: { objectExists } };
+    expect(await claimMissingPlanRepair({ ...args, scope: { ...scope, storageUserId: 'other' } })).toBe(false);
+    expect(await claimMissingPlanRepair({ ...args, scope: { ...scope, documentVersion: 3 } })).toBe(false);
+    index = 'replacement';
+    expect(await claimMissingPlanRepair(args)).toBe(false);
+    index = 'plan';
+    const succeeded: StreamedOperationState = { ...original, status: 'succeeded', error: undefined,
+      result: { planObjectKey: 'plan.json', planSignature: 'signature', startOrdinal: 0, plannedCount: 1 } };
+    current = succeeded;
+    expect(await claimMissingPlanRepair(args)).toBe(false);
+    objectExists.mockResolvedValue(false);
+    expect(await claimMissingPlanRepair(args)).toBe(true);
+    expect(await claimMissingPlanRepair(args)).toBe(false);
+    expect(markFailedIfUnchanged).toHaveBeenCalledOnce();
+    current = { ...original, updatedAt: 5 };
+    expect(await claimMissingPlanRepair({ ...args, repair: { operationId: 'plan', updatedAt: 5 } })).toBe(true);
+    expect(markFailedIfUnchanged).toHaveBeenCalledTimes(2);
+  });
   test('uses operation-key subjects for live sessions and reset scopes for derived operations', async () => {
     const scope = {
       storageUserId: 'storage-1',

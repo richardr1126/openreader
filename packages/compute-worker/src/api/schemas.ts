@@ -223,6 +223,10 @@ export const ttsPlaybackCacheClearSchema = z.object({
   settingsHash: z.string().trim().min(1).max(256).optional(),
   namespace: z.string().trim().min(1).max(128).nullable(),
   readerType: z.enum(['pdf', 'epub', 'html']).optional(),
+  repair: z.object({
+    operationId: z.string().trim().min(1).max(128),
+    updatedAt: z.number().int().nonnegative(),
+  }).strict().optional(),
 }).strict();
 
 export const ttsPlaybackSessionResolveSchema = z.object({

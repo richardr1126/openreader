@@ -958,6 +958,29 @@ describe('/api/v1/documents/[id]/audiobooks', () => {
       expect(hoisted.createArtifact).not.toHaveBeenCalled();
     });
 
+    test.each([true, false])('a rejected held plan never substitutes a replacement export (mayGenerate=%s)', async (mayGenerate) => {
+      hoisted.resolveSession.mockResolvedValue(completeSession);
+      const started = await start();
+      expect(started.status).toBe(202);
+      hoisted.rows[0].planObjectKey = 'plans/relaid.json';
+      const replacementRow = { ...hoisted.rows[0] };
+      hoisted.scopes.value = mayGenerate ? ['documents:read', 'audio:generate'] : ['documents:read'];
+      hoisted.readPlan.mockRejectedValueOnce(Object.assign(new Error('missing'), { name: 'NoSuchKey' }));
+      hoisted.findPlan.mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 409, code: 'PLAN_LAYOUT_CHANGED' }));
+      hoisted.resolveSession.mockClear();
+      hoisted.resolveArtifact.mockClear();
+      hoisted.createPlayback.mockClear();
+      hoisted.createArtifact.mockClear();
+      const { json } = await lookup();
+      expect(json.generation).toMatchObject({ state: 'failed', issue: { code: 'PLAN_LAYOUT_CHANGED' } });
+      expect(json.downloadUrl).toBeNull();
+      expect(hoisted.resolveSession).not.toHaveBeenCalled();
+      expect(hoisted.resolveArtifact).not.toHaveBeenCalled();
+      expect(hoisted.createPlayback).not.toHaveBeenCalled();
+      expect(hoisted.createArtifact).not.toHaveBeenCalled();
+      expect(hoisted.rows).toEqual([replacementRow]);
+    });
+
     test.each([
       ['the whole book', {}],
       ['a chapter', { chapter: 0 }],

@@ -375,6 +375,7 @@ export class ComputeWorkerClient {
     documentVersion?: number;
     readerType?: 'pdf' | 'epub' | 'html';
     namespace: string | null;
+    repair?: { operationId: string; updatedAt: number };
   }, init?: { signal?: AbortSignal }): Promise<{
     deletedAudioObjects: number;
     deletedSidecarObjects: number;

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { expect, test } from '@playwright/test';
 import { enterAnonymousLibrary } from './support/onboarding';
 import { uploadLibraryFiles } from './support/upload';
@@ -32,12 +33,27 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
 
-  // Model the terminal storage-loss response without damaging a real book.
-  // The confirmation, document-scoped clear and reopened reader use the
-  // normal application and worker, rather than a mocked successful clear.
+  // Remove only this disposable fixture's plan. The warm app can still have
+  // its immutable artifact cached, so model the cold-reader error using the
+  // real operation snapshot. The worker independently verifies the lost plan
+  // before accepting the repair; the clear and reopen are not mocked.
+  const planId = result.payload.plan.planId;
+  if (!planId) throw new Error('Expected the fixture to have a durable plan operation.');
+  const operationResponse = await page.request.get(`http://127.0.0.1:8081/v1/operations/${encodeURIComponent(planId)}`, {
+    headers: { Authorization: 'Bearer openreader-e2e-worker-test-only' },
+  });
+  expect(operationResponse.ok()).toBe(true);
+  const operation = await operationResponse.json() as { opId: string; updatedAt: number };
+  const repair = { operationId: operation.opId, updatedAt: operation.updatedAt };
+  const key = result.payload.plan.planObjectKey!;
+  expect(key).toMatch(/^openreader-e2e\/tts_playback_plan_v1\//);
+  const s3 = new S3Client({ endpoint: 'http://127.0.0.1:8333', region: 'us-east-1', forcePathStyle: true,
+    credentials: { accessKeyId: 'openreader-e2e', secretAccessKey: 'openreader-e2e-secret' } });
+  try { await s3.send(new DeleteObjectCommand({ Bucket: 'openreader-e2e', Key: key })); }
+  finally { s3.destroy(); }
   const bootstrap = '**/reader-bootstrap*';
   await page.route(bootstrap, route => route.fulfill({ json: {
-    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false,
+    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false, cacheRepair: repair,
     message: 'The reading plan is missing while cached narration still exists. Clear the document cache to rebuild it safely.',
   } }));
   await page.reload();
@@ -68,6 +84,12 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   expect(rebuilt.payload.plan.segments.map(segment => segment.text)).toEqual(texts);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled({ timeout: 60_000 });
 
+  // Another tab holding the previous confirmation cannot erase its replacement.
+  const stale = await page.request.post('/api/tts/segments/clear', { data: { documentId: result.payload.documentId, repair } });
+  expect(stale.status()).toBe(409);
+  const current = await page.request.post(`/api/documents/${result.payload.documentId}/reader-bootstrap`);
+  expect((await current.json()).payload.plan.planId).toBe(rebuilt.payload.plan.planId);
+
   // An already-open reader may hit the same terminal response while changing
   // segment length. Keep the reader visible, but offer repair instead of Retry.
   await chooseReaderMenu(page, 'Reader settings');
@@ -75,7 +97,7 @@ test('a PDF reader at 150 characters narrates the reported long sentence at a co
   await length.click();
   await page.getByRole('option', { name: '300 characters', exact: true }).click();
   await page.route(bootstrap, route => route.fulfill({ json: {
-    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false,
+    status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false, cacheRepair: repair,
     message: 'The reading plan is missing. Clear the document cache to rebuild it safely.',
   } }));
   await settings.getByRole('button', { name: 'Save', exact: true }).click();

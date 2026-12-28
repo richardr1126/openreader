@@ -126,7 +126,7 @@ export async function resolveAudiobookIntent(
           await findPlaybackPlanOperation({ parsed: resolved, scope: caller.scope, planningInput });
         } catch (error) {
           if (computeWorkerRefusal(error)?.code !== 'PLAN_LAYOUT_CHANGED') throw error;
-          if (options.observeOnly) return { ...base, parsed: resolved };
+          if (options.observeOnly) return { ...base, parsed: resolved, observedLayoutRefusal: true };
           return apiErrorResponse(409, 'PLAN_LAYOUT_CHANGED', 'The document layout changed. Reload the document.');
         }
         return apiErrorResponse(409, 'PLAN_CACHE_MISSING', 'The reading plan is missing. Reload the document.');

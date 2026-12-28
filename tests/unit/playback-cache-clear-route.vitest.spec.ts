@@ -10,7 +10,10 @@ vi.mock('@/lib/server/tts/segments-auth', () => ({
     storageUserId: 'user-1', userId: 'user-1', isAnonymousUser: false, documentVersion: 1, readerType: mocks.readerType,
   }),
 }));
-vi.mock('@/lib/server/audiobooks/audiobooks', () => ({ deleteDocumentAudiobookRequests: mocks.deleteAudiobooks }));
+vi.mock('@/lib/server/audiobooks/audiobooks', () => ({
+  deleteDocumentAudiobookRequests: mocks.deleteAudiobooks,
+  withDocumentAudiobookLock: async (_user: string, _document: string, run: () => Promise<unknown>) => run(),
+}));
 vi.mock('@/lib/server/pdf-parse/operation', () => ({ createOrReuseCurrentPdfParseOperation: mocks.createParse }));
 vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({
   pinCurrentPdfLayout: mocks.pinCurrent,
@@ -28,6 +31,7 @@ vi.mock('@/lib/server/compute-limits/run-admitted', () => ({
 }));
 vi.mock('@/lib/server/compute-worker/client', () => ({
   isComputeWorkerAvailable: () => true,
+  computeWorkerRefusal: (error: { code?: string }) => error.code ? { code: error.code } : null,
   ComputeWorkerClient: class {
     clearTtsPlaybackScope = mocks.clear;
     reclaimTtsPlaybackCache = mocks.reclaim;
@@ -95,6 +99,22 @@ describe('cache clear confirmation', () => {
     expect(await result.json()).toMatchObject({ deletedAudiobooks: 2, layout: null });
     expect(mocks.deleteAudiobooks).toHaveBeenCalledWith('user-1', 'doc-1');
     expect(mocks.createParse).not.toHaveBeenCalled();
+  });
+
+  test('a stale repair confirmation never clears older versions or audiobook rows', async () => {
+    const repair = { operationId: 'failed-plan', updatedAt: 100 };
+    mocks.clear.mockRejectedValueOnce(Object.assign(new Error('stale'), { code: 'PLAN_REPAIR_STALE' }));
+    const result = await POST(request({ repair }));
+    expect(result.status).toBe(409);
+    expect(mocks.clear).toHaveBeenCalledWith(expect.objectContaining({ repair }), expect.anything());
+    expect(mocks.reclaim).not.toHaveBeenCalled();
+    expect(mocks.deleteAudiobooks).not.toHaveBeenCalled();
+  });
+
+  test('repair does not accept invalid or mixed layout commands', async () => {
+    expect((await POST(request({ repair: { operationId: 'plan' } }))).status).toBe(400);
+    expect((await POST(request({ repair: { operationId: 'plan', updatedAt: 100 }, layout: 'redo' }))).status).toBe(400);
+    expect(mocks.clear).not.toHaveBeenCalled();
   });
 
   test('a PDF can also redo its layout with a fresh replacement parse', async () => {

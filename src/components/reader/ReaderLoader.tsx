@@ -6,7 +6,8 @@ import { Button, ConfirmDialog } from '@openreader/ui';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { computeLocationPhrase } from '@/lib/shared/install-profile';
 import { clearDocumentCache } from '@/lib/client/api/storage';
-import type { ReaderBootstrapProgress, ReaderBootstrapResult } from '@/types/reader-bootstrap';
+import { ApiError } from '@/lib/client/api/http';
+import type { ReaderBootstrapProgress, ReaderBootstrapResult, ReaderCacheRepair } from '@/types/reader-bootstrap';
 import styles from './ReaderLoader.module.css';
 
 export function ReaderLoader({ progress }: { progress?: ReaderBootstrapProgress }) {
@@ -81,7 +82,9 @@ export function ReaderLoader({ progress }: { progress?: ReaderBootstrapProgress 
   );
 }
 
-function ReaderCacheRepairButton({ documentId }: { documentId: string }) {
+type CacheRepairTarget = ReaderCacheRepair & { documentId: string };
+
+function ReaderCacheRepairButton({ target }: { target: CacheRepairTarget }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const repairCache = async () => {
@@ -89,10 +92,17 @@ function ReaderCacheRepairButton({ documentId }: { documentId: string }) {
     setConfirmClear(false);
     setClearing(true);
     try {
-      await clearDocumentCache(documentId);
+      const { documentId, ...repair } = target;
+      await clearDocumentCache(documentId, { repair });
       window.location.reload();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to clear the document cache.');
+      // A stale repair or uncertain timeout needs a new reader snapshot, not
+      // another destructive request from the failed snapshot.
+      if (error instanceof ApiError && (error.status === 409 || error.status === 504)) {
+        window.location.reload();
+        return;
+      }
       setClearing(false);
     }
   };
@@ -110,12 +120,12 @@ export function ReaderError({
   error,
   onRetry,
   retrying = false,
-  cacheRepairDocumentId,
+  cacheRepair,
 }: {
   error: Error;
   onRetry?: () => void;
   retrying?: boolean;
-  cacheRepairDocumentId?: string;
+  cacheRepair?: CacheRepairTarget;
 }) {
   return (
     <div className={styles.root}>
@@ -131,7 +141,7 @@ export function ReaderError({
             {retrying ? 'Trying again…' : 'Try again'}
           </Button>
         ) : null}
-        {cacheRepairDocumentId ? <ReaderCacheRepairButton documentId={cacheRepairDocumentId} /> : null}
+        {cacheRepair ? <ReaderCacheRepairButton target={cacheRepair} /> : null}
       </div>
     </div>
   );
@@ -144,11 +154,11 @@ export function ReaderError({
 export function ReaderReplanStatus({
   error,
   onRetry,
-  cacheRepairDocumentId,
+  cacheRepair,
 }: {
   error: Extract<ReaderBootstrapResult, { status: 'error' }> | null;
   onRetry: () => void;
-  cacheRepairDocumentId?: string;
+  cacheRepair?: CacheRepairTarget;
 }) {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-4">
@@ -160,7 +170,7 @@ export function ReaderReplanStatus({
         {error ? (
           <>
             <span>Couldn&apos;t update playback: {error.message}</span>
-            {cacheRepairDocumentId ? <ReaderCacheRepairButton documentId={cacheRepairDocumentId} /> : error.retryable ? <Button type="button" variant="ghost" size="sm" onClick={onRetry}>
+            {cacheRepair ? <ReaderCacheRepairButton target={cacheRepair} /> : error.retryable ? <Button type="button" variant="ghost" size="sm" onClick={onRetry}>
               Retry
             </Button> : null}
           </>
