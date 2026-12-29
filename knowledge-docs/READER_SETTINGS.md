@@ -23,9 +23,12 @@ settings.
 - Audio-affecting book edits are drafts saved through the regeneration
   confirmation. Presentation edits save without re-bootstrapping or rebuilding
   audio, and speech edits preserve presentation settings.
-- A delayed bootstrap response must not overwrite appearance saves
-  acknowledged after the request began; later appearance writes start from the
-  latest acknowledged settings.
+- A delayed bootstrap response must not overwrite reader settings acknowledged
+  after the request began. One account/document-scoped writer serializes speech
+  PUT and presentation/EQ PATCH acknowledgements, including across remounts.
+  Each attempt has a 30-second deadline; an uncertain acknowledgement can replay
+  once at the same revision. Older revisions cannot overwrite newer saves, and
+  unresolved outcomes are reported instead of stalling the writer.
 
 ## Where settings live
 
