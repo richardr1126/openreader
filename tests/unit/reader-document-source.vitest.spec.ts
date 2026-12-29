@@ -206,7 +206,7 @@ test('an appearance save after an acknowledged book voice save keeps the new voi
   await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
   const last = mocks.putDocumentSettings.mock.calls.at(-1);
   expect(last?.[1]).toEqual({ presentation: { showsLayout: true } });
-  expect(last?.[2]).toEqual({ appearanceOnly: true, expectedOwnerUserId: 'reader-test-user' });
+  expect(last?.[2]).toMatchObject({ appearanceOnly: true, expectedOwnerUserId: 'reader-test-user' });
 });
 
 test('retry adopts a new pending operation when settings refetch failed over cached ready data', async () => {
@@ -421,7 +421,7 @@ test('full and partial settings share a writer, but different accounts and books
   ]);
   await act(async () => { held.resolve(); await speech; await equalizer; });
   expect(mocks.putDocumentSettings.mock.calls.at(-1)?.slice(0, 2)).toEqual(['shared-book', { playbackEq: { lowDb: 3 } }]);
-  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[2]).toEqual({ appearanceOnly: true, expectedOwnerUserId: 'old-account' });
+  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[2]).toMatchObject({ appearanceOnly: true, expectedOwnerUserId: 'old-account' });
 });
 
 test('a failed settings writer releases its tail and the next same-book write saves', async () => {
@@ -435,6 +435,65 @@ test('a failed settings writer releases its tail and the next same-book write sa
   expect(mocks.putDocumentSettings.mock.calls).toHaveLength(2);
   await act(async () => { await writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 3 } }, { appearanceOnly: true }); });
   expect(mocks.putDocumentSettings.mock.calls).toHaveLength(3);
+});
+
+
+test('a timed-out save replays the same revision before dispatching the next write', async () => {
+  const deadlines: AbortController[] = [];
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+    const controller = new AbortController();
+    deadlines.push(controller);
+    return controller.signal;
+  });
+  try {
+    mocks.putDocumentSettings.mockImplementationOnce((_id, _settings, { signal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })));
+    const replay = deferred<{ settings: unknown }>();
+    mocks.putDocumentSettings.mockReturnValueOnce(replay.promise);
+    const first = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true });
+    const next = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 2 } }, { appearanceOnly: true });
+    await act(async () => {});
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(1);
+    await act(async () => deadlines[0].abort());
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(2);
+    const [original, retry] = mocks.putDocumentSettings.mock.calls;
+    expect(retry.slice(0, 2)).toEqual(original.slice(0, 2));
+    expect(retry[2].clientUpdatedAtMs).toBe(original[2].clientUpdatedAtMs);
+    expect(retry[2].signal).not.toBe(original[2].signal);
+    await act(async () => { replay.resolve({ settings: payload('pdf').settings }); await first; await next; });
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(3);
+    expect(mocks.putDocumentSettings.mock.calls[2][2].clientUpdatedAtMs).toBeGreaterThan(retry[2].clientUpdatedAtMs);
+    expect(timeout).toHaveBeenCalledWith(30_000);
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
+test('two timed-out attempts surface uncertainty and release the writer for a later revision', async () => {
+  const deadlines: AbortController[] = [];
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+    const controller = new AbortController();
+    deadlines.push(controller);
+    return controller.signal;
+  });
+  try {
+    const stall = (_id: string, _settings: unknown, { signal }: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    mocks.putDocumentSettings.mockImplementationOnce(stall).mockImplementationOnce(stall);
+    const first = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true }).catch(error => error);
+    const next = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 2 } }, { appearanceOnly: true });
+    await act(async () => {});
+    await act(async () => deadlines[0].abort());
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(2);
+    await act(async () => { deadlines[1].abort(); await first; await next; });
+    expect(await first).toMatchObject({ message: 'Could not confirm saved reader settings. Reopen the book to check them.' });
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(3);
+    const [original, retry, newer] = mocks.putDocumentSettings.mock.calls.map(call => call[2]);
+    expect(retry.clientUpdatedAtMs).toBe(original.clientUpdatedAtMs);
+    expect(newer.clientUpdatedAtMs).toBeGreaterThan(retry.clientUpdatedAtMs);
+  } finally {
+    timeout.mockRestore();
+  }
 });
 
 describe('reader document source acquisition', () => {

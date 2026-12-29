@@ -59,7 +59,7 @@ function EqControls({ values, update, saveFailed, overrides, reset }: {
         {!overrides && <Button type="button" onClick={() => update({ ...DEFAULT_PLAYBACK_EQ, enabled: true })}>Reset EQ</Button>}
       </>}
       {overrides && Object.keys(overrides).length > 0 && <Button type="button" onClick={reset}>Use global EQ</Button>}
-      {saveFailed && <p role="alert" className="text-sm text-warning">Could not save Playback EQ settings.</p>}
+      {saveFailed && <p role="alert" className="text-sm text-warning">{overrides ? 'Could not confirm Playback EQ settings. Reopen the book to check them.' : 'Could not save Playback EQ settings.'}</p>}
     </div>
   );
 }

@@ -225,6 +225,22 @@ test('EQ patches affect only one book, and unrelated speech snapshots cannot res
   expect(sqlite.prepare('select data_json from user_preferences').pluck().get()).toBe(originalPrefs);
 });
 
+test('replaying a lost settings acknowledgement is idempotent and cannot overwrite a newer revision', async () => {
+  const save = async (settings: unknown, timestamp: number) => {
+    const request = new NextRequest(`http://localhost/api/documents/${id}/settings`, {
+      method: 'PATCH', body: JSON.stringify({ settings, clientUpdatedAtMs: timestamp, expectedOwnerUserId: 'alice' }),
+    });
+    return await (await saveAppearance(request, ctx())).json();
+  };
+  const older = { playbackEq: { lowDb: 1 } };
+  const newer = { playbackEq: { lowDb: 2 } };
+  expect(await save(older, 10)).toMatchObject({ applied: true, settings: older, clientUpdatedAtMs: 10 });
+  expect(await save(older, 10)).toMatchObject({ applied: true, settings: older, clientUpdatedAtMs: 10 });
+  expect(await save(newer, 11)).toMatchObject({ applied: true, settings: newer, clientUpdatedAtMs: 11 });
+  expect(await save(older, 10)).toMatchObject({ applied: false, settings: newer, clientUpdatedAtMs: 11 });
+  expect(JSON.parse(sqlite.prepare('select data_json from document_settings').pluck().get() as string)).toMatchObject(newer);
+});
+
 test('a queued EQ edit from a prior account cannot modify the authenticated owner’s book', async () => {
   const response = await saveAppearance(new NextRequest(`http://localhost/api/documents/${id}/settings`, {
     method: 'PATCH', body: JSON.stringify({ settings: { playbackEq: { enabled: true } }, expectedOwnerUserId: 'old-guest' }),

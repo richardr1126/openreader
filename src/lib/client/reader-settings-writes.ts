@@ -32,6 +32,39 @@ export function commitsForQuery(queryClient: QueryClient, key: ReturnType<typeof
 // Independent books and accounts do not block one another. Retain only tails
 // of active writes, and release them even if a request is refused.
 const writerTails = new WeakMap<QueryClient, Map<string, Promise<void>>>();
+const SETTINGS_WRITE_TIMEOUT_MS = 30_000;
+let lastWriteMs = 0;
+
+async function persistSettings(
+  accountId: string,
+  documentId: string,
+  settings: DocumentSettings | DocumentAppearancePatch,
+  appearanceOnly?: true,
+) {
+  // Allocate at dispatch, not enqueue. Even if the first response is lost,
+  // a replay uses the same revision, and the server rejects any older
+  // revision that arrives after a subsequent write.
+  const clientUpdatedAtMs = lastWriteMs = Math.max(Date.now(), lastWriteMs + 1);
+  const send = (signal: AbortSignal) => putDocumentSettings(documentId, settings, {
+    ...(appearanceOnly ? { appearanceOnly: true } : {}),
+    expectedOwnerUserId: accountId,
+    clientUpdatedAtMs,
+    signal,
+  });
+  const deadline = AbortSignal.timeout(SETTINGS_WRITE_TIMEOUT_MS);
+  try {
+    return await send(deadline);
+  } catch (error) {
+    if (!deadline.aborted) throw error;
+    // A timed-out request might have committed. Replay once to obtain the
+    // authoritative result without giving it a newer revision.
+    try {
+      return await send(AbortSignal.timeout(SETTINGS_WRITE_TIMEOUT_MS));
+    } catch (cause) {
+      throw new Error('Could not confirm saved reader settings. Reopen the book to check them.', { cause });
+    }
+  }
+}
 
 export function writeReaderSettings(
   queryClient: QueryClient,
@@ -48,10 +81,7 @@ export function writeReaderSettings(
     writerTails.set(queryClient, tails);
   }
   const write = (tails.get(owner) ?? Promise.resolve()).then(async () => {
-    const saved = await putDocumentSettings(documentId, settings, {
-      ...(options?.appearanceOnly ? { appearanceOnly: true } : {}),
-      expectedOwnerUserId: accountId,
-    });
+    const saved = await persistSettings(accountId, documentId, settings, options?.appearanceOnly);
     // Publish to the current Query, even if the original reader unmounted.
     // Do this before allowing the next writer to send its request.
     const commits = commitsForQuery(queryClient, key);
