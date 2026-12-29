@@ -45,7 +45,7 @@ function parsed(texts: string[]): ParsedPdfDocument {
   };
 }
 
-function rows(language: string | null = null, type = 'pdf') {
+function rows(language: string | null = null, type = 'pdf', settingsRevision?: number) {
   mocks.scope.mockResolvedValue({
     storageUserId: 'owner', userId: 'owner', isAnonymousUser: false,
     documentVersion: 1, readerType: type, documentName: `book.${type}`,
@@ -53,7 +53,7 @@ function rows(language: string | null = null, type = 'pdf') {
   mocks.limit.mockResolvedValueOnce([{
     id: 'book', userId: 'owner', type, name: `book.${type}`, size: 100,
     lastModified: 1, folderId: null, recentlyOpenedAt: null, author: null, language,
-  }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  }]).mockResolvedValueOnce(settingsRevision === undefined ? [] : [{ dataJson: {}, clientUpdatedAtMs: settingsRevision }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
 }
 
 beforeEach(() => {
@@ -66,6 +66,13 @@ beforeEach(() => {
 });
 
 describe('document language in reader bootstrap', () => {
+  test.each(['pdf', 'epub', 'html'])('includes stored settings revision in the ready %s reader snapshot', async (type) => {
+    const revision = Date.now() + 600_000;
+    rows('en', type, revision);
+    await expect(resolveReaderBootstrapState(request, 'book')).resolves.toMatchObject({
+      result: { status: 'ready', payload: { settingsRevision: revision } },
+    });
+  });
   test('starts a replacement only on an explicit retry of a retryable PDF failure', async () => {
     rows();
     const operation = { opId: 'original', status: 'failed', error: { code: 'WORKER_ORPHANED_OP' } };

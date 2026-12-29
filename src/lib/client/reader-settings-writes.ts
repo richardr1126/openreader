@@ -2,6 +2,7 @@
 
 import type { Query, QueryClient } from '@tanstack/react-query';
 import { putDocumentSettings, type DocumentAppearancePatch } from '@/lib/client/api/documents';
+import { ApiError } from '@/lib/client/api/http';
 import { queryKeys } from '@/lib/client/query-keys';
 import type { DocumentSettings } from '@/types/document-settings';
 import type { ReaderBootstrapResult } from '@/types/reader-bootstrap';
@@ -59,7 +60,7 @@ async function persistSettings(
   try {
     return await send(deadline);
   } catch (error) {
-    if (!deadline.aborted) throw error;
+    if (!deadline.aborted || error instanceof ApiError) throw error;
     // A timed-out request might have committed. Replay once to obtain the
     // authoritative result without giving it a newer revision.
     try {
@@ -94,7 +95,9 @@ export function writeReaderSettings(
     // Allocate at dispatch, scoped to this book/account. The active queue
     // survives a remount; the live Query retains the watermark while idle.
     const before = commitsForQuery(queryClient, key);
-    const revision = ownerWriter.lastWriteMs = Math.max(Date.now(), ownerWriter.lastWriteMs + 1, (before?.lastWriteMs ?? 0) + 1);
+    const snapshot = queryClient.getQueryData<ReaderBootstrapResult>(key);
+    const storedRevision = snapshot?.status === 'ready' ? snapshot.payload.settingsRevision ?? 0 : 0;
+    const revision = ownerWriter.lastWriteMs = Math.max(Date.now(), ownerWriter.lastWriteMs + 1, (before?.lastWriteMs ?? 0) + 1, storedRevision + 1);
     if (before) before.lastWriteMs = revision;
     const saved = await persistSettings(accountId, documentId, settings, revision, options?.appearanceOnly).finally(() => {
       const current = commitsForQuery(queryClient, key);
@@ -103,10 +106,15 @@ export function writeReaderSettings(
     // Publish to the current Query, even if the original reader unmounted.
     // Do this before allowing the next writer to send its request.
     const commits = commitsForQuery(queryClient, key);
-    if (commits) commits.latest = saved.settings;
+    const acknowledgedRevision = Math.max(revision, saved.clientUpdatedAtMs ?? 0);
+    ownerWriter.lastWriteMs = Math.max(ownerWriter.lastWriteMs, acknowledgedRevision);
+    if (commits) {
+      commits.latest = saved.settings;
+      commits.lastWriteMs = Math.max(commits.lastWriteMs, acknowledgedRevision);
+    }
     if (options?.appearanceOnly) {
       queryClient.setQueryData<ReaderBootstrapResult>(key, latest => latest?.status === 'ready'
-        ? { ...latest, payload: { ...latest.payload, settings: saved.settings } }
+        ? { ...latest, payload: { ...latest.payload, settings: saved.settings, settingsRevision: acknowledgedRevision } }
         : latest);
     }
     options?.onAcknowledged?.(saved.settings);

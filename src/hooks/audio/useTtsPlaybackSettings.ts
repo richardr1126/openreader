@@ -262,8 +262,13 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     let saved = false;
     await restartAfterConfigUpdate(() => setReaderSettings(next), async () => {
       try {
-        await writeReaderSettings(queryClient, accountId, documentId, { ...next, typography: undefined,
+        const result = await writeReaderSettings(queryClient, accountId, documentId, { ...next, typography: undefined,
           highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined, playbackEq: undefined });
+        if (result.applied === false) {
+          setReaderSettings(result.settings);
+          toast.error('Speech settings were changed elsewhere. Check the current settings and try again.');
+          return;
+        }
         saved = true;
         // Which cached audio a voice reuses depends on these settings.
         void queryClient.invalidateQueries({ queryKey: queryKeys.allCachedVoices() });

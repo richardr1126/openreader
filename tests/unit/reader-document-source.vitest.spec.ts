@@ -10,6 +10,7 @@ import type { ReaderDocument } from '@/types/documents';
 import type { ReaderType } from '@/types/user-state';
 import { queryKeys } from '@/lib/client/query-keys';
 import { writeReaderSettings } from '@/lib/client/reader-settings-writes';
+import { ApiError } from '@/lib/client/api/http';
 
 const mocks = vi.hoisted(() => ({
   getReaderBootstrap: vi.fn(),
@@ -456,6 +457,44 @@ test('one book or account clock watermark cannot affect another owner after corr
     expect(sameOwner).toBeGreaterThan(firstTime);
   } finally {
     clock.mockRestore();
+  }
+});
+
+test('reopening an idle book restores its stored revision, then learns a newer rejected revision', async () => {
+  const realTime = Date.now();
+  const storedRevision = realTime + 600_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(realTime);
+  try {
+    const key = queryKeys.readerBootstrap('account', 'book');
+    const initial = payload('pdf');
+    queryClient.setQueryData(key, { status: 'ready', payload: { ...initial, settingsRevision: storedRevision } });
+    queryClient.removeQueries({ queryKey: key });
+    queryClient.setQueryData(key, { status: 'ready', payload: { ...initial, settingsRevision: storedRevision } });
+    const serverRevision = storedRevision + 10;
+    mocks.putDocumentSettings.mockResolvedValueOnce({ settings: initial.settings, clientUpdatedAtMs: serverRevision, applied: false });
+    const rejected = await writeReaderSettings(queryClient, 'account', 'book', { ...initial.settings, language: 'de' });
+    expect(rejected.applied).toBe(false);
+    expect(mocks.putDocumentSettings.mock.calls[0][2].clientUpdatedAtMs).toBeGreaterThan(storedRevision);
+    await writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true });
+    expect(mocks.putDocumentSettings.mock.calls[1][2].clientUpdatedAtMs).toBeGreaterThan(serverRevision);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test('a known HTTP rejection whose error body times out is not replayed', async () => {
+  const controller = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+  try {
+    mocks.putDocumentSettings.mockImplementationOnce(async () => {
+      controller.abort();
+      throw new ApiError('Account changed', 409);
+    });
+    await expect(writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true }))
+      .rejects.toMatchObject({ name: 'ApiError', status: 409 });
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(1);
+  } finally {
+    timeout.mockRestore();
   }
 });
 
