@@ -127,7 +127,6 @@ interface TTSContextType extends Omit<TTSPlaybackState, 'currentSentence' | 'cur
     plan: TtsPlaybackPlan;
     playback: ReaderPlaybackPreparation;
     initialPosition: ReadingPosition | null;
-    onSettingsSaved: (settings: DocumentSettings) => void;
   }) => void;
   /**
    * Swap in a plan the server re-planned for the open reader (voice, speed,
@@ -280,9 +279,6 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
   const recordDefaultPdfSkipBlockKinds = useCallback(({ pdf }: DocumentSettings, { request }: ReaderPlaybackPreparation) => {
     if (pdf?.skipBlockKinds === undefined && request.planning?.skipBlockKinds) setDefaultPdfSkipBlockKinds(request.planning.skipBlockKinds);
   }, []);
-  // The reader surface owns the acknowledged document settings; speech saves report back to it.
-  const settingsSavedRef = useRef<(settings: DocumentSettings) => void>(() => {});
-  const onSettingsSaved = useCallback((settings: DocumentSettings) => settingsSavedRef.current(settings), []);
   const [detectedDocumentLanguage, setDetectedDocumentLanguage] = useState<string | null>(null);
   const documentLanguage = readerSettings?.language ?? 'auto';
   const resolvedLanguage = playbackPlanRequest?.payload.settings.language ?? DEFAULT_TTS_LANGUAGE;
@@ -500,10 +496,8 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     plan: TtsPlaybackPlan;
     playback: ReaderPlaybackPreparation;
     initialPosition: ReadingPosition | null;
-    onSettingsSaved: (settings: DocumentSettings) => void;
   }) => {
     stop();
-    settingsSavedRef.current = input.onSettingsSaved;
     setReaderSettings(input.settings);
     recordDefaultPdfSkipBlockKinds(input.settings, input.playback);
     setDetectedDocumentLanguage(input.documentLanguage);
@@ -591,7 +585,6 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     documentId,
     readerSettings,
     setReaderSettings,
-    onSettingsSaved,
     providerRef,
     providerType,
     ttsModel,

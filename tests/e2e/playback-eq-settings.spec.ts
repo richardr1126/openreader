@@ -339,3 +339,84 @@ test('reopening a book keeps a saved EQ edit when its older bootstrap response a
     releaseBootstrap();
   }
 });
+
+for (const first of ['appearance', 'EQ'] as const) {
+  test(`reopening a book while a ${first} save is returning preserves both appearance and EQ`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await enterAnonymousLibrary(page);
+    await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+    const book = page.getByRole('link', { name: 'sample.md', exact: true });
+    await book.click();
+    await chooseReaderMenu(page, 'Reader settings');
+    const target = new URL(page.url()).pathname.split('/').at(-1)!;
+    const dialog = page.getByRole('dialog', { name: 'Document settings', exact: true });
+    const advanced = dialog.getByRole('button', { name: 'Advanced', exact: true });
+    const low = dialog.getByRole('slider', { name: 'Low EQ gain', exact: true });
+    const font = dialog.getByRole('combobox', { name: 'Font family', exact: true });
+    await advanced.click();
+    const enabled = bookEqSaved(page, value => value.enabled === true);
+    await dialog.getByRole('switch', { name: 'Playback EQ', exact: true }).click();
+    await enabled;
+
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let firstHeld = false;
+    const acknowledgements: string[] = [];
+    await page.route(`**/api/documents/${target}/settings`, async route => {
+      const request = route.request();
+      if (request.method() !== 'PATCH') { await route.continue(); return; }
+      const patch = request.postDataJSON().settings;
+      const kind = patch.playbackEq?.lowDb === 1 ? 'EQ'
+        : patch.typography?.fontFamily === 'mono' ? 'appearance' : null;
+      if (!kind) { await route.continue(); return; }
+      const response = await route.fetch();
+      if (kind === first && !firstHeld) {
+        firstHeld = true;
+        await gate;
+      }
+      acknowledgements.push(kind);
+      await route.fulfill({ response });
+    });
+    const change = async (kind: 'appearance' | 'EQ') => {
+      if (kind === 'EQ') {
+        await low.press('ArrowRight');
+        await expect(low).toHaveValue('1');
+      } else {
+        await font.click();
+        await page.getByRole('option', { name: 'Mono', exact: true }).click();
+        await dialog.getByRole('region', { name: 'Unsaved changes', exact: true })
+          .getByRole('button', { name: 'Save', exact: true }).click();
+      }
+    };
+    try {
+      await change(first);
+      await expect.poll(() => firstHeld).toBe(true);
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await page.getByRole('link', { name: 'Back to documents', exact: true }).click();
+      await book.click();
+      await chooseReaderMenu(page, 'Reader settings');
+      await advanced.click();
+      const second = first === 'appearance' ? 'EQ' : 'appearance';
+      const latest = page.waitForResponse(response => {
+        const request = response.request();
+        if (request.method() !== 'PATCH' || !new URL(request.url()).pathname.endsWith(`/${target}/settings`)) return false;
+        const patch = request.postDataJSON().settings;
+        return response.ok() && (second === 'EQ' ? patch.playbackEq?.lowDb === 1 : patch.typography?.fontFamily === 'mono');
+      });
+      await change(second);
+      release();
+      const saved = (await (await latest).json()).settings;
+      expect(saved.typography.fontFamily).toBe('mono');
+      expect(saved.playbackEq).toEqual({ enabled: true, lowDb: 1 });
+      expect(acknowledgements).toEqual([first, second]);
+      await expect(font).toContainText('Mono');
+      await expect(low).toHaveValue('1');
+      await expect(dialog.getByRole('region', { name: 'Unsaved changes', exact: true })).toBeHidden();
+      await page.reload();
+      await chooseReaderMenu(page, 'Reader settings');
+      await advanced.click();
+      await expect(font).toContainText('Mono');
+      await expect(low).toHaveValue('1');
+    } finally { release(); }
+  });
+}

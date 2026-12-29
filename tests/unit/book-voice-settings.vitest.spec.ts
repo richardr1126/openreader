@@ -10,6 +10,7 @@ const { save } = vi.hoisted(() => ({ save: vi.fn(async (_id: string, change?: {
   override: DocumentVoiceOverride | null; expectedOverride: DocumentVoiceOverride | null;
 }) => ({ override: change?.override ?? null })) }));
 vi.mock('@/lib/client/api/documents', () => ({ documentPlaybackVoice: save }));
+vi.mock('@/hooks/useAuthSession', () => ({ useAuthSession: () => ({ data: { user: { id: 'account' } } }) }));
 
 test('changing only native speed preserves the saved book voice and leaves account defaults alone', async () => {
   const { window, document } = parseHTML('<html><body><div id="root"></div></body></html>');
@@ -23,7 +24,7 @@ test('changing only native speed preserves the saved book voice and leaves accou
     documentId: 'book', readerSettings: { ...DEFAULT_DOCUMENT_SETTINGS, voiceOverride },
     isPlaying: false, playbackIntentRef: { current: 0 }, sentenceAlignmentCacheRef: { current: new Map() },
     abortAudio: vi.fn(), resetPlaybackPlan: vi.fn(), setAudioSpeed: vi.fn(), setCurrentSentenceAlignment: vi.fn(),
-    setCurrentWordIndex: vi.fn(), setIsPlaying: vi.fn(), setIsProcessing: vi.fn(), setReaderSettings: vi.fn(), onSettingsSaved: vi.fn(),
+    setCurrentWordIndex: vi.fn(), setIsPlaying: vi.fn(), setIsProcessing: vi.fn(), setReaderSettings: vi.fn(),
     providerRef: 'fish', providerType: 'fish-audio', ttsModel: 's2.1-pro-free', ttsInstructions: '', ttsModelOptions: '',
     // Preserve an omitted field even if it happens to equal the current fallback.
     defaultVoice: 'adrian', defaultVoiceSpeed: 1, updateConfigKey: vi.fn(), updateConfig: vi.fn(),
