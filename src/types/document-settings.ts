@@ -3,6 +3,7 @@ import type { SpeechTextOptions } from '@openreader/tts/speech-text';
 import type { VoiceCustomization } from '@openreader/tts/voice-customization';
 import type { ReaderTypography, HighlightAppearance } from '@/lib/shared/reader-appearance';
 import type { ReaderPresentation } from '@/lib/shared/reader-presentation';
+import type { PlaybackEqOverride } from '@/lib/shared/playback-eq-settings';
 
 /**
  * What a PDF added before table and chart text was kept (#243) skips by
@@ -37,6 +38,8 @@ export interface DocumentSettings {
   voiceCustomization?: Partial<VoiceCustomization>;
   presentation?: Partial<ReaderPresentation>;
   playback?: { maxSegmentLength?: number };
+  /** Listening-only overrides. Absent fields follow the app-wide EQ. */
+  playbackEq?: PlaybackEqOverride;
   /** Server-owned: the PDF parser version this reader keeps until it updates. */
   pdfLayout?: PdfLayoutPin;
   /**

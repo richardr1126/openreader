@@ -32,6 +32,8 @@ type ReaderPayloadBase<T extends ReaderType> = {
   readerType: T;
   document: BaseDocument & { type: T };
   settings: DocumentSettings;
+  /** Revision stored with this settings snapshot, used for ordered reader edits. */
+  settingsRevision?: number;
   plan: TtsPlaybackPlan;
   playback: ReaderPlaybackPreparation;
   /** The saved playback cursor, resolved against `plan` by the client. */

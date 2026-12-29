@@ -4,6 +4,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -36,6 +37,8 @@ import { ReaderAppearanceProvider } from '@/contexts/ReaderAppearanceContext';
 import { ReaderError, ReaderLoader, ReaderReplanStatus } from './ReaderLoader';
 import { AccessRequiredCard } from '@/components/auth/AccessRequiredCard';
 import { useAuthSession } from '@/hooks/useAuthSession';
+import { useBookPlaybackEqPreferences, BookPlaybackEqContext, bookPlaybackEqOwner } from '@/hooks/audio/useBookPlaybackEqPreferences';
+import { EMPTY_PLAYBACK_EQ_OVERRIDE } from '@/lib/shared/playback-eq-settings';
 
 export type ReaderRendererProps<T extends ReaderType> = {
   payload: Extract<ReaderPayload, { readerType: T }>;
@@ -67,6 +70,7 @@ export function ReaderShell<T extends ReaderType>({
     playbackPlanPayload,
     currentSentenceOrdinal,
     playbackSegments,
+    setBookPlaybackEqOverride,
     stop,
   } = useTTS();
   const router = useRouter();
@@ -113,6 +117,17 @@ export function ReaderShell<T extends ReaderType>({
   const payload = useMemo(() => (readyPayload && linkTarget
     ? { ...readyPayload, initialPosition: linkedReadingPosition(readyPayload.plan.segments, linkTarget, readyPayload.initialPosition) }
     : readyPayload), [linkTarget, readyPayload]);
+  const eqOwner = bookPlaybackEqOwner(session?.user?.id, documentId);
+  const bookEq = useBookPlaybackEqPreferences(
+    eqOwner,
+    payload?.settings.playbackEq ?? EMPTY_PLAYBACK_EQ_OVERRIDE,
+    playbackEq => bootstrap.updateReaderSettings({ playbackEq }),
+  );
+  // The player lives above the renderer. Feed it the same scoped preview as
+  // the settings controls, before the reader can accept the next Play.
+  useLayoutEffect(() => {
+    setBookPlaybackEqOverride({ owner: eqOwner, overrides: bookEq.overrides });
+  }, [bookEq.overrides, eqOwner, setBookPlaybackEqOverride]);
   const sourceDocument = bootstrap.documentSource.status === 'ready'
     && bootstrap.documentSource.document.type === readerType
     ? bootstrap.documentSource.document as Extract<ReaderDocument, { type: T }>
@@ -129,7 +144,6 @@ export function ReaderShell<T extends ReaderType>({
         plan: payload.plan,
         playback: payload.playback,
         initialPosition: payload.initialPosition,
-        onSettingsSaved: bootstrap.acknowledgeSettings,
       });
     },
   });
@@ -311,6 +325,7 @@ export function ReaderShell<T extends ReaderType>({
                 ? { apps: presence.apps, sharing: shareWithApps && !presence.withheld, onSharingChange: setShareWithApps }
                 : null}>
               <ReaderAppearanceProvider readerType={readerType} settings={payload.settings} update={bootstrap.updateReaderSettings}>
+              <BookPlaybackEqContext.Provider value={bookEq}>
                 <Renderer
                   payload={payload}
                   document={sourceDocument}
@@ -321,6 +336,7 @@ export function ReaderShell<T extends ReaderType>({
                   onReady={handleReady}
                   onError={handleError}
                 />
+              </BookPlaybackEqContext.Provider>
               </ReaderAppearanceProvider>
               </ReaderSharingProvider>
             </Fragment>

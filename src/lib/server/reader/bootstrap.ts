@@ -205,7 +205,7 @@ export async function resolveReaderBootstrapState(
   if (scope instanceof Response) return scope;
   const preparation = await resolveOwnedReaderPreparation(request, documentId, scope, { ...options, markOpened: true });
   if (preparation instanceof Response || 'result' in preparation) return preparation;
-  const { document, settings, initialPosition, readyPlan, parsedPdfDocument, layoutUpdateAvailable } = preparation;
+  const { document, settings, settingsRevision, initialPosition, readyPlan, parsedPdfDocument, layoutUpdateAvailable } = preparation;
   const playback = { request: readyPlan.request, seekLayout: await readyPlan.loadInitialTimeline() };
   let payload: ReaderPayload;
   if (document.type === 'pdf') {
@@ -223,6 +223,7 @@ export async function resolveReaderBootstrapState(
       readerType: 'pdf',
       document: { ...document, type: 'pdf' },
       settings,
+      settingsRevision,
       plan: readyPlan.plan,
       playback,
       initialPosition,
@@ -235,6 +236,7 @@ export async function resolveReaderBootstrapState(
       readerType: 'epub',
       document: { ...document, type: 'epub' },
       settings,
+      settingsRevision,
       plan: readyPlan.plan,
       playback,
       initialPosition,
@@ -245,6 +247,7 @@ export async function resolveReaderBootstrapState(
       readerType: 'html',
       document: { ...document, type: 'html' },
       settings,
+      settingsRevision,
       plan: readyPlan.plan,
       playback,
       initialPosition,
@@ -261,6 +264,7 @@ export async function resolveReaderBootstrapState(
 type OwnedReaderPreparation = {
   document: BaseDocument;
   settings: DocumentSettings;
+  settingsRevision: number;
   initialPosition: ReadingPosition | null;
   readyPlan: PreparedReaderPlan;
   parsedPdfDocument: ParsedPdfDocument | null;
@@ -288,7 +292,7 @@ export async function resolveOwnedReaderPreparation(
       eq(documents.id, documentId),
       eq(documents.userId, scope.storageUserId),
     )).limit(1),
-    db.select({ dataJson: documentSettings.dataJson }).from(documentSettings).where(and(
+    db.select({ dataJson: documentSettings.dataJson, clientUpdatedAtMs: documentSettings.clientUpdatedAtMs }).from(documentSettings).where(and(
       eq(documentSettings.documentId, documentId),
       eq(documentSettings.userId, scope.storageUserId),
     )).limit(1),
@@ -317,6 +321,7 @@ export async function resolveOwnedReaderPreparation(
     DEFAULT_DOCUMENT_SETTINGS,
     storedRecord(settingsRows[0]?.dataJson),
   );
+  const settingsRevision = Number(settingsRows[0]?.clientUpdatedAtMs ?? 0);
   const initialPosition = toReadingPosition(progressRows[0]);
   // Reuse the worker's parsed text; never parse a PDF again in the app.
   const detectedLanguage = !row.language && parsedPdfDocument ? detectParsedPdfLanguage(parsedPdfDocument) : null;
@@ -336,5 +341,5 @@ export async function resolveOwnedReaderPreparation(
       eq(documents.userId, scope.storageUserId),
     ));
   }
-  return { document, settings, initialPosition, readyPlan: planResult, parsedPdfDocument, layoutUpdateAvailable };
+  return { document, settings, settingsRevision, initialPosition, readyPlan: planResult, parsedPdfDocument, layoutUpdateAvailable };
 }

@@ -199,6 +199,56 @@ test('an appearance request cannot restore a stale language after a voice-only a
     .toMatchObject({ ...changedSpeech, presentation: { showsLayout: true } });
 });
 
+test('EQ patches affect only one book, and unrelated speech snapshots cannot restore stale EQ', async () => {
+  const save = async (settings: unknown, timestamp: number, method = 'PATCH', doc = id) => {
+    const request = new NextRequest(`http://localhost/api/documents/${doc}/settings`, {
+      method, body: JSON.stringify({ settings, clientUpdatedAtMs: timestamp }),
+    });
+    return await (await (method === 'PATCH' ? saveAppearance : saveReaderSettings)(request, ctx(doc))).json();
+  };
+  const originalPrefs = sqlite.prepare('select data_json from user_preferences').pluck().get();
+  const speech = { language: 'de', playback: { maxSegmentLength: 150 }, shareWithApps: false };
+  await save(speech, 1, 'PUT');
+  expect(await save({ playbackEq: { enabled: false, lowDb: 0, highDb: 25 }, language: 'fr' }, 2)).toMatchObject({
+    applied: true, settings: { ...speech, playbackEq: { enabled: false, lowDb: 0, highDb: 9 } },
+  });
+  expect(await save({ typography: {}, playbackEq: { enabled: true } }, 3, 'PATCH', other)).toMatchObject({
+    settings: { playbackEq: { enabled: true } },
+  });
+  expect(await save({ language: 'en', playbackEq: { enabled: true } }, 4, 'PUT')).toMatchObject({
+    settings: { language: 'en', playbackEq: { enabled: false, lowDb: 0, highDb: 9 } },
+  });
+  expect(await save({ playbackEq: {} }, 5)).toMatchObject({ settings: { playbackEq: {} } });
+  expect(await save({ playbackEq: { enabled: true } }, 4)).toMatchObject({ applied: false, settings: { playbackEq: {} } });
+  expect(JSON.parse(sqlite.prepare('select data_json from document_settings where document_id=?').pluck().get(other) as string).playbackEq)
+    .toEqual({ enabled: true });
+  expect(sqlite.prepare('select data_json from user_preferences').pluck().get()).toBe(originalPrefs);
+});
+
+test('replaying a lost settings acknowledgement is idempotent and cannot overwrite a newer revision', async () => {
+  const save = async (settings: unknown, timestamp: number) => {
+    const request = new NextRequest(`http://localhost/api/documents/${id}/settings`, {
+      method: 'PATCH', body: JSON.stringify({ settings, clientUpdatedAtMs: timestamp, expectedOwnerUserId: 'alice' }),
+    });
+    return await (await saveAppearance(request, ctx())).json();
+  };
+  const older = { playbackEq: { lowDb: 1 } };
+  const newer = { playbackEq: { lowDb: 2 } };
+  expect(await save(older, 10)).toMatchObject({ applied: true, settings: older, clientUpdatedAtMs: 10 });
+  expect(await save(older, 10)).toMatchObject({ applied: true, settings: older, clientUpdatedAtMs: 10 });
+  expect(await save(newer, 11)).toMatchObject({ applied: true, settings: newer, clientUpdatedAtMs: 11 });
+  expect(await save(older, 10)).toMatchObject({ applied: false, settings: newer, clientUpdatedAtMs: 11 });
+  expect(JSON.parse(sqlite.prepare('select data_json from document_settings').pluck().get() as string)).toMatchObject(newer);
+});
+
+test('a queued EQ edit from a prior account cannot modify the authenticated owner’s book', async () => {
+  const response = await saveAppearance(new NextRequest(`http://localhost/api/documents/${id}/settings`, {
+    method: 'PATCH', body: JSON.stringify({ settings: { playbackEq: { enabled: true } }, expectedOwnerUserId: 'old-guest' }),
+  }), ctx());
+  expect(response.status).toBe(409);
+  expect(sqlite.prepare('select count(*) from document_settings').pluck().get()).toBe(0);
+});
+
 test('an explicitly null voice inherits the default while retaining same-model speed', async () => {
   const selection = { provider: 'kokoro', model: 'kokoro-82m', voice: 'af_bella' };
   expect((await put(selection, { modelSpeed: 1.25 })).status).toBe(200);

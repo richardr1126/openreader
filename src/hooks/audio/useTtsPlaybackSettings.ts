@@ -8,7 +8,9 @@ import type { TTSSentenceAlignment } from '@/types/tts';
 import type { AppConfigValues } from '@/types/config';
 import type { TtsProviderType } from '@openreader/tts/provider-catalog';
 import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings, type BookSpeechSettings } from '@/types/document-settings';
-import { documentPlaybackVoice, putDocumentSettings } from '@/lib/client/api/documents';
+import { documentPlaybackVoice } from '@/lib/client/api/documents';
+import { ReaderSettingsUncertainError, writeReaderSettings } from '@/lib/client/reader-settings-writes';
+import { useAuthSession } from '@/hooks/useAuthSession';
 import { mergeDocumentSettings } from '@/lib/shared/document-settings';
 import { queryKeys } from '@/lib/client/query-keys';
 
@@ -26,8 +28,6 @@ type UseTtsPlaybackSettingsInput = {
   documentId: string | null;
   readerSettings: DocumentSettings | null;
   setReaderSettings: (settings: DocumentSettings) => void;
-  /** Reports the settings the server acknowledged, so later reader writes build on them. */
-  onSettingsSaved: (settings: DocumentSettings) => void;
   providerRef: string;
   providerType: TtsProviderType;
   ttsModel: string;
@@ -63,7 +63,6 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
     documentId,
     readerSettings,
     setReaderSettings,
-    onSettingsSaved,
     providerRef,
     providerType,
     ttsModel,
@@ -79,6 +78,8 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
   const voiceChangeSeq = useRef(0);
   const voiceSaveInFlight = useRef(false);
   const queryClient = useQueryClient();
+  const { data: session } = useAuthSession();
+  const accountId = session?.user?.id;
 
   const clearSegmentCaches = useCallback(() => {
     const wasPlaying = isPlaying;
@@ -255,25 +256,30 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
   }, [setAudioSpeed, updateConfigKey]);
 
   const setBookSpeechSettings = useCallback(async (change: BookSpeechSettings): Promise<boolean> => {
-    if (!documentId || !readerSettings) return false;
+    if (!documentId || !readerSettings || !accountId) return false;
     const previous = readerSettings;
     const next = { ...readerSettings, ...change };
     let saved = false;
     await restartAfterConfigUpdate(() => setReaderSettings(next), async () => {
       try {
-        const result = await putDocumentSettings(documentId, { ...next, typography: undefined, highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined });
-        onSettingsSaved(result.settings);
+        const result = await writeReaderSettings(queryClient, accountId, documentId, { ...next, typography: undefined,
+          highlightAppearance: undefined, presentation: undefined, shareWithApps: undefined, playbackEq: undefined });
+        if (result.applied === false) {
+          setReaderSettings(result.settings);
+          toast.error('Speech settings were changed elsewhere. Check the current settings and try again.');
+          return;
+        }
         saved = true;
         // Which cached audio a voice reuses depends on these settings.
         void queryClient.invalidateQueries({ queryKey: queryKeys.allCachedVoices() });
       } catch (error) {
         console.error('Could not save book speech settings:', error);
         setReaderSettings(previous);
-        toast.error('Could not save this book’s speech settings');
+        toast.error(error instanceof ReaderSettingsUncertainError ? error.message : 'Could not save this book’s speech settings');
       }
     });
     return saved;
-  }, [documentId, onSettingsSaved, queryClient, readerSettings, restartAfterConfigUpdate, setReaderSettings]);
+  }, [accountId, documentId, queryClient, readerSettings, restartAfterConfigUpdate, setReaderSettings]);
 
   return {
     clearSegmentCaches,

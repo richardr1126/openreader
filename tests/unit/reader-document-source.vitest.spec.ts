@@ -9,6 +9,8 @@ import type { ReaderPayload } from '@/types/reader-bootstrap';
 import type { ReaderDocument } from '@/types/documents';
 import type { ReaderType } from '@/types/user-state';
 import { queryKeys } from '@/lib/client/query-keys';
+import { writeReaderSettings } from '@/lib/client/reader-settings-writes';
+import { ApiError } from '@/lib/client/api/http';
 
 const mocks = vi.hoisted(() => ({
   getReaderBootstrap: vi.fn(),
@@ -200,11 +202,12 @@ test('an appearance save after an acknowledged book voice save keeps the new voi
   await act(async () => { await latest!.updateReaderSettings({ presentation: {} }); });
   const voiceOverride = { providerRef: 'fish', ttsModel: 's2.1-pro-free', voice: 'clone:new' };
   // The voice save goes through the playback controller, not this hook.
-  act(() => latest!.acknowledgeSettings({ ...initial.settings, presentation: {}, voiceOverride }));
+  await act(async () => { await writeReaderSettings(queryClient, 'reader-test-user', 'doc-pdf',
+    { ...initial.settings, presentation: {}, voiceOverride }); });
   await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
   const last = mocks.putDocumentSettings.mock.calls.at(-1);
   expect(last?.[1]).toEqual({ presentation: { showsLayout: true } });
-  expect(last?.[2]).toEqual({ appearanceOnly: true });
+  expect(last?.[2]).toMatchObject({ appearanceOnly: true, expectedOwnerUserId: 'reader-test-user' });
 });
 
 test('retry adopts a new pending operation when settings refetch failed over cached ready data', async () => {
@@ -225,9 +228,10 @@ test('retry adopts a new pending operation when settings refetch failed over cac
     .toMatchObject({ status: 'pending', operationId: 'retry-operation' });
 });
 
-test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance save or restore older speech settings', async (delivery) => {
+test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance or EQ save', async (delivery) => {
   const initial = payload('pdf');
   initial.settings.presentation = { showsLayout: true };
+  initial.settings.playbackEq = { enabled: true, lowDb: 3 };
   initial.settings.pdf = { skipBlockKinds: ['header'] };
   mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'ready', payload: initial });
   mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
@@ -238,8 +242,8 @@ test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance s
   let saving: Promise<void> | undefined;
   await act(async () => { saving = latest!.updateSettings({ ...initial.settings, pdf: { skipBlockKinds: [] } }); });
   await waitFor(() => mocks.getReaderBootstrap.mock.calls.length === 2);
-  await act(async () => { await latest!.updateReaderSettings({ presentation: {} }); });
-  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toEqual({ presentation: {} });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: {}, playbackEq: { enabled: false } }); });
+  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toEqual({ presentation: {}, playbackEq: { enabled: false } });
   if (delivery === 'http') {
     await act(async () => { pending.resolve({ status: 'ready', payload: initial }); await saving; });
   } else {
@@ -249,7 +253,55 @@ test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance s
     await act(async () => snapshot({ status: 'ready', payload: initial }));
   }
   await waitFor(() => latest?.result.status === 'ready' && latest.result.payload.settings.presentation?.showsLayout === undefined);
-  if (latest!.result.status === 'ready') expect(latest!.result.payload.settings.presentation).toEqual({});
+  if (latest!.result.status === 'ready') {
+    expect(latest!.result.payload.settings.presentation).toEqual({});
+    expect(latest!.result.payload.settings.playbackEq).toEqual({ enabled: false });
+  }
+});
+
+test.each(['http', 'sse'])('a delayed %s bootstrap on a reopened reader keeps an older mount\'s newer EQ commit', async (delivery) => {
+  const initial = payload('pdf');
+  initial.settings.playbackEq = { enabled: true, lowDb: 1 };
+  const saved = { ...initial.settings, playbackEq: { enabled: true, lowDb: 3 } };
+  const key = queryKeys.readerBootstrap('reader-test-user', 'doc-pdf');
+  mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'ready', payload: initial });
+  mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
+  await act(async () => renderProbe('pdf', 0));
+  await waitFor(() => latest?.documentSource.status === 'ready');
+
+  const writing = deferred<{ settings: typeof saved }>();
+  mocks.putDocumentSettings.mockReturnValueOnce(writing.promise);
+  let save!: Promise<void>;
+  await act(async () => { save = latest!.updateReaderSettings({ playbackEq: saved.playbackEq }); });
+  await waitFor(() => mocks.putDocumentSettings.mock.calls.length === 1);
+  await act(async () => root.render(null));
+  await waitFor(() => queryClient.getQueryState(key) === undefined);
+
+  const reading = deferred<import('@/types/reader-bootstrap').ReaderBootstrapResult>();
+  mocks.getReaderBootstrap.mockReturnValueOnce(reading.promise);
+  await act(async () => renderProbe('pdf', 1));
+  await waitFor(() => mocks.getReaderBootstrap.mock.calls.length === 2);
+  if (delivery === 'sse') {
+    await act(async () => reading.resolve({ status: 'pending', operationId: 'reopened' }));
+    await waitFor(() => mocks.subscribeReaderBootstrap.mock.calls.length === 1);
+  }
+  await act(async () => { writing.resolve({ settings: saved }); await save; });
+  const stale = { status: 'ready' as const, payload: initial };
+  if (delivery === 'http') {
+    await act(async () => reading.resolve(stale));
+  } else {
+    const snapshot = mocks.subscribeReaderBootstrap.mock.calls.at(-1)![1] as (value: unknown) => void;
+    await act(async () => snapshot(stale));
+  }
+  await waitFor(() => latest?.documentSource.status === 'ready');
+  expect(latest!.result.status === 'ready' && latest!.result.payload.settings.playbackEq).toEqual(saved.playbackEq);
+
+  // A new read started after the commit must not be pinned to that value.
+  const later = { ...initial, settings: { ...initial.settings, playbackEq: {} } };
+  mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'ready', payload: later });
+  await act(async () => latest!.retry());
+  await waitFor(() => latest?.result.status === 'ready' && Object.keys(latest.result.payload.settings.playbackEq ?? {}).length === 0);
+  expect(latest!.result.status === 'ready' && latest!.result.payload.settings.playbackEq).toEqual({});
 });
 
 test('an appearance save while the open reader replans succeeds without waiting for the plan', async () => {
@@ -307,6 +359,201 @@ test('a reader settings save queued before opening another document still saves 
   await act(async () => renderProbe('epub', 0));
   await act(async () => { slow.resolve({ settings: payload('pdf').settings }); await appearance; await sharing; });
   expect(mocks.putDocumentSettings.mock.calls.map(call => call[0])).toEqual(['doc-pdf', 'doc-pdf']);
+});
+
+test.each(['presentation', 'playbackEq'] as const)('a held %s acknowledgement cannot overtake a reopened reader\'s other setting', async (firstField) => {
+  const initial = payload('pdf');
+  initial.settings.playbackEq = { enabled: true, lowDb: 1 };
+  initial.settings.presentation = { showsLayout: true };
+  let stored = initial.settings;
+  mocks.getReaderBootstrap.mockImplementation(async () => ({ status: 'ready', payload: { ...initial, settings: stored } }));
+  mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
+  await act(async () => renderProbe('pdf', 0));
+  await waitFor(() => latest?.documentSource.status === 'ready');
+  const presentation = { presentation: { showsLayout: false } };
+  const equalizer = { playbackEq: { enabled: true, lowDb: 3 } };
+  const first = firstField === 'presentation' ? presentation : equalizer;
+  const second = firstField === 'presentation' ? equalizer : presentation;
+  const held = deferred<void>();
+  // The first write has already committed on the server but its response is held.
+  // Any second dispatch before that acknowledgement would be a stale-response race.
+  mocks.putDocumentSettings.mockImplementation(async (_id, patch) => {
+    stored = { ...stored, ...patch };
+    const acknowledgement = stored;
+    if (mocks.putDocumentSettings.mock.calls.length === 1) await held.promise;
+    return { settings: acknowledgement, applied: true };
+  });
+  let oldWrite!: Promise<void>;
+  await act(async () => { oldWrite = latest!.updateReaderSettings(first); });
+  await waitFor(() => mocks.putDocumentSettings.mock.calls.length === 1);
+  await act(async () => root.render(null));
+  await waitFor(() => queryClient.getQueryState(queryKeys.readerBootstrap('reader-test-user', 'doc-pdf')) === undefined);
+  await act(async () => renderProbe('pdf', 1));
+  await waitFor(() => latest?.documentSource.status === 'ready');
+  let newWrite!: Promise<void>;
+  await act(async () => { newWrite = latest!.updateReaderSettings(second); });
+  expect(mocks.putDocumentSettings.mock.calls).toHaveLength(1);
+  await act(async () => { held.resolve(); await oldWrite; await newWrite; });
+  expect(mocks.putDocumentSettings.mock.calls.map(call => call[1])).toEqual([first, second]);
+  const expected = { ...initial.settings, ...presentation, ...equalizer };
+  expect(stored).toEqual(expected);
+  await waitFor(() => latest?.result.status === 'ready' && latest.result.payload.settings.playbackEq?.lowDb === 3);
+  expect(latest!.result.status === 'ready' && latest!.result.payload.settings).toEqual(expected);
+  await act(async () => latest!.retry());
+  expect(latest!.result.status === 'ready' && latest!.result.payload.settings).toEqual(expected);
+});
+
+test('full and partial settings share a writer, but different accounts and books do not', async () => {
+  const initial = payload('pdf').settings;
+  const held = deferred<void>();
+  mocks.putDocumentSettings.mockImplementation(async (_id, settings, options) => {
+    if (settings.language === 'de') await held.promise;
+    return { settings: { ...initial, ...settings }, applied: true };
+  });
+  const speech = writeReaderSettings(queryClient, 'old-account', 'shared-book', { ...initial, language: 'de' });
+  const equalizer = writeReaderSettings(queryClient, 'old-account', 'shared-book', { playbackEq: { lowDb: 3 } }, { appearanceOnly: true });
+  const otherAccount = writeReaderSettings(queryClient, 'new-account', 'shared-book', { playbackEq: { lowDb: -1 } }, { appearanceOnly: true });
+  const otherBook = writeReaderSettings(queryClient, 'old-account', 'other-book', { playbackEq: { lowDb: -2 } }, { appearanceOnly: true });
+  await act(async () => { await otherAccount; await otherBook; });
+  expect(mocks.putDocumentSettings.mock.calls.map(([id, settings, options]) => [id, settings, options.expectedOwnerUserId])).toEqual([
+    ['shared-book', { ...initial, language: 'de' }, 'old-account'],
+    ['shared-book', { playbackEq: { lowDb: -1 } }, 'new-account'],
+    ['other-book', { playbackEq: { lowDb: -2 } }, 'old-account'],
+  ]);
+  await act(async () => { held.resolve(); await speech; await equalizer; });
+  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.slice(0, 2)).toEqual(['shared-book', { playbackEq: { lowDb: 3 } }]);
+  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[2]).toMatchObject({ appearanceOnly: true, expectedOwnerUserId: 'old-account' });
+});
+
+test('a failed settings writer releases its tail and the next same-book write saves', async () => {
+  const first = deferred<never>();
+  mocks.putDocumentSettings.mockReturnValueOnce(first.promise);
+  const old = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true }).catch(error => error);
+  const next = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 2 } }, { appearanceOnly: true });
+  await act(async () => {});
+  expect(mocks.putDocumentSettings.mock.calls).toHaveLength(1);
+  await act(async () => { first.reject(new Error('offline')); await old; await next; });
+  expect(mocks.putDocumentSettings.mock.calls).toHaveLength(2);
+  await act(async () => { await writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 3 } }, { appearanceOnly: true }); });
+  expect(mocks.putDocumentSettings.mock.calls).toHaveLength(3);
+});
+
+
+test('one book or account clock watermark cannot affect another owner after correcting the clock', async () => {
+  const realTime = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(realTime + 600_000);
+  try {
+    const key = queryKeys.readerBootstrap('account', 'book');
+    queryClient.setQueryData(key, { status: 'ready', payload: payload('pdf') });
+    await writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true });
+    const firstTime = mocks.putDocumentSettings.mock.calls[0][2].clientUpdatedAtMs;
+    clock.mockReturnValue(realTime);
+    await writeReaderSettings(queryClient, 'account', 'other-book', { playbackEq: { lowDb: 2 } }, { appearanceOnly: true });
+    await writeReaderSettings(queryClient, 'other-account', 'book', { playbackEq: { lowDb: 3 } }, { appearanceOnly: true });
+    await writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 4 } }, { appearanceOnly: true });
+    const [, otherBook, otherAccount, sameOwner] = mocks.putDocumentSettings.mock.calls.map(call => call[2].clientUpdatedAtMs);
+    expect(otherBook).toBe(realTime);
+    expect(otherAccount).toBe(realTime);
+    expect(sameOwner).toBeGreaterThan(firstTime);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test('reopening an idle book restores its stored revision, then learns a newer rejected revision', async () => {
+  const realTime = Date.now();
+  const storedRevision = realTime + 600_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(realTime);
+  try {
+    const key = queryKeys.readerBootstrap('account', 'book');
+    const initial = payload('pdf');
+    queryClient.setQueryData(key, { status: 'ready', payload: { ...initial, settingsRevision: storedRevision } });
+    queryClient.removeQueries({ queryKey: key });
+    queryClient.setQueryData(key, { status: 'ready', payload: { ...initial, settingsRevision: storedRevision } });
+    const serverRevision = storedRevision + 10;
+    mocks.putDocumentSettings.mockResolvedValueOnce({ settings: initial.settings, clientUpdatedAtMs: serverRevision, applied: false });
+    const rejected = await writeReaderSettings(queryClient, 'account', 'book', { ...initial.settings, language: 'de' });
+    expect(rejected.applied).toBe(false);
+    expect(mocks.putDocumentSettings.mock.calls[0][2].clientUpdatedAtMs).toBeGreaterThan(storedRevision);
+    await writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true });
+    expect(mocks.putDocumentSettings.mock.calls[1][2].clientUpdatedAtMs).toBeGreaterThan(serverRevision);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test('a known HTTP rejection whose error body times out is not replayed', async () => {
+  const controller = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+  try {
+    mocks.putDocumentSettings.mockImplementationOnce(async () => {
+      controller.abort();
+      throw new ApiError('Account changed', 409);
+    });
+    await expect(writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true }))
+      .rejects.toMatchObject({ name: 'ApiError', status: 409 });
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(1);
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
+test('a timed-out save replays the same revision before dispatching the next write', async () => {
+  const deadlines: AbortController[] = [];
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+    const controller = new AbortController();
+    deadlines.push(controller);
+    return controller.signal;
+  });
+  try {
+    mocks.putDocumentSettings.mockImplementationOnce((_id, _settings, { signal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })));
+    const replay = deferred<{ settings: unknown }>();
+    mocks.putDocumentSettings.mockReturnValueOnce(replay.promise);
+    const first = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true });
+    const next = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 2 } }, { appearanceOnly: true });
+    await act(async () => {});
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(1);
+    await act(async () => deadlines[0].abort());
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(2);
+    const [original, retry] = mocks.putDocumentSettings.mock.calls;
+    expect(retry.slice(0, 2)).toEqual(original.slice(0, 2));
+    expect(retry[2].clientUpdatedAtMs).toBe(original[2].clientUpdatedAtMs);
+    expect(retry[2].signal).not.toBe(original[2].signal);
+    await act(async () => { replay.resolve({ settings: payload('pdf').settings }); await first; await next; });
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(3);
+    expect(mocks.putDocumentSettings.mock.calls[2][2].clientUpdatedAtMs).toBeGreaterThan(retry[2].clientUpdatedAtMs);
+    expect(timeout).toHaveBeenCalledWith(30_000);
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
+test('two timed-out attempts surface uncertainty and release the writer for a later revision', async () => {
+  const deadlines: AbortController[] = [];
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+    const controller = new AbortController();
+    deadlines.push(controller);
+    return controller.signal;
+  });
+  try {
+    const stall = (_id: string, _settings: unknown, { signal }: { signal: AbortSignal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    mocks.putDocumentSettings.mockImplementationOnce(stall).mockImplementationOnce(stall);
+    const first = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true }).catch(error => error);
+    const next = writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 2 } }, { appearanceOnly: true });
+    await act(async () => {});
+    await act(async () => deadlines[0].abort());
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(2);
+    await act(async () => { deadlines[1].abort(); await first; await next; });
+    expect(await first).toMatchObject({ message: 'Could not confirm saved reader settings. Reopen the book to check them.' });
+    expect(mocks.putDocumentSettings.mock.calls).toHaveLength(3);
+    const [original, retry, newer] = mocks.putDocumentSettings.mock.calls.map(call => call[2]);
+    expect(retry.clientUpdatedAtMs).toBe(original.clientUpdatedAtMs);
+    expect(newer.clientUpdatedAtMs).toBeGreaterThan(retry.clientUpdatedAtMs);
+  } finally {
+    timeout.mockRestore();
+  }
 });
 
 describe('reader document source acquisition', () => {

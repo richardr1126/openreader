@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { mergeDocumentSettings, preserveDocumentAppearance, resolveBookVoice } from '../../src/lib/shared/document-settings';
 import { DEFAULT_DOCUMENT_SETTINGS } from '../../src/types/document-settings';
+import { DEFAULT_PLAYBACK_EQ, normalizePlaybackEqOverride, resolvePlaybackEq } from '@/lib/shared/playback-eq-settings';
 
 describe('document settings language', () => {
   test('defaults to automatic language resolution', () => {
@@ -69,5 +70,19 @@ describe('sharing with connected apps', () => {
     const previous = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { shareWithApps: false });
     expect(preserveDocumentAppearance(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { language: 'fr' }), previous).shareWithApps).toBe(false);
     expect(preserveDocumentAppearance(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { shareWithApps: true }), previous).shareWithApps).toBe(true);
+  });
+});
+
+describe('book playback EQ', () => {
+  test('inherits by field, clamps finite gains, and preserves explicit false and zero', () => {
+    const saved = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { playbackEq: {
+      enabled: false, deess: 'false', lowDb: 0, midDb: Infinity, highDb: -99, other: true,
+    } });
+    expect(saved.playbackEq).toEqual({ enabled: false, lowDb: 0, highDb: -9 });
+    expect(normalizePlaybackEqOverride([])).toEqual({});
+    expect(resolvePlaybackEq({ ...DEFAULT_PLAYBACK_EQ, enabled: true, deess: true, lowDb: 2, midDb: 3 }, saved.playbackEq!))
+      .toEqual({ enabled: false, deess: true, lowDb: 0, midDb: 3, highDb: -9 });
+    expect(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, {}).playbackEq).toBeUndefined();
+    expect(mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, { playbackEq: {} }).playbackEq).toEqual({});
   });
 });
