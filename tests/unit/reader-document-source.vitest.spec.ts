@@ -204,7 +204,7 @@ test('an appearance save after an acknowledged book voice save keeps the new voi
   await act(async () => { await latest!.updateReaderSettings({ presentation: { showsLayout: true } }); });
   const last = mocks.putDocumentSettings.mock.calls.at(-1);
   expect(last?.[1]).toEqual({ presentation: { showsLayout: true } });
-  expect(last?.[2]).toEqual({ appearanceOnly: true });
+  expect(last?.[2]).toEqual({ appearanceOnly: true, expectedOwnerUserId: 'reader-test-user' });
 });
 
 test('retry adopts a new pending operation when settings refetch failed over cached ready data', async () => {
@@ -225,9 +225,10 @@ test('retry adopts a new pending operation when settings refetch failed over cac
     .toMatchObject({ status: 'pending', operationId: 'retry-operation' });
 });
 
-test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance save or restore older speech settings', async (delivery) => {
+test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance or EQ save', async (delivery) => {
   const initial = payload('pdf');
   initial.settings.presentation = { showsLayout: true };
+  initial.settings.playbackEq = { enabled: true, lowDb: 3 };
   initial.settings.pdf = { skipBlockKinds: ['header'] };
   mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'ready', payload: initial });
   mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
@@ -238,8 +239,8 @@ test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance s
   let saving: Promise<void> | undefined;
   await act(async () => { saving = latest!.updateSettings({ ...initial.settings, pdf: { skipBlockKinds: [] } }); });
   await waitFor(() => mocks.getReaderBootstrap.mock.calls.length === 2);
-  await act(async () => { await latest!.updateReaderSettings({ presentation: {} }); });
-  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toEqual({ presentation: {} });
+  await act(async () => { await latest!.updateReaderSettings({ presentation: {}, playbackEq: { enabled: false } }); });
+  expect(mocks.putDocumentSettings.mock.calls.at(-1)?.[1]).toEqual({ presentation: {}, playbackEq: { enabled: false } });
   if (delivery === 'http') {
     await act(async () => { pending.resolve({ status: 'ready', payload: initial }); await saving; });
   } else {
@@ -249,7 +250,10 @@ test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance s
     await act(async () => snapshot({ status: 'ready', payload: initial }));
   }
   await waitFor(() => latest?.result.status === 'ready' && latest.result.payload.settings.presentation?.showsLayout === undefined);
-  if (latest!.result.status === 'ready') expect(latest!.result.payload.settings.presentation).toEqual({});
+  if (latest!.result.status === 'ready') {
+    expect(latest!.result.payload.settings.presentation).toEqual({});
+    expect(latest!.result.payload.settings.playbackEq).toEqual({ enabled: false });
+  }
 });
 
 test('an appearance save while the open reader replans succeeds without waiting for the plan', async () => {

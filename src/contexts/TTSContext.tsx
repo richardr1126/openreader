@@ -1,16 +1,3 @@
-/**
- * Text-to-Speech (TTS) Context Provider
- * 
- * This module provides a React context for managing text-to-speech functionality.
- * Playback is driven by server-created playback sessions backed by the compute worker.
- * 
- * Key features:
- * - Audio playback control (play/pause/skip)
- * - Worker-backed progressive MP3 playback session orchestration
- * - Voice and speed control
- * - Document navigation
- */
-
 'use client';
 
 import {
@@ -70,6 +57,7 @@ import { playbackPlanIdentity, type TtsPlaybackPlan } from '@/lib/shared/playbac
 import { resolveReadingPositionOrdinal, type ReadingPosition } from '@/lib/shared/reading-position';
 import { queryKeys } from '@/lib/client/query-keys';
 import type { EpubLocationChangeIntent } from '@/lib/client/epub/location-controller';
+import { useReaderPlaybackEq, type BookPlaybackEqPreview } from '@/hooks/audio/useBookPlaybackEqPreferences';
 
 type EpubLocationChangeHandler = (
   location: TTSLocation | TTSSegmentLocator,
@@ -128,6 +116,8 @@ interface TTSContextType extends Omit<TTSPlaybackState, 'currentSentence' | 'cur
   setBookVoiceAndRestart: (change: BookVoiceChange) => void;
   bookSpeechSettings: BookSpeechSettings;
   setBookSpeechSettings: (value: BookSpeechSettings) => Promise<boolean>;
+  /** The mounted book owns its listening-only EQ preview, independently of the plan. */
+  setBookPlaybackEqOverride: (value: BookPlaybackEqPreview) => void;
   /** Reacquire the server-owned bootstrap payload after plan-affecting settings change. */
   reacquirePlaybackPlan: () => Promise<void>;
   initializeReaderSession: (input: {
@@ -197,7 +187,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
   const {
     isLoading: configIsLoading,
     voiceSpeed,
-    audioPlayerSpeed, playbackEq,
+    audioPlayerSpeed, playbackEq: defaultPlaybackEq,
     voice: configVoice,
     providerRef: configProviderRef,
     providerType: configProviderType,
@@ -225,6 +215,8 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     if (pathname.startsWith('/html/')) return 'html';
     return 'pdf';
   }, [pathname]);
+
+  const { playbackEq, setBookPlaybackEqOverride } = useReaderPlaybackEq(documentId, defaultPlaybackEq);
 
   // Add ref for location change handler
   const locationChangeHandlerRef = useRef<EpubLocationChangeHandler | null>(null);
@@ -662,6 +654,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     bookSpeechSettings: { speechText: readerSettings?.speechText, voiceCustomization: readerSettings?.voiceCustomization,
       playback: readerSettings?.playback, pdf: readerSettings?.pdf },
     setBookSpeechSettings,
+    setBookPlaybackEqOverride,
     reacquirePlaybackPlan,
     initializeReaderSession,
     adoptReplannedPlaybackPlan,
@@ -718,6 +711,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     setBookVoiceAndRestart,
     readerSettings?.speechText,
     setBookSpeechSettings,
+    setBookPlaybackEqOverride,
     readerSettings?.voiceCustomization,
     readerSettings?.playback,
     readerSettings?.pdf,
@@ -729,6 +723,7 @@ export function TTSProvider({ children }: { children: ReactNode }): ReactElement
     resolvedLanguage,
     clearSegmentCaches,
     playbackPlanRequest,
+    defaultPdfSkipBlockKinds,
     skipToOrdinal, playbackSegments,
     registerLocationChangeHandler,
     setIsEPUB,

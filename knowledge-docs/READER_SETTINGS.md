@@ -43,7 +43,11 @@ settings.
   kinds expanding inside it. App defaults sit below the Default voice section
   of Model & Voice settings.
 - **Advanced (one collapsed card):** local text grouping, added pauses and the
-  per-book maximum narration segment length (`playback.maxSegmentLength`).
+  per-book maximum narration segment length (`playback.maxSegmentLength`), and
+  listening-only playback EQ. EQ inherits the account default per field;
+  its individual resets and Use global EQ remove the corresponding book
+  overrides. Global and book EQ changes save without replanning, changing
+  the audio cache or modifying audiobook exports.
 - **PDF Layout switch:** the per-document block overlay.
 
 Rows use the shared settings rows with leading icons and ⓘ help popovers.

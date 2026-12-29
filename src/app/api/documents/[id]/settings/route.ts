@@ -37,7 +37,13 @@ async function saveSettings(req: NextRequest, ctx: { params: Promise<{ id: strin
     const scope = await resolveOwnedDocumentAccess(req, documentId);
     if (scope instanceof Response) return scope;
 
-    const body = (await req.json().catch(() => null)) as { settings?: unknown; clientUpdatedAtMs?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { settings?: unknown; clientUpdatedAtMs?: unknown; expectedOwnerUserId?: unknown } | null;
+    // A queued reader edit can reach the server after signing into another
+    // account that owns the same content ID. This is a target assertion, not
+    // authorization; the authenticated document owner is still authoritative.
+    if (body?.expectedOwnerUserId !== undefined && body.expectedOwnerUserId !== scope.ownerUserId) {
+      return NextResponse.json({ error: 'The reader account changed before saving.' }, { status: 409 });
+    }
     const incoming = mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, body?.settings ?? null);
     const clientUpdatedAtMs = normalizeClientUpdatedAtMs(body?.clientUpdatedAtMs);
 
@@ -55,6 +61,7 @@ async function saveSettings(req: NextRequest, ctx: { params: Promise<{ id: strin
           ...(incoming.highlightAppearance !== undefined ? { highlightAppearance: incoming.highlightAppearance } : {}),
           ...(incoming.presentation !== undefined ? { presentation: incoming.presentation } : {}),
           ...(incoming.shareWithApps !== undefined ? { shareWithApps: incoming.shareWithApps } : {}),
+          ...(incoming.playbackEq !== undefined ? { playbackEq: incoming.playbackEq } : {}),
         };
         response = { settings: { ...previous, ...patch }, clientUpdatedAtMs, applied: true };
         // Leave the other settings byte-for-byte alone in storage.
@@ -65,6 +72,10 @@ async function saveSettings(req: NextRequest, ctx: { params: Promise<{ id: strin
       // The voice endpoint owns this field, not an appearance snapshot.
       if (previous.voiceOverride) settings.voiceOverride = previous.voiceOverride;
       else delete settings.voiceOverride;
+      // The reader's playback-only patch owns EQ. A full speech snapshot
+      // cannot restore a stale EQ while changing narration settings.
+      if (previous.playbackEq !== undefined) settings.playbackEq = previous.playbackEq;
+      else delete settings.playbackEq;
       response = { settings, clientUpdatedAtMs, applied: true };
       return { data: settings as unknown as Record<string, unknown>, clientUpdatedAtMs };
     });
@@ -87,7 +98,7 @@ export function PUT(req: NextRequest, ctx: SettingsRoute) {
   return saveSettings(req, ctx, false);
 }
 
-/** Presentation and sharing are partial changes; this write never touches speech. */
+/** Presentation, sharing and listening EQ are partial changes; this write never touches speech. */
 export function PATCH(req: NextRequest, ctx: SettingsRoute) {
   return saveSettings(req, ctx, true);
 }

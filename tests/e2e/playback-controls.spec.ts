@@ -550,6 +550,85 @@ test('anonymous user controls playback and voices in text documents', async ({ p
   await startAndCancelPlayback(page);
 });
 
+test('book EQ changes the real playback graph without replacing the narration session', async ({ page }) => {
+  test.setTimeout(120_000);
+  // Observe the actual Web Audio filters without altering the graph or media.
+  await page.addInitScript(() => {
+    const nodes: BiquadFilterNode[] = [];
+    const original = BaseAudioContext.prototype.createBiquadFilter;
+    BaseAudioContext.prototype.createBiquadFilter = function () {
+      const node = original.call(this);
+      nodes.push(node);
+      return node;
+    };
+    Object.defineProperty(window, 'testNarrationFilters', { value: nodes });
+  });
+  const lowShelf = () => page.evaluate(() => {
+    const nodes = (window as unknown as { testNarrationFilters: BiquadFilterNode[] }).testNarrationFilters;
+    return nodes.filter(node => node.type === 'lowshelf').at(-1)?.gain.value ?? null;
+  });
+  const eqSaved = (check: (value: Record<string, unknown>) => boolean) => page.waitForResponse(response => {
+    const request = response.request();
+    if (request.method() !== 'PATCH' || !/^\/api\/documents\/[^/]+\/settings$/.test(new URL(request.url()).pathname)) return false;
+    const overrides = request.postDataJSON().settings?.playbackEq;
+    return overrides && response.ok() && check(overrides);
+  });
+  await enterAnonymousLibrary(page);
+  const first = await addDocumentFile(page, resolve('tests/files/multilingual-sample.txt'));
+  const second = await addDocumentFile(page, resolve('tests/files/sample.md'));
+  await openReader(page, first);
+  const dialog = page.getByRole('dialog', { name: 'Document settings', exact: true });
+  await chooseReaderMenu(page, 'Reader settings');
+  await dialog.getByRole('button', { name: 'Advanced', exact: true }).click();
+  const eq = dialog.getByRole('switch', { name: 'Playback EQ', exact: true });
+  await expect(eq).toHaveAttribute('aria-checked', 'false');
+  const enabled = eqSaved(value => value.enabled === true);
+  await eq.click();
+  await enabled;
+  const low = dialog.getByRole('slider', { name: 'Low EQ gain', exact: true });
+  const initialGain = eqSaved(value => value.lowDb === 2);
+  await low.press('ArrowRight');
+  await low.press('ArrowRight');
+  await initialGain;
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  const pause = page.getByRole('button', { name: 'Pause', exact: true });
+  const started = playbackSessionCreated(page);
+  await play.click();
+  await started;
+  await expectPlaybackAdvancing(page);
+  await expect.poll(lowShelf).toBeCloseTo(2, 1);
+  let restarted = 0;
+  let replanned = 0;
+  const watch = (request: import('@playwright/test').Request) => {
+    if (request.method() !== 'POST') return;
+    const path = new URL(request.url()).pathname;
+    if (/^\/api\/v1\/documents\/[^/]+\/playback\/sessions$/.test(path)) restarted += 1;
+    if (/^\/api\/documents\/[^/]+\/reader-bootstrap$/.test(path)) replanned += 1;
+  };
+  page.on('request', watch);
+  await chooseReaderMenu(page, 'Reader settings');
+  await dialog.getByRole('button', { name: 'Advanced', exact: true }).click();
+  const changed = eqSaved(value => value.lowDb === 3);
+  await low.press('ArrowRight');
+  await changed;
+  await expect.poll(lowShelf).toBeCloseTo(3, 1);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expectPlaybackAdvancing(page);
+  expect(restarted).toBe(0);
+  expect(replanned).toBe(0);
+  page.off('request', watch);
+  await pause.click();
+
+  // The next book still has the app's disabled EQ, and does not acquire the graph.
+  await openReader(page, second);
+  await play.click();
+  await expectPlaybackAdvancing(page);
+  expect(await lowShelf()).toBeNull();
+  await pause.click();
+});
+
 test('anonymous user controls EPUB playback', async ({ page }) => {
   test.setTimeout(240_000);
   await enterAnonymousLibrary(page);

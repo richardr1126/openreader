@@ -82,6 +82,14 @@ async function resolveReaderPlayback(...args: Parameters<typeof resolveReaderPla
 }
 
 describe('bootstrap playback preparation', () => {
+  test('playback EQ does not change the worker request or cache identity', async () => {
+    const original = await resolveReaderPlayback(request, documentId, scope, DEFAULT_DOCUMENT_SETTINGS, preferences);
+    const originalHash = mocks.enqueue.mock.calls.at(-1)?.[0].settingsHash;
+    const adjusted = await resolveReaderPlayback(request, documentId, scope,
+      { ...DEFAULT_DOCUMENT_SETTINGS, playbackEq: { enabled: true, highDb: -4 } }, preferences);
+    expect(adjusted).toEqual(original);
+    expect(mocks.enqueue.mock.calls.at(-1)?.[0].settingsHash).toBe(originalHash);
+  });
   test('surfaces a missing cached plan as a terminal repairable state without re-enqueueing', async () => {
     const failed = { opId: 'lost-plan', updatedAt: 100, status: 'failed', error: { code: 'PLAN_CACHE_MISSING', message: 'Clear the document cache.' } };
     mocks.resolvePlan.mockResolvedValue(failed);

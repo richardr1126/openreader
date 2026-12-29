@@ -42,7 +42,8 @@ export function useReaderBootstrap(documentId: string | undefined) {
     if (snapshot.status !== 'ready' || !commit || commit.owner !== surfaceOwner || commit === atStart) return snapshot;
     return { ...snapshot, payload: { ...snapshot.payload, settings: { ...snapshot.payload.settings,
       typography: commit.settings.typography, highlightAppearance: commit.settings.highlightAppearance,
-      presentation: commit.settings.presentation, shareWithApps: commit.settings.shareWithApps } } };
+      presentation: commit.settings.presentation, shareWithApps: commit.settings.shareWithApps,
+      playbackEq: commit.settings.playbackEq } } };
   }, [surfaceOwner]);
   const loadBootstrap = useCallback(async (retryPdf = false) => {
     const atStart = lastSettingsCommit.current;
@@ -61,8 +62,8 @@ export function useReaderBootstrap(documentId: string | undefined) {
   });
   // Each save names its document: one queued before a document change still saves to its own.
   const settingsMutation = useMutation({
-    mutationFn: ({ target, settings, appearanceOnly }: { target: string; settings: DocumentSettings | DocumentAppearancePatch; appearanceOnly?: true }) =>
-      putDocumentSettings(target, settings, appearanceOnly ? { appearanceOnly } : undefined),
+    mutationFn: ({ target, settings, appearanceOnly, expectedOwnerUserId }: { target: string; settings: DocumentSettings | DocumentAppearancePatch; appearanceOnly?: true; expectedOwnerUserId?: string }) =>
+      putDocumentSettings(target, settings, appearanceOnly ? { appearanceOnly, ...(expectedOwnerUserId ? { expectedOwnerUserId } : {}) } : undefined),
   });
   const progressMutation = useMutation({ mutationFn: putDocumentProgress });
   const mutateProgress = progressMutation.mutate;
@@ -152,7 +153,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
   const acknowledgeSettings = useCallback((settings: DocumentSettings) => {
     lastSettingsCommit.current = { owner: surfaceOwner, settings };
   }, [surfaceOwner]);
-  // Presentation and sharing edits update the existing ready snapshot.
+  // Presentation, sharing and listening EQ edits update the existing ready snapshot.
   // Bootstrapping again would needlessly resolve audio work for them. They run
   // one at a time, so a slower save can't undo a newer one such as turning
   // sharing off.
@@ -162,6 +163,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
     const write = readerSettingsWrites.current.then(async () => {
       const saved = await settingsMutation.mutateAsync({
         target, appearanceOnly: true, settings: patch,
+        expectedOwnerUserId: sessionId,
       });
       lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
       queryClient.setQueryData<ReaderBootstrapResult>(key, (latest) => latest?.status === 'ready'
@@ -171,6 +173,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
       setSettled(previous => previous?.owner === surfaceOwner
         ? { ...previous, result: { ...previous.result, payload: { ...previous.result.payload, settings: saved.settings } } }
         : previous);
+      if (saved.applied === false && patch.playbackEq !== undefined) throw new Error('Playback EQ was changed elsewhere.');
     });
     readerSettingsWrites.current = write.catch(() => undefined);
     return write;

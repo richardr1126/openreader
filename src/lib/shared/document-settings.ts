@@ -11,6 +11,7 @@ import { normalizeSpeechTextOverride } from '@openreader/tts/speech-text';
 import { normalizeVoiceCustomizationOverride } from '@openreader/tts/voice-customization';
 import { normalizeReaderPresentationOverride } from './reader-presentation';
 import { clampTtsSegmentMaxBlockLength } from '@/types/config';
+import { normalizePlaybackEqOverride } from './playback-eq-settings';
 
 export function normalizeSkipKinds(value: unknown): ParsedPdfBlockKind[] {
   if (!Array.isArray(value)) return [];
@@ -97,6 +98,8 @@ export function mergeDocumentSettings(
     ...(rec.presentation ? { presentation: normalizeReaderPresentationOverride(rec.presentation) } : {}),
     ...(playback ? { playback: { ...(typeof playback.maxSegmentLength === 'number' && Number.isFinite(playback.maxSegmentLength)
       ? { maxSegmentLength: clampTtsSegmentMaxBlockLength(playback.maxSegmentLength) } : {}) } } : {}),
+    ...(rec.playbackEq && typeof rec.playbackEq === 'object' && !Array.isArray(rec.playbackEq)
+      ? { playbackEq: normalizePlaybackEqOverride(rec.playbackEq) } : {}),
     ...(pdfLayout ? { pdfLayout } : {}),
     ...(typeof rec.shareWithApps === 'boolean' ? { shareWithApps: rec.shareWithApps } : {}),
   };
@@ -113,6 +116,7 @@ export function preserveDocumentAppearance(incoming: DocumentSettings, previous:
     ...(incoming.voiceCustomization === undefined && previous.voiceCustomization !== undefined ? { voiceCustomization: previous.voiceCustomization } : {}),
     ...(incoming.presentation === undefined && previous.presentation !== undefined ? { presentation: previous.presentation } : {}),
     ...(incoming.playback === undefined && previous.playback !== undefined ? { playback: previous.playback } : {}),
+    ...(incoming.playbackEq === undefined && previous.playbackEq !== undefined ? { playbackEq: previous.playbackEq } : {}),
     ...(incoming.pdf === undefined && previous.pdf !== undefined ? { pdf: previous.pdf } : {}),
     ...(incoming.shareWithApps === undefined && previous.shareWithApps !== undefined ? { shareWithApps: previous.shareWithApps } : {}),
   };

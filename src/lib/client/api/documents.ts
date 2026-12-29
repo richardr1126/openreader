@@ -235,12 +235,12 @@ type DocumentSettingsResponse = {
   hasStoredSettings?: boolean;
 };
 
-export type DocumentAppearancePatch = Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps'>;
+export type DocumentAppearancePatch = Pick<DocumentSettings, 'typography' | 'highlightAppearance' | 'presentation' | 'shareWithApps' | 'playbackEq'>;
 
 export async function putDocumentSettings(
   id: string,
   settings: DocumentSettings | DocumentAppearancePatch,
-  options?: { signal?: AbortSignal; clientUpdatedAtMs?: number; appearanceOnly?: true },
+  options?: { signal?: AbortSignal; clientUpdatedAtMs?: number; appearanceOnly?: true; expectedOwnerUserId?: string },
 ): Promise<DocumentSettingsResponse & { applied: boolean }> {
   const res = await fetch(`/api/documents/${encodeURIComponent(id)}/settings`, {
     method: options?.appearanceOnly ? 'PATCH' : 'PUT',
@@ -248,6 +248,7 @@ export async function putDocumentSettings(
     body: JSON.stringify({
       settings,
       clientUpdatedAtMs: options?.clientUpdatedAtMs ?? Date.now(),
+      ...(options?.expectedOwnerUserId ? { expectedOwnerUserId: options.expectedOwnerUserId } : {}),
     }),
     signal: options?.signal,
   });

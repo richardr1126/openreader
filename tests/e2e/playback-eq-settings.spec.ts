@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { enterAnonymousLibrary } from './support/onboarding';
+import { closeChangelog, declineOptionalCookies, enterAnonymousLibrary } from './support/onboarding';
+import { createAccount } from './support/admin';
 import { chooseReaderMenu } from './support/reader';
 import { uploadLibraryFiles } from './support/upload';
 
@@ -13,8 +14,17 @@ function eqSaved(page: Page, check: (value: Record<string, unknown>) => boolean)
   });
 }
 
-test('playback EQ shares one persistent preference between app and reader settings', async ({ page }) => {
-  test.setTimeout(60_000);
+function bookEqSaved(page: Page, check: (value: Record<string, unknown>) => boolean) {
+  return page.waitForResponse(response => {
+    const request = response.request();
+    if (request.method() !== 'PATCH' || !/^\/api\/documents\/[^/]+\/settings$/.test(new URL(request.url()).pathname)) return false;
+    const overrides = request.postDataJSON().settings?.playbackEq;
+    return overrides && response.ok() && check(overrides);
+  });
+}
+
+test('each book inherits global playback EQ until individual settings are overridden and reset', async ({ page }) => {
+  test.setTimeout(120_000);
   await enterAnonymousLibrary(page);
   await page.goto('/app/settings?section=api');
   const eq = page.getByRole('switch', { name: 'Playback EQ', exact: true });
@@ -33,6 +43,10 @@ test('playback EQ shares one persistent preference between app and reader settin
   await low.press('ArrowRight');
   await expect(low).toHaveValue('2');
   await gainSaved;
+  const deess = page.getByRole('switch', { name: 'Reduce harsh S sounds', exact: true });
+  const deessSaved = eqSaved(page, settings => settings.deess === true);
+  await deess.click();
+  await deessSaved;
   await page.reload();
   await expect(advanced).toHaveAttribute('aria-expanded', 'false');
   await expect(eq).toHaveCount(0);
@@ -40,23 +54,135 @@ test('playback EQ shares one persistent preference between app and reader settin
   await expect(low).toHaveValue('2');
 
   await page.getByRole('link', { name: 'Close settings', exact: true }).click();
-  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  await uploadLibraryFiles(page, [resolve('tests/files/sample.md'), resolve('tests/files/multilingual-sample.txt')]);
   await page.getByRole('link', { name: 'sample.md', exact: true }).click();
-  await chooseReaderMenu(page, 'Reader settings');
   const dialog = page.getByRole('dialog', { name: 'Document settings', exact: true });
   const readerAdvanced = dialog.getByRole('button', { name: 'Advanced', exact: true });
+  await chooseReaderMenu(page, 'Reader settings');
   await expect(readerAdvanced).toHaveAttribute('aria-expanded', 'false');
   await expect(dialog.getByRole('switch', { name: 'Playback EQ', exact: true })).toHaveCount(0);
   await readerAdvanced.click();
-  await expect(dialog.getByRole('heading', { name: 'Audio (all books)', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Audio', exact: true })).toBeVisible();
   await expect(dialog.getByRole('combobox', { name: 'Narration storage', exact: true })).toHaveCount(0);
-  await expect(dialog.getByRole('slider', { name: 'Low EQ gain', exact: true })).toHaveValue('2');
+  const bookLow = dialog.getByRole('slider', { name: 'Low EQ gain', exact: true });
+  const bookEq = dialog.getByRole('switch', { name: 'Playback EQ', exact: true });
+  const bookDeess = dialog.getByRole('switch', { name: 'Reduce harsh S sounds', exact: true });
+  const resetAll = dialog.getByRole('button', { name: 'Use global EQ', exact: true });
+  const bookUrl = page.url();
+  await expect(bookLow).toHaveValue('2');
+  await expect(bookDeess).toHaveAttribute('aria-checked', 'true');
+  await expect(resetAll).toHaveCount(0);
 
-  const resetSaved = eqSaved(page, settings => settings.lowDb === 0);
-  await dialog.getByRole('button', { name: 'Reset EQ', exact: true }).click();
-  await resetSaved;
+  const ownLow = bookEqSaved(page, settings => settings.lowDb === 3);
+  await bookLow.press('ArrowRight');
+  expect((await (await ownLow).json()).settings.playbackEq).toEqual({ lowDb: 3 });
+  const ownDeess = bookEqSaved(page, settings => settings.deess === false);
+  await bookDeess.click();
+  expect((await (await ownDeess).json()).settings.playbackEq).toEqual({ lowDb: 3, deess: false });
+  const ownDisabled = bookEqSaved(page, settings => settings.enabled === false);
+  await bookEq.click();
+  expect((await (await ownDisabled).json()).settings.playbackEq).toEqual({ enabled: false, lowDb: 3, deess: false });
+  await expect(resetAll).toBeVisible();
+
+  // Another book still uses the account-wide presets, including EQ enablement.
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('link', { name: 'Back to documents', exact: true }).click();
+  await page.getByRole('link', { name: 'multilingual-sample.txt', exact: true }).click();
+  await chooseReaderMenu(page, 'Reader settings');
+  await readerAdvanced.click();
+  await expect(bookEq).toHaveAttribute('aria-checked', 'true');
+  await expect(bookLow).toHaveValue('2');
+  await expect(bookDeess).toHaveAttribute('aria-checked', 'true');
+  await expect(resetAll).toHaveCount(0);
+
+  // Later global adjustments reach only the inherited fields of the first book.
   await page.goto('/app/settings?section=api');
   await advanced.click();
-  await expect(low).toHaveValue('0');
+  await expect(low).toHaveValue('2');
   await expect(eq).toHaveAttribute('aria-checked', 'true');
+  const newGlobal = eqSaved(page, settings => settings.lowDb === 4);
+  await low.press('ArrowRight');
+  await low.press('ArrowRight');
+  await newGlobal;
+  const high = page.getByRole('slider', { name: 'High EQ gain', exact: true });
+  const newHigh = eqSaved(page, settings => settings.highDb === -1);
+  await high.press('ArrowLeft');
+  await newHigh;
+
+  await page.goto(bookUrl);
+  await chooseReaderMenu(page, 'Reader settings');
+  await readerAdvanced.click();
+  await expect(bookEq).toHaveAttribute('aria-checked', 'false');
+  const inheritedEnabled = bookEqSaved(page, settings => settings.enabled === undefined && settings.lowDb === 3);
+  await dialog.getByRole('button', { name: 'Use global Playback EQ', exact: true }).click();
+  await inheritedEnabled;
+  await expect(bookEq).toHaveAttribute('aria-checked', 'true');
+  await expect(bookLow).toHaveValue('3');
+  await expect(dialog.getByRole('slider', { name: 'High EQ gain', exact: true })).toHaveValue('-1');
+  await expect(bookDeess).toHaveAttribute('aria-checked', 'false');
+
+  const inheritedLow = bookEqSaved(page, settings => settings.lowDb === undefined && settings.deess === false);
+  await dialog.getByRole('button', { name: 'Use global Low EQ gain', exact: true }).click();
+  await inheritedLow;
+  await expect(bookLow).toHaveValue('4');
+  const inheritedAll = bookEqSaved(page, settings => Object.keys(settings).length === 0);
+  await resetAll.click();
+  await inheritedAll;
+  await expect(bookDeess).toHaveAttribute('aria-checked', 'true');
+  await expect(resetAll).toHaveCount(0);
+  await page.reload();
+  await chooseReaderMenu(page, 'Reader settings');
+  await readerAdvanced.click();
+  await expect(bookLow).toHaveValue('4');
+  await expect(bookDeess).toHaveAttribute('aria-checked', 'true');
+  await expect(resetAll).toHaveCount(0);
+});
+
+test('guest and signed-in readers have independent EQ for identical document content', async ({ page, browser, baseURL, playwright }, testInfo) => {
+  test.setTimeout(90_000);
+  const account = await createAccount(playwright, `book-eq-${testInfo.project.name}`);
+  const signedPage = await browser.newPage({ baseURL });
+  try {
+    await enterAnonymousLibrary(page);
+    await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+    await page.getByRole('link', { name: 'sample.md', exact: true }).click();
+    await chooseReaderMenu(page, 'Reader settings');
+    const bookPath = new URL(page.url()).pathname;
+    await page.getByRole('button', { name: 'Advanced', exact: true }).click();
+    const guestEq = page.getByRole('switch', { name: 'Playback EQ', exact: true });
+    const guestSaved = bookEqSaved(page, settings => settings.enabled === true);
+    await guestEq.click();
+    await guestSaved;
+
+    await signedPage.goto('/signin');
+    await declineOptionalCookies(signedPage);
+    await signedPage.getByPlaceholder('me@example.com').fill(account.email);
+    await signedPage.getByPlaceholder('Password', { exact: true }).fill(account.password);
+    await signedPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    const privacy = signedPage.getByRole('dialog', { name: 'Privacy & Data Usage', exact: true });
+    await privacy.getByRole('checkbox', { name: 'I have read and agree to the', exact: true }).check();
+    await privacy.getByRole('button', { name: 'Continue', exact: true }).click();
+    await closeChangelog(signedPage);
+    await uploadLibraryFiles(signedPage, resolve('tests/files/sample.md'));
+    await signedPage.getByRole('link', { name: 'sample.md', exact: true }).click();
+    await chooseReaderMenu(signedPage, 'Reader settings');
+    expect(new URL(signedPage.url()).pathname).toBe(bookPath);
+    await signedPage.getByRole('button', { name: 'Advanced', exact: true }).click();
+    const signedEq = signedPage.getByRole('switch', { name: 'Playback EQ', exact: true });
+    await expect(signedEq).toHaveAttribute('aria-checked', 'false');
+    const signedEnabled = bookEqSaved(signedPage, settings => settings.enabled === true);
+    await signedEq.click();
+    await signedEnabled;
+    const signedLowSaved = bookEqSaved(signedPage, settings => settings.lowDb === 1);
+    await signedPage.getByRole('slider', { name: 'Low EQ gain', exact: true }).press('ArrowRight');
+    await signedLowSaved;
+    await page.reload();
+    await chooseReaderMenu(page, 'Reader settings');
+    await page.getByRole('button', { name: 'Advanced', exact: true }).click();
+    await expect(guestEq).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('slider', { name: 'Low EQ gain', exact: true })).toHaveValue('0');
+  } finally {
+    await signedPage.close();
+    await account.remove();
+  }
 });
