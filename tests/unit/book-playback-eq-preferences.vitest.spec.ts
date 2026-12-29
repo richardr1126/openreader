@@ -123,13 +123,90 @@ test('each pending preview and queued save stays with its book during navigation
     await act(async () => controls.update({ enabled: true }));
     await render('a');
     expect(controls.overrides).toEqual({ lowDb: 4 });
-    expect(writes).toEqual([['a', { lowDb: 4 }]]);
+    // Distinct books do not block one another's saves.
+    expect(writes).toEqual([['a', { lowDb: 4 }], ['b', { enabled: true }]]);
     await act(async () => { release(); await hold; });
     expect(writes).toEqual([['a', { lowDb: 4 }], ['b', { enabled: true }]]);
     await render('b');
     expect(controls.overrides).toEqual({ enabled: true });
   } finally {
     await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a reopened book supersedes queued edits from an earlier reader mount', async () => {
+  const { window, document } = parseHTML('<html><body><div id="first"></div><div id="second"></div></body></html>');
+  vi.stubGlobal('window', window);
+  vi.stubGlobal('document', document);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const first = createRoot(document.querySelector('#first') as unknown as HTMLElement);
+  const second = createRoot(document.querySelector('#second') as unknown as HTMLElement);
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const writes: number[] = [];
+  let stored: PlaybackEqOverride = {};
+  let controls!: ReturnType<typeof useBookPlaybackEqPreferences>;
+  const persist = async (value: PlaybackEqOverride) => {
+    writes.push(value.lowDb!);
+    if (writes.length === 1) await hold;
+    stored = value;
+  };
+  function Probe() {
+    controls = useBookPlaybackEqPreferences('book-remounted', stored, persist);
+    return null;
+  }
+  try {
+    await act(async () => first.render(createElement(Probe)));
+    await act(async () => { controls.update({ lowDb: 1 }); controls.update({ lowDb: 2 }); });
+    expect(writes).toEqual([1]);
+    expect(controls.overrides).toEqual({ lowDb: 2 });
+    await act(async () => first.unmount());
+    await act(async () => second.render(createElement(Probe)));
+    expect(controls.overrides).toEqual({ lowDb: 2 });
+    await act(async () => controls.update({ lowDb: 3 }));
+    expect(controls.overrides).toEqual({ lowDb: 3 });
+    expect(writes).toEqual([1]);
+    await act(async () => { release(); await hold; });
+    expect(writes).toEqual([1, 3]);
+    expect(stored).toEqual({ lowDb: 3 });
+    expect(controls.overrides).toEqual({ lowDb: 3 });
+  } finally {
+    await act(async () => second.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a refused obsolete write does not prevent the reopened book from saving its latest edit', async () => {
+  const { window, document } = parseHTML('<html><body><div id="first"></div><div id="second"></div></body></html>');
+  vi.stubGlobal('window', window);
+  vi.stubGlobal('document', document);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const first = createRoot(document.querySelector('#first') as unknown as HTMLElement);
+  const second = createRoot(document.querySelector('#second') as unknown as HTMLElement);
+  let reject!: (error: Error) => void;
+  const hold = new Promise<void>((_, fail) => { reject = fail; });
+  let stored: PlaybackEqOverride = {};
+  const writes: number[] = [];
+  let controls!: ReturnType<typeof useBookPlaybackEqPreferences>;
+  const persist = async (value: PlaybackEqOverride) => {
+    writes.push(value.lowDb!);
+    if (writes.length === 1) await hold;
+    stored = value;
+  };
+  function Probe() { controls = useBookPlaybackEqPreferences('book-remount-failure', stored, persist); return null; }
+  try {
+    await act(async () => first.render(createElement(Probe)));
+    await act(async () => controls.update({ lowDb: 1 }));
+    await act(async () => first.unmount());
+    await act(async () => second.render(createElement(Probe)));
+    await act(async () => controls.update({ lowDb: 2 }));
+    await act(async () => reject(new Error('Obsolete write rejected')));
+    expect(writes).toEqual([1, 2]);
+    expect(controls.overrides).toEqual({ lowDb: 2 });
+    expect(controls.saveFailed).toBe(false);
+  } finally {
+    await act(async () => second.unmount());
     vi.unstubAllGlobals();
   }
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import {
   EMPTY_PLAYBACK_EQ_OVERRIDE, normalizePlaybackEqOverride, resolvePlaybackEq, type PlaybackEqOverride, type PlaybackEqSettings,
@@ -23,7 +23,52 @@ export function useReaderPlaybackEq(documentId: string, defaults: PlaybackEqSett
   return { playbackEq, setBookPlaybackEqOverride };
 }
 
-type EqWrite = { owner: string; value: PlaybackEqOverride; persist: (value: PlaybackEqOverride) => Promise<void> };
+type EqWrite = { value: PlaybackEqOverride; persist: (value: PlaybackEqOverride) => Promise<void> };
+type EqSnapshot = { pending?: EqWrite; saveFailed: boolean };
+const IDLE: EqSnapshot = { saveFailed: false };
+
+// This queue belongs to the browser's account/book pair, not the mounted
+// reader. A queued slider edit must not dispatch from an obsolete reader
+// after a newer edit from the reopened book has already saved.
+const snapshots = new Map<string, EqSnapshot>();
+const writing = new Set<string>();
+const subscribers = new Map<string, Set<() => void>>();
+
+function publish(owner: string, snapshot: EqSnapshot) {
+  // A failed save has an on-screen error only while that reader is mounted.
+  // Once its write settles and its last subscriber leaves, retain nothing.
+  if (snapshot.pending || (snapshot.saveFailed && subscribers.has(owner))) snapshots.set(owner, snapshot);
+  else snapshots.delete(owner);
+  subscribers.get(owner)?.forEach(listener => listener());
+}
+
+function subscribe(owner: string, listener: () => void) {
+  const listeners = subscribers.get(owner) ?? new Set<() => void>();
+  subscribers.set(owner, listeners);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      subscribers.delete(owner);
+      if (!snapshots.get(owner)?.pending) snapshots.delete(owner);
+    }
+  };
+}
+
+async function drain(owner: string) {
+  if (writing.has(owner)) return;
+  writing.add(owner);
+  try {
+    for (;;) {
+      const next = snapshots.get(owner)?.pending;
+      if (!next) return;
+      let failed = false;
+      try { await next.persist(next.value); } catch { failed = true; }
+      if (snapshots.get(owner)?.pending !== next) continue;
+      publish(owner, { saveFailed: failed });
+    }
+  } finally { writing.delete(owner); }
+}
 
 /** Preview immediately; serialize writes and keep just the latest slider edit waiting. */
 export function useBookPlaybackEqPreferences(
@@ -31,46 +76,21 @@ export function useBookPlaybackEqPreferences(
   saved: PlaybackEqOverride,
   persist: (value: PlaybackEqOverride) => Promise<void>,
 ) {
-  const [drafts, setDrafts] = useState(() => new Map<string, EqWrite>());
-  const [failedOwners, setFailedOwners] = useState(() => new Set<string>());
-  const pending = useRef(new Map<string, EqWrite>());
-  const writing = useRef(false);
+  const snapshot = useSyncExternalStore(
+    useCallback(listener => subscribe(owner, listener), [owner]),
+    useCallback(() => snapshots.get(owner) ?? IDLE, [owner]),
+    () => IDLE,
+  );
 
   const replace = (value: PlaybackEqOverride) => {
-    const request = { owner, value: normalizePlaybackEqOverride(value), persist };
-    pending.current.set(owner, request);
-    setDrafts(current => new Map(current).set(owner, request));
-    setFailedOwners(current => {
-      if (!current.has(owner)) return current;
-      const next = new Set(current); next.delete(owner); return next;
-    });
-    if (writing.current) return;
-    writing.current = true;
-    void (async () => {
-      // A reader navigation may occur while a save runs. Each queued write
-      // retains its original document callback; closing the panel does not
-      // discard the last slider edit.
-      for (;;) {
-        const next = pending.current.values().next().value;
-        if (!next) break;
-        let failed = false;
-        try { await next.persist(next.value); } catch { failed = true; }
-        if (pending.current.get(next.owner) !== next) continue;
-        pending.current.delete(next.owner);
-        if (failed) setFailedOwners(current => new Set(current).add(next.owner));
-        setDrafts(current => {
-          if (current.get(next.owner) !== next) return current;
-          const remaining = new Map(current); remaining.delete(next.owner); return remaining;
-        });
-      }
-      writing.current = false;
-    })();
+    publish(owner, { pending: { value: normalizePlaybackEqOverride(value), persist }, saveFailed: false });
+    void drain(owner);
   };
   return {
-    overrides: drafts.get(owner)?.value ?? saved,
-    update: (patch: PlaybackEqOverride) => replace({ ...(pending.current.get(owner)?.value ?? saved), ...patch }),
+    overrides: snapshot.pending?.value ?? saved,
+    update: (patch: PlaybackEqOverride) => replace({ ...(snapshots.get(owner)?.pending?.value ?? saved), ...patch }),
     reset: () => replace(EMPTY_PLAYBACK_EQ_OVERRIDE),
-    saveFailed: failedOwners.has(owner),
+    saveFailed: snapshot.saveFailed,
   };
 }
 

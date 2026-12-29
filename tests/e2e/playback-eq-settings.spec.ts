@@ -186,3 +186,87 @@ test('guest and signed-in readers have independent EQ for identical document con
     await account.remove();
   }
 });
+
+test('reopening a book preserves the latest EQ edit when an earlier save is still pending', async ({ page }) => {
+  test.setTimeout(90_000);
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, [resolve('tests/files/sample.md'), resolve('tests/files/multilingual-sample.txt')]);
+  const book = page.getByRole('link', { name: 'sample.md', exact: true });
+  const otherBook = page.getByRole('link', { name: 'multilingual-sample.txt', exact: true });
+  await book.click();
+  await chooseReaderMenu(page, 'Reader settings');
+  const target = new URL(page.url()).pathname.split('/').at(-1)!;
+  const dialog = page.getByRole('dialog', { name: 'Document settings', exact: true });
+  const advanced = dialog.getByRole('button', { name: 'Advanced', exact: true });
+  const low = dialog.getByRole('slider', { name: 'Low EQ gain', exact: true });
+  await advanced.click();
+  const enabled = bookEqSaved(page, value => value.enabled === true);
+  await dialog.getByRole('switch', { name: 'Playback EQ', exact: true }).click();
+  await enabled;
+
+  let release!: () => void;
+  const firstResponseGate = new Promise<void>(resolve => { release = resolve; });
+  let firstHeld = false;
+  const gains: number[] = [];
+  // Let the first save reach the real server, but delay its acknowledgment
+  // while the user edits and navigates through the library.
+  await page.route('**/api/documents/*/settings', async route => {
+    const request = route.request();
+    const gain = request.method() === 'PATCH' && new URL(request.url()).pathname === `/api/documents/${target}/settings`
+      ? request.postDataJSON().settings?.playbackEq?.lowDb : undefined;
+    if (typeof gain === 'number') gains.push(gain);
+    if (gain === 1 && !firstHeld) {
+      const response = await route.fetch();
+      firstHeld = true;
+      await firstResponseGate;
+      await route.fulfill({ response });
+    } else await route.continue();
+  });
+  try {
+    await low.press('ArrowRight');
+    await expect.poll(() => firstHeld).toBe(true);
+    await low.press('ArrowRight');
+    await expect(low).toHaveValue('2');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('link', { name: 'Back to documents', exact: true }).click();
+    await otherBook.click();
+    await chooseReaderMenu(page, 'Reader settings');
+    await advanced.click();
+    const otherEnabled = bookEqSaved(page, value => value.enabled === true);
+    await dialog.getByRole('switch', { name: 'Playback EQ', exact: true }).click();
+    await otherEnabled;
+    const otherGain = bookEqSaved(page, value => value.lowDb === -1);
+    await low.press('ArrowLeft');
+    await otherGain;
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('link', { name: 'Back to documents', exact: true }).click();
+    await book.click();
+    await chooseReaderMenu(page, 'Reader settings');
+    await advanced.click();
+    await expect(low).toHaveValue('2');
+    await low.press('ArrowRight');
+    await expect(low).toHaveValue('3');
+    expect(gains).toEqual([1]);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('link', { name: 'Back to documents', exact: true }).click();
+    await otherBook.click();
+    await chooseReaderMenu(page, 'Reader settings');
+    await advanced.click();
+    await expect(low).toHaveValue('-1');
+    const latest = bookEqSaved(page, value => value.lowDb === 3);
+    release();
+    await latest;
+    expect(gains).toEqual([1, 3]);
+    // A's delayed completion must not change the current book B or its EQ.
+    await expect(page.getByRole('heading', { name: 'multilingual-sample.txt', exact: true })).toBeVisible();
+    await expect(low).toHaveValue('-1');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('link', { name: 'Back to documents', exact: true }).click();
+    await book.click();
+    await expect(page.getByRole('heading', { name: 'sample.md', exact: true })).toBeVisible();
+    await page.reload();
+    await chooseReaderMenu(page, 'Reader settings');
+    await advanced.click();
+    await expect(low).toHaveValue('3');
+  } finally { release(); }
+});
