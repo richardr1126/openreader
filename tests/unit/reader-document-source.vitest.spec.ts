@@ -438,6 +438,27 @@ test('a failed settings writer releases its tail and the next same-book write sa
 });
 
 
+test('one book or account clock watermark cannot affect another owner after correcting the clock', async () => {
+  const realTime = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(realTime + 600_000);
+  try {
+    const key = queryKeys.readerBootstrap('account', 'book');
+    queryClient.setQueryData(key, { status: 'ready', payload: payload('pdf') });
+    await writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 1 } }, { appearanceOnly: true });
+    const firstTime = mocks.putDocumentSettings.mock.calls[0][2].clientUpdatedAtMs;
+    clock.mockReturnValue(realTime);
+    await writeReaderSettings(queryClient, 'account', 'other-book', { playbackEq: { lowDb: 2 } }, { appearanceOnly: true });
+    await writeReaderSettings(queryClient, 'other-account', 'book', { playbackEq: { lowDb: 3 } }, { appearanceOnly: true });
+    await writeReaderSettings(queryClient, 'account', 'book', { playbackEq: { lowDb: 4 } }, { appearanceOnly: true });
+    const [, otherBook, otherAccount, sameOwner] = mocks.putDocumentSettings.mock.calls.map(call => call[2].clientUpdatedAtMs);
+    expect(otherBook).toBe(realTime);
+    expect(otherAccount).toBe(realTime);
+    expect(sameOwner).toBeGreaterThan(firstTime);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 test('a timed-out save replays the same revision before dispatching the next write', async () => {
   const deadlines: AbortController[] = [];
   const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {

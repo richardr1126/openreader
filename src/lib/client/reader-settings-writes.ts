@@ -9,6 +9,7 @@ import type { ReaderBootstrapResult } from '@/types/reader-bootstrap';
 type SettingsCommits = {
   latest: DocumentSettings | null;
   bootstrapStart: DocumentSettings | null;
+  lastWriteMs: number;
 };
 
 // Reconciliation metadata follows the exact account/book Query's lifetime,
@@ -20,7 +21,7 @@ export function commitsForQuery(queryClient: QueryClient, key: ReturnType<typeof
   if (!query) return undefined;
   let commits = settingsCommits.get(query);
   if (!commits) {
-    commits = { latest: null, bootstrapStart: null };
+    commits = { latest: null, bootstrapStart: null, lastWriteMs: 0 };
     settingsCommits.set(query, commits);
   }
   return commits;
@@ -31,20 +32,23 @@ export function commitsForQuery(queryClient: QueryClient, key: ReturnType<typeof
 // reader for this account/book must wait for its predecessor's acknowledgement.
 // Independent books and accounts do not block one another. Retain only tails
 // of active writes, and release them even if a request is refused.
-const writerTails = new WeakMap<QueryClient, Map<string, Promise<void>>>();
+type Writer = { tail: Promise<void>; lastWriteMs: number };
+const writers = new WeakMap<QueryClient, Map<string, Writer>>();
 const SETTINGS_WRITE_TIMEOUT_MS = 30_000;
-let lastWriteMs = 0;
+
+export class ReaderSettingsUncertainError extends Error {
+  constructor(cause: unknown) {
+    super('Could not confirm saved reader settings. Reopen the book to check them.', { cause });
+  }
+}
 
 async function persistSettings(
   accountId: string,
   documentId: string,
   settings: DocumentSettings | DocumentAppearancePatch,
+  clientUpdatedAtMs: number,
   appearanceOnly?: true,
 ) {
-  // Allocate at dispatch, not enqueue. Even if the first response is lost,
-  // a replay uses the same revision, and the server rejects any older
-  // revision that arrives after a subsequent write.
-  const clientUpdatedAtMs = lastWriteMs = Math.max(Date.now(), lastWriteMs + 1);
   const send = (signal: AbortSignal) => putDocumentSettings(documentId, settings, {
     ...(appearanceOnly ? { appearanceOnly: true } : {}),
     expectedOwnerUserId: accountId,
@@ -61,7 +65,7 @@ async function persistSettings(
     try {
       return await send(AbortSignal.timeout(SETTINGS_WRITE_TIMEOUT_MS));
     } catch (cause) {
-      throw new Error('Could not confirm saved reader settings. Reopen the book to check them.', { cause });
+      throw new ReaderSettingsUncertainError(cause);
     }
   }
 }
@@ -75,13 +79,27 @@ export function writeReaderSettings(
 ) {
   const key = queryKeys.readerBootstrap(accountId, documentId);
   const owner = JSON.stringify(key);
-  let tails = writerTails.get(queryClient);
-  if (!tails) {
-    tails = new Map();
-    writerTails.set(queryClient, tails);
+  let active = writers.get(queryClient);
+  if (!active) {
+    active = new Map();
+    writers.set(queryClient, active);
   }
-  const write = (tails.get(owner) ?? Promise.resolve()).then(async () => {
-    const saved = await persistSettings(accountId, documentId, settings, options?.appearanceOnly);
+  let writer = active.get(owner);
+  if (!writer) {
+    writer = { tail: Promise.resolve(), lastWriteMs: 0 };
+    active.set(owner, writer);
+  }
+  const ownerWriter = writer;
+  const write = ownerWriter.tail.then(async () => {
+    // Allocate at dispatch, scoped to this book/account. The active queue
+    // survives a remount; the live Query retains the watermark while idle.
+    const before = commitsForQuery(queryClient, key);
+    const revision = ownerWriter.lastWriteMs = Math.max(Date.now(), ownerWriter.lastWriteMs + 1, (before?.lastWriteMs ?? 0) + 1);
+    if (before) before.lastWriteMs = revision;
+    const saved = await persistSettings(accountId, documentId, settings, revision, options?.appearanceOnly).finally(() => {
+      const current = commitsForQuery(queryClient, key);
+      if (current) current.lastWriteMs = Math.max(revision, current.lastWriteMs);
+    });
     // Publish to the current Query, even if the original reader unmounted.
     // Do this before allowing the next writer to send its request.
     const commits = commitsForQuery(queryClient, key);
@@ -95,10 +113,10 @@ export function writeReaderSettings(
     return saved;
   });
   const tail = write.then(() => undefined, () => undefined);
-  tails.set(owner, tail);
-  const activeTails = tails;
+  ownerWriter.tail = tail;
+  const activeWriters = active;
   void tail.then(() => {
-    if (activeTails.get(owner) === tail) activeTails.delete(owner);
+    if (ownerWriter.tail === tail) activeWriters.delete(owner);
   });
   return write;
 }

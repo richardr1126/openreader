@@ -9,7 +9,7 @@ import type { AppConfigValues } from '@/types/config';
 import type { TtsProviderType } from '@openreader/tts/provider-catalog';
 import { DEFAULT_DOCUMENT_SETTINGS, type DocumentSettings, type BookSpeechSettings } from '@/types/document-settings';
 import { documentPlaybackVoice } from '@/lib/client/api/documents';
-import { writeReaderSettings } from '@/lib/client/reader-settings-writes';
+import { ReaderSettingsUncertainError, writeReaderSettings } from '@/lib/client/reader-settings-writes';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import { mergeDocumentSettings } from '@/lib/shared/document-settings';
 import { queryKeys } from '@/lib/client/query-keys';
@@ -270,7 +270,7 @@ export function useTtsPlaybackSettings(input: UseTtsPlaybackSettingsInput) {
       } catch (error) {
         console.error('Could not save book speech settings:', error);
         setReaderSettings(previous);
-        toast.error('Could not save this book’s speech settings');
+        toast.error(error instanceof ReaderSettingsUncertainError ? error.message : 'Could not save this book’s speech settings');
       }
     });
     return saved;
