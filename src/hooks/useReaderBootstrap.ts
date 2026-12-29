@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import { useAuthSession } from '@/hooks/useAuthSession';
 import {
   getReaderBootstrap,
@@ -24,6 +24,28 @@ export type ReaderDocumentSourceResult =
   | { status: 'ready'; document: ReaderDocument }
   | { status: 'error'; error: Error };
 
+type SettingsCommits = {
+  latest: DocumentSettings | null;
+  bootstrapStart: DocumentSettings | null;
+};
+
+// Store reconciliation metadata on the exact account/book bootstrap Query,
+// not the mounted reader. A PATCH from a departed reader can complete while
+// its replacement is still reading an older snapshot. Weak keys follow the
+// existing Query cache lifetime rather than retaining one entry per book.
+const settingsCommits = new WeakMap<Query, SettingsCommits>();
+
+function commitsForQuery(queryClient: QueryClient, key: ReturnType<typeof queryKeys.readerBootstrap>) {
+  const query = queryClient.getQueryCache().find({ queryKey: key, exact: true });
+  if (!query) return undefined;
+  let commits = settingsCommits.get(query);
+  if (!commits) {
+    commits = { latest: null, bootstrapStart: null };
+    settingsCommits.set(query, commits);
+  }
+  return commits;
+}
+
 export function useReaderBootstrap(documentId: string | undefined) {
   const { data: session, isPending: sessionPending } = useAuthSession();
   const sessionId = session?.user?.id ?? 'no-session';
@@ -34,22 +56,23 @@ export function useReaderBootstrap(documentId: string | undefined) {
   const lastProgressTimestamp = useRef(0);
   const progressPersistenceEnabled = useRef(false);
   const surfaceOwner = `${sessionId}:${documentId ?? ''}`;
-  const lastSettingsCommit = useRef<{ owner: string; settings: DocumentSettings } | null>(null);
-  const bootstrapSettingsAtStart = useRef<typeof lastSettingsCommit.current>(null);
+  const settingsState = useCallback(() => commitsForQuery(queryClient,
+    queryKeys.readerBootstrap(sessionId, documentId ?? '')), [documentId, queryClient, sessionId]);
   const readerSettingsWrites = useRef<Promise<unknown>>(Promise.resolve());
-  const preserveNewerPresentation = useCallback((snapshot: ReaderBootstrapResult, atStart: typeof lastSettingsCommit.current): ReaderBootstrapResult => {
-    const commit = lastSettingsCommit.current;
-    if (snapshot.status !== 'ready' || !commit || commit.owner !== surfaceOwner || commit === atStart) return snapshot;
+  const preserveNewerPresentation = useCallback((snapshot: ReaderBootstrapResult, atStart: DocumentSettings | null): ReaderBootstrapResult => {
+    const commit = settingsState()?.latest;
+    if (snapshot.status !== 'ready' || !commit || commit === atStart) return snapshot;
     return { ...snapshot, payload: { ...snapshot.payload, settings: { ...snapshot.payload.settings,
-      typography: commit.settings.typography, highlightAppearance: commit.settings.highlightAppearance,
-      presentation: commit.settings.presentation, shareWithApps: commit.settings.shareWithApps,
-      playbackEq: commit.settings.playbackEq } } };
-  }, [surfaceOwner]);
+      typography: commit.typography, highlightAppearance: commit.highlightAppearance,
+      presentation: commit.presentation, shareWithApps: commit.shareWithApps,
+      playbackEq: commit.playbackEq } } };
+  }, [settingsState]);
   const loadBootstrap = useCallback(async (retryPdf = false) => {
-    const atStart = lastSettingsCommit.current;
-    bootstrapSettingsAtStart.current = atStart;
+    const commits = settingsState();
+    const atStart = commits?.latest ?? null;
+    if (commits) commits.bootstrapStart = atStart;
     return preserveNewerPresentation(await getReaderBootstrap(documentId!, { retryPdf }), atStart);
-  }, [documentId, preserveNewerPresentation]);
+  }, [documentId, preserveNewerPresentation, settingsState]);
   const query = useQuery({
     queryKey: key,
     // Bootstrap ensures durable server work. Development Strict Mode may
@@ -144,15 +167,16 @@ export function useReaderBootstrap(documentId: string | undefined) {
     progressPersistenceEnabled.current = false;
     flushProgress();
   }, [flushProgress]);
-  const updateSettings = useCallback(async (settings: DocumentSettings) => {
-    const saved = await settingsMutation.mutateAsync({ target: documentId!, settings });
-    lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
-    await query.refetch({ throwOnError: true });
-  }, [documentId, query, settingsMutation, surfaceOwner]);
   /** Records a complete settings write; a voice-only save does not own this snapshot. */
   const acknowledgeSettings = useCallback((settings: DocumentSettings) => {
-    lastSettingsCommit.current = { owner: surfaceOwner, settings };
-  }, [surfaceOwner]);
+    const commits = settingsState();
+    if (commits) commits.latest = settings;
+  }, [settingsState]);
+  const updateSettings = useCallback(async (settings: DocumentSettings) => {
+    const saved = await settingsMutation.mutateAsync({ target: documentId!, settings });
+    acknowledgeSettings(saved.settings);
+    await query.refetch({ throwOnError: true });
+  }, [documentId, query, settingsMutation, acknowledgeSettings]);
   // Presentation, sharing and listening EQ edits update the existing ready snapshot.
   // Bootstrapping again would needlessly resolve audio work for them. They run
   // one at a time, so a slower save can't undo a newer one such as turning
@@ -165,7 +189,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
         target, appearanceOnly: true, settings: patch,
         expectedOwnerUserId: sessionId,
       });
-      lastSettingsCommit.current = { owner: surfaceOwner, settings: saved.settings };
+      acknowledgeSettings(saved.settings);
       queryClient.setQueryData<ReaderBootstrapResult>(key, (latest) => latest?.status === 'ready'
         ? { ...latest, payload: { ...latest.payload, settings: saved.settings } }
         : latest);
@@ -186,9 +210,10 @@ export function useReaderBootstrap(documentId: string | undefined) {
       ...(input.progress ? { progress: input.progress } : {}),
     };
     setSettled(null);
-    bootstrapSettingsAtStart.current = lastSettingsCommit.current;
+    const commits = settingsState();
+    if (commits) commits.bootstrapStart = commits.latest;
     queryClient.setQueryData<ReaderBootstrapResult>(key, pending);
-  }, [key, queryClient]);
+  }, [key, queryClient, settingsState]);
   const { mutateAsync: retryBootstrap, isPending: retrying, error: retryError, variables: retryOwner } = useMutation({
     mutationFn: (_request: { owner: string; key: typeof key; dataUpdateCount: number }) => loadBootstrap(true),
     onSuccess: (snapshot, request) => {
@@ -221,7 +246,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
   useEffect(() => {
     if (!documentId || query.data?.status !== 'pending') return;
     const operationId = pendingOperationId;
-    const atStart = bootstrapSettingsAtStart.current;
+    const atStart = settingsState()?.bootstrapStart ?? null;
     return subscribeReaderBootstrap(documentId, (snapshot) => {
       queryClient.setQueryData<ReaderBootstrapResult>(
         queryKeys.readerBootstrap(sessionId, documentId),
@@ -230,7 +255,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
           : preserveNewerPresentation(snapshot, atStart),
       );
     });
-  }, [documentId, pendingOperationId, query.data?.status, queryClient, sessionId, preserveNewerPresentation]);
+  }, [documentId, pendingOperationId, query.data?.status, queryClient, sessionId, preserveNewerPresentation, settingsState]);
 
   const documentSource: ReaderDocumentSourceResult = result.status !== 'ready'
     ? { status: 'idle' }

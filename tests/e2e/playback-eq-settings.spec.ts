@@ -270,3 +270,72 @@ test('reopening a book preserves the latest EQ edit when an earlier save is stil
     await expect(low).toHaveValue('3');
   } finally { release(); }
 });
+
+test('reopening a book keeps a saved EQ edit when its older bootstrap response arrives afterward', async ({ page }) => {
+  test.setTimeout(90_000);
+  await enterAnonymousLibrary(page);
+  await uploadLibraryFiles(page, resolve('tests/files/sample.md'));
+  const book = page.getByRole('link', { name: 'sample.md', exact: true });
+  await book.click();
+  await chooseReaderMenu(page, 'Reader settings');
+  const target = new URL(page.url()).pathname.split('/').at(-1)!;
+  const dialog = page.getByRole('dialog', { name: 'Document settings', exact: true });
+  const advanced = dialog.getByRole('button', { name: 'Advanced', exact: true });
+  const low = dialog.getByRole('slider', { name: 'Low EQ gain', exact: true });
+  await advanced.click();
+  const enabled = bookEqSaved(page, value => value.enabled === true);
+  await dialog.getByRole('switch', { name: 'Playback EQ', exact: true }).click();
+  await enabled;
+
+  let releaseSave!: () => void;
+  let releaseBootstrap!: () => void;
+  const saveGate = new Promise<void>(resolve => { releaseSave = resolve; });
+  const bootstrapGate = new Promise<void>(resolve => { releaseBootstrap = resolve; });
+  let saveHeld = false;
+  let staleBootstrapHeld = false;
+  await page.route(`**/api/documents/${target}/settings`, async route => {
+    if (route.request().method() === 'PATCH' && route.request().postDataJSON().settings?.playbackEq?.lowDb === 1) {
+      saveHeld = true;
+      await saveGate;
+    }
+    await route.continue();
+  });
+  await page.route(`**/api/documents/${target}/reader-bootstrap*`, async route => {
+    if (!saveHeld || staleBootstrapHeld) { await route.continue(); return; }
+    // Read the real server's old value before the write reaches it, then
+    // hold the response until the departed reader's write has committed.
+    const response = await route.fetch();
+    const snapshot = await response.json();
+    if (snapshot.status === 'ready') {
+      expect(snapshot.payload.settings.playbackEq).toEqual({ enabled: true });
+      staleBootstrapHeld = true;
+      await bootstrapGate;
+    }
+    await route.fulfill({ response });
+  });
+  try {
+    await low.press('ArrowRight');
+    await expect.poll(() => saveHeld).toBe(true);
+    await expect(low).toHaveValue('1');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('link', { name: 'Back to documents', exact: true }).click();
+    await book.click();
+    await expect.poll(() => staleBootstrapHeld).toBe(true);
+    const committed = bookEqSaved(page, value => value.lowDb === 1);
+    releaseSave();
+    const saved = await committed;
+    expect((await saved.json()).settings.playbackEq).toEqual({ enabled: true, lowDb: 1 });
+    releaseBootstrap();
+    await chooseReaderMenu(page, 'Reader settings');
+    await advanced.click();
+    await expect(low).toHaveValue('1');
+    // A later normal bootstrap must agree and still inherit unedited fields.
+    await page.reload();
+    await chooseReaderMenu(page, 'Reader settings');
+    await advanced.click();
+    await expect(low).toHaveValue('1');
+  } finally {
+    releaseSave();
+    releaseBootstrap();
+  }
+});

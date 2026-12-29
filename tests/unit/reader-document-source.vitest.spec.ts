@@ -256,6 +256,51 @@ test.each(['http', 'sse'])('a delayed %s replan cannot undo a newer appearance o
   }
 });
 
+test.each(['http', 'sse'])('a delayed %s bootstrap on a reopened reader keeps an older mount\'s newer EQ commit', async (delivery) => {
+  const initial = payload('pdf');
+  initial.settings.playbackEq = { enabled: true, lowDb: 1 };
+  const saved = { ...initial.settings, playbackEq: { enabled: true, lowDb: 3 } };
+  const key = queryKeys.readerBootstrap('reader-test-user', 'doc-pdf');
+  mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'ready', payload: initial });
+  mocks.ensureCachedDocument.mockResolvedValue(sourceDocument('pdf'));
+  await act(async () => renderProbe('pdf', 0));
+  await waitFor(() => latest?.documentSource.status === 'ready');
+
+  const writing = deferred<{ settings: typeof saved }>();
+  mocks.putDocumentSettings.mockReturnValueOnce(writing.promise);
+  let save!: Promise<void>;
+  await act(async () => { save = latest!.updateReaderSettings({ playbackEq: saved.playbackEq }); });
+  await waitFor(() => mocks.putDocumentSettings.mock.calls.length === 1);
+  await act(async () => root.render(null));
+  await waitFor(() => queryClient.getQueryState(key) === undefined);
+
+  const reading = deferred<import('@/types/reader-bootstrap').ReaderBootstrapResult>();
+  mocks.getReaderBootstrap.mockReturnValueOnce(reading.promise);
+  await act(async () => renderProbe('pdf', 1));
+  await waitFor(() => mocks.getReaderBootstrap.mock.calls.length === 2);
+  if (delivery === 'sse') {
+    await act(async () => reading.resolve({ status: 'pending', operationId: 'reopened' }));
+    await waitFor(() => mocks.subscribeReaderBootstrap.mock.calls.length === 1);
+  }
+  await act(async () => { writing.resolve({ settings: saved }); await save; });
+  const stale = { status: 'ready' as const, payload: initial };
+  if (delivery === 'http') {
+    await act(async () => reading.resolve(stale));
+  } else {
+    const snapshot = mocks.subscribeReaderBootstrap.mock.calls.at(-1)![1] as (value: unknown) => void;
+    await act(async () => snapshot(stale));
+  }
+  await waitFor(() => latest?.documentSource.status === 'ready');
+  expect(latest!.result.status === 'ready' && latest!.result.payload.settings.playbackEq).toEqual(saved.playbackEq);
+
+  // A new read started after the commit must not be pinned to that value.
+  const later = { ...initial, settings: { ...initial.settings, playbackEq: {} } };
+  mocks.getReaderBootstrap.mockResolvedValueOnce({ status: 'ready', payload: later });
+  await act(async () => latest!.retry());
+  await waitFor(() => latest?.result.status === 'ready' && Object.keys(latest.result.payload.settings.playbackEq ?? {}).length === 0);
+  expect(latest!.result.status === 'ready' && latest!.result.payload.settings.playbackEq).toEqual({});
+});
+
 test('an appearance save while the open reader replans succeeds without waiting for the plan', async () => {
   const initial = payload('pdf');
   initial.settings.pdf = { skipBlockKinds: ['header'] };
