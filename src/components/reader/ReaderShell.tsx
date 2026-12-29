@@ -251,6 +251,7 @@ export function ReaderShell<T extends ReaderType>({
         error={bootstrap.retryError ?? new Error(result.message)}
         onRetry={result.retryable ? () => void bootstrap.retry() : undefined}
         retrying={bootstrap.retrying}
+        storageDocumentId={result.code === 'PLAN_CACHE_MISSING' ? documentId : undefined}
       />
     );
   } else if (result.payload.readerType !== readerType) {

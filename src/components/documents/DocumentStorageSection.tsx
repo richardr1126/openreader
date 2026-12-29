@@ -39,10 +39,12 @@ function errorMessage(error: unknown, fallback: string): string {
  * Clearing the cache is the one reset for a document; a PDF can also redo its
  * page layout, which the reader then waits for.
  */
-export function DocumentStorageSection({ documentId, onLayoutRedo }: {
+export function DocumentStorageSection({ documentId, onLayoutRedo, onCacheCleared }: {
   documentId: string;
   /** Present for a PDF: restarts the reader on the redone layout. */
   onLayoutRedo?: (restart: ReaderBootstrapRestart) => void;
+  /** Startup has no adopted plan to invalidate. Reopen the reader instead. */
+  onCacheCleared?: () => void;
 }) {
   const { playbackPlanPayload, clearSegmentCaches } = useTTS();
   const { data: session } = useAuthSession();
@@ -89,13 +91,14 @@ export function DocumentStorageSection({ documentId, onLayoutRedo }: {
       }
       // Drop the reader's cached plan so the next play rebuilds against the
       // cleared storage instead of resuming a deleted timeline.
-      clearSegmentCaches();
       toast.success('Cache cleared.');
+      if (onCacheCleared) onCacheCleared();
+      else clearSegmentCaches();
     },
     onError: (error) => {
       // The clear can finish before a later step fails (a rate-limited layout
       // redo), so the reader drops its plan rather than resume deleted audio.
-      clearSegmentCaches();
+      if (!onCacheCleared) clearSegmentCaches();
       toast.error(errorMessage(error, 'Failed to clear the document cache'));
     },
     onSettled: refreshUsage,
@@ -112,11 +115,11 @@ export function DocumentStorageSection({ documentId, onLayoutRedo }: {
 
   return (
     <Section title="Storage" variant="group">
-      <div className="space-y-1" aria-label="Document storage usage">
+      {!onCacheCleared && <div className="space-y-1" aria-label="Document storage usage">
         <UsageRow label="Audio for current settings" bytes={usage?.currentAudioBytes} />
         <UsageRow label="Unused audio" bytes={usage?.unusedAudioBytes} />
         <UsageRow label="Document data" bytes={usage?.documentDataBytes} />
-      </div>
+      </div>}
       {usageQuery.isFetching && <p role="status" className="text-xs text-soft animate-pulse">Measuring document storage…</p>}
       {usageQuery.isError ? (
         <div role="status" className="space-y-2">
@@ -130,13 +133,13 @@ export function DocumentStorageSection({ documentId, onLayoutRedo }: {
         <p className="text-xs text-soft">Sizes are partial; this document has more stored objects than one scan covers.</p>
       ) : null}
       <div className="flex flex-wrap gap-2 pt-1">
-        <Button
+        {!onCacheCleared && <Button
           size="sm"
           onClick={() => setPendingAction('reclaim')}
           disabled={!payload || !usage || busy || usage.unusedAudioBytes === 0}
         >
           {reclaimMutation.isPending ? 'Reclaiming…' : 'Reclaim unused audio'}
-        </Button>
+        </Button>}
         <Button size="sm" variant="outline" onClick={() => { setRedoLayout(false); setPendingAction('clear'); }} disabled={busy}>
           {clearMutation.isPending ? 'Clearing…' : 'Clear document cache'}
         </Button>
@@ -147,7 +150,7 @@ export function DocumentStorageSection({ documentId, onLayoutRedo }: {
         onConfirm={confirm}
         title={pendingAction === 'clear' ? 'Clear document cache?' : 'Reclaim unused audio?'}
         message={pendingAction === 'clear'
-          ? 'Deletes this document\'s audio, reading plan and audiobooks. They are rebuilt the next time you play or export.'
+          ? 'Deletes this document\'s audio, reading plan and audiobooks. They are rebuilt the next time you play or export. Your document and reading position are kept.'
           : 'Audio generated with other voices or settings, or for older versions of this document, will be deleted. Audio for your current settings is kept.'}
         confirmText={pendingAction === 'clear' ? 'Clear cache' : 'Reclaim'}
         isDangerous={pendingAction === 'clear'}

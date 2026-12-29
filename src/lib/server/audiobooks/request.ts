@@ -4,11 +4,11 @@ import { db } from '@openreader/database';
 import { documentSettings, documents, userPreferences } from '@openreader/database/schema';
 import type { AudiobookCaller, AudiobookIntent } from '@/lib/server/audiobooks/audiobooks';
 import { apiErrorResponse } from '@/lib/server/api/responses';
-import { ComputeWorkerClient } from '@/lib/server/compute-worker/client';
+import { ComputeWorkerClient, computeWorkerRefusal } from '@/lib/server/compute-worker/client';
 import { resolveApiPrincipal, type ApiPrincipal, type ApiScope } from '@/lib/server/api/principal';
 import { detectParsedPdfLanguage, ensurePdfReady, storedRecord } from '@/lib/server/reader/bootstrap';
-import { resolveDefaultPlaybackRequest } from '@/lib/server/reader/playback';
-import { parseTtsPlaybackRequestBody, resolveBlankPlaybackModel } from '@/lib/server/tts/playback-request';
+import { findPlaybackPlanOperation, resolveDefaultPlaybackRequest } from '@/lib/server/reader/playback';
+import { buildTtsPlaybackPlanningInput, parseTtsPlaybackRequestBody, resolveBlankPlaybackModel } from '@/lib/server/tts/playback-request';
 import { readTtsPlaybackPlanArtifact } from '@/lib/server/tts/playback-plans';
 import { getS3Config } from '@/lib/server/storage/s3';
 import { resolveUserDocumentScope } from '@/lib/server/tts/segments-auth';
@@ -111,7 +111,27 @@ export async function resolveAudiobookIntent(
       if (!/^[a-f0-9]{8,64}\.json$/i.test(signature)) {
         return apiErrorResponse(403, 'PLAN_FORBIDDEN', 'The reading plan does not belong to this document.');
       }
-      const { artifact } = await readTtsPlaybackPlanArtifact(parsed.planObjectKey);
+      const read = await readTtsPlaybackPlanArtifact(parsed.planObjectKey).catch((error: unknown) => {
+        const missing = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+        if (missing.name === 'NoSuchKey' || missing.name === 'NotFound' || missing.$metadata?.httpStatusCode === 404) return null;
+        throw error;
+      });
+      if (!read) {
+        // A layout redo removes old plans. A cold app cannot authorize their
+        // missing artifact from a cached copy, but the scoped worker can still
+        // prove that the held plan is stale and return the normal reload state.
+        const resolved = await resolveBlankPlaybackModel(parsed);
+        const planningInput = await buildTtsPlaybackPlanningInput(resolved, caller.scope);
+        try {
+          await findPlaybackPlanOperation({ parsed: resolved, scope: caller.scope, planningInput });
+        } catch (error) {
+          if (computeWorkerRefusal(error)?.code !== 'PLAN_LAYOUT_CHANGED') throw error;
+          if (options.observeOnly) return { ...base, parsed: resolved, observedLayoutRefusal: true };
+          return apiErrorResponse(409, 'PLAN_LAYOUT_CHANGED', 'The document layout changed. Reload the document.');
+        }
+        return apiErrorResponse(409, 'PLAN_CACHE_MISSING', 'The reading plan is missing. Reload the document.');
+      }
+      const { artifact } = read;
       if (artifact.documentId !== documentId || artifact.documentVersion !== caller.scope.documentVersion
         || artifact.readerType !== caller.scope.readerType
         || (artifact.storageUserId !== undefined && artifact.storageUserId !== caller.scope.storageUserId)

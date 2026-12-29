@@ -1,5 +1,5 @@
 import { STREAM_AUDIO_BYTES_PER_SECOND } from '@openreader/tts/audio-format';
-import type { ArtifactStorage } from '../infrastructure/storage';
+import { isNotFound, type ArtifactStorage } from '../infrastructure/storage';
 import { storageUserHash } from './prefix-cleanup';
 
 export type CachedPlaybackVariant = {
@@ -58,16 +58,32 @@ export async function listCachedPlaybackVariants(input: {
 }
 
 async function readVariantSettings(storage: ArtifactStorage, prefix: string): Promise<unknown> {
+  return (await inspectVariantSettings(storage, prefix)).settingsJson;
+}
+
+/** Empty SeaweedFS directory prefixes can survive deletion. Only an existing
+ * ordinal sidecar, not a directory marker, proves a cached variant exists. */
+export async function inspectVariantSettings(storage: ArtifactStorage, prefix: string, strict = false): Promise<{ hasSidecars: boolean; settingsJson: unknown }> {
+  let hasSidecars = false;
   for await (const page of storage.listPrefixPages(prefix)) {
     for (const object of page) {
+      if (!object.key.startsWith(prefix) || !/^\d+\.json$/.test(object.key.slice(prefix.length))) continue;
+      let bytes: ArrayBuffer;
       try {
-        const record = JSON.parse(Buffer.from(await storage.readObject(object.key)).toString('utf8')) as { settingsJson?: unknown };
+        bytes = await storage.readObject(object.key);
+      } catch (error) {
+        if (strict && !isNotFound(error)) throw error;
+        continue;
+      }
+      hasSidecars = true;
+      try {
+        const record = JSON.parse(Buffer.from(bytes).toString('utf8')) as { settingsJson?: unknown };
         const settings = typeof record.settingsJson === 'string' ? JSON.parse(record.settingsJson) : record.settingsJson;
-        if (settings && typeof settings === 'object') return settings;
+        if (settings && typeof settings === 'object') return { hasSidecars, settingsJson: settings };
       } catch {
         // A record being rewritten is skipped; the next one carries the same settings.
       }
     }
   }
-  return null;
+  return { hasSidecars, settingsJson: null };
 }

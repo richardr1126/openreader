@@ -203,6 +203,23 @@ cached audio.
 
 ### Segment Audio
 
+Oversized narration sentences prefer sentence endings, then semicolons and
+colons, then commas and em dashes, before falling back to word boundaries.
+The parser looks before the selected target and within its existing bounded
+overflow window. Previously persisted plans and audio remain paired by ordinal;
+clearing a document's cache rebuilds its plan using the current segmenter.
+If a persisted plan is missing but its cached narration survives, the worker
+refuses to rebuild that plan under the old identity until the document cache
+is cleared; it must not attach cached audio to a different passage. The check
+matches stored voice variants against the requested segmentation signature, not
+the presence of an outline (which can be published before the plan). The
+reader exposes the existing document Storage controls on this terminal error.
+Cache deletion remains an explicit user-selected reset of the entire document's
+generated cache, not a conditional repair command attached to a failed plan.
+If another reader has recovered the plan, reloading is sufficient.
+App plan reads are cached within an operation/session incarnation so a cache
+clear can rebuild an object key without reusing the previous segment grid.
+
 Segment audio is content-addressed by text plus voice/model/settings/language and
 segmentation inputs. The deterministic key is the source of deduplication. If two
 workers synthesize the same segment concurrently, they write the same bytes to the

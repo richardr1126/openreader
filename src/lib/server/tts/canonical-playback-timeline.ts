@@ -42,7 +42,7 @@ export async function readCanonicalPlaybackTimeline(
   // reads still discover all cached chapters for the document-wide overview.
   const [{ segments, erroredOrdinals }, { artifact }] = await Promise.all([
     listCompletedTtsPlaybackSegments(session, readWindow),
-    readTtsPlaybackPlanArtifact(session.planObjectKey),
+    readTtsPlaybackPlanArtifact(session.planObjectKey, session.sessionInstanceId),
   ]);
   if (artifact.storageUserId && artifact.storageUserId !== session.storageUserId) {
     return apiErrorResponse(403, 'PLAYBACK_PLAN_SCOPE_MISMATCH', 'The playback plan is not available for this session.');

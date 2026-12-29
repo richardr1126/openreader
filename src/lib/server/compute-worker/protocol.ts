@@ -115,6 +115,7 @@ export type TtsPlaybackExportArtifactResult = {
 export type TtsPlaybackSessionState = {
   schemaVersion: 1;
   sessionId: string;
+  sessionInstanceId?: string;
   userId: string;
   storageUserId: string;
   documentId: string;

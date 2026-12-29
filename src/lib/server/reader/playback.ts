@@ -230,7 +230,7 @@ export async function createAdmittedPlaybackPlanOperation(input: {
   const client = new ComputeWorkerClient();
   const request = toTtsPlaybackPlanRequest({ parsed, scope, ...planningInput });
   const existing = await client.resolveTtsPlaybackPlanOperation(request);
-  if (existing && (existing.status !== 'failed' || input.retryFailed === false)) return existing;
+  if (existing && (existing.status !== 'failed' || input.retryFailed === false || existing.error?.code === 'PLAN_CACHE_MISSING')) return existing;
   return createAdmittedComputeOperation({
     policy: input.policy,
     action: 'tts_playback_plan',
@@ -302,7 +302,8 @@ export async function resolveReaderPlaybackPlan(
       result: {
         status: 'error',
         message: operation.error?.message || 'The reading plan could not be prepared.',
-        retryable: true,
+        retryable: operation.error?.code !== 'PLAN_CACHE_MISSING',
+        ...(operation.error?.code === 'PLAN_CACHE_MISSING' ? { code: operation.error.code } : {}),
       },
     };
   }
@@ -316,7 +317,14 @@ export async function resolveReaderPlaybackPlan(
       },
     };
   }
-  const { artifact, body } = await readTtsPlaybackPlanArtifact(result.planObjectKey);
+  const read = await readTtsPlaybackPlanArtifact(result.planObjectKey, operation.opId).catch((error: unknown) => {
+    const missing = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (missing.name === 'NoSuchKey' || missing.name === 'NotFound' || missing.$metadata?.httpStatusCode === 404) return null;
+    throw error;
+  });
+  if (!read) return { result: { status: 'error', code: 'PLAN_CACHE_MISSING', retryable: false,
+    message: 'The reading plan is missing. Clear the document cache in Storage to rebuild it safely.' } };
+  const { artifact, body } = read;
   if (artifact.storageUserId && artifact.storageUserId !== scope.storageUserId) {
     return {
       result: {

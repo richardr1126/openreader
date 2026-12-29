@@ -57,26 +57,28 @@ type TtsPlaybackPlanArtifactRead = {
   body: string;
 };
 
-// Plan artifacts are immutable per object key, and every timeline read needs
-// one, so a warm instance keeps the few it is serving instead of re-fetching.
+// Plan artifacts are immutable within a preparation/session incarnation. A
+// cache clear can rebuild the same object key with a newer segmenter, so a
+// new operation or session must not adopt a warm instance's prior contents.
 const PLAN_ARTIFACT_CACHE_LIMIT = 8;
 const planArtifactCache = new Map<string, Promise<TtsPlaybackPlanArtifactRead>>();
 
-export function readTtsPlaybackPlanArtifact(planObjectKey: string): Promise<TtsPlaybackPlanArtifactRead> {
-  const cached = planArtifactCache.get(planObjectKey);
+export function readTtsPlaybackPlanArtifact(planObjectKey: string, incarnation?: string): Promise<TtsPlaybackPlanArtifactRead> {
+  const cacheKey = JSON.stringify([planObjectKey, incarnation ?? null]);
+  const cached = planArtifactCache.get(cacheKey);
   if (cached) {
-    planArtifactCache.delete(planObjectKey);
-    planArtifactCache.set(planObjectKey, cached);
+    planArtifactCache.delete(cacheKey);
+    planArtifactCache.set(cacheKey, cached);
     return cached;
   }
   const read = fetchTtsPlaybackPlanArtifact(planObjectKey);
-  planArtifactCache.set(planObjectKey, read);
+  planArtifactCache.set(cacheKey, read);
   void read.then(result => {
     // A concurrent operation may still be enriching this released plan.
-    if (result.artifact.outline === undefined && planArtifactCache.get(planObjectKey) === read) planArtifactCache.delete(planObjectKey);
+    if (result.artifact.outline === undefined && planArtifactCache.get(cacheKey) === read) planArtifactCache.delete(cacheKey);
   }, () => undefined);
   read.catch(() => {
-    if (planArtifactCache.get(planObjectKey) === read) planArtifactCache.delete(planObjectKey);
+    if (planArtifactCache.get(cacheKey) === read) planArtifactCache.delete(cacheKey);
   });
   while (planArtifactCache.size > PLAN_ARTIFACT_CACHE_LIMIT) {
     planArtifactCache.delete(planArtifactCache.keys().next().value!);

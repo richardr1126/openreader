@@ -2,3 +2,5 @@
 # Bundled model assets are verified by SHA-256 at runtime. Keep their bytes
 # exactly as committed so Windows checkouts (core.autocrlf) cannot rewrite them.
 packages/compute-worker/src/inference/*/assets/** -text
+# PDF fixtures contain byte offsets and must retain their original line endings.
+tests/files/*.pdf binary

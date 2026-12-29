@@ -78,7 +78,9 @@ describe('playback operation invalidation', () => {
         settingsHash: scope.settingsHash, planSignature: 'foreign-signature',
       }),
     });
-    const rows = [live, plan, unrelated, unrelatedLive, foreignPlan];
+    const lostPlan = { ...plan, opId: 'lost-plan', status: 'failed' as const, error: { code: 'PLAN_CACHE_MISSING', message: 'Clear document cache' } };
+    const otherFailure = { ...plan, opId: 'other-failure', status: 'failed' as const, error: { code: 'UPSTREAM_ERROR', message: 'Other failure' } };
+    const rows = [live, plan, lostPlan, otherFailure, unrelated, unrelatedLive, foreignPlan];
     type InvalidationInput = Parameters<NonNullable<OrchestratorLike['markFailedIfUnchanged']>>[0];
     const markFailedIfUnchanged = vi.fn(async (_input: InvalidationInput) => ({ status: 'failed' }));
     const operationStateStore = {
@@ -97,10 +99,11 @@ describe('playback operation invalidation', () => {
       operationStateStore,
       orchestrator,
       readSession: readSession as never,
-    })).resolves.toBe(2);
+    })).resolves.toBe(3);
     expect(readSession).toHaveBeenCalledExactlyOnceWith('session-1');
-    expect(markFailedIfUnchanged).toHaveBeenCalledTimes(2);
-    expect(markFailedIfUnchanged.mock.calls.map(([call]) => call.current.opId).sort()).toEqual(['live', 'plan']);
+    expect(markFailedIfUnchanged).toHaveBeenCalledTimes(3);
+    expect(markFailedIfUnchanged.mock.calls.map(([call]) => call.current.opId).sort()).toEqual(['live', 'lost-plan', 'plan']);
+    expect(markFailedIfUnchanged.mock.calls.find(([call]) => call.current.opId === 'lost-plan')?.[0].error).toMatchObject({ code: 'TTS_PLAYBACK_CACHE_CLEARED' });
   });
 
   test('bounds concurrent invalidation reads and shares session ownership lookups', async () => {

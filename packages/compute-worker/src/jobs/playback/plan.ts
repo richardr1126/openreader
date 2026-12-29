@@ -9,7 +9,7 @@ import {
   planCanonicalTtsSegments,
   type CanonicalTtsSourceUnit,
 } from '@openreader/tts/segment-plan';
-import { computeSegmentationSignature } from '@openreader/tts/segments';
+import { buildTtsPlaybackSettingsHash, computeSegmentationSignature } from '@openreader/tts/segments';
 import { isTtsProviderType } from '@openreader/tts/provider-catalog';
 import { isTtsStandaloneAudioFormat, type TTSSegmentSettings } from '@openreader/tts/types';
 import { extractEpubSpine } from '../../inference/epub/spine-text';
@@ -24,7 +24,9 @@ import {
   parsedPdfArtifactKey,
   ttsPlaybackPlanArtifactKey,
 } from '../../storage/artifact-addressing';
-import { PARSED_PDF_NARRATION_REVISION_METADATA, type ArtifactStorage } from '../../infrastructure/storage';
+import { isNotFound, PARSED_PDF_NARRATION_REVISION_METADATA, type ArtifactStorage } from '../../infrastructure/storage';
+import { storageUserHash } from '../../storage/prefix-cleanup';
+import { inspectVariantSettings } from '../../storage/cached-variants';
 import type { TtsPlaybackPlanCapableRequest } from './schemas';
 
 export type TtsPlaybackSegmentInput = {
@@ -329,8 +331,9 @@ export async function readPersistedTtsPlaybackPlanSegments(
   let bytes: ArrayBuffer;
   try {
     bytes = await storage.readObject(planObjectKey);
-  } catch {
-    return null;
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
   }
   const parsed = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
     schemaVersion?: unknown;
@@ -373,6 +376,51 @@ export class PlanLayoutChangedError extends Error {
     super('This reading plan belongs to an earlier PDF layout. Reload the document.');
     this.name = 'PlanLayoutChangedError';
   }
+}
+
+export class PlanCacheMissingError extends Error {
+  readonly code = 'PLAN_CACHE_MISSING';
+  readonly retryable = false;
+
+  constructor() {
+    super('The reading plan is missing while cached narration still exists. Clear the document cache in Storage to rebuild it safely.');
+    this.name = 'PlanCacheMissingError';
+  }
+}
+
+/** A plan is voice-independent; its active settings hash is not. Match each
+ * stored variant against the same segmentation inputs before concluding that
+ * a plan has been lost. An outline alone can survive an interrupted first write. */
+async function hasCachedNarrationForMissingPlan(
+  request: TtsPlaybackPlanCapableRequest,
+  storage: ArtifactStorage,
+  s3Prefix: string,
+  layoutRevision: string | null,
+): Promise<boolean> {
+  const sidecarRoot = `${s3Prefix}/tts_playback_segments_v1/users/${storageUserHash(request.storageUserId)}/docs/${request.documentId}/${Math.max(0, Math.floor(request.documentVersion))}/`;
+  const variants = await storage.listChildPrefixes(sidecarRoot);
+  if (variants.length === 0) return false;
+  const segmentation = {
+    maxBlockLength: request.planning.maxBlockLength ?? null,
+    language: request.planning.language ?? parseTtsSettings(request.settingsJson).language ?? null,
+    enforceSourceBoundaries: Boolean(request.planning.enforceSourceBoundaries),
+    skipBlockKinds: request.planning.documentSource?.skipBlockKinds ?? [],
+    isPlainText: Boolean(request.planning.documentSource?.isPlainText),
+    namespace: null,
+  };
+  for (const hash of variants) {
+    const { hasSidecars, settingsJson: rawSettings } = await inspectVariantSettings(storage, `${sidecarRoot}${hash}/segments/`, true);
+    if (!hasSidecars) continue;
+    if (hash === request.settingsHash) return true;
+    // A legacy or unreadable variant cannot prove its ordinal cache is
+    // unrelated, even if both the plan and its outline have disappeared.
+    if (rawSettings === null) return true;
+    try {
+      const settings = parseTtsSettings(rawSettings);
+      if (buildTtsPlaybackSettingsHash(settings, segmentation, layoutRevision) === hash) return true;
+    } catch { return true; }
+  }
+  return false;
 }
 
 function playbackPlanObjectKeyFor(request: TtsPlaybackPlanCapableRequest, revision: string | null, s3Prefix: string) {
@@ -425,6 +473,17 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
     const write = await prepareArtifactWrite(input.storage, planObjectKey, input.attempt);
     let plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);
     let outline = await readPlaybackOutline(input.storage, planObjectKey);
+    if (plannedSegments === null) {
+      // Plan keys are deliberately stable across segmenter changes. If an
+      // immutable plan is lost while its ordinal-addressed audio survives,
+      // rebuilding under that key could serve the wrong passage.
+      if (await hasCachedNarrationForMissingPlan(input.request, input.storage, input.s3Prefix, revision)) {
+        // A concurrent planner may have published the plan and begun synthesis
+        // since our first read. Adopt that plan instead of rejecting it.
+        plannedSegments = await readPersistedTtsPlaybackPlanSegments(input.storage, planObjectKey);
+        if (plannedSegments === null) throw new PlanCacheMissingError();
+      }
+    }
     const persistOutline = async () => {
       const outlineWrite = await prepareArtifactWrite(input.storage, playbackOutlineKey(planObjectKey), input.attempt);
       await publishOrAdoptArtifact(
@@ -433,7 +492,7 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
         input.attempt,
       );
     };
-    if (plannedSegments?.length && outline === null) {
+    if (plannedSegments !== null && outline === null) {
       const source = input.request.planning.documentSource;
       if (input.request.readerType === 'pdf' && source) {
         // Even a held plan from an older layout gets titles from the original
@@ -446,7 +505,7 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
       }
       await persistOutline();
     }
-    if (!plannedSegments || plannedSegments.length === 0) {
+    if (plannedSegments === null) {
       const units = await resolvePlaybackSourceUnits(input.request, input.storage, input.s3Prefix, value => { outline = value; });
       // A reparse can replace the layout between naming its revision and
       // reading its body. Each reparse has its own revision, so an unchanged
@@ -457,7 +516,7 @@ export async function resolveAndPersistTtsPlaybackPlan(input: {
       }
       await persistOutline();
       // Existing plans and cached audio keep every original key and ordinal.
-      if (!plannedSegments || plannedSegments.length === 0) {
+      if (plannedSegments === null) {
         const computed = planTtsPlaybackSegments(input.request, units);
         const winner = await publishOrAdoptArtifact(
           () => persistTtsPlaybackPlan({ write, planObjectKey, request: input.request, segments: computed }),

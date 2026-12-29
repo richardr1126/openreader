@@ -49,6 +49,8 @@ export type AudiobookIntent = {
   speed: number;
   chapterIndex: number | null;
   parsed: ParsedTtsPlaybackRequestBody;
+  /** A lookup of a missing held plan already refused by the scoped worker. */
+  observedLayoutRefusal?: true;
   /** Reference only: terminal state stays in the worker after session expiry. */
   generationOperationId?: string;
   /**
@@ -319,6 +321,8 @@ async function advanceAudiobook(input: {
     generation: { state, operationId: extra.operationId ?? null, issue: extra.issue ?? null },
     retryAfterMs: extra.retryAfterMs ?? null,
   });
+
+  if (intent.observedLayoutRefusal) return reportGeneration('failed', { issue: PLAN_LAYOUT_CHANGED_ISSUE });
 
   // A held plan key is only trusted for stop. Every other command resolves the
   // plan for the current settings and layout: a tab opened before a layout
@@ -667,6 +671,11 @@ async function lookupAudiobookUnlocked(
   options: { includeProgress: boolean },
 ): Promise<Audiobook> {
   const id = await idFor(caller, intent);
+  // Never substitute or advance a request for the replacement layout when
+  // the caller's held plan has already been rejected.
+  if (intent.observedLayoutRefusal) {
+    return advanceAudiobook({ id, caller, intent, command: 'read', includeProgress: false });
+  }
   const row = await findRow(id, caller.scope.storageUserId, intent.parsed.documentId);
   const stored = row ? intentFromRow(row) : null;
   const audiobook = await advanceAudiobook({

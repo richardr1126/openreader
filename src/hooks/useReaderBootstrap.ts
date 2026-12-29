@@ -91,7 +91,7 @@ export function useReaderBootstrap(documentId: string | undefined) {
   const settledForSurface = settled?.owner === surfaceOwner ? settled : null;
   const replanning = Boolean(settledForSurface) && currentResult.status === 'pending';
   const replanError = settledForSurface && currentResult.status === 'error'
-    ? currentResult.message
+    ? currentResult
     : null;
   const result: ReaderBootstrapResult = settledForSurface && currentResult.status !== 'ready'
     ? settledForSurface.result

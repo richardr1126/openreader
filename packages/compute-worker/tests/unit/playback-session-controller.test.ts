@@ -171,6 +171,8 @@ describe('playback session continuation controller', () => {
       await fixture.controller.updateCursor('session-1', 12, { ensureGeneration: true });
       expect(fixture.enqueueOrReuse).not.toHaveBeenCalled();
       const firstInstance = prepared.json().sessionInstanceId;
+      const firstRead = await app.inject({ method: 'GET', url: '/v1/tts-playback/sessions/session-1' });
+      expect(firstRead.json().sessionInstanceId).toBe(firstInstance);
       const missingInstance = await app.inject({
         method: 'PUT', url: '/v1/tts-playback/sessions/session-1/cursor',
         payload: { ordinal: 12, playbackActive: true },
@@ -181,8 +183,11 @@ describe('playback session continuation controller', () => {
       expect(activated.statusCode).toBe(200);
       expect(activated.json().workerOpId).toBe('continuation-op');
       expect(fixture.enqueueOrReuse).toHaveBeenCalledTimes(1);
-      await app.inject({ method: 'POST', url: '/v1/tts-playback/sessions/prepare',
+      const nextPrepared = await app.inject({ method: 'POST', url: '/v1/tts-playback/sessions/prepare',
         payload: { ...payload, generationRunId: 'prepared:second', expiresAt: payload.expiresAt + 1 } });
+      const nextRead = await app.inject({ method: 'GET', url: '/v1/tts-playback/sessions/session-1' });
+      expect(nextRead.json().sessionInstanceId).toBe(nextPrepared.json().sessionInstanceId);
+      expect(nextRead.json().sessionInstanceId).not.toBe(firstInstance);
       const late = await app.inject({ method: 'PUT', url: '/v1/tts-playback/sessions/session-1/cursor',
         payload: { ordinal: 99, playbackActive: true, sessionInstanceId: firstInstance } });
       expect(late.statusCode).toBe(409);

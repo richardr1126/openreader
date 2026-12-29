@@ -1,9 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { Button } from '@openreader/ui';
+import { DocumentStorageSection } from '@/components/documents/DocumentStorageSection';
+import { ReaderSidebarShell } from '@/components/reader/ReaderSidebarShell';
 import { useRuntimeConfig } from '@/contexts/RuntimeConfigContext';
 import { computeLocationPhrase } from '@/lib/shared/install-profile';
-import type { ReaderBootstrapProgress } from '@/types/reader-bootstrap';
+import type { ReaderBootstrapProgress, ReaderBootstrapResult } from '@/types/reader-bootstrap';
 import styles from './ReaderLoader.module.css';
 
 export function ReaderLoader({ progress }: { progress?: ReaderBootstrapProgress }) {
@@ -82,11 +85,14 @@ export function ReaderError({
   error,
   onRetry,
   retrying = false,
+  storageDocumentId,
 }: {
   error: Error;
   onRetry?: () => void;
   retrying?: boolean;
+  storageDocumentId?: string;
 }) {
+  const [storageOpen, setStorageOpen] = useState(false);
   return (
     <div className={styles.root}>
       <div className={styles.ambient} aria-hidden />
@@ -101,7 +107,18 @@ export function ReaderError({
             {retrying ? 'Trying again…' : 'Try again'}
           </Button>
         ) : null}
+        {storageDocumentId ? <>
+          <Button type="button" variant="ghost" size="sm" onClick={() => window.location.reload()}>Reload document</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setStorageOpen(true)}>Manage document storage</Button>
+        </> : null}
       </div>
+      {/* Startup has no renderer settings yet. Open the existing manual Storage controls. */}
+      {storageDocumentId ? (
+        <ReaderSidebarShell isOpen={storageOpen} onClose={() => setStorageOpen(false)}
+          ariaLabel="Document storage" title="Document storage" panelClassName="w-full sm:w-120">
+          <DocumentStorageSection documentId={storageDocumentId} onCacheCleared={() => window.location.reload()} />
+        </ReaderSidebarShell>
+      ) : null}
     </div>
   );
 }
@@ -114,7 +131,7 @@ export function ReaderReplanStatus({
   error,
   onRetry,
 }: {
-  error: string | null;
+  error: Extract<ReaderBootstrapResult, { status: 'error' }> | null;
   onRetry: () => void;
 }) {
   return (
@@ -126,10 +143,10 @@ export function ReaderReplanStatus({
       >
         {error ? (
           <>
-            <span>Couldn&apos;t update playback: {error}</span>
-            <Button type="button" variant="ghost" size="sm" onClick={onRetry}>
+            <span>Couldn&apos;t update playback: {error.message}</span>
+            {error.retryable ? <Button type="button" variant="ghost" size="sm" onClick={onRetry}>
               Retry
-            </Button>
+            </Button> : null}
           </>
         ) : (
           <>

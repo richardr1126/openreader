@@ -27,6 +27,16 @@ test('reads an immutable plan artifact once per object key', async () => {
   expect(mocks.send).toHaveBeenCalledTimes(2);
 });
 
+test('a new preparation incarnation reads the rebuilt plan at the same key', async () => {
+  const key = 'plans/rebuilt.json';
+  const first = await readTtsPlaybackPlanArtifact(key, 'old-operation');
+  mocks.send.mockResolvedValueOnce({ Body: { transformToString: async () => JSON.stringify({ schemaVersion: 1, storageUserId: 'u1', segments: [{ ordinal: 0, text: 'A clause,' }] }) } });
+  const second = await readTtsPlaybackPlanArtifact(key, 'new-operation');
+  expect(first.artifact.segments[0].text).toBe('A sentence.');
+  expect(second.artifact.segments[0].text).toBe('A clause,');
+  expect(await readTtsPlaybackPlanArtifact(key, 'new-operation')).toBe(second);
+});
+
 test('retries a plan artifact whose read failed', async () => {
   mocks.send.mockRejectedValueOnce(new Error('unavailable'));
   await expect(readTtsPlaybackPlanArtifact('plans/flaky.json')).rejects.toThrow('unavailable');
