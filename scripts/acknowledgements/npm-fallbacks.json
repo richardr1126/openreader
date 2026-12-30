@@ -28,7 +28,8 @@
     "texts": [
       "scripts/acknowledgements/LGPL-3.0.txt",
       "scripts/acknowledgements/GPL-3.0.txt",
-      "scripts/acknowledgements/upstream/sharp-libvips-ThirdPartyNotices.md"
+      "scripts/acknowledgements/upstream/sharp-libvips-ThirdPartyNotices.md",
+      "scripts/acknowledgements/upstream/sharp-libvips-native-NOTICES.txt"
     ],
     "source": "https://github.com/lovell/sharp-libvips/tree/2f980c03e4bdb18da89c4761bfd9828d6b4dd158",
     "notice": "Prebuilt libvips and its component libraries, by the respective upstream authors. Corresponding version-pinned build recipes and source downloads are at the linked upstream revision; LGPL terms apply."
@@ -38,7 +39,8 @@
     "texts": [
       "scripts/acknowledgements/LGPL-3.0.txt",
       "scripts/acknowledgements/GPL-3.0.txt",
-      "scripts/acknowledgements/upstream/sharp-libvips-ThirdPartyNotices.md"
+      "scripts/acknowledgements/upstream/sharp-libvips-ThirdPartyNotices.md",
+      "scripts/acknowledgements/upstream/sharp-libvips-native-NOTICES.txt"
     ],
     "source": "https://github.com/lovell/sharp-libvips/tree/2f980c03e4bdb18da89c4761bfd9828d6b4dd158",
     "notice": "Windows sharp native package includes libvips and its component libraries. Native build sources and corresponding pinned versions are at the linked upstream revision; LGPL terms apply."

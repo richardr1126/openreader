@@ -45,3 +45,10 @@ Windows sharp bundles libvips and declares both Apache-2.0 and LGPL-3.0-or-later
 The exact package manifest and LICENSE in `platform-packages/sharp-win32-x64`
 provide a reviewed additional platform variant in the portable notice list.
 The lock-version check prevents accidentally carrying an old notice forward.
+
+The pinned sharp-libvips vendor list is supplemented by the actual original
+license/copyright/patent texts for the component versions in the binary's
+`versions.json` (including the matching Windows native package), using the
+corresponding pinned source build recipe and libvips's bundled libnsgif
+license. Refresh these version-bound native notices when Sharp or libvips
+updates.

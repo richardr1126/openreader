@@ -67,7 +67,7 @@ describe('acknowledgements collection', () => {
       expect(() => packageLicenseTexts(fixture, { ...pkg, license: 'ISC' })).toThrow(/License changed/);
       for (const platform of ['darwin-arm64', 'linux-x64', 'win32-arm64']) {
         const sharp = { name: `@img/sharp-libvips-${platform}`, version: '1.3.5', license: 'LGPL-3.0-or-later' };
-        expect(packageLicenseTexts(fixture, sharp).documents).toHaveLength(3);
+        expect(packageLicenseTexts(fixture, sharp).documents).toHaveLength(4);
         expect(() => packageLicenseTexts(fixture, { ...sharp, version: '1.3.6' })).toThrow(/Missing license text/);
       }
       for (const platform of ['darwin-arm64', 'linux-x64-gnu', 'win32-x64-msvc']) {
@@ -126,10 +126,12 @@ describe('generated acknowledgements', () => {
     const fixture = join(root, 'scripts/acknowledgements/platform-packages/sharp-win32-x64');
     const packageInfo = readJson<{ name: string; version: string; license: string }>('scripts/acknowledgements/platform-packages/sharp-win32-x64/package.json');
     const notice = renderPackageNotices([fixture]);
-    expect(packageLicenseTexts(fixture, packageInfo).documents).toHaveLength(4);
+    expect(packageLicenseTexts(fixture, packageInfo).documents).toHaveLength(5);
     expect(notice).toContain('GNU LESSER GENERAL PUBLIC LICENSE');
     expect(notice).toContain('GNU GENERAL PUBLIC LICENSE');
     expect(notice).toContain('libvips');
+    expect(notice).toContain('libnsgif bundled in libvips 8.18.8');
+    expect(notice).toMatch(/MOZILLA PUBLIC LICENSE\s+Version 1\.1/i);
   });
 
   test('every npm dependency includes actual licence text and FFmpeg credits libopus', () => {
