@@ -136,7 +136,10 @@ function licenseFilesIn(dir) {
  */
 export function packageLicenseTexts(dir, manifest) {
   const license = licenseOf(manifest);
-  const fallbackKey = `${manifest.name.replace(PLATFORM_SUFFIX, '<platform>')}@${manifest.version}`;
+  const fallbackName = /^@img\/sharp-win32-/.test(manifest.name)
+    ? '@img/sharp-win32-<arch>'
+    : manifest.name.replace(PLATFORM_SUFFIX, '<platform>');
+  const fallbackKey = `${fallbackName}@${manifest.version}`;
   const fallback = FALLBACKS[fallbackKey];
   if (fallback && fallback.license !== license) {
     throw new Error(`License changed for ${fallbackKey}: ${license}`);
@@ -261,7 +264,22 @@ function collectNpm() {
   const installed = indexInstalledPackages();
   const components = new Map();
 
-  for (const { dir, manifest } of reachableProductionPackages(installed)) {
+  const packages = reachableProductionPackages(installed);
+  // Windows sharp includes libvips itself under a different declared license
+  // from the Unix split packages. Preserve a portable row from the exact
+  // reviewed Windows release even on Mac/Linux. Validate its version against
+  // the lock to ensure a dependency upgrade cannot silently reuse stale data.
+  const platformRoot = path.join(ROOT, 'scripts/acknowledgements/platform-packages');
+  const lock = readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8');
+  for (const entry of readdirSync(platformRoot)) {
+    const dir = path.join(platformRoot, entry);
+    const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    if (!lock.includes(`'${manifest.name}@${manifest.version}':`)) {
+      fail(`Portable platform package ${manifest.name}@${manifest.version} is stale. Review the new Windows release.`);
+    }
+    packages.push({ dir, manifest });
+  }
+  for (const { dir, manifest } of packages) {
     const { license, documents, notice } = packageLicenseTexts(dir, manifest);
     const name = manifest.name.replace(PLATFORM_SUFFIX, '<platform>');
     const key = `${name}|${license}`;

@@ -957,6 +957,24 @@
       ]
     },
     {
+      "name": "@img/sharp-<platform>",
+      "kind": "npm",
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "role": "Platform-specific build of @img/sharp",
+      "url": "https://sharp.pixelplumbing.com",
+      "versions": [
+        "0.35.6"
+      ],
+      "notice": "Windows sharp native package includes libvips and its component libraries. Native build sources and corresponding pinned versions are at the linked upstream revision; LGPL terms apply.\nLicense evidence: https://github.com/lovell/sharp-libvips/tree/2f980c03e4bdb18da89c4761bfd9828d6b4dd158",
+      "copyright": [],
+      "textIds": [
+        "9ff562631a04",
+        "cfbd94ea9bfe",
+        "3743f7a4ab51",
+        "b27309df6e60"
+      ]
+    },
+    {
       "name": "@img/sharp-libvips-<platform>",
       "kind": "npm",
       "license": "LGPL-3.0-or-later",

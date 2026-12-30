@@ -33,6 +33,16 @@
     "source": "https://github.com/lovell/sharp-libvips/tree/2f980c03e4bdb18da89c4761bfd9828d6b4dd158",
     "notice": "Prebuilt libvips and its component libraries, by the respective upstream authors. Corresponding version-pinned build recipes and source downloads are at the linked upstream revision; LGPL terms apply."
   },
+  "@img/sharp-win32-<arch>@0.35.6": {
+    "license": "Apache-2.0 AND LGPL-3.0-or-later",
+    "texts": [
+      "scripts/acknowledgements/LGPL-3.0.txt",
+      "scripts/acknowledgements/GPL-3.0.txt",
+      "scripts/acknowledgements/upstream/sharp-libvips-ThirdPartyNotices.md"
+    ],
+    "source": "https://github.com/lovell/sharp-libvips/tree/2f980c03e4bdb18da89c4761bfd9828d6b4dd158",
+    "notice": "Windows sharp native package includes libvips and its component libraries. Native build sources and corresponding pinned versions are at the linked upstream revision; LGPL terms apply."
+  },
   "@napi-rs/canvas-<platform>@1.0.13": {
     "license": "MIT",
     "texts": [
@@ -110,6 +120,14 @@
     "source": "https://registry.npmjs.org/isarray/1.0.0",
     "notice": "Licence reproduced from the released README."
   },
+  "lazy-val@1.0.5": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/MIT-text.txt"
+    ],
+    "source": "https://registry.npmjs.org/lazy-val/1.0.5",
+    "notice": "By Vladimir Krivosheev; the npm manifest declares MIT without a separate copyright notice."
+  },
   "marks-pane@1.0.9": {
     "license": "MIT",
     "texts": [
@@ -170,13 +188,5 @@
     ],
     "source": "https://github.com/standard-webhooks/standard-webhooks/tree/b4d2c14fc5b4ccff3ff271e3b087dff812254c59/libraries/javascript",
     "notice": "JavaScript npm manifest declares MIT; the source repository has a root Apache-2.0 license. Both texts are reproduced to preserve the upstream notices."
-  },
-  "lazy-val@1.0.5": {
-    "license": "MIT",
-    "texts": [
-      "scripts/acknowledgements/upstream/MIT-text.txt"
-    ],
-    "source": "https://registry.npmjs.org/lazy-val/1.0.5",
-    "notice": "By Vladimir Krivosheev; the npm manifest declares MIT without a separate copyright notice."
   }
 }

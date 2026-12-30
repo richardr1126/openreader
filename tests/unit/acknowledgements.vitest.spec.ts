@@ -116,6 +116,22 @@ describe('generated acknowledgements', () => {
     expect([...names].filter((name) => /-(darwin|linux|win32)-/.test(name))).toEqual([]);
   });
 
+  test('credits Unix and Windows native sharp with their different license grants', () => {
+    const sharp = data.components.filter((component) => component.name === '@img/sharp-<platform>');
+    expect(sharp.map((component) => component.license)).toEqual(expect.arrayContaining([
+      'Apache-2.0', 'Apache-2.0 AND LGPL-3.0-or-later',
+    ]));
+    const windows = sharp.find((component) => component.license.includes('LGPL'))!;
+    expect(windows.versions).toEqual(['0.35.6']);
+    const fixture = join(root, 'scripts/acknowledgements/platform-packages/sharp-win32-x64');
+    const packageInfo = readJson<{ name: string; version: string; license: string }>('scripts/acknowledgements/platform-packages/sharp-win32-x64/package.json');
+    const notice = renderPackageNotices([fixture]);
+    expect(packageLicenseTexts(fixture, packageInfo).documents).toHaveLength(4);
+    expect(notice).toContain('GNU LESSER GENERAL PUBLIC LICENSE');
+    expect(notice).toContain('GNU GENERAL PUBLIC LICENSE');
+    expect(notice).toContain('libvips');
+  });
+
   test('every npm dependency includes actual licence text and FFmpeg credits libopus', () => {
     expect(data.components.filter((c) => c.kind === 'npm' && !c.textIds.length)).toEqual([]);
     expect(data.components.find((c) => c.name === 'libopus')?.license).toBe('BSD-3-Clause');
