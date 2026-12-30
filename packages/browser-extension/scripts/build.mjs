@@ -1,10 +1,13 @@
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import tailwindcss from '@tailwindcss/postcss';
 import { build } from 'vite';
 import { loadBrand, writeBrowserIcons, writeMacIcons } from './icons.mjs';
 import { extensionBuildVersion } from './version.mjs';
+import { collectBundledPackages } from './notices.mjs';
+import { renderPackageNotices } from '../../../scripts/collect-acknowledgements.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const version = extensionBuildVersion();
@@ -14,11 +17,17 @@ const browsers = targets.length ? targets : supportedBrowsers;
 if (browsers.some(browser => !supportedBrowsers.includes(browser))) throw new Error('Use chrome, safari, or firefox.');
 
 const brand = await loadBrand(root);
+const require = createRequire(import.meta.url);
 for (const browser of browsers) {
   const outDir = resolve(root, 'dist', browser);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
   const common = { root, configFile: false, base: './', logLevel: 'warn' };
+  // Tailwind CSS preflight/theme and Vite runtime helpers can be generated
+  // into the artifact without appearing as a normal imported source module.
+  const thirdParty = new Set(['tailwindcss', 'vite'].map((name) =>
+    dirname(require.resolve(`${name}/package.json`))));
+  common.plugins = [collectBundledPackages(thirdParty)];
   common.resolve = { alias: { '@': resolve(root, '../../src') } };
   // The popup and on-page player compile the kit's Tailwind classes.
   common.css = { postcss: { plugins: [tailwindcss()] } };
@@ -41,6 +50,7 @@ for (const browser of browsers) {
   await copyFile(resolve(root, 'src/article-highlight.css'), resolve(outDir, 'article-highlight.css'));
   await copyFile(resolve(root, '../../LICENSE'), resolve(outDir, 'LICENSE.txt'));
   await copyFile(resolve(root, '../../public/figtree-OFL.txt'), resolve(outDir, 'figtree-OFL.txt'));
+  await writeFile(resolve(outDir, 'THIRD-PARTY-NOTICES.txt'), renderPackageNotices(thirdParty));
   const icons = await writeBrowserIcons(brand, outDir);
   await writeFile(resolve(outDir, 'manifest.json'), JSON.stringify({
     manifest_version: 3,

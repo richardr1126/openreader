@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { extensionBuildVersion } from './version.mjs';
@@ -27,3 +28,10 @@ run('xcodebuild', [
     'ARCHS=arm64 x86_64', 'ONLY_ACTIVE_ARCH=NO'] : []),
   'build',
 ]);
+const resources = resolve(root, 'dist/xcode/Build/Products', release ? 'Release' : 'Debug',
+  'OpenReader for Safari.app/Contents/PlugIns/OpenReader for Safari Extension.appex/Contents/Resources');
+for (const name of ['LICENSE.txt', 'figtree-OFL.txt', 'THIRD-PARTY-NOTICES.txt']) {
+  if (!readFileSync(resolve(resources, name)).equals(readFileSync(resolve(root, 'dist/safari', name)))) {
+    throw new Error(`Safari extension did not package the exact ${name}`);
+  }
+}

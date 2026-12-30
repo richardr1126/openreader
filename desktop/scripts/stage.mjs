@@ -27,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { downloadVerified, extractArchive } from '../../packaging/download.mjs';
 import { sourceTreeId } from './source-tree.mjs';
+import { stageDesktopNotices, stageLibatomicNotices } from './notices.mjs';
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(desktopDir, '..');
@@ -108,6 +109,7 @@ function stageNodeLibraries(binary) {
   const lib = path.join(runtimeDir, 'node', 'lib');
   fs.mkdirSync(lib, { recursive: true });
   fs.copyFileSync(fs.realpathSync(source), path.join(lib, 'libatomic.so.1'));
+  stageLibatomicNotices(source, lib);
 }
 
 function stageApp() {
@@ -234,6 +236,7 @@ async function main() {
   stageDeployments();
   pruneOnnxRuntime();
   pruneDevelopmentFiles();
+  stageDesktopNotices({ desktopDir, repoRoot, runtimeDir });
   await stageBinary('nats', 'nats-server');
   await stageBinary('weed', 'weed');
   stageFfmpeg(ffmpegDir);

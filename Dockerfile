@@ -3,8 +3,7 @@
 # directory on the encryption key it already had (see embedded-seaweedfs.mjs).
 FROM chrislusf/seaweedfs:4.59 AS seaweedfs-builder
 RUN cp "$(command -v weed)" /tmp/weed && \
-    (wget -qO /tmp/SeaweedFS-LICENSE.txt "https://raw.githubusercontent.com/seaweedfs/seaweedfs/master/LICENSE" || \
-     wget -qO /tmp/SeaweedFS-LICENSE.txt "https://raw.githubusercontent.com/seaweedfs/seaweedfs/main/LICENSE")
+    wget -qO /tmp/SeaweedFS-LICENSE.txt "https://raw.githubusercontent.com/seaweedfs/seaweedfs/4.59/LICENSE"
 
 # Stage 1b: extract nats-server binary for embedded single-container worker mode.
 FROM nats:2.11-alpine AS nats-builder
@@ -89,6 +88,10 @@ COPY --from=app-builder /opt/openreader/bootstrap /opt/openreader/bootstrap
 COPY --from=app-builder /opt/openreader/embedded-compute-worker /opt/openreader/embedded-compute-worker
 # Include third-party license report and copied license texts at a stable path in the image.
 COPY --from=app-builder /app/THIRD_PARTY_LICENSES /licenses
+# Preserve the OpenReader project license and the complete versioned
+# application/worker attribution manifest alongside the installed files.
+COPY LICENSE /licenses/OpenReader-LICENSE.txt
+COPY public/acknowledgements.json /licenses/acknowledgements.json
 # Include SeaweedFS license text for the copied weed binary.
 COPY --from=seaweedfs-builder /tmp/SeaweedFS-LICENSE.txt /licenses/SeaweedFS-LICENSE.txt
 # Include static model notices for runtime-downloaded assets.

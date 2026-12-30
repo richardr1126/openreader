@@ -29,6 +29,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run Vitest suites
         run: pnpm test:unit
+      - name: Verify production license notices
+        run: pnpm acknowledgements --verify
       - name: Verify compute worker contract and boundary
         if: runner.os == 'Linux'
         run: pnpm compute:openapi:check && pnpm check:compute-boundary && pnpm check:install-profile
