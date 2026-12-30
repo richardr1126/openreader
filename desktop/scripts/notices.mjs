@@ -17,9 +17,13 @@ export function desktopDependencyDirectories(desktopDir) {
       if (!node.path) throw new Error(`Cannot find installed desktop dependency ${node.from}@${node.version}`);
       directories.add(node.path);
       walk(node.dependencies);
+      walk(node.optionalDependencies);
     }
   }
-  for (const importer of dependencies) walk(importer.dependencies);
+  for (const importer of dependencies) {
+    walk(importer.dependencies);
+    walk(importer.optionalDependencies);
+  }
   if (!directories.size) throw new Error('Desktop production dependency tree is empty');
   return directories;
 }

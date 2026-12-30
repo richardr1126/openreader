@@ -100,7 +100,7 @@
       "scripts/acknowledgements/upstream/MIT-text.txt"
     ],
     "source": "https://registry.npmjs.org/empty-module/0.0.2",
-    "notice": "By François Robichet; the package is one empty-module export and declares MIT without a separate copyright notice."
+    "notice": "By Fran\u00e7ois Robichet; the package is one empty-module export and declares MIT without a separate copyright notice."
   },
   "isarray@1.0.0": {
     "license": "MIT",
@@ -131,10 +131,11 @@
     "license": "MIT",
     "texts": [
       "scripts/acknowledgements/upstream/onnxruntime-LICENSE.txt",
-      "scripts/acknowledgements/upstream/onnxruntime-ThirdPartyNotices.txt"
+      "scripts/acknowledgements/upstream/onnxruntime-ThirdPartyNotices.txt",
+      "scripts/acknowledgements/upstream/onnxruntime-date-NOTICES.txt"
     ],
     "source": "https://github.com/microsoft/onnxruntime/tree/v1.30.0",
-    "notice": "Microsoft ONNX Runtime; original licence and bundled third-party notices."
+    "notice": "Microsoft ONNX Runtime; original licence and bundled third-party notices. Includes the individual header notices from HowardHinnant/date v3.0.1, pinned in the upstream build."
   },
   "path-webpack@0.0.3": {
     "license": "MIT",

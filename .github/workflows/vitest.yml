@@ -30,7 +30,6 @@ jobs:
       - name: Run Vitest suites
         run: pnpm test:unit
       - name: Verify production license notices
-        if: runner.os == 'Linux'
         run: pnpm acknowledgements --verify
       - name: Verify compute worker contract and boundary
         if: runner.os == 'Linux'

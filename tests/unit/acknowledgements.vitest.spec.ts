@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -64,6 +65,16 @@ describe('acknowledgements collection', () => {
       expect(notice).toContain('https://registry.npmjs.org/isarray/1.0.0');
       expect(() => packageLicenseTexts(fixture, { ...pkg, version: '1.0.1' })).toThrow(/Missing license text/);
       expect(() => packageLicenseTexts(fixture, { ...pkg, license: 'ISC' })).toThrow(/License changed/);
+      for (const platform of ['darwin-arm64', 'linux-x64', 'win32-arm64']) {
+        const sharp = { name: `@img/sharp-libvips-${platform}`, version: '1.3.5', license: 'LGPL-3.0-or-later' };
+        expect(packageLicenseTexts(fixture, sharp).documents).toHaveLength(3);
+        expect(() => packageLicenseTexts(fixture, { ...sharp, version: '1.3.6' })).toThrow(/Missing license text/);
+      }
+      for (const platform of ['darwin-arm64', 'linux-x64-gnu', 'win32-x64-msvc']) {
+        const canvas = { name: `@napi-rs/canvas-${platform}`, version: '1.0.13', license: 'MIT' };
+        expect(packageLicenseTexts(fixture, canvas).documents).toHaveLength(1);
+        expect(() => packageLicenseTexts(fixture, { ...canvas, license: 'ISC' })).toThrow(/License changed/);
+      }
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }
@@ -81,6 +92,9 @@ describe('generated acknowledgements', () => {
     const referenced = new Set(data.components.flatMap((component) => component.textIds));
     expect([...referenced].filter((id) => !(id in data.texts))).toEqual([]);
     expect(Object.keys(data.texts).filter((id) => !referenced.has(id))).toEqual([]);
+    for (const [id, body] of Object.entries(data.texts)) {
+      expect(createHash('sha256').update(body).digest('hex').slice(0, 12)).toBe(id);
+    }
   });
 
   test('credits the Electron version the desktop app pins', () => {

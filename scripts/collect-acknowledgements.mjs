@@ -219,6 +219,7 @@ function reachableProductionPackages(installed) {
     cwd: ROOT,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
+    shell: process.platform === 'win32',
   });
   const importers = JSON.parse(output);
   // pnpm may print a repeated subtree once, so gather each package's children from every occurrence.
@@ -269,7 +270,7 @@ function collectNpm() {
       versions: new Set(),
       kind: 'npm',
       license,
-      ...(manifest.description ? { role: manifest.description } : {}),
+      ...(manifest.description ? { role: name.includes('<platform>') ? `Platform-specific build of ${name.replace(/-<platform>$/, '')}` : manifest.description } : {}),
       url: homepageOf(manifest),
       author: authorName(manifest.author),
       copyright: new Set(),
@@ -279,7 +280,12 @@ function collectNpm() {
     component.versions.add(manifest.version);
     if (notice) component.notices.add(notice);
     for (const document of documents) {
-      const text = addText(document.text, document.keepWhole);
+      // The generated safe-image notice has one platform identifier in its
+      // heading. Fold only that exact heading, never the actual grants.
+      const noticeText = manifest.name.startsWith('@next/safe-image-optimization-')
+        ? document.text.replace(`Third-party notices for ${manifest.name}\n`, `Third-party notices for ${name}\n`)
+        : document.text;
+      const text = addText(noticeText, document.keepWhole);
       component.textIds.add(text.id);
       for (const line of text.copyright) component.copyright.add(line);
     }
@@ -347,7 +353,7 @@ function main() {
     console.log('Acknowledgements are up to date.');
   } else if (VERIFY) {
     // Optional native packages differ by release platform. Require every
-    // installed package/version and every non-platform-specific notice to
+    // installed package/version and every licence notice to
     // appear in the checked-in snapshot, without demanding a different
     // snapshot just because another platform lacks an optional dependency.
     const current = JSON.parse(readFileSync(OUTPUT, 'utf8'));
@@ -357,13 +363,12 @@ function main() {
       if (!saved || component.versions.some((version) => !saved.versions.includes(version))) {
         fail(`Acknowledgements are stale for ${component.name}. Run pnpm acknowledgements.`);
       }
-      if (!component.name.includes('<platform>') &&
-          (component.textIds.some((id) => !saved.textIds.includes(id)) ||
+      if (component.textIds.some((id) => !saved.textIds.includes(id) || current.texts[id] !== result.texts[id]) ||
            (component.copyright ?? []).some((line) => !saved.copyright?.includes(line)) ||
-           (component.notice && component.notice !== saved.notice))) {
+           (component.notice && component.notice !== saved.notice)) {
         fail(`Licence or attribution changed for ${component.name}. Run pnpm acknowledgements.`);
       }
-      if (saved.textIds.some((id) => !current.texts[id]) ||
+      if (saved.textIds.some((id) => !current.texts[id] || createHash('sha256').update(current.texts[id]).digest('hex').slice(0, 12) !== id) ||
           (component.textIds.length && !saved.textIds.length)) {
         fail(`Incomplete saved licence texts for ${component.name}.`);
       }
