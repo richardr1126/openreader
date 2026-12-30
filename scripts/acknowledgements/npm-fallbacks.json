@@ -46,9 +46,12 @@
   "@napi-rs/canvas-<platform>@1.0.13": {
     "license": "MIT",
     "texts": [
-      "scripts/acknowledgements/upstream/napi-canvas-LICENSE.txt"
+      "scripts/acknowledgements/upstream/napi-canvas-LICENSE.txt",
+      "scripts/acknowledgements/upstream/napi-canvas-native-NOTICES.txt",
+      "scripts/acknowledgements/upstream/napi-canvas-rust-NOTICES.txt"
     ],
-    "source": "https://github.com/Brooooooklyn/canvas/blob/v1.0.13/LICENSE"
+    "source": "https://github.com/Brooooooklyn/canvas/blob/v1.0.13/LICENSE",
+    "notice": "Skia and native component licenses retained at the exact vendor source pins; normal Rust dependency closure and bundled native-code notices from the version-pinned release lock and SBOM. See the source archive links for MPL-covered components."
   },
   "@nodable/entities@3.1.0": {
     "license": "MIT",

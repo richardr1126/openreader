@@ -29,3 +29,19 @@ it does not replace an upstream binary's own license, source provision, or
 third-party notices. In particular, preserve the pinned FFmpeg source and
 license archives, the Electron and Chromium notices, and the native
 dependencies' original metadata and notices.
+
+The canvas native npm package includes a CycloneDX SBOM but no separate
+license files. Its version-bound notices include the pinned Skia source and
+vendor-reported native libraries, as well as the normal Cargo dependency
+closure obtained from the exact upstream `Cargo.lock` with
+`cargo tree --locked --target <native-target> --edges normal,no-proc-macro`
+for x86_64/aarch64 macOS, Linux and Windows. Retain complete license texts
+from source archives (including MPL source URLs and vendored codec/allocator
+notices); refresh them when the pinned canvas release changes. The normal
+dependency closure is conservative and does not claim optional code or build
+tooling is linked into the final binary.
+
+Windows sharp bundles libvips and declares both Apache-2.0 and LGPL-3.0-or-later.
+The exact package manifest and LICENSE in `platform-packages/sharp-win32-x64`
+provide a reviewed additional platform variant in the portable notice list.
+The lock-version check prevents accidentally carrying an old notice forward.

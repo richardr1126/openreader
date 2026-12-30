@@ -72,7 +72,7 @@ describe('acknowledgements collection', () => {
       }
       for (const platform of ['darwin-arm64', 'linux-x64-gnu', 'win32-x64-msvc']) {
         const canvas = { name: `@napi-rs/canvas-${platform}`, version: '1.0.13', license: 'MIT' };
-        expect(packageLicenseTexts(fixture, canvas).documents).toHaveLength(1);
+        expect(packageLicenseTexts(fixture, canvas).documents).toHaveLength(3);
         expect(() => packageLicenseTexts(fixture, { ...canvas, license: 'ISC' })).toThrow(/License changed/);
       }
     } finally {
@@ -135,6 +135,11 @@ describe('generated acknowledgements', () => {
   test('every npm dependency includes actual licence text and FFmpeg credits libopus', () => {
     expect(data.components.filter((c) => c.kind === 'npm' && !c.textIds.length)).toEqual([]);
     expect(data.components.find((c) => c.name === 'libopus')?.license).toBe('BSD-3-Clause');
+    const canvasNative = data.components.find((c) => c.name === '@napi-rs/canvas-<platform>');
+    expect(canvasNative?.textIds.map((id) => data.texts[id]).some((t) =>
+      t.includes('Skia — BSD-3-Clause') && t.includes('libjpeg-turbo: LICENSE.md') && t.includes('freetype: docs/FTL.TXT'))).toBe(true);
+    expect(canvasNative?.textIds.map((id) => data.texts[id]).some((t) =>
+      t.includes('selectors 0.41.0 — MPL-2.0') && t.includes('https://crates.io/api/v1/crates/selectors/0.41.0/download') && t.includes('Mozilla Public License Version 2.0'))).toBe(true);
     const onnx = data.components.find((c) => c.name === 'onnxruntime-node');
     expect(onnx?.textIds.map((id) => data.texts[id]).some((text) =>
       text.includes('THIRD PARTY SOFTWARE NOTICES AND INFORMATION'))).toBe(true);
