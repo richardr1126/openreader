@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { splitCopyright } from '../../scripts/collect-acknowledgements.mjs';
+import { packageLicenseTexts, renderPackageNotices, splitCopyright } from '../../scripts/collect-acknowledgements.mjs';
 import { filterAcknowledgements, type AcknowledgementsData } from '@/lib/shared/acknowledgements';
 
 const root = process.cwd();
@@ -33,6 +34,39 @@ describe('acknowledgements collection', () => {
     const apache = splitCopyright('APPENDIX: How to apply the Apache License to your work.\n\n   Copyright 2019 Amazon.com, Inc.');
     expect(apache.copyright).toEqual(['Copyright 2019 Amazon.com, Inc.']);
     expect(apache.body).toContain('Copyright [yyyy] [name of copyright owner]');
+  });
+
+  test('preserves separate third-party notices and rejects unknown or empty licence texts', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'openreader-license-'));
+    try {
+      const pkg = { name: 'license-fixture', version: '1.0.0', license: 'MIT' };
+      writeFileSync(join(fixture, 'package.json'), JSON.stringify(pkg));
+      expect(() => packageLicenseTexts(fixture, pkg)).toThrow(/Missing license text/);
+      writeFileSync(join(fixture, 'LICENSE'), MIT_BODY);
+      writeFileSync(join(fixture, 'ThirdPartyNotices.txt'), 'Copyright Other Project\nIts terms.');
+      const notice = renderPackageNotices([fixture]);
+      expect(notice).toContain('license-fixture@1.0.0');
+      expect(notice).toContain('Copyright Other Project\nIts terms.');
+      expect(() => packageLicenseTexts(fixture, { ...pkg, license: undefined })).toThrow(/Missing license text/);
+      writeFileSync(join(fixture, 'LICENSE'), '\n');
+      expect(() => packageLicenseTexts(fixture, pkg)).toThrow(/Missing license text/);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  test('a fallback is version- and license-bound, not a generic permission guess', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'openreader-license-'));
+    try {
+      const pkg = { name: 'isarray', version: '1.0.0', license: 'MIT' };
+      const { documents, notice } = packageLicenseTexts(fixture, pkg);
+      expect(documents.some(({ text }) => text.includes('Copyright (c) 2013 Julian Gruber'))).toBe(true);
+      expect(notice).toContain('https://registry.npmjs.org/isarray/1.0.0');
+      expect(() => packageLicenseTexts(fixture, { ...pkg, version: '1.0.1' })).toThrow(/Missing license text/);
+      expect(() => packageLicenseTexts(fixture, { ...pkg, license: 'ISC' })).toThrow(/License changed/);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
   });
 });
 
@@ -66,6 +100,14 @@ describe('generated acknowledgements', () => {
     expect([...names].filter((name) => name.startsWith('@openreader/'))).toEqual([]);
     // Native builds are folded so the output does not depend on the generating machine.
     expect([...names].filter((name) => /-(darwin|linux|win32)-/.test(name))).toEqual([]);
+  });
+
+  test('every npm dependency includes actual licence text and FFmpeg credits libopus', () => {
+    expect(data.components.filter((c) => c.kind === 'npm' && !c.textIds.length)).toEqual([]);
+    expect(data.components.find((c) => c.name === 'libopus')?.license).toBe('BSD-3-Clause');
+    const onnx = data.components.find((c) => c.name === 'onnxruntime-node');
+    expect(onnx?.textIds.map((id) => data.texts[id]).some((text) =>
+      text.includes('THIRD PARTY SOFTWARE NOTICES AND INFORMATION'))).toBe(true);
   });
 
   test('filters by name or licence', () => {

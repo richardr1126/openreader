@@ -1,0 +1,181 @@
+{
+  "@aws-sdk/credential-provider-http@3.973.2": {
+    "license": "Apache-2.0",
+    "texts": [
+      "scripts/acknowledgements/Apache-2.0.txt"
+    ],
+    "source": "https://registry.npmjs.org/@aws-sdk%2Fcredential-provider-http/3.973.2",
+    "notice": "AWS SDK for JavaScript Team; the released npm manifest declares Apache-2.0 and omits a separate LICENSE file."
+  },
+  "@aws-sdk/credential-provider-login@3.973.2": {
+    "license": "Apache-2.0",
+    "texts": [
+      "scripts/acknowledgements/Apache-2.0.txt"
+    ],
+    "source": "https://registry.npmjs.org/@aws-sdk%2Fcredential-provider-login/3.973.2",
+    "notice": "AWS SDK for JavaScript Team; the released npm manifest declares Apache-2.0 and omits a separate LICENSE file."
+  },
+  "@aws-sdk/nested-clients@3.998.10": {
+    "license": "Apache-2.0",
+    "texts": [
+      "scripts/acknowledgements/Apache-2.0.txt"
+    ],
+    "source": "https://registry.npmjs.org/@aws-sdk%2Fnested-clients/3.998.10",
+    "notice": "AWS SDK for JavaScript Team; the released npm manifest declares Apache-2.0 and omits a separate LICENSE file."
+  },
+  "@img/sharp-libvips-<platform>@1.3.5": {
+    "license": "LGPL-3.0-or-later",
+    "texts": [
+      "scripts/acknowledgements/LGPL-3.0.txt",
+      "scripts/acknowledgements/GPL-3.0.txt",
+      "scripts/acknowledgements/upstream/sharp-libvips-ThirdPartyNotices.md"
+    ],
+    "source": "https://github.com/lovell/sharp-libvips/tree/2f980c03e4bdb18da89c4761bfd9828d6b4dd158",
+    "notice": "Prebuilt libvips and its component libraries, by the respective upstream authors. Corresponding version-pinned build recipes and source downloads are at the linked upstream revision; LGPL terms apply."
+  },
+  "@napi-rs/canvas-<platform>@1.0.13": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/napi-canvas-LICENSE.txt"
+    ],
+    "source": "https://github.com/Brooooooklyn/canvas/blob/v1.0.13/LICENSE"
+  },
+  "@nodable/entities@3.1.0": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/nodable-entities.txt"
+    ],
+    "source": "https://github.com/nodable/val-parsers/blob/ac48e7ea591da372be023a481875c747535812b3/LICENSE"
+  },
+  "@react-dnd/invariant@4.0.2": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/react-dnd.txt"
+    ],
+    "source": "https://github.com/react-dnd/react-dnd/blob/641fd36c130e42c3cf08987924151efa1452bca7/LICENSE"
+  },
+  "@react-dnd/shallowequal@4.0.2": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/react-dnd.txt"
+    ],
+    "source": "https://github.com/react-dnd/react-dnd/blob/641fd36c130e42c3cf08987924151efa1452bca7/LICENSE"
+  },
+  "abstract-logging@2.0.1": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/MIT-text.txt"
+    ],
+    "source": "https://registry.npmjs.org/abstract-logging/2.0.1",
+    "notice": "By James Sumners; released README links the MIT licence and the npm manifest declares MIT. No standalone copyright text is supplied."
+  },
+  "canvas@3.2.3": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/canvas-README-license.txt",
+      "scripts/acknowledgements/upstream/canvas-bmp-license.txt"
+    ],
+    "source": "https://registry.npmjs.org/canvas/3.2.3",
+    "notice": "The installed README includes the original node-canvas copyright and MIT text; its BMP parser has its own dedicated license."
+  },
+  "client-only@0.0.1": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/react-18.2-license.txt"
+    ],
+    "source": "https://registry.npmjs.org/client-only/0.0.1",
+    "notice": "React marker package; the npm manifest declares MIT. The React project notice is supplied here."
+  },
+  "drizzle-orm@0.45.4": {
+    "license": "Apache-2.0",
+    "texts": [
+      "scripts/acknowledgements/Apache-2.0.txt"
+    ],
+    "source": "https://github.com/drizzle-team/drizzle-orm/blob/0.45.4/LICENSE",
+    "notice": "By the Drizzle Team; release tag provides the Apache 2.0 text."
+  },
+  "empty-module@0.0.2": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/MIT-text.txt"
+    ],
+    "source": "https://registry.npmjs.org/empty-module/0.0.2",
+    "notice": "By François Robichet; the package is one empty-module export and declares MIT without a separate copyright notice."
+  },
+  "isarray@1.0.0": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/isarray-README-license.txt"
+    ],
+    "source": "https://registry.npmjs.org/isarray/1.0.0",
+    "notice": "Licence reproduced from the released README."
+  },
+  "marks-pane@1.0.9": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/MIT-text.txt"
+    ],
+    "source": "https://registry.npmjs.org/marks-pane/1.0.9",
+    "notice": "By Fred Chasen; the npm manifest declares MIT without a separate copyright notice."
+  },
+  "onnxruntime-common@1.30.0": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/onnxruntime-LICENSE.txt",
+      "scripts/acknowledgements/upstream/onnxruntime-ThirdPartyNotices.txt"
+    ],
+    "source": "https://github.com/microsoft/onnxruntime/tree/v1.30.0",
+    "notice": "Microsoft ONNX Runtime; original licence and bundled third-party notices."
+  },
+  "onnxruntime-node@1.30.0": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/onnxruntime-LICENSE.txt",
+      "scripts/acknowledgements/upstream/onnxruntime-ThirdPartyNotices.txt"
+    ],
+    "source": "https://github.com/microsoft/onnxruntime/tree/v1.30.0",
+    "notice": "Microsoft ONNX Runtime; original licence and bundled third-party notices."
+  },
+  "path-webpack@0.0.3": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/MIT-text.txt",
+      "scripts/acknowledgements/upstream/node-v7-core-license.txt"
+    ],
+    "source": "https://registry.npmjs.org/path-webpack/0.0.3",
+    "notice": "By Fred Chasen; npm manifest declares MIT. README identifies source as Node.js v7.0.0/lib/path.js; the original Node.js/Joyent notices are included."
+  },
+  "pg-types@2.2.0": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/pg-types-README-license.txt"
+    ],
+    "source": "https://registry.npmjs.org/pg-types/2.2.0",
+    "notice": "Licence reproduced from the released README."
+  },
+  "pgpass@1.0.5": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/pgpass-README-license.txt"
+    ],
+    "source": "https://registry.npmjs.org/pgpass/1.0.5",
+    "notice": "Licence reproduced from the released README."
+  },
+  "standardwebhooks@1.1.1": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/MIT-text.txt",
+      "scripts/acknowledgements/upstream/standardwebhooks-root-LICENSE.txt"
+    ],
+    "source": "https://github.com/standard-webhooks/standard-webhooks/tree/b4d2c14fc5b4ccff3ff271e3b087dff812254c59/libraries/javascript",
+    "notice": "JavaScript npm manifest declares MIT; the source repository has a root Apache-2.0 license. Both texts are reproduced to preserve the upstream notices."
+  },
+  "lazy-val@1.0.5": {
+    "license": "MIT",
+    "texts": [
+      "scripts/acknowledgements/upstream/MIT-text.txt"
+    ],
+    "source": "https://registry.npmjs.org/lazy-val/1.0.5",
+    "notice": "By Vladimir Krivosheev; the npm manifest declares MIT without a separate copyright notice."
+  }
+}

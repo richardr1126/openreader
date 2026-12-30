@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - 'packages/browser-extension/**'
+      - 'scripts/collect-acknowledgements.mjs'
+      - 'scripts/acknowledgements/**'
       - '.github/workflows/browser-extension.yml'
       - 'pnpm-lock.yaml'
       - 'package.json'
@@ -83,6 +85,9 @@ jobs:
           unpacked=$(mktemp -d "$RUNNER_TEMP/openreader-chrome.XXXXXX")
           trap 'rm -rf "$unpacked"' EXIT
           unzip -q "packages/browser-extension/dist/$PACKAGE_FILE" -d "$unpacked"
+          for notice in LICENSE.txt figtree-OFL.txt THIRD-PARTY-NOTICES.txt; do
+            cmp "$unpacked/$notice" "packages/browser-extension/dist/chrome/$notice"
+          done
           pnpm --filter @openreader/browser-extension test:browser "$unpacked"
           pnpm --filter @openreader/browser-extension test:desktop "$unpacked"
       - uses: actions/upload-artifact@v7
@@ -250,6 +255,9 @@ jobs:
           file="OpenReader-Firefox-${version}-unsigned.zip"
           zip -q -r "../$file" .
           unzip -tq "../$file"
+          for notice in LICENSE.txt figtree-OFL.txt THIRD-PARTY-NOTICES.txt; do
+            unzip -p "../$file" "$notice" | cmp - "$notice"
+          done
       - name: Load and smoke-test the Firefox ZIP
         run: node packages/browser-extension/tests/firefox-smoke.mjs packages/browser-extension/dist/OpenReader-Firefox-*-unsigned.zip
       - name: Package the matching Mozilla reviewer source
@@ -289,6 +297,9 @@ jobs:
           test "${#packages[@]}" -eq 1
           test -s "${packages[0]}"
           unzip -tq "${packages[0]}"
+          for notice in LICENSE.txt figtree-OFL.txt THIRD-PARTY-NOTICES.txt; do
+            unzip -p "${packages[0]}" "$notice" | cmp - "packages/browser-extension/dist/firefox/$notice"
+          done
           version=$(unzip -p "${packages[0]}" manifest.json | jq -er '.version')
           test "v$version" = "$RELEASE_TAG"
           file="OpenReader-Firefox-${version}.xpi"

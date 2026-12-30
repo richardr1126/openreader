@@ -18,7 +18,8 @@
 //
 // Re-run after dependencies change (`pnpm install` first):
 //   pnpm acknowledgements   (node scripts/collect-acknowledgements.mjs)
-// `--check` exits non-zero when the committed output is stale.
+// `--check` compares the exact local output. `--verify` requires the
+// committed portable snapshot to cover this platform's production packages.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -27,13 +28,15 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = path.join(ROOT, 'scripts/acknowledgements/manifest.json');
+const FALLBACKS = JSON.parse(readFileSync(path.join(ROOT, 'scripts/acknowledgements/npm-fallbacks.json'), 'utf8'));
 // Served as a static asset and fetched by the page that shows it, so the texts
 // stay out of the server bundle and out of every other page's JavaScript.
 const OUTPUT = path.join(ROOT, 'public/acknowledgements.json');
 const CHECK = process.argv.includes('--check');
+const VERIFY = process.argv.includes('--verify');
 
 const LICENSE_FILE = /^(licen[cs]e|copying|unlicen[cs]e)([.-].*)?$/i;
-const NOTICE_FILE = /^notice([.-].*)?$/i;
+const NOTICE_FILE = /^(notice|third[-_ ]?party[-_ ]?notices?)([.-].*)?$/i;
 const PLATFORM_SUFFIX = /(?<=[-/])(darwin|linux|linuxmusl|win32|freebsd|android|openbsd|netbsd|sunos|aix|wasm32)(-(x64|arm64|arm|ia32|x86|ppc64|s390x|riscv64|loong64|mips64el|gnu|musl|gnueabihf|msvc|eabi|universal))*$/;
 
 function fail(message) {
@@ -70,8 +73,10 @@ export function splitCopyright(text) {
 
 const texts = new Map();
 /** Stores a licence text once and returns its id plus the copyright lines taken out of it. */
-function addText(text) {
-  const { body, copyright } = splitCopyright(text);
+function addText(text, keepWhole = false) {
+  // Multi-component notices aren't interchangeable boilerplate. Keep their
+  // copyright lines alongside the individual licence statements.
+  const { body, copyright } = keepWhole ? { body: normalizeText(text), copyright: [] } : splitCopyright(text);
   const id = createHash('sha256').update(body).digest('hex').slice(0, 12);
   texts.set(id, body);
   return { id, copyright };
@@ -120,6 +125,59 @@ function licenseFilesIn(dir) {
   return files.sort((a, b) => (
     Number(NOTICE_FILE.test(a)) - Number(NOTICE_FILE.test(b)) || a.localeCompare(b)
   ));
+}
+
+/**
+ * Some npm tarballs omit a standalone LICENSE, even when their manifest
+ * declares a license. Carry an independently inspected, version-bound source
+ * notice (or the declared licence's text and author attribution when the
+ * published package gives no distinct copyright statement). A changed version
+ * must be checked afresh rather than silently borrowing the prior licence.
+ */
+export function packageLicenseTexts(dir, manifest) {
+  const license = licenseOf(manifest);
+  const fallbackKey = `${manifest.name.replace(PLATFORM_SUFFIX, '<platform>')}@${manifest.version}`;
+  const fallback = FALLBACKS[fallbackKey];
+  if (fallback && fallback.license !== license) {
+    throw new Error(`License changed for ${fallbackKey}: ${license}`);
+  }
+  const documents = licenseFilesIn(dir).map((file) => ({
+    text: readFileSync(path.join(dir, file), 'utf8'), keepWhole: NOTICE_FILE.test(file),
+  }));
+  if (fallback) {
+    for (const file of fallback.texts) {
+      documents.push({ text: readFileSync(path.join(ROOT, file), 'utf8'), keepWhole: true });
+    }
+  }
+  if (license === 'UNKNOWN' || !documents.length || documents.some(({ text }) => !text.trim())) {
+    throw new Error(`Missing license text for ${manifest.name}@${manifest.version} (${license}). Review the published package and record its upstream notice before release.`);
+  }
+  const notice = fallback
+    ? [fallback.notice, `License evidence: ${fallback.source}`].filter(Boolean).join('\n')
+    : undefined;
+  return { license, documents, notice };
+}
+
+/** Render a portable notice for an artifact, using the precise packages that
+ * actually contributed to it. Keep upstream notices intact, not just labels. */
+export function renderPackageNotices(directories) {
+  const packages = new Map();
+  for (const dir of directories) {
+    const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    if (manifest.name.startsWith('@openreader/')) continue;
+    const { license, documents, notice } = packageLicenseTexts(dir, manifest);
+    const key = `${manifest.name}@${manifest.version}`;
+    const body = [key, license, homepageOf(manifest), notice,
+      ...documents.map(({ text }) => normalizeText(text))].filter(Boolean).join('\n\n');
+    // Different physical copies of the same release might carry additional
+    // notices; retain distinct versions of the notice, never overwrite them.
+    const existing = packages.get(key) ?? new Set();
+    existing.add(body);
+    packages.set(key, existing);
+  }
+  return 'OpenReader third-party software notices\n\n' + [...packages.keys()].sort()
+    .flatMap((key) => [...packages.get(key)].sort())
+    .join('\n\n================================================================\n\n') + '\n';
 }
 
 function authorName(author) {
@@ -201,10 +259,9 @@ function reachableProductionPackages(installed) {
 function collectNpm() {
   const installed = indexInstalledPackages();
   const components = new Map();
-  const missing = new Set();
 
   for (const { dir, manifest } of reachableProductionPackages(installed)) {
-    const license = licenseOf(manifest);
+    const { license, documents, notice } = packageLicenseTexts(dir, manifest);
     const name = manifest.name.replace(PLATFORM_SUFFIX, '<platform>');
     const key = `${name}|${license}`;
     const component = components.get(key) ?? {
@@ -217,27 +274,29 @@ function collectNpm() {
       author: authorName(manifest.author),
       copyright: new Set(),
       textIds: new Set(),
+      notices: new Set(),
     };
     component.versions.add(manifest.version);
-    for (const file of licenseFilesIn(dir)) {
-      const text = addText(readFileSync(path.join(dir, file), 'utf8'));
+    if (notice) component.notices.add(notice);
+    for (const document of documents) {
+      const text = addText(document.text, document.keepWhole);
       component.textIds.add(text.id);
       for (const line of text.copyright) component.copyright.add(line);
     }
     components.set(key, component);
   }
 
-  const result = [...components.values()].map(({ author, versions, copyright, textIds, ...component }) => {
-    if (textIds.size === 0) missing.add(component.name);
+  const result = [...components.values()].map(({ author, versions, copyright, textIds, notices, ...component }) => {
     return {
       ...component,
       versions: [...versions].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
-      ...(copyright.size === 0 && author ? { notice: `By ${author}.` } : {}),
+      ...(notices.size > 0 ? { notice: [...notices].sort().join('\n') }
+        : copyright.size === 0 && author ? { notice: `By ${author}.` } : {}),
       copyright: [...copyright],
       textIds: [...textIds],
     };
   });
-  return { components: result, missing: [...missing].sort() };
+  return { components: result };
 }
 
 function dockerImageVersion(image) {
@@ -254,7 +313,7 @@ function collectManifest() {
     const added = entry.texts.map((file) => {
       const filePath = path.join(ROOT, file);
       if (!existsSync(filePath)) fail(`${entry.name}: ${file} is missing. Run pnpm install first.`);
-      return addText(readFileSync(filePath, 'utf8'));
+      return addText(readFileSync(filePath, 'utf8'), Boolean(entry.preserveText));
     });
     const version = entry.version ?? (entry.dockerImage ? dockerImageVersion(entry.dockerImage) : undefined);
     return {
@@ -282,13 +341,34 @@ function main() {
   };
   const serialized = `${JSON.stringify(result, null, 2)}\n`;
 
-  if (npm.missing.length > 0) {
-    console.warn(`No licence file in the published package (credited by name and licence only): ${npm.missing.join(', ')}`);
-  }
   if (CHECK) {
     const current = existsSync(OUTPUT) ? readFileSync(OUTPUT, 'utf8') : '';
     if (current !== serialized) fail(`${path.relative(ROOT, OUTPUT)} is stale. Run node scripts/collect-acknowledgements.mjs.`);
     console.log('Acknowledgements are up to date.');
+  } else if (VERIFY) {
+    // Optional native packages differ by release platform. Require every
+    // installed package/version and every non-platform-specific notice to
+    // appear in the checked-in snapshot, without demanding a different
+    // snapshot just because another platform lacks an optional dependency.
+    const current = JSON.parse(readFileSync(OUTPUT, 'utf8'));
+    for (const component of result.components) {
+      const saved = current.components.find((entry) =>
+        entry.name === component.name && entry.license === component.license);
+      if (!saved || component.versions.some((version) => !saved.versions.includes(version))) {
+        fail(`Acknowledgements are stale for ${component.name}. Run pnpm acknowledgements.`);
+      }
+      if (!component.name.includes('<platform>') &&
+          (component.textIds.some((id) => !saved.textIds.includes(id)) ||
+           (component.copyright ?? []).some((line) => !saved.copyright?.includes(line)) ||
+           (component.notice && component.notice !== saved.notice))) {
+        fail(`Licence or attribution changed for ${component.name}. Run pnpm acknowledgements.`);
+      }
+      if (saved.textIds.some((id) => !current.texts[id]) ||
+          (component.textIds.length && !saved.textIds.length)) {
+        fail(`Incomplete saved licence texts for ${component.name}.`);
+      }
+    }
+    console.log('Acknowledgements cover installed production dependencies.');
   } else {
     writeFileSync(OUTPUT, serialized);
     console.log(`Wrote ${result.components.length} components and ${texts.size} licence texts to ${path.relative(ROOT, OUTPUT)}.`);

@@ -34,6 +34,8 @@ WORKDIR /workspace
 
 COPY --from=deploy-stage /opt/compute-worker ./
 COPY public/web-app-manifest-192x192.png ./public/web-app-manifest-192x192.png
+COPY LICENSE /licenses/OpenReader-LICENSE.txt
+COPY public/acknowledgements.json /licenses/acknowledgements.json
 # LGPL ffmpeg with its LICENSE.txt and SOURCE.txt (provenance and corresponding source).
 COPY --from=ffmpeg-fetch /opt/ffmpeg /opt/ffmpeg
 
