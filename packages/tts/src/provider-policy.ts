@@ -1,5 +1,6 @@
 import { getMaxVoicesForProvider, isKokoroModel } from './kokoro';
 import { OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_MODEL } from './openrouter';
+import { TRUSTEDROUTER_BASE_URL, TRUSTEDROUTER_DEFAULT_MODEL, TRUSTEDROUTER_DEFAULT_VOICES, TRUSTEDROUTER_MAX_SPEED } from './trustedrouter';
 import {
   getDefaultVoices,
   isBuiltInTtsProviderId,
@@ -65,6 +66,7 @@ export interface ResolveTtsModelForProviderInput {
 
 export function defaultModelForProviderType(providerType: TtsProviderId): string {
   if (providerType === 'openrouter') return OPENROUTER_DEFAULT_MODEL;
+  if (providerType === 'trustedrouter') return TRUSTEDROUTER_DEFAULT_MODEL;
   if (providerType === 'fish-audio') return 's3-pro-free';
   if (providerType === 'openai') return 'tts-1';
   if (providerType === 'google-ai-studio') return 'gemini-3.8-flash-tts';
@@ -75,6 +77,7 @@ export function defaultModelForProviderType(providerType: TtsProviderId): string
 
 export function defaultBaseUrlForProviderType(providerType: TtsProviderId): string {
   if (providerType === 'openrouter') return OPENROUTER_BASE_URL;
+  if (providerType === 'trustedrouter') return TRUSTEDROUTER_BASE_URL;
   if (providerType === 'fish-audio') return 'https://api.fish.audio';
   if (providerType === 'openai') return 'https://api.openai.com/v1';
   if (providerType === 'google-ai-studio') return 'https://generativelanguage.googleapis.com/v1beta';
@@ -83,6 +86,7 @@ export function defaultBaseUrlForProviderType(providerType: TtsProviderId): stri
 
 export function defaultVoiceForProviderType(providerType: TtsProviderId): string {
   if (providerType === 'openrouter') return FISH_AUDIO_VOICES[0].id;
+  if (providerType === 'trustedrouter') return TRUSTEDROUTER_DEFAULT_VOICES[0];
   if (providerType === 'fish-audio') return FISH_AUDIO_VOICES[0].id;
   if (providerType === 'replicate') return 'Zephyr';
   if (providerType === 'openai') return 'alloy';
@@ -162,7 +166,7 @@ export function resolveTtsProviderModelPolicy(input: ResolveTtsPolicyInput): Tts
   });
   const model = input.model || '';
   const isResolvedProviderType = isBuiltInTtsProviderId(providerType);
-  const isKokoro = providerType !== 'openrouter' && isKokoroModel(model);
+  const isKokoro = providerType !== 'openrouter' && providerType !== 'trustedrouter' && isKokoroModel(model);
   const maxVoices = isResolvedProviderType ? getMaxVoicesForProvider(providerType, model) : 1;
 
   return {
@@ -175,7 +179,7 @@ export function resolveTtsProviderModelPolicy(input: ResolveTtsPolicyInput): Tts
     supportsNativeModelSpeed: isResolvedProviderType
       ? supportsNativeModelSpeed(providerType, model)
       : false,
-    maxNativeModelSpeed: providerType === 'fish-audio' || providerType === 'openrouter'
+    maxNativeModelSpeed: providerType === 'trustedrouter' ? TRUSTEDROUTER_MAX_SPEED : providerType === 'fish-audio' || providerType === 'openrouter'
       || (providerType === 'replicate' && model === 'minimax/speech-2.8-turbo') ? 2 : 3,
     supportsInstructions: supportsTtsInstructions(model, providerType),
     supportsCustomModel: isResolvedProviderType

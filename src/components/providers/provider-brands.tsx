@@ -6,8 +6,8 @@ import type { TtsProviderId } from '@openreader/tts/provider-catalog';
 /**
  * How each provider type presents itself in the admin and voice settings:
  * its logo tile, name, and where to get a key. Marks are the companies' own
- * artwork (OpenAI and Replicate via Simple Icons, Google and Fish Audio
- * from their sites), drawn on the tile colour each brand uses.
+ * artwork (OpenAI and Replicate via Simple Icons, Google, Fish Audio and
+ * TrustedRouter from their sites), drawn on the tile colour each brand uses.
  */
 export interface ProviderBrand {
   name: string;
@@ -18,6 +18,7 @@ export interface ProviderBrand {
 
 export const PROVIDER_BRANDS: Record<TtsProviderId, ProviderBrand> = {
   openrouter: { name: 'OpenRouter', summary: 'Speech models from many providers with one API key', apiKeyUrl: 'https://openrouter.ai/settings/keys' },
+  trustedrouter: { name: 'TrustedRouter', summary: 'Speech models from several providers with one API key', apiKeyUrl: 'https://trustedrouter.com/console/api-keys' },
   'fish-audio': {
     name: 'Fish Audio',
     summary: 'S3 Pro, S2.1 Pro, S2 Pro and Drama 3 with custom voice IDs',
@@ -49,7 +50,7 @@ export const PROVIDER_BRANDS: Record<TtsProviderId, ProviderBrand> = {
 };
 
 /** External provider types in the order the add-provider picker shows them. */
-export const EXTERNAL_PROVIDER_ORDER: readonly TtsProviderId[] = ['openrouter', 'fish-audio', 'openai', 'google-ai-studio', 'replicate', 'custom-openai'];
+export const EXTERNAL_PROVIDER_ORDER: readonly TtsProviderId[] = ['openrouter', 'fish-audio', 'openai', 'google-ai-studio', 'replicate', 'trustedrouter', 'custom-openai'];
 
 type LogoSize = 'sm' | 'md' | 'lg';
 
@@ -80,6 +81,15 @@ export function ProviderLogo({ providerType, size = 'md' }: { providerType: TtsP
       );
     case 'openrouter':
       return <Tile size={size} className="bg-[#081011]"><svg viewBox="0 0 1024 730" className="h-full w-full" fill="#C8FF00"><path d="M795.893 0C915.776 0 1012.95 97.9963 1012.95 218.88C1012.95 339.764 915.776 437.76 795.893 437.76L1011.2 654.869C1038.55 682.447 1019.18 729.6 980.504 729.6H361.77C161.97 729.6 0 566.273 0 364.8C0 163.327 161.97 0 361.77 0L795.893 0ZM361.77 145.92C241.89 145.92 144.708 243.916 144.708 364.8C144.708 485.684 241.89 583.68 361.77 583.68C481.649 583.68 578.831 485.684 578.831 364.8C578.831 243.916 481.649 145.92 361.77 145.92Z" /></svg></Tile>;
+    case 'trustedrouter':
+      return (
+        <Tile size={size} className="bg-white ring-1 ring-inset ring-black/10">
+          <svg viewBox="0 0 24 24" className="h-full w-full" fill="none" stroke="#000" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M1.4 7.5H6.5L11 12M1.4 16.5H4L8.5 12M1.4 12H15.5M17.4 12H22.6" />
+            <circle cx="15.5" cy="12" r="1.9" fill="#000" stroke="none" />
+          </svg>
+        </Tile>
+      );
     case 'openai':
       return (
         <Tile size={size} className="bg-white ring-1 ring-inset ring-black/10">

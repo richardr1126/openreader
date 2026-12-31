@@ -258,9 +258,9 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   let resolvedVoice: ReturnType<typeof resolveClonedVoice> | undefined;
   const speech = mapSpeechTextSegments(input.sourceSegments ?? input.segments,
     normalizeSpeechText(settings.speechText), (segment) => speechTextSection(normalizeLocator(segment.locator as never)));
-  // Fish never speaks square-bracketed text, directly or through OpenRouter.
+  // Fish never speaks square-bracketed text, directly or through a router.
   const fishSpeech = requestCreds.providerType === 'fish-audio'
-    || (requestCreds.providerType === 'openrouter' && effectiveSettings.ttsModel.startsWith('fish-audio/'));
+    || ((requestCreds.providerType === 'openrouter' || requestCreds.providerType === 'trustedrouter') && effectiveSettings.ttsModel.startsWith('fish-audio/'));
 
   const normalized = input.segments.map((segment) => {
     const sourceText = normalizeSegmentText(segment.text);

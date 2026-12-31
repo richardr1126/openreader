@@ -15,6 +15,7 @@ import {
 } from '@openreader/tts/provider-policy';
 import type { SharedProviderEntry } from '@/hooks/useSharedProviders';
 import type { OpenRouterSpeechModel } from '@openreader/tts/openrouter';
+import type { TrustedRouterSpeechModel } from '@openreader/tts/trustedrouter';
 
 export interface ResolveTtsSettingsViewModelOptions {
   providerRef: string;
@@ -24,6 +25,7 @@ export interface ResolveTtsSettingsViewModelOptions {
   showAllProviderModels: boolean;
   sharedProviders?: SharedProviderEntry[];
   openRouterModels?: OpenRouterSpeechModel[];
+  trustedRouterModels?: TrustedRouterSpeechModel[];
 }
 
 export interface ProviderPickerOption {
@@ -57,6 +59,7 @@ export function resolveTtsSettingsViewModel({
   showAllProviderModels,
   sharedProviders = [],
   openRouterModels,
+  trustedRouterModels,
 }: ResolveTtsSettingsViewModelOptions): TtsSettingsViewModel {
   const sharedOptions: ProviderPickerOption[] = sharedProviders.map((entry) => ({
     id: entry.slug,
@@ -81,7 +84,7 @@ export function resolveTtsSettingsViewModel({
     ? effectiveProviderType
     : null;
 
-  const catalogModels = resolveProviderModels(knownProviderType ?? 'custom-openai', { openRouterModels });
+  const catalogModels = resolveProviderModels(knownProviderType ?? 'custom-openai', { openRouterModels, trustedRouterModels });
   const providerDefaults = resolveProviderDefaults({
     providerRef: selectedProviderRef,
     providerType: selectedProviderType,

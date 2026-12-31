@@ -1,0 +1,40 @@
+---
+title: TrustedRouter
+description: Use speech models from several companies through one key.
+---
+
+## Connect OpenReader
+
+1. [Create a TrustedRouter key](https://trustedrouter.com/console/api-keys).
+2. In **Settings → Admin → Providers**, choose **Add provider**, then **TrustedRouter**.
+3. Enter the key and choose a model from TrustedRouter's catalog, or **Other** to enter an ID. New setups use **xAI: Grok Voice TTS 1.0** (`x-ai/grok-voice-tts-1.0`).
+4. Save, then choose **Check** to hear a short sample.
+
+If a model leaves the catalog, saved choices and existing audio stay as they are.
+
+## Voices
+
+Each model's voices come from the catalog. **Custom voice ID** takes any other the model accepts. [Your own voice](/guide/voices#your-own-voice) is not available through TrustedRouter.
+
+## Instructions and speed
+
+**Native speed** works with xAI's voices, from 0.7 to 1.5; slower settings are sent as 0.7. For other models, use the audio player's speed. Voice instructions are not available.
+
+## Seed it at deploy time
+
+Add this provider entry to your [runtime JSON seed](/reference/environment-variables#runtime-json-seed). It creates the provider only if that slug does not already exist.
+
+```json
+{
+  "version": 1,
+  "providers": [
+    {
+      "slug": "trustedrouter-main",
+      "displayName": "TrustedRouter",
+      "providerType": "trustedrouter",
+      "defaultModel": "x-ai/grok-voice-tts-1.0",
+      "apiKey": "REPLACE_WITH_TRUSTEDROUTER_KEY"
+    }
+  ]
+}
+```

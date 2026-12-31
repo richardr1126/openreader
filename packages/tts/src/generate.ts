@@ -2,6 +2,7 @@ import OpenAI from 'openai';
 import { fishReferenceRequest, readFishTimedSpeech, type SpokenWord } from './fish-audio';
 import { GOOGLE_AI_STUDIO_BASE_URL, googleSpeechAudio, googleSpeechBody } from './google-ai-studio';
 import { OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_MODEL, OPENROUTER_TIMED_AUDIO_MAX_BYTES, normalizeOpenRouterOptions, openRouterCapabilities, openRouterRequestOptions, openRouterSupportsWordTimings, parseOpenRouterTimedSpeech, pcmToWav, splitOpenRouterInput, validateOpenRouterReferences } from './openrouter';
+import { TRUSTEDROUTER_BASE_URL, TRUSTEDROUTER_DEFAULT_MODEL, fetchTrustedRouterModels, trustedRouterSpeechPolicy } from './trustedrouter';
 import Replicate from 'replicate';
 import { SpeechCreateParams } from 'openai/resources/audio/speech.mjs';
 import {
@@ -362,6 +363,7 @@ function resolveTTSRequest(input: ServerTTSRequest): ResolvedServerTTSRequest {
   const providerType = isBuiltInTtsProviderId(provider) ? provider : 'openai';
   const rawModel = provider === 'google-ai-studio' && !input.model ? 'gemini-3.8-flash-tts'
     : provider === 'openrouter' && !input.model ? OPENROUTER_DEFAULT_MODEL
+    : provider === 'trustedrouter' && !input.model ? TRUSTEDROUTER_DEFAULT_MODEL
     : provider === 'fish-audio' && !input.model ? 's3-pro-free'
     : provider === 'replicate' && !input.model ? 'google/gemini-3.1-flash-tts'
     : provider === 'kokoro-local' ? KOKORO_LOCAL_MODEL
@@ -374,7 +376,7 @@ function resolveTTSRequest(input: ServerTTSRequest): ResolvedServerTTSRequest {
   });
 
   const normalizedVoice = (
-    providerType !== 'openrouter' && providerType !== 'google-ai-studio' && (providerType === 'replicate' || !providerModelPolicy.isKokoroModel) && input.voice.includes('+')
+    providerType !== 'openrouter' && providerType !== 'trustedrouter' && providerType !== 'google-ai-studio' && (providerType === 'replicate' || !providerModelPolicy.isKokoroModel) && input.voice.includes('+')
       ? input.voice.split('+')[0].trim()
       : input.voice
   ) as string;
@@ -691,7 +693,7 @@ function runLocalRequest(request: ResolvedServerTTSRequest, signal: AbortSignal)
  * include upstream bodies: services may echo credentials or private text.
  * Google reports an invalid key as HTTP 400, so only its reason code is read.
  */
-async function providerHttpError(provider: 'Google AI Studio' | 'OpenRouter' | 'Fish Audio', response: Response) {
+async function providerHttpError(provider: 'Google AI Studio' | 'OpenRouter' | 'TrustedRouter' | 'Fish Audio', response: Response) {
   let status = response.status;
   if (provider === 'Google AI Studio' && status === 400 && (await readErrorPrefix(response)).includes('API_KEY_INVALID')) status = 401;
   else await response.body?.cancel();
@@ -852,6 +854,64 @@ async function runOpenRouterRequest(
   }
 }
 
+async function runTrustedRouterRequest(
+  request: ResolvedServerTTSRequest,
+  signal: AbortSignal,
+  settings: ResolvedTtsUpstreamRuntimeSettings,
+  preservePieces: boolean,
+): Promise<Buffer[]> {
+  if (!request.apiKey) throw Object.assign(new Error('TrustedRouter needs an API key.'), { status: 401 });
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(settings.ttsUpstreamTimeoutMs)]);
+  const models = await fetchTrustedRouterModels(deadline);
+  const policy = trustedRouterSpeechPolicy(models.find(({ id }) => id === request.model));
+  const voice = request.voice || policy.voice;
+  const pieces = splitOpenRouterInput(request.text, policy.splitAt);
+  const chunks: Buffer[] = []; let bytes = 0;
+  for (const input of pieces) {
+    deadline.throwIfAborted();
+    const body = JSON.stringify({
+      model: request.model, input, ...(voice ? { voice } : {}),
+      ...(policy.speed ? { speed: Math.max(policy.speed.min, Math.min(policy.speed.max, request.speed)) } : {}),
+      response_format: policy.format,
+    });
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(`${TRUSTEDROUTER_BASE_URL}/audio/speech`, {
+        method: 'POST', headers: { Authorization: `Bearer ${request.apiKey}`, 'Content-Type': 'application/json' },
+        body, signal: deadline, redirect: 'error',
+      });
+      if (response.ok) {
+        if (!response.body) throw new Error('TrustedRouter returned no audio');
+        const reader = response.body.getReader();
+        const parts: Uint8Array[] = []; let size = 0;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > 32 * 1024 * 1024) throw new Error('TrustedRouter response exceeded the audio size limit');
+            parts.push(value);
+          }
+        } finally { await reader.cancel(); reader.releaseLock(); }
+        if (!size) throw new Error('TrustedRouter returned no audio');
+        if (policy.format === 'pcm' && size % 2) throw new Error('TrustedRouter returned invalid PCM audio');
+        const raw = Buffer.concat(parts, size);
+        // TrustedRouter's raw PCM speech is signed 16-bit, 24 kHz mono.
+        const speech = policy.format === 'pcm' ? Buffer.from(pcmToWav(raw)) : raw;
+        const audio = preservePieces || pieces.length === 1 ? speech : await normalizeToMp3(speech, deadline);
+        bytes += audio.byteLength;
+        if (bytes > 32 * 1024 * 1024) throw new Error('TrustedRouter segment exceeded the audio size limit');
+        chunks.push(audio);
+        break;
+      }
+      const error = await providerHttpError('TrustedRouter', response);
+      if ((response.status !== 429 && response.status < 500) || attempt >= settings.ttsUpstreamMaxRetries) throw error;
+      await sleepWithSignal((getUpstreamRetryAfterSeconds(error) ?? Math.min(2 ** attempt, 4)) * 1000, deadline);
+    }
+  }
+  if (!bytes) throw new Error('TrustedRouter returned no audio');
+  return preservePieces ? chunks : [Buffer.concat(chunks, bytes)];
+}
+
 async function runFishAudioRequest(
   request: ResolvedServerTTSRequest,
   signal: AbortSignal,
@@ -914,14 +974,14 @@ async function runProviderRequest(
   const timed: UpstreamSpeech | null = request.provider === 'fish-audio' ? await runFishAudioRequest(request, signal, upstreamSettings)
     : request.provider === 'openrouter' ? await runOpenRouterRequest(request, signal, upstreamSettings, wantOpenRouterTimings, preservePieces)
     : null;
-  const google = request.provider === 'google-ai-studio'
-    ? await runGoogleAiStudioRequest(request, signal, upstreamSettings, preservePieces) : undefined;
+  const spoken = request.provider === 'google-ai-studio' ? await runGoogleAiStudioRequest(request, signal, upstreamSettings, preservePieces)
+    : request.provider === 'trustedrouter' ? await runTrustedRouterRequest(request, signal, upstreamSettings, preservePieces) : undefined;
   let withoutResponseFormatKey: string | undefined;
   const raw = timed ? timed.audio
     : request.provider === 'kokoro-local'
     ? await runLocalRequest(request, signal)
-    : google
-      ? google[0]
+    : spoken
+      ? spoken[0]
     : request.provider === 'replicate'
         ? await runReplicateRequest(request, signal, upstreamSettings.ttsUpstreamMaxRetries)
         : await runOpenAiCompatibleRequest(request, signal, upstreamSettings).then(({ audio, fallbackFormatKey }) => {
@@ -931,7 +991,7 @@ async function runProviderRequest(
   const providerMs = Date.now() - providerStartedAt;
 
   if (storageFormat !== 'mp3') {
-    const audio = await assembleStandalonePlaybackAudio(timed?.pieces ?? google ?? [raw],
+    const audio = await assembleStandalonePlaybackAudio(timed?.pieces ?? spoken ?? [raw],
       request.voiceCustomization?.blockPauseMilliseconds ?? 0, storageFormat, signal);
     if (withoutResponseFormatKey !== undefined) {
       openAiCompatibleResponseFormatUnsupported.set(withoutResponseFormatKey, true);

@@ -30,6 +30,7 @@ import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
 import { defaultModelForProviderType } from '@openreader/tts/provider-policy';
 import { OpenRouterOptionsEditor, readableOpenRouterOptions } from '@/components/settings/OpenRouterOptionsControls';
 import { useOpenRouterModels } from '@/hooks/useOpenRouterModels';
+import { useTrustedRouterModels } from '@/hooks/useTrustedRouterModels';
 
 export interface AdminProviderMasked {
   id: string;
@@ -339,7 +340,8 @@ function ProviderForm({
   const brand = PROVIDER_BRANDS[form.providerType];
   const isCustom = form.providerType === 'custom-openai';
   const catalog = useOpenRouterModels(form.providerType === 'openrouter');
-  const models = useMemo(() => resolveProviderModels(form.providerType, { openRouterModels: catalog.data }), [form.providerType, catalog.data]);
+  const trustedRouterCatalog = useTrustedRouterModels(form.providerType === 'trustedrouter');
+  const models = useMemo(() => resolveProviderModels(form.providerType, { openRouterModels: catalog.data, trustedRouterModels: trustedRouterCatalog.data }), [form.providerType, catalog.data, trustedRouterCatalog.data]);
   const supportsCustomModel = providerSupportsCustomModel(form.providerType);
   const modelIsPreset = models.some((model) => model.id === form.defaultModel);
   const selectedModelId = modelIsPreset ? form.defaultModel : supportsCustomModel ? CUSTOM_MODEL_ID : models[0]?.id ?? '';

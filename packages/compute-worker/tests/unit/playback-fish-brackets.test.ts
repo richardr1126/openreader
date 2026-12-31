@@ -82,4 +82,11 @@ describe('Fish Audio playback of bracketed text', () => {
     expect(fish.spoken).toEqual([' The captain  said dry air  12  sinks.', 'No brackets (here) at all.']);
     expect(other.spoken).toEqual(['[The captain] said dry air [12] sinks.', 'No brackets (here) at all.']);
   });
+
+  test('speaks them with Fish models through TrustedRouter, and only those', async () => {
+    const fish = await generate('trustedrouter', 'fish-audio/s2.1-pro');
+    const other = await generate('trustedrouter', 'x-ai/grok-voice-tts-1.0');
+    expect(fish.spoken).toEqual([' The captain  said dry air  12  sinks.', 'No brackets (here) at all.']);
+    expect(other.spoken).toEqual(['[The captain] said dry air [12] sinks.', 'No brackets (here) at all.']);
+  });
 });
