@@ -1,0 +1,106 @@
+name: Vercel Deploy
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - 'docs-site/**'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target
+        type: choice
+        options:
+          - web-preview
+          - docs-preview
+          - web-production
+          - docs-production
+        default: web-preview
+      source_ref:
+        description: Branch, release tag or commit to deploy (workflow must run from main)
+        type: string
+        default: main
+      validate_only:
+        description: Inspect deployment inputs without creating a build
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Official hosted projects only. All public PRs still use the ordinary CI.
+    if: >-
+      github.repository == 'richardr1126/openreader' &&
+      (github.event_name != 'release' || !github.event.release.prerelease) &&
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: vercel-${{ github.event_name == 'release' && 'web-production' || github.event_name == 'push' && 'docs-production' || inputs.target }}
+      cancel-in-progress: false
+    env:
+      DEPLOY_TARGET: ${{ github.event_name == 'release' && 'web-production' || github.event_name == 'push' && 'docs-production' || inputs.target }}
+      SOURCE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.source_ref || github.sha }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      VALIDATE_ONLY: ${{ inputs.validate_only || false }}
+    steps:
+      - name: Check out the requested source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify deployment source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+              echo "::error::Only stable versioned releases deploy production"
+              exit 1
+            }
+            [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "$(git rev-parse HEAD)" ]]
+          fi
+          case "$DEPLOY_TARGET" in
+            web-production|docs-production)
+              git merge-base --is-ancestor HEAD origin/main || {
+                echo "::error::Production deployments require a commit on main"
+                exit 1
+              }
+              ;;
+            web-preview|docs-preview) ;;
+            *) echo "::error::Unknown deployment target"; exit 1 ;;
+          esac
+          printf 'Deploying %s from %s\n' "$DEPLOY_TARGET" "$(git rev-parse HEAD)"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      - name: Install Vercel CLI
+        run: npm install --global vercel@65.1.0
+      - name: Deploy selected project
+        env:
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars[startsWith(env.DEPLOY_TARGET, 'docs-') && 'VERCEL_DOCS_PROJECT_ID' || 'VERCEL_WEB_PROJECT_ID'] }}
+          VERCEL_TOKEN: ${{ secrets[startsWith(env.DEPLOY_TARGET, 'docs-') && 'VERCEL_DOCS_TOKEN' || 'VERCEL_WEB_TOKEN'] }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${VERCEL_ORG_ID:?Configure VERCEL_ORG_ID}"
+          : "${VERCEL_PROJECT_ID:?Configure the selected Vercel project ID}"
+          : "${VERCEL_TOKEN:?Configure the selected project-scoped Vercel token}"
+          args=(deploy --yes --non-interactive --project "$VERCEL_PROJECT_ID")
+          if [[ "$DEPLOY_TARGET" == *-production ]]; then
+            args+=(--prod)
+          fi
+          if [[ "$VALIDATE_ONLY" == true ]]; then
+            vercel "${args[@]}" --dry > "$RUNNER_TEMP/vercel-dry.json"
+            echo "Dry run succeeded; no deployment created." >> "$GITHUB_STEP_SUMMARY"
+          else
+            url="$(vercel "${args[@]}")"
+            printf 'Deployment: %s\n' "$url"
+            printf 'Deployment: %s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+          fi
