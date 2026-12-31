@@ -1000,7 +1000,7 @@
       "role": "a single-path-portion glob matcher not subject to recursive backtracking ReDoS",
       "url": "https://github.com/isaacs/nonrecursive-glob-match",
       "versions": [
-        "1.1.9"
+        "1.1.14"
       ],
       "copyright": [],
       "textIds": [
@@ -2199,7 +2199,7 @@
       "role": "Brace expansion as known from sh/bash",
       "url": "https://github.com/juliangruber/brace-expansion",
       "versions": [
-        "5.0.12"
+        "5.1.6"
       ],
       "copyright": [
         "Copyright Julian Gruber <julian@juliangruber.com>"
@@ -5070,7 +5070,7 @@
       "role": "a glob matcher in javascript",
       "url": "ssh://git@github.com/isaacs/minimatch",
       "versions": [
-        "11.0.20"
+        "11.0.31"
       ],
       "notice": "By Isaac Z. Schlueter.",
       "copyright": [],
