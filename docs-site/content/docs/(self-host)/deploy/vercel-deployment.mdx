@@ -70,6 +70,15 @@ Do this before deploying any release that adds migrations (see [Database and Mig
 
 ## 4. Deploy and set up
 
+The repository disables automatic Vercel Git builds to avoid building every commit. For your own Vercel project, you can deploy or update a checked-out release from a clean repository checkout using the [Vercel CLI](https://vercel.com/docs/cli/deploy):
+
+```bash
+vercel link
+vercel deploy --prod
+```
+
+If you prefer Vercel's automatic Git deployments in your fork, remove the `git.deploymentEnabled` setting from `vercel.json` (keep the cron configuration). Sync that override when upgrading. Alternatively, enable GitHub Actions in your fork and configure repository variables `VERCEL_ORG_ID` and `VERCEL_WEB_PROJECT_ID`, plus a project-scoped Vercel access token as the encrypted secret `VERCEL_WEB_TOKEN`. The **Vercel Deploy** workflow then supports manual production or preview deployments from `main` using a selected source ref, and stable releases publish web production. Production refs must be on your fork's `main`. To use docs deployments as well, configure `VERCEL_DOCS_PROJECT_ID` and `VERCEL_DOCS_TOKEN` for the separate docs project.
+
 Deploy the app, then [create the first administrator](/configure/admin-panel#create-the-first-administrator), add a [TTS provider](/configure/tts-providers) and review [Access and Features](/configure/instance-settings). Changes there apply without a redeploy.
 
 Scheduled cleanup runs once a day through Vercel Cron, which needs `CRON_SECRET` (see [Maintenance](/configure/maintenance#how-tasks-are-triggered)).

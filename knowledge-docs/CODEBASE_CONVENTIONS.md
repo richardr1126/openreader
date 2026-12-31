@@ -87,9 +87,14 @@ Start the manual stack from the shell, then open its URL in the browser.
 
 - The app and the Fumadocs site (`docs-site/`, a separate pnpm project) use
   separate Vercel projects. Use `pnpm docs:dev` or
-  `pnpm docs:build` for the docs. The external Railway worker is redeployed
-  separately from the GHCR `main` image. The Docker publish workflow can publish
-  branch-tagged `main` images with `use_latest_tag=false`.
+  `pnpm docs:build` for the docs. Coordinate worker rollout and any migrations
+  with the web production release. Wait for the Docker publish workflow's
+  matching release-tag worker image and pin its digest. For an urgent deployment
+  from `main`, dispatch Docker publish on a branch pointing to the exact
+  selected web commit with `use_latest_tag=false`; confirm the run's head SHA
+  and pin the published worker image digest. Don't restart the worker from a
+  moving `main` tag while web production is on a different revision. Railway
+  rollout remains separate.
 - Automatic Git deployments are disabled for both Vercel projects. The
   [Vercel Deploy workflow](../.github/workflows/vercel-deploy.yml) deploys the
   exact stable published release to web production and docs changes on
