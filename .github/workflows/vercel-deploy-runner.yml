@@ -1,0 +1,170 @@
+name: Vercel Deploy Runner
+
+on:
+  workflow_call:
+    secrets:
+      web_token:
+        required: false
+      docs_token:
+        required: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: vercel-${{ github.event.inputs.validate_only == 'true' && 'validate-' || '' }}${{ github.event_name == 'release' && 'web-production' || github.event_name == 'push' && 'docs-production' || github.event.inputs.target }}
+      cancel-in-progress: false
+      queue: max
+    env:
+      DEPLOY_TARGET: ${{ github.event_name == 'release' && 'web-production' || github.event_name == 'push' && 'docs-production' || github.event.inputs.target }}
+      SOURCE_REF: ${{ github.sha }}
+      MANUAL_SOURCE_REF: ${{ github.event.inputs.source_ref }}
+      EVENT_ACTION: ${{ github.event.action }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      PRERELEASE: ${{ github.event.release.prerelease }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      VALIDATE_ONLY: ${{ github.event.inputs.validate_only || 'false' }}
+      CALLER_WORKFLOW_REF: ${{ github.workflow_ref }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+    steps:
+      - name: Verify caller and deployment target
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          reject() { echo "::error::$1"; exit 1; }
+          # Do not trust supplied caller inputs to choose a credential,
+          # override the event, or select a production ref.
+          case "$GITHUB_EVENT_NAME" in
+            release)
+              [[ "$EVENT_ACTION" == published && "$PRERELEASE" == false ]] || reject "Only published stable releases may deploy"
+              [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || reject "Expected a stable versioned release tag"
+              [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]] || reject "Release tag does not match the workflow ref"
+              [[ "$DEPLOY_TARGET" == web-production && "$SOURCE_REF" == "$GITHUB_SHA" ]] || reject "A release deploys only its exact web production commit"
+              ;;
+            push)
+              [[ "$GITHUB_REF" == refs/heads/main && "$DEPLOY_TARGET" == docs-production ]] || reject "Push deployments are restricted to docs on main"
+              [[ "$SOURCE_REF" == "$GITHUB_SHA" ]] || reject "Push commit mismatch"
+              ;;
+            workflow_dispatch)
+              [[ "$GITHUB_REF" == refs/heads/main ]] || reject "Run manual deployments from main"
+              [[ -n "$MANUAL_SOURCE_REF" && "$MANUAL_SOURCE_REF" != -* ]] || reject "A valid manual source ref is required"
+              # Reject line breaks before writing the selected ref to the
+              # runner environment. The checkout action handles the ref.
+              [[ "$MANUAL_SOURCE_REF" != *$'\n'* && "$MANUAL_SOURCE_REF" != *$'\r'* ]] || reject "Invalid source ref"
+              printf 'SOURCE_REF=%s\n' "$MANUAL_SOURCE_REF" >> "$GITHUB_ENV"
+              ;;
+            *) echo "::error::Unsupported deployment event"; exit 1 ;;
+          esac
+          [[ "$CALLER_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/vercel-deploy.yml@$GITHUB_REF" ]] || {
+            echo "::error::Unexpected deployment workflow"
+            exit 1
+          }
+          case "$DEPLOY_TARGET" in
+            web-production|docs-production|web-preview|docs-preview) ;;
+            *) echo "::error::Unknown deployment target"; exit 1 ;;
+          esac
+          [[ "$VALIDATE_ONLY" == true || "$VALIDATE_ONLY" == false ]] || reject "Invalid validation mode"
+          : "${VERCEL_ORG_ID:?Configure VERCEL_ORG_ID}"
+      - name: Check out the requested source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.SOURCE_REF }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify deployment source
+        shell: bash
+        run: |
+          set -euo pipefail
+          reject() { echo "::error::$1"; exit 1; }
+          commit="$(git rev-parse HEAD)"
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "$commit" ]] || reject "Release tag commit mismatch"
+            [[ "$GITHUB_SHA" == "$commit" ]] || reject "Release commit mismatch"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_SHA" == "$commit" ]] || reject "Push commit mismatch"
+            # Reusable callers cannot bypass the docs change filter.
+            if git diff --quiet "$PUSH_BEFORE" "$commit" -- docs-site/; then
+              echo "::error::No docs-site changes to deploy"
+              exit 1
+            else
+              [[ $? -eq 1 ]] || reject "Could not verify docs-site changes"
+            fi
+          else
+            # Manual sources must be a commit reachable from a branch or
+            # tag in this repository, never a local or external checkout.
+            git for-each-ref --contains "$commit" --format='%(refname)' refs/remotes/origin/ refs/tags/ > "$RUNNER_TEMP/source-refs"
+            [[ -s "$RUNNER_TEMP/source-refs" ]] || reject "Manual source must be reachable from a repository branch or tag"
+          fi
+          case "$DEPLOY_TARGET" in
+            web-production|docs-production)
+              git merge-base --is-ancestor "$commit" origin/main || {
+                echo "::error::Production deployments require a commit on main"
+                exit 1
+              }
+              ;;
+          esac
+          # The CLI uploads files from this checkout. Reject symlinks so
+          # even a manually selected preview cannot point outside it at
+          # runner files containing credentials.
+          git ls-tree -r "$commit" > "$RUNNER_TEMP/source-tree"
+          if grep -q '^120000 ' "$RUNNER_TEMP/source-tree"; then
+            echo "::error::Deployment source contains symbolic links"
+            exit 1
+          fi
+          printf 'Deploying %s from %s\n' "$DEPLOY_TARGET" "$commit"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install Vercel CLI
+        working-directory: ${{ runner.temp }}
+        run: npm install --global vercel@69.12.0
+      - name: Authenticate official deployment via OIDC
+        if: github.repository == 'richardr1126/openreader'
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: ${{ vars.VERCEL_ORG_ID }}
+          audience: ${{ startsWith(env.DEPLOY_TARGET, 'docs-') && 'https://github.com/richardr1126/openreader/vercel-docs' || 'https://github.com/richardr1126/openreader/vercel-web' }}
+      - name: Authenticate a self-hosted web project
+        if: github.repository != 'richardr1126/openreader' && startsWith(env.DEPLOY_TARGET, 'web-')
+        env:
+          FORK_TOKEN: ${{ secrets.web_token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${FORK_TOKEN:?Configure VERCEL_WEB_TOKEN}"
+          printf 'VERCEL_TOKEN=%s\n' "$FORK_TOKEN" >> "$GITHUB_ENV"
+      - name: Authenticate a self-hosted docs project
+        if: github.repository != 'richardr1126/openreader' && startsWith(env.DEPLOY_TARGET, 'docs-')
+        env:
+          FORK_TOKEN: ${{ secrets.docs_token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${FORK_TOKEN:?Configure VERCEL_DOCS_TOKEN}"
+          printf 'VERCEL_TOKEN=%s\n' "$FORK_TOKEN" >> "$GITHUB_ENV"
+      - name: Deploy selected project
+        env:
+          VERCEL_PROJECT_ID: ${{ vars[startsWith(env.DEPLOY_TARGET, 'docs-') && 'VERCEL_DOCS_PROJECT_ID' || 'VERCEL_WEB_PROJECT_ID'] }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${VERCEL_PROJECT_ID:?Configure the selected Vercel project ID}"
+          : "${VERCEL_TOKEN:?Vercel authentication did not succeed}"
+          # Upload source for a remote Vercel build. Do not pull environment
+          # secrets, build, install dependencies or execute source scripts
+          # on this credentialed runner.
+          args=(deploy --yes --non-interactive --project "$VERCEL_PROJECT_ID")
+          if [[ "$DEPLOY_TARGET" == *-production ]]; then
+            args+=(--prod)
+          fi
+          if [[ "$VALIDATE_ONLY" == true ]]; then
+            vercel "${args[@]}" --dry > "$RUNNER_TEMP/vercel-dry.json"
+            echo "Dry run succeeded; no deployment created." >> "$GITHUB_STEP_SUMMARY"
+          else
+            url="$(vercel "${args[@]}")"
+            printf 'Deployment: %s\n' "$url"
+            printf 'Deployment: %s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+          fi

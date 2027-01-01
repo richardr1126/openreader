@@ -100,11 +100,17 @@ Start the manual stack from the shell, then open its URL in the browser.
   exact stable published release to web production and docs changes on
   `main` to docs production. To preview a PR or deploy an urgent fix, run
   the workflow from `main`, choose the target and enter the source ref.
-  Production sources must be on `main`. Use the resulting preview URL
+  Production sources must be on `main`; manual preview refs must be reachable
+  from a branch or tag in the repository. Deployments use tracked source without
+  symbolic links. Use the resulting preview URL
   and temporarily trust only that exact origin when approved; remove it
   when finished. Ordinary PR CI remains automatic. The workflow uses
-  independent project-scoped Vercel credentials in GitHub Actions secrets
-  and supports a dry run without a paid build. For local manual deploys,
+  independent project-scoped [Vercel OIDC policies](https://vercel.com/docs/cli/oidc)
+  bound to the official repository, reviewed main-branch reusable runner, and
+  allowed deployment events. It exchanges GitHub job identity for short-lived
+  deployment-only access using the selected project's audience; no saved token
+  or environment secret access is required. The workflow supports a validation-only
+  dry run without a paid build. For local manual deploys,
   use a clean checkout or archive of the tracked ref, never a checkout
   containing env files or `docstore/`.
 - Docs routes are served at the root. Preserve redirects and heading anchors
