@@ -37,7 +37,8 @@ Idle-guest cleanup drains bounded SQL claim pages, including existing deletion
 markers. The enabled **Finish pending deletions** task recovers marked
 accounts on every deployment profile, including Vercel; recovery does not
 depend on a process-startup sweep. Both admin deletion and scheduled storage
-maintenance expose durable operation snapshots over authenticated admin SSE.
+maintenance expose durable operation snapshots through admin-authorized
+operation tickets and direct worker SSE (see [Operation event streams](OPERATION_EVENT_STREAMS.md)).
 
 `signupPolicy` is one runtime setting, optionally seeded by
 `runtimeConfig.signupPolicy` in the version 1 runtime JSON document:

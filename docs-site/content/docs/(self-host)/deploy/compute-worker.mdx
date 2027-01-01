@@ -3,7 +3,7 @@ title: Compute Worker
 description: Run the compute worker as its own service, for Vercel or a dedicated compute host.
 ---
 
-The compute worker generates speech, analyzes PDFs, makes previews and exports, and serves audio to browsers. Docker, source installs and the desktop app run it for you.
+The compute worker generates speech, analyzes PDFs, makes previews and exports, and serves audio and SSE events directly to browsers and connected API clients. Docker, source installs and the desktop app run it for you.
 
 Run it separately on [Vercel](/deploy/vercel-deployment), where it cannot run inside the app, or to use a dedicated host. Deploy the same version as the app:
 
@@ -18,7 +18,7 @@ ghcr.io/richardr1126/openreader-compute-worker:latest
 | **NATS JetStream** | The job queue, with file storage. Only the worker connects to it. |
 | **S3-compatible storage** | The same bucket as the app. The embedded SeaweedFS cannot be shared. |
 | **HTTPS to the app** | For provider keys, limits and account email settings. Plain HTTP works only on the same host. |
-| **A public address** | Browsers load audio from it. HTTPS if the app is. |
+| **A client-reachable address** | Browsers and connected clients follow signed audio and event URLs directly to it. HTTPS if the app is. |
 | **Access to your TTS providers** | The worker [makes the speech requests](/configure/tts-providers#self-hosted-provider-addresses). |
 
 The worker never connects to the database and never receives `AUTH_SECRET`.
@@ -31,7 +31,7 @@ Generate each once (for example with `openssl rand -base64 32`) and set the same
 | --- | --- |
 | `COMPUTE_WORKER_TOKEN` | The app's requests to the worker. |
 | `COMPUTE_CREDENTIAL_BROKER_TOKEN` | The worker's requests to the app. |
-| `TTS_PLAYBACK_TOKEN_SECRET` | Signing the short-lived audio and reader links browsers use. |
+| `TTS_PLAYBACK_TOKEN_SECRET` | Signing short-lived audio, operation-event and reader-state URLs used by browsers and API clients. |
 
 None of them is ever sent to browsers.
 
@@ -71,6 +71,8 @@ TTS_PLAYBACK_TOKEN_SECRET=<shared>
 ```
 
 With `COMPUTE_WORKER_URL` set, the app does not start its own worker. If this one is down, playback and document processing fail until it is back.
+
+The app server handles authorization and creates or reads short operations. The worker handles long-lived connections: [document playback](/reference/public-api/playback), upload/conversion and audiobook progress, and reader-state invalidations. Make the public worker URL reachable by clients and preserve streaming responses without proxy buffering. Do not log signed URL query strings or expose the internal worker bearer token. An operator does not need to expose NATS, the credential broker's credentials, or database access to clients.
 
 ### Upgrading a shared worker pool
 

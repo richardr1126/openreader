@@ -89,14 +89,15 @@ Store the replacement atomically, stop using the old one, and run one refresh at
 
 | Scope | Access |
 | --- | --- |
-| `documents:read` | Read identity and limits, documents, folders, speech providers, voices and audiobook status and files |
-| `documents:write` | Create, upload, rename, move and delete owned documents and folders |
-| `audio:generate` | Start and stop audiobook generation, and speak short text |
+| `documents:read` | Read identity and limits, documents, folders, bookmarks, saved progress, speech providers, voices and audiobook status and files |
+| `documents:write` | Create, upload, rename, move and delete owned documents and folders; save bookmarks, progress and per-document voice |
+| `audio:generate` | Start, pause and seek document playback, start and stop audiobook generation, and speak short text |
 | `reader:read` | See the open document, the sentence and PDF page shown, selected text, and whether it is playing |
 | `reader:control` | Move the open reader and pause it. Playing also needs `audio:generate`. |
 | `offline_access` | Obtain a refresh token, so access continues without a browser sign-in |
 
 - Scopes do not imply one another. Request `documents:read` with `audio:generate` to read the resulting audiobook; together they also let status reads advance it.
+- Those same two scopes authorize the [document playback](/reference/public-api/playback) plan, session, timeline, cursor, and event tickets. A separate `reader:read` or `reader:control` grant is not needed to play a document in your own client.
 - With `documents:read` alone, reads never start audiobook work. Searching or listing the chapters of a document never opened before still prepares it first, which counts toward compute limits.
 - Granting a reader scope shares nothing by itself. The first reader call [asks the user](/reference/public-api/reader#sharing).
-- No scope grants admin, provider configuration, account management or worker access, and live playback never streams through v1 or MCP.
+- No scope grants admin, provider configuration, account management or the worker's internal API. For live playback and job progress, v1 authorizes individual operations and returns signed worker audio and SSE URLs. Open those directly without forwarding OAuth tokens or cookies. MCP can command an open reader and request audiobooks; it does not stream media.

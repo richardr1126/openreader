@@ -66,4 +66,4 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 It speaks with the saved provider, model, voice and speed. Optional `provider`, `model`, `voice` and `modelSpeed` (0.5 to 3) select others, under the same rules as an [audiobook](/reference/public-api/audiobooks).
 
-Characters count against the caller's speech limits. Nothing is saved: the audio is not cached and does not appear in the library. Split longer text and request it in order.
+Characters count against the caller's speech limits. Nothing is saved: the audio is not cached and does not appear in the library. For long texts, import a document and use [document playback](/reference/public-api/playback) to reuse cached audio, stream it as needed and keep it aligned with the reading plan.

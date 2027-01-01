@@ -26,6 +26,8 @@ The app runs the same services as the slim Docker image. They listen only on `12
 
 You are signed in automatically as the app's only owner. There are no passwords, user management, or sign-up settings.
 
+Desktop also provides the same Public API and MCP server as a self-hosted instance. Connect a [browser extension](/guide/browser-extension), local assistant or your own listening client through **Settings → Connected apps**. Its address is local to your computer; unlike a hosted instance, it is not automatically accessible over the internet.
+
 ## Voices
 
 A fresh install is set up with **Kokoro (local)**, which runs Kokoro-82M on your computer with no API key. On first launch, choose to download it (about 319 MB) or set up a voice service. Other voices and languages download when first used. The Kokoro card in **Settings → Providers** removes or downloads the data again.
@@ -51,7 +53,7 @@ resume after the switch.
 
 The app checks GitHub Releases for new versions and downloads them in the background. **Restart to update** appears in the library sidebar once one is ready; otherwise it installs the next time you quit. You can also choose **Check for updates** in Settings or the application menu.
 
-To turn off automatic updates, go to **Settings → Features → Desktop app**. An update check sends nothing about your library.
+To turn off automatic updates, go to **Settings → Advanced → Features → Desktop app**. An update check sends nothing about your library.
 
 On Linux, a `.deb` update asks for your password. An AppImage moved to a read-only location cannot update itself.
 

@@ -3,7 +3,9 @@ title: API & Apps
 description: Connect assistants and apps to OpenReader, or build your own.
 ---
 
-Every instance serves its own API and MCP server. Both use the same scoped sign-in, and the user approves each app.
+Every web or Desktop instance is also a reading and narration service, with its own Public API and MCP server. Both use scoped OAuth sign-in and the user approves each app. A client can manage a library, play its documents with synchronized text, or generate downloadable audiobooks, while an assistant can work with the library and optionally control the reader the user has open.
+
+Choose HTTP for a full independent client (for example a mobile reading app), including direct audio streaming and SSE for progress. Choose MCP when integrating with assistants that discover tools dynamically. MCP does not itself stream narration; use the Public API for your own media player. The separate native OpenReader app is not an API server.
 
 <Cards>
   <Card icon={<Plug />} title="Connected apps" href="/guide/connected-apps">
@@ -13,10 +15,19 @@ Every instance serves its own API and MCP server. Both use the same scoped sign-
     Tools an AI assistant can use in your library.
   </Card>
   <Card icon={<Code />} title="Public API" href="/reference/public-api">
-    HTTP access to documents, voices, audiobooks and the reader.
+    HTTP access to documents, saved reading progress, voices, live playback, audiobooks and optional reader control.
   </Card>
   <Card icon={<KeyRound />} title="OAuth" href="/reference/oauth">
     Sign users in to your app with scoped access.
+  </Card>
+</Cards>
+
+<Cards>
+  <Card icon={<Headphones />} title="Build a listening client" href="/reference/public-api/playback">
+    Prepare a document, stream audio directly from the worker, follow SSE and synchronize highlights.
+  </Card>
+  <Card title="Generate an audiobook" href="/reference/public-api/audiobooks">
+    Start background narration and assembly, follow live job progress, then download an MP3 or M4B.
   </Card>
 </Cards>
 
@@ -35,9 +46,9 @@ Replace `BASE_URL` with the public address of the instance.
 
 | Scope | Allows |
 | --- | --- |
-| `documents:read` | Read documents, folders, providers, voices and audiobooks |
-| `documents:write` | Create, upload, rename, move and delete documents and folders |
-| `audio:generate` | Generate and stop audiobooks, and speak short text |
+| `documents:read` | Read documents, folders, bookmarks, saved positions, providers, voices and audiobooks |
+| `documents:write` | Create, upload, rename, move and delete documents and folders; write bookmarks, positions and document voices |
+| `audio:generate` | Play saved documents, generate and stop audiobooks, and speak short text |
 | `reader:read` | See what the user has open in the reader |
 | `reader:control` | Move, play and pause the open reader. Playing also needs `audio:generate`. |
 | `offline_access` | Keep access without another sign-in |

@@ -13,12 +13,14 @@ OpenReader is a [pnpm](https://pnpm.io/) workspace written in TypeScript. The ar
 | `packages/database` | Drizzle schemas and migrations for SQLite and Postgres |
 | `packages/bootstrap` | Startup: configuration checks, migrations, and the embedded services |
 | `packages/runtime-config` | Configuration shared by the app and worker |
+| `packages/ui` | Shared UI kit for the web app and browser extension |
+| `packages/browser-extension` | Chrome, Firefox and macOS Safari connected clients |
 | `desktop/` | Electron shell for the desktop app (a separate project) |
 
 ## App
 
 - **Framework**: [Next.js](https://nextjs.org/) 16 (App Router) and [React](https://react.dev/) 19
-- **UI**: [Tailwind CSS](https://tailwindcss.com) 4, [Base UI](https://base-ui.com), `react-dnd`, `react-dropzone`, `react-hot-toast`
+- **UI**: [Tailwind CSS](https://tailwindcss.com) 4, [Base UI](https://base-ui.com), OpenReader's shared UI kit, `react-dnd`, `react-dropzone`, `react-hot-toast`
 - **Data**: [TanStack Query](https://tanstack.com/query); server-sent events for playback and job progress
 - **Readers**: [react-pdf](https://github.com/wojtekmaj/react-pdf) and [pdf.js](https://mozilla.github.io/pdf.js/) for PDF, [epub.js](https://github.com/futurepress/epub.js/) for EPUB, [react-markdown](https://github.com/remarkjs/react-markdown) with [remark-gfm](https://github.com/remarkjs/remark-gfm) for Markdown and text
 - **Web import**: [Readability](https://github.com/mozilla/readability), [Turndown](https://github.com/mixmark-io/turndown), [linkedom](https://github.com/WebReflection/linkedom)
@@ -45,7 +47,7 @@ OpenReader is a [pnpm](https://pnpm.io/) workspace written in TypeScript. The ar
 - **Audio**: [FFmpeg](https://ffmpeg.org/), a pinned LGPL build in published images and the desktop app (`packaging/ffmpeg`)
 - **Exports and email**: `archiver`, [Resend](https://resend.com)
 
-The worker runs embedded in Docker, native and desktop installs, or as its own service. The app talks to it only over HTTP.
+The worker runs embedded in Docker, source and Desktop installs, or as its own service. The app talks to it over HTTP; browsers and connected clients receive signed URLs for direct audio and SSE. The worker does not access the app's SQL database. It is not part of the separate native Apple app.
 
 ## Desktop
 

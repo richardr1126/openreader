@@ -6,10 +6,13 @@ the reader, but only with the user's consent. Everything here goes through the e
 the sixth authentication boundary (OAuth). Nothing assumes a particular agent
 service or protocol beyond OAuth 2.1 for v1 and MCP for `/api/mcp`.
 
-This extends `PUBLIC_API.md`, which keeps live playback streaming out of
-scope. Live reader playback still never streams through v1 or MCP (only
-`POST /speech` returns audio). Apps read reader context and send a few
-commands; the browser keeps playing audio itself.
+This is separate from independent saved-document playback under
+`PUBLIC_API.md`. A client with `reader:read` or `reader:control` can query or
+move an open reader with its owner's consent; the open reader keeps playing
+audio itself. A client with `documents:read` and `audio:generate` can instead
+start its own owned-document playback session via v1, following direct worker
+audio and operation SSE. Neither the v1 control plane nor MCP relays live
+audio or the worker's event stream.
 
 ## Decisions (owner, 2026-11-25)
 
@@ -133,8 +136,8 @@ The live state and commands go through the worker's NATS, not SQL:
 - Next.js has no pub/sub. On Vercel each request may run on a different
   instance, so a SQL relay would need a polling loop, which the playback
   invariants rule out, and a table and migration for short-lived data.
-- NATS is in every deployment, desktop included, and Next.js already proxies
-  worker SSE (`proxyOperationEvents`).
+- NATS is in every deployment, desktop included. Next.js issues scoped worker
+  tickets for the long-lived streams; it does not proxy them.
 - Only core NATS messaging is used. Nothing is stored, so there is no JetStream
   bucket to fit an account's limits and no copy to expire or keep in step.
 - The worker never sees a user's OAuth token or queries the database. Next.js
@@ -180,13 +183,19 @@ Shape:
   (`POST /api/reader/presence`), and answers `sent` if it does not.
 - The extension's Now reading panel opens a separate read-only worker SSE
   while that panel is visible. Its short `GET /api/v1/reader/event-ticket`
-  request checks the `reader:read` OAuth scope. Already-linked web reader
+  request checks the `reader:read` OAuth scope and returns a signed worker
+  URL for the observer role. Other public API clients can use the same
+  invalidation stream. Already-linked web reader
   tabs get a distinct, short-lived publisher ticket with their command
   handshake and send coarse changes directly to the worker. These
-  invalidations contain no reading state. The panel gets the current
-  shared state through the existing authorization path only on demand;
+  invalidations contain no reading state: the SSE event is `changed` with
+  an empty object. The panel gets the current shared state through
+  `GET /api/v1/reader?mode=shared-live` on connection/change;
   automatic updates never initiate a sharing prompt. No sentence or word
   timer drives this channel, and no Vercel request carries the stream.
+  Like the command stream, the observer connection is bounded to five minutes;
+  renew its signed ticket on reconnect and read shared state again. This is
+  invalidation, not operation-event replay.
 - Commands do not need playback: goto moves a paused reader's cursor through
   the same seek owner as a tapped sentence. Only play needs a user gesture.
 - A goto to another document navigates to its reader URL with `at=` or
