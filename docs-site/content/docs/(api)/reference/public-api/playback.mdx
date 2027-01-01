@@ -157,7 +157,7 @@ Playback shares account and provider compute/storage limits with the web reader.
 | Error | Recover |
 | --- | --- |
 | `409 PLAYBACK_PLAN_CHANGED` | Prepare the current plan, then create a session with its new IDs. |
-| `404 PLAYBACK_SESSION_UNAVAILABLE` or `TTS_PLAYBACK_SESSION_GONE` | Attach to a fresh session for the current plan. |
+| `404` or `410` with `PLAYBACK_SESSION_UNAVAILABLE`; `404` or `409` with `TTS_PLAYBACK_SESSION_GONE` | Attach to a fresh session for the current plan. |
 | `409 PLAYBACK_OPERATION_CHANGED` | Use the current operation ID and a fresh event ticket. |
 | `429` | Wait for the server's retry delay. |
 | `503` | Check the worker or provider and honor a supplied retry delay. |

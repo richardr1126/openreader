@@ -19,9 +19,9 @@ The Safari companion installs the extension only; it is not OpenReader Desktop o
 
 ## Connect it
 
-In the extension's **Settings**, enter your instance's address and connect. Sign in and approve the requested permissions. Saving needs document access; listening also needs the audio permission. Controlling an existing reader is optional. Read [Connected apps](/guide/connected-apps) for what the consent screen means.
+In the extension's **Settings**, enter your instance's address and connect. Sign in and approve the requested permissions. Saving and **Save & Listen** (opening the web reader) need document access. **Save & play on this page** also needs the audio permission. Controlling an existing reader is optional. Read [Connected apps](/guide/connected-apps) for what the consent screen means.
 
-For a self-hosted instance, its administrator needs to allow new OAuth client registration in **Settings → Admin → Features** for the first connection. If you use Desktop, choose **Use OpenReader Desktop** and enter the local address from **Settings → Connected apps → Browser extension** in Desktop. Follow the approval in its owner window. The address is local to the computer running Desktop.
+For a self-hosted instance, use its HTTPS origin (no path). HTTP is accepted only for loopback addresses such as `http://localhost:3003`; a plain HTTP LAN address cannot be used by the extension. Its administrator needs to allow new OAuth client registration in **Settings → Admin → Features** for the first connection. If you use Desktop, choose **Use OpenReader Desktop** and enter the local address from **Settings → Connected apps → Browser extension** in Desktop. Follow the approval in its owner window. The address is local to the computer running Desktop.
 
 ## Save or listen
 
