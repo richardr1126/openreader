@@ -52,8 +52,22 @@
     "That'll do.",
     "What're you doing?",
     "the prison in Béjaïa",
-    "the Großer park"
+    "the Großer park",
+    "Gand'alf",
+    "Gandalf",
+    "Zorva'nel",
+    "Zorvanel",
+    "Ku'ren",
+    "Kuren",
+    "Zorva'nel's",
+    "Zorvanel's",
+    "Don't stop.",
+    "Don´t stop.",
+    "Don`t stop.",
+    "Don’t stop.",
+    "Gand`alf met Zorva´nel.",
+    "Gand'alf met Zorva'nel."
   ],
-  "gb": ["hello", "That'll do.", "Tom met Rhodri."],
+  "gb": ["hello", "That'll do.", "Tom met Rhodri.", "Gand'alf", "Gandalf", "Zorva'nel", "Zorvanel", "Don't stop.", "Don´t stop.", "Don`t stop.", "Don’t stop."],
   "lts": ["frodo", "gandalf", "hermione", "katniss", "shallan", "dalinar", "bkzt", "zzz", "brrr", "hmm", "pbk", "xkcd", "bj", "zelenskyy", "mxyzptlk", "chan", "va"]
 }

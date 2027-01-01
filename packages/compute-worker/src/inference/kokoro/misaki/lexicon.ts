@@ -721,7 +721,10 @@ export class Lexicon {
     } else if (length > 1 && (lowered.endsWith("'") || lowered.endsWith('’'))) {
       base = dropLast(folded);
     }
-    const guessed = this.letterToSound?.guess(base) ?? null;
+    // Unknown names such as Gand'alf are not accepted by the letter-only
+    // spelling rules. Ignore medial apostrophes at this final fallback, after
+    // known words and possessives, and keep short name prefixes such as O'.
+    const guessed = this.letterToSound?.guess(base.replace(/(?<=\p{L}{2})'(?=\p{L}{2})/gu, '')) ?? null;
     const withEnding = guessed === null ? null : (reattach ? reattach(guessed) : guessed);
     if (withEnding) {
       return [applyStress(this.appendCurrency(withEnding, token._.currency), token._.stress), 1];

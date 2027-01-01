@@ -454,7 +454,10 @@ export class G2P {
 
   phonemize(text: string, options: { preprocess?: boolean } = {}): G2PResult {
     const prepared = options.preprocess === false ? { text, features: [] } : G2P.preprocess(text);
-    const tokens = this.foldLeft(this.tokenize(prepared.text, prepared.features));
+    // Some book exports use a grave or acute accent in place of a medial
+    // apostrophe. Keep the substitution length-preserving for word spans.
+    const normalized = prepared.text.replace(/(?<=\p{L})[`´](?=\p{L})/gu, "'");
+    const tokens = this.foldLeft(this.tokenize(normalized, prepared.features));
     const units = G2P.retokenize(tokens);
     let ctx = emptyTokenContext();
 
@@ -507,6 +510,16 @@ export class G2P {
     if (this.version !== '2.0') {
       for (const token of resolved) {
         if (token.phonemes !== null) token.phonemes = token.phonemes.replaceAll('ɾ', 'T').replaceAll('ʔ', 't');
+      }
+    }
+    // Word timings use the token text to align back to the input. Restore
+    // the original characters after pronunciation, not in the document.
+    if (normalized !== prepared.text) {
+      let offset = normalized.length - normalized.trimStart().length;
+      for (const token of resolved) {
+        const end = offset + token.text.length;
+        token.text = prepared.text.slice(offset, end);
+        offset = end + token.whitespace.length;
       }
     }
     const phonemes = resolved.map((token) => (token.phonemes ?? this.unk) + token.whitespace).join('');
