@@ -102,7 +102,8 @@ Start the manual stack from the shell, then open its URL in the browser.
   the workflow from `main`, choose the target and enter the source ref.
   Production sources must be on `main`; manual preview refs must be reachable
   from a branch or tag in the repository. Deployments use tracked source without
-  symbolic links. Use the resulting preview URL
+  symbolic links or executable Vercel configuration; both projects use static
+  JSON. Use the resulting preview URL
   and temporarily trust only that exact origin when approved; remove it
   when finished. Ordinary PR CI remains automatic. The workflow uses
   independent project-scoped [Vercel OIDC policies](https://vercel.com/docs/cli/oidc)

@@ -113,6 +113,18 @@ jobs:
             echo "::error::Deployment source contains symbolic links"
             exit 1
           fi
+          # Vercel supports programmatic configuration that can execute
+          # JavaScript/TypeScript during CLI processing. This workflow uses
+          # static JSON only, including for manually selected preview refs.
+          # Reject executable config before requesting any deployment token.
+          git ls-tree -r --name-only -z "$commit" > "$RUNNER_TEMP/source-names"
+          while IFS= read -r -d '' path; do
+            case "${path##*/}" in
+              vercel.ts|vercel.js|vercel.mjs|vercel.cjs|vercel.mts|vercel.cts)
+                reject "Executable Vercel configuration is not supported by this deployment workflow"
+                ;;
+            esac
+          done < "$RUNNER_TEMP/source-names"
           printf 'Deploying %s from %s\n' "$DEPLOY_TARGET" "$commit"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
