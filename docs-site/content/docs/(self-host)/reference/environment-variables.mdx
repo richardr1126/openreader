@@ -28,7 +28,7 @@ OpenReader starts without the last two, but nobody can open **Settings → Admin
 </Tab>
 <Tab value="Other devices or a domain">
 
-Add the address browsers use to load audio from port `8081`, and change `BASE_URL` to match:
+Add the address clients use to load audio and subscribe to live events on port `8081`, and change `BASE_URL` to match:
 
 ```dotenv
 BASE_URL=http://192.168.0.XXX:3003
@@ -140,12 +140,12 @@ For a [standalone worker](/deploy/compute-worker). The embedded worker generates
 | Variable | Set on | Purpose |
 | --- | --- | --- |
 | `COMPUTE_WORKER_URL` | app | The worker's address. Leave unset to run the embedded worker. |
-| `COMPUTE_WORKER_PUBLIC_URL` | app | The worker address browsers load audio and connected-app reader commands from. Defaults to `COMPUTE_WORKER_URL`. |
+| `COMPUTE_WORKER_PUBLIC_URL` | app | The client-reachable worker address for direct audio, operation SSE and reader-state/command streams. Defaults to `COMPUTE_WORKER_URL`. |
 | `COMPUTE_WORKER_TOKEN` | both | Authorizes the app's requests to the worker. |
 | `COMPUTE_CREDENTIAL_BROKER_TOKEN` | both | Authorizes the worker's requests to the app for provider keys, limits and account email settings. |
 | `COMPUTE_CREDENTIAL_BROKER_URL` | worker | `https://<app>/api/internal/compute/tts-credentials`. Plain `http://` works only for `localhost` and `127.x.x.x`, so use HTTPS to reach another host or container. |
 | `COMPUTE_CREDENTIAL_BROKER_TIMEOUT_MS` | worker | Default `5000`. |
-| `TTS_PLAYBACK_TOKEN_SECRET` | both | Signs short-lived audio and reader links. See below. |
+| `TTS_PLAYBACK_TOKEN_SECRET` | both | Signs scoped, short-lived audio, operation SSE and reader-state/command URLs. See below. |
 | `NATS_URL` | worker | The NATS server, or a comma-separated list of a cluster's servers. The embedded worker uses `nats://127.0.0.1:4222`. |
 | `NATS_CREDS` or `NATS_CREDS_FILE` | worker | NATS credentials, inline or as a file path. `NATS_CREDS` wins when both are set. |
 

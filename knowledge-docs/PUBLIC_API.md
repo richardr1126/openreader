@@ -1,25 +1,32 @@
 # Public API
 
-One API that the web app, browser extensions, and other clients share on the
-hosted instance and on self-hosted ones. The
-user-facing reference is `docs-site/content/docs/(api)/reference/public-api/`, with
-`oauth.md` and `mcp.md` beside it, and the spec is served at
-`/api/v1/openapi.json`. Phases 1 to 5.5 are on `main`; their migrations were
-combined into `0027_public_api`, and `0028` adds `audiobook_requests.cancelled_at`.
+One API that the web reader, browser extensions and independent clients share
+on hosted, self-hosted and desktop instances. It supports library management,
+owned-document playback and synchronized highlighting, audiobook export and
+consent-based remote control of an open reader. MCP exposes agent-oriented
+commands; it is not an audio transport or a replacement for the HTTP API.
+The public guides are in `docs-site/content/docs/(api)/reference/public-api/`,
+with sibling `oauth/` and `mcp/` guides, and the spec is served at
+`/api/v1/openapi.json`. The initial migrations were combined into
+`0027_public_api`; `0028` adds `audiobook_requests.cancelled_at`.
 
 
 ## Principles
 
-- A third-party client signs in as a user and works with that user's library
-  and audiobooks through a small, stable, documented API.
+- A third-party client signs in as a user and works with that user's library,
+  playback and audiobooks through a stable, documented API. An independent
+  player uses the same saved-document plan and canonical audio session as
+  the web reader, without opening its UI or coercing it to play.
 - One route per capability. The web app uses the same routes as outside
   clients, and a replaced route is deleted in the change that replaces it,
   together with its callers, tests and documentation. A capability v1 should not
   expose stays on a private route without duplicating a public one.
 - "Make this audiobook" is a single request that runs through to the finished
   file, even after the client disconnects.
-- No v1 or MCP request waits for compute, except `POST /speech`, which returns
-  its audio and so waits for synthesis when the text is not cached. Requests
+- No v1 or MCP request waits for long-running document compute, except
+  `POST /speech`, which returns its audio and so waits for synthesis. Live
+  reader context/control can wait briefly for the open reader or sharing
+  decision. Other requests
   return a status at once, uploads and downloads use presigned storage URLs
   (self-hosted proxy mode keeps streaming). For live progress obtain a
   short-lived ticket and connect directly to the worker. App routes never
@@ -45,6 +52,8 @@ publicly through a tunnel is out of scope.
 | `/api/v1` and `/api/mcp` | Next.js: short requests that authorize, then create or read operations |
 | Parsing, conversion, plans, TTS, assembly | Worker |
 | Audiobook step progression | Next.js `advanceAudiobook`; the worker runs each step and reports completion |
+| Independent playback | Next.js authorizes plan preparation, session/cursor/timeline reads and tickets; worker owns signed audio and operation SSE |
+| Open reader context/control | Next.js authorizes consent and dispatch, worker carries transient NATS messages, the open reader applies commands |
 
 The private reader bootstrap composes the web page's initial payload and
 records an open. The web reader and extension share v1 for session start,
@@ -83,7 +92,9 @@ All under `/api/v1`:
 | `PUT /uploads/{uploadId}/file` | Transfer bytes in proxy storage mode |
 | `GET /uploads/{uploadId}` | Conversion status; registers the canonical document when done |
 | `GET /uploads/{uploadId}/event-ticket?opId=` | Authorize a direct worker stream for conversion |
+| `GET /reader` | Shared live reader or saved reading context (`reader:read`); `mode=shared-live` reads only already-shared live context without prompting |
 | `GET /reader/event-ticket` | Authorize direct worker invalidations for the shared Now reading panel (`reader:read`); read `/reader?mode=shared-live` after a change |
+| `POST /reader/commands` | Move/play/pause the open reader (`reader:control`; playing also needs `audio:generate`) |
 | `GET /providers` | Enabled providers and their allowed models |
 | `GET /voices` | Voices for a provider and model, with stable IDs |
 | `POST /speech` | Speak up to 2,000 characters as `audio/mpeg` (`audio:generate`) |
@@ -147,9 +158,10 @@ Conventions:
   returns 503.
 - **Status** is `processing`, `ready` or `failed` for the document, with
   `unknown` when the worker cannot answer and `not_started` when no parse
-  exists. Creating a PDF starts an admitted parse. A document stays registered
-  when its first parse is refused or the worker is down, and status reads retry
-  the parse. Reads never open the reader, change recency or create plans.
+  exists. A status read does not start or retry a parse. Explicit reader
+  preparation, search/chapters that need a plan, or an audiobook request
+  can start admitted preparation. Reads of document status never open the
+  reader, change recency or create plans.
 - **Bulk actions** take explicit IDs, at most 200; the app batches larger
   selections. There is no implicit delete-all. Renames and moves keep document
   versions and playback.
@@ -174,6 +186,63 @@ is kept only when today's saved settings for its voice and model speed produce
 the same hash, so the list never offers audio a request would not reuse. The
 reader's voice panel and export sheet show the same list ("Cached for this
 book").
+
+### Saved-document playback
+
+This is independent listening, not `/reader/commands` (which moves another
+open reader). All of its operation/session routes require both
+`documents:read` and `audio:generate`. They authorize the caller and document
+on each control-plane request and resolve that book's effective saved speech
+settings; they accept neither an arbitrary worker ID nor a client-declared
+audio identity.
+
+1. `POST /documents/{id}/playback/prepare` returns 200
+   `{ status: 'ready', documentId, documentVersion, readerType, planId,
+   planSignature, segments, initialPosition }` or 202
+   `{ status: 'pending', operationId, eventTicket }`. Follow the direct worker
+   operation ticket, then prepare again when it settles or the connection
+   closes. It does not start narration. `?retry=true` explicitly retries
+   a failed PDF parse.
+2. `POST /documents/{id}/playback/sessions` with `{planId, planSignature,
+   ordinal}` checks the current plan and selected ordinal and prepares the
+   canonical playback session. The 202 response supplies `sessionId`,
+   `sessionInstanceId`, `expiresAt`, signed absolute `audioUrl`, and the
+   relative `cursorUrl`, `timelineUrl` and `eventTicketUrl`. It returns
+   `409 PLAYBACK_PLAN_CHANGED` if preparation or identity is no longer current.
+3. POST `{ordinal, sessionInstanceId, playbackActive: true}` to `cursorUrl`
+   to activate. Serialize cursor writes and keep the current projected ordinal
+   up to date while listening. The response gives `workerOpId` (nullable),
+   `cursorOrdinal`, `playbackActive` and `expiresAt`. Set
+   `playbackActive: false` at pause/stop. A stale session instance cannot
+   control its replacement. `renewAudio: true` includes a fresh signed audio
+   URL without replacing the canonical session.
+4. Read `timelineUrl` once and refresh it on generation snapshots. The
+   current `workerOpId` identifies the operation to follow: ask
+   `eventTicketUrl?operationId=...` for its 60-second signed worker SSE URL.
+   A new cursor operation replaces the old subscription and starts without
+   the old event ID. `409 PLAYBACK_OPERATION_CHANGED` means no matching current
+   operation. See [Direct worker events](OPERATION_EVENT_STREAMS.md).
+   The unwindowed read returns the complete seek grid; a bounded read with
+   `minOrdinal`, `limit` (1–256) and `rows=window` supplies only the requested
+   rows to merge into the existing session grid. The reader's readiness and
+   alignment derive from these rows, not guesses based on provider output or
+   a second polling loop.
+5. Open `audioUrl` directly on the worker, without the OAuth token or Better
+   Auth cookies. The canonical MP3 stream supports a validated `fromOrdinal`
+   and byte ranges, whose offsets are relative to the stream start. The
+   web reader also negotiates native narration formats: WAV/Opus use separate
+   fragments and FLAC uses fragmented MP4. The default public client path
+   without native-format negotiation is MP3. Project the current media clock
+   onto the timeline to highlight the active segment/words; do not play an
+   ungenerated ordinal as though its estimated duration were real audio.
+
+The worker owns session state, generation and audio; Next.js is the short
+authorization/control plane. Public clients can persist an owned document's
+resume position through `PUT /documents/{id}/progress` with
+`documents:write`. That is separate from the transient generation cursor.
+No live-reader consent or `reader:control` scope is needed for independent
+owned-document playback. MCP does not expose the session/audio protocol.
+The deeper timing and cache contract is [Playback architecture](PLAYBACK_ARCHITECTURE.md).
 
 ### Audiobooks
 
@@ -262,7 +331,7 @@ to the cookie. `installProfile` takes no part.
 | Client | Flow |
 |---|---|
 | Remote MCP (Claude, ChatGPT) | Authorization code with S256 PKCE, plus CIMD or DCR registration |
-| Chrome and Safari extensions | Device authorization for the Public API by default; browser PKCE is gated |
+| Chrome, Firefox and Safari extensions | Browser authorization code with S256 PKCE for web instances; device authorization for the desktop owner flow |
 | Local tools | Authorization code with a loopback redirect |
 | CLI or headless scripts | Device flow, then a refresh token |
 
@@ -284,9 +353,12 @@ to the cookie. `installProfile` takes no part.
   and does not disconnect existing apps. A scheduled task purges expired OAuth
   rows.
 
-**Scopes** are `documents:read`, `documents:write` and `audio:generate`,
-enforced in the principal helper. `documents:read` never starts or advances
-compute. Tokens never reach admin routes, provider settings, account deletion,
+**Scopes** are `documents:read`, `documents:write`, `audio:generate`,
+`reader:read` and `reader:control`, enforced in the principal helper and
+combined where necessary. `offline_access` is the separate OAuth permission
+for a refresh token. `documents:read` cannot start or advance audiobook
+generation or playback, but search and chapter discovery may admit reading-plan
+preparation. Tokens never reach admin routes, provider settings, account deletion,
 data export or token management. `/api/v1` and `/api/mcp` are separate
 audiences.
 
@@ -319,7 +391,7 @@ shared logic. It is its own OAuth audience (`BASE_URL/api/mcp`), never accepts a
 cookie, has no CORS and requires the Origin check. Re-consent cutoffs are in
 `docs-site/content/docs/(api)/reference/mcp/`.
 
-It exposes four `gh`-style command tools: one per scope, so a permission prompt
+It exposes six `gh`-style command tools: one per API scope, so a permission prompt
 names what a call can do, plus a separate destructive tool. `src/lib/server/mcp/cli.ts`
 owns the tokenizer, flags and help:
 
@@ -328,6 +400,8 @@ owns the tokenizer, flags and help:
 | `openreader` | `documents:read` | `docs list\|view\|search\|chapters`, `folders list`, `voices list\|cached`, `audiobook list\|view` |
 | `openreader_docs` | `documents:write` | `docs add <url\|uploadId\|->` (text in `input`), `docs upload`, `docs rename`, `docs move`, `folders create\|rename` |
 | `openreader_audio` | `audio:generate` | `audiobook create\|cancel` |
+| `openreader_reader` | `reader:read` | `reader view` |
+| `openreader_control` | `reader:control` | `reader goto\|play\|pause` (play also needs `audio:generate`) |
 | `openreader_delete` | `documents:write` | `docs delete`, `folders delete` (keeps documents), `audiobook delete` |
 
 - Tools return a status at once and never wait for an audiobook. They return
@@ -348,14 +422,15 @@ owns the tokenizer, flags and help:
   `AUTH_SECRET` under its own label, valid 30 minutes, authorizing only that
   `PUT`). Registering still takes the MCP token.
 
-## Phase 5.6: Reader context and control
+## Reader context and control
 
 Document search, titled chapters and position links under `documents:read`, and the open reader's
 context and control for connected apps under the `reader:read` and
 `reader:control` scopes. The
-decisions and live channel are in `READER_AGENT_CONTEXT.md`. Audio still never
-streams through v1 or MCP, and the playback invariants are unchanged: commands go
-through the reader's existing seek and playback owners.
+decisions and live channel are in `READER_AGENT_CONTEXT.md`. Audio never streams
+through Next.js v1 or MCP. Independent playback is authorized through the v1
+session routes and delivered directly from the worker; live commands instead
+go through the open reader's existing seek and playback owners.
 
 `GET /documents/{id}/chapters` and MCP `docs chapters <doc>` return the same
 contents as the reader: `{ data: [{ title, depth, startOrdinal, endOrdinal,
@@ -373,9 +448,10 @@ their existing locator-group boundaries. Jump through
 ## Browser extensions
 
 [Browser extension](BROWSER_EXTENSION.md) owns capture, consent defaults,
-installation and rollout. It uses the existing scoped Public API for imports,
-library metadata and reader controls; no worker or private app endpoint is
-available to the extension token.
+installation and rollout. It uses the scoped Public API for imports, library
+metadata, saved-document playback and reader controls. It opens signed direct
+worker audio/SSE URLs issued by v1; the OAuth token itself cannot access worker
+or private app endpoints.
 
 ## Decisions
 

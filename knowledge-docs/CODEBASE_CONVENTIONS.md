@@ -142,7 +142,7 @@ compile-time `satisfies` check.
   through it. The browser uploads to object storage through `XMLHttpRequest`
   (actual bytes, at most three at once); the short prepare and finalize
   requests stay with Next. DOCX conversion reports worker `fetching`,
-  `converting` and `uploading` phases through the operation SSE proxy into the
+  `converting` and `uploading` phases through the direct worker operation SSE into the
   same status model. There is no polling and no second progress source.
 - **Reading position:** progress and bookmarks store only the playback segment
   cursor (`segment_key`, `segment_ordinal`). Migration `0021_ios_parity`

@@ -1,0 +1,165 @@
+---
+title: Document Playback
+description: Build a listening client with canonical reading plans, direct audio streams, live SSE updates, and synchronized text.
+---
+
+Use document playback to build a reader or listening client for an OpenReader instance, including OpenReader Desktop on the same computer. Play an existing PDF, EPUB, Markdown or text document using its saved voice, reading settings and cached audio. You do not need to open the web reader or request permission to control it.
+
+This is different from [speaking short text](/reference/public-api/speech), [exporting an audiobook](/reference/public-api/audiobooks), or [controlling an open reader](/reference/public-api/reader).
+
+## How playback works
+
+The app server authorizes requests, resolves the document's saved settings and returns a canonical reading plan. The compute worker prepares and generates audio, serves the audio directly, and publishes progress as server-sent events (SSE). The client owns its media player, cursor, seek behavior and highlighting.
+
+| Connection | Purpose | Authentication |
+| --- | --- | --- |
+| Instance `/api/v1` | Reading plan, session, cursor, timeline and event tickets | OAuth bearer token |
+| Returned worker `audioUrl` | Media bytes | Signed URL |
+| Returned event ticket `url` | SSE operation snapshots | Signed URL |
+
+The audio and SSE connections do not pass through Next.js. Do not forward the OAuth token or session cookies to the worker; use the returned URLs exactly, including their signed query strings. They are private, short-lived capabilities, not permanent links.
+
+Request `documents:read` and `audio:generate` using [OAuth](/reference/oauth). You only need `documents:write` if you also save the document's voice or reading progress. `reader:read` and `reader:control` are for the separately shared, open web reader.
+
+## 1. Prepare the document
+
+The examples use a registered OAuth client, a valid token and the ID of a document in its user's library. Find IDs with [List documents](/reference/api/documents/list-documents). Set `BASE_URL` to the instance's origin, without a trailing slash, and use the access token as `TOKEN`. The shell examples use `curl` and `jq`.
+
+```bash
+PLAYBACK="$BASE_URL/api/v1/documents/$DOCUMENT_ID/playback"
+
+PLAN=$(curl -fsS -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  "$PLAYBACK/prepare")
+```
+
+If the plan is ready, the response is `200` with `status: "ready"`, `documentVersion`, `readerType`, `planId`, `planSignature`, `segments` and `initialPosition`. Use the supplied segment ordinals and text; do not split the document again yourself.
+
+If it is not ready, the response is `202` with `status: "pending"`, `operationId` and `eventTicket`. Open `eventTicket.url` directly on the worker:
+
+```bash
+# Only when PLAN.status is "pending".
+curl -fsS --no-buffer "$(jq -r '.eventTicket.url' <<< "$PLAN")"
+```
+
+On a terminal snapshot, call `POST /playback/prepare` again for the authenticated result. Another operation may still be needed, for example PDF layout followed by plan generation. Follow that new ticket rather than using the previous stream's event IDs. Preparation does not start narration. Use `?retry=true` to retry an earlier failed PDF parse after addressing the failure.
+
+## 2. Create or attach a playback session
+
+Choose a valid ordinal from the ready plan or use the saved initial position. A ready plan can be empty (no readable text); if it has no segments, playback is unavailable and the client must not create a session. Here we start at the first segment:
+
+```bash
+# Stop this example if there is no readable text.
+if ! jq -e '.segments | length > 0' <<< "$PLAN" >/dev/null; then
+  echo "No playable segments in this document." >&2
+  exit 1
+fi
+ORDINAL=$(jq -r '.segments[0].ordinal' <<< "$PLAN")
+
+SESSION=$(curl -fsS \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -c --argjson ordinal "$ORDINAL" \
+    '{planId, planSignature, ordinal: $ordinal}' <<< "$PLAN")" \
+  "$PLAYBACK/sessions")
+```
+
+The `202` reply contains `sessionId`, `sessionInstanceId`, `expiresAt` (Unix milliseconds), the absolute worker `audioUrl`, and instance-relative `cursorUrl`, `timelineUrl` and `eventTicketUrl`. Retain the instance ID: a replaced session rejects commands from an older incarnation. If the plan has changed, prepare it again before creating a session.
+
+## 3. Activate playback and follow generation
+
+Send the current ordinal and `playbackActive: true` to the cursor URL. Creating the session alone is not a Play command.
+
+```bash
+CURSOR_URL="$BASE_URL$(jq -r '.cursorUrl' <<< "$SESSION")"
+INSTANCE=$(jq -r '.sessionInstanceId' <<< "$SESSION")
+CURSOR=$(curl -fsS \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -nc --arg id "$INSTANCE" --argjson n "$ORDINAL" \
+    '{sessionInstanceId: $id, ordinal: $n, playbackActive: true}')" \
+  "$CURSOR_URL")
+```
+
+The reply includes the current `workerOpId` (which can be null when there is no active generation), `cursorOrdinal`, `playbackActive` and renewed session expiry. Read the timeline once, then use SSE to refresh it as generation or alignment changes.
+
+```bash
+TIMELINE_URL="$BASE_URL$(jq -r '.timelineUrl' <<< "$SESSION")"
+curl -fsS -H "Authorization: Bearer $TOKEN" "$TIMELINE_URL"
+
+# When the cursor returns a non-null workerOpId:
+OP_ID=$(jq -r '.workerOpId' <<< "$CURSOR")
+TICKET_URL="$BASE_URL$(jq -r '.eventTicketUrl' <<< "$SESSION")"
+TICKET=$(curl -fsS -G \
+  -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode "operationId=$OP_ID" "$TICKET_URL")
+curl -fsS --no-buffer "$(jq -r '.url' <<< "$TICKET")"
+```
+
+The worker sends `event: snapshot` with an SSE `id` and JSON data containing `eventId` and `snapshot`. Inspect `snapshot.status` and progress; a snapshot is a notification to read the canonical timeline, not a timing or audio payload.
+
+- The ticket gives you **60 seconds** to connect; a live ticketed connection lasts at most **five minutes** and closes on a terminal snapshot. Treat the URL as a secret.
+- Reconnect with a fresh ticket and append `sinceEventId` using the last received SSE ID **for the same operation**. The worker also accepts `Last-Event-ID`. An initial snapshot lets you recover even when earlier replay history expired.
+- Maintain the cursor while playing (OpenReader sends it about every four seconds). Serialize and coalesce updates as the listener moves. Each reply can name a new operation; when the ID changes, close the old stream, obtain a new ticket and start without its replay cursor.
+- On `409 PLAYBACK_OPERATION_CHANGED`, the requested operation is no longer the cursor's current operation. Use the latest cursor response, or update the cursor again, to retarget the subscription.
+- Do not repeatedly poll for progress or infer an ended book from a single generation job ending. The worker fills a bounded window ahead of the cursor; a later cursor update can start the next operation.
+
+See [Live events (SSE)](/reference/public-api/events#example-subscribe-from-javascript) for a reusable subscription example with reconnect and cleanup.
+
+## 4. Play the audio and synchronize the reader
+
+The timeline is the canonical document-time grid. Its rows give each ordinal's start and end time in milliseconds, audio readiness and available word alignment. Read the full grid for the document overview and refresh it as audio becomes ready.
+
+For clients optimizing long-document updates, `minOrdinal`, `limit` (1–256) and `rows=window` together return only the requested window. These rows' absolute offsets and the response's total duration may include estimates for segments outside the window. Do not merge those offsets unchanged into a retained full grid. Merge per-ordinal durations and metadata, preserving known exact durations outside the window, and recompute cumulative offsets and total duration. Simpler clients should keep using full-grid reads.
+
+```bash
+curl -fsS -G -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode "minOrdinal=$ORDINAL" \
+  --data-urlencode 'limit=64' --data-urlencode 'rows=window' \
+  "$TIMELINE_URL"
+```
+
+Wait until the target has playable audio. Project your media position onto the grid for sentence highlighting, and use the supplied word timings when present. Audio can be ready before its exact word alignment; do not manufacture timing in that case. Refresh the grid on new SSE snapshots. Discard responses and event subscriptions from a superseded session.
+
+The documented v1 preparation and session flow defaults to MP3, even if the user has chosen a different narration storage preference for the web reader. Point your player to `audioUrl` and add `fromOrdinal` to open the stream at a specific ordinal. The worker handles byte ranges. For example, with a playable target:
+
+```bash
+# Open the worker's signed media URL in a media player, not the instance API.
+mpv "$(jq -r '.audioUrl' <<< "$SESSION")&fromOrdinal=$ORDINAL"
+```
+
+This is a transport example, not a full client: a real player keeps the cursor current and processes SSE and timeline updates in parallel while the media is playing. The stream is designed for listening, not for downloading a finished audiobook.
+
+The web reader can also negotiate FLAC, WAV and Opus when it supports those formats. That negotiation and its standalone fragment player are not described by the current v1 OpenAPI query parameters; independent clients should use the documented MP3 flow rather than assume every stored format can be streamed as one MP3 file.
+
+## 5. Seek, pause and resume
+
+Send the new ordinal and current session instance ID when seeking. Keep the same canonical session and timeline where possible; for an ungenerated target, wait for its ready audio before opening the stream or fragment there. When starting a stream at a different ordinal, use the corresponding grid row's start time as its document-time offset.
+
+To pause, stop the local media and send the last ordinal with `playbackActive: false`:
+
+```bash
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -nc --arg id "$INSTANCE" --argjson n "$ORDINAL" \
+    '{sessionInstanceId: $id, ordinal: $n, playbackActive: false}')" \
+  "$CURSOR_URL"
+```
+
+Resume with `playbackActive: true` and the chosen ordinal. To renew the media URL before expiry, include `renewAudio: true` in the cursor request and use its returned `audioUrl`. If the session is no longer active, prepare and attach to the current plan again; existing generated narration is reused. Stop cursor updates and close media and event connections when leaving the document.
+
+Save the listener's place separately with [document progress](/reference/public-api/documents#bookmarks-and-saved-progress) if the client has write access. The live cursor is not the saved reading position.
+
+## Errors and limits
+
+Playback shares account and provider compute/storage limits with the web reader. Honor `Retry-After` and `retryAfterMs`, and distinguish an expired or superseded session from a failed provider or unreadable document.
+
+| Error | Recover |
+| --- | --- |
+| `409 PLAYBACK_PLAN_CHANGED` | Prepare the current plan, then create a session with its new IDs. |
+| `404 PLAYBACK_SESSION_UNAVAILABLE` or `TTS_PLAYBACK_SESSION_GONE` | Attach to a fresh session for the current plan. |
+| `409 PLAYBACK_OPERATION_CHANGED` | Use the current operation ID and a fresh event ticket. |
+| `429` | Wait for the server's retry delay. |
+| `503` | Check the worker or provider and honor a supplied retry delay. |
+
+See [Speech API reference](/reference/api/speech/prepare-document-playback), [worker deployment](/deploy/compute-worker) and [errors](/reference/public-api/errors).

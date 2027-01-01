@@ -51,6 +51,13 @@ settings.
   its individual resets and Use global EQ remove the corresponding book
   overrides. Global and book EQ changes save without replanning, changing
   the audio cache or modifying audiobook exports.
+- **Model & Voice → Advanced → Audio:** default playback EQ plus the
+  account-only narration storage preference (MP3, FLAC, WAV or Ogg/Opus).
+  The admin's `showNarrationStoragePicker` controls whether the storage picker
+  is visible; hiding it does not clear an already saved preference. The web
+  reader negotiates the stored preference against its browser and worker
+  format capabilities. Unsupported formats fall back to the MP3 path. Format
+  changes affect cache identity for new playback, not existing stored audio.
 - **PDF Layout switch:** the per-document block overlay.
 
 Rows use the shared settings rows with leading icons and ⓘ help popovers.
@@ -160,10 +167,11 @@ identity and to in-memory synthesis deduplication. Automatic and explicit zero
 keep the released keys because they produce identical audio, and local-only
 fields never affect an external provider's cache.
 
-Kokoro inserts PCM silence between chunks and at the segment tail before the
-single MP3 encode; source-token spans include every preceding gap. External
-audio gets whole CBR silence frames at the tail, rounded to the nearest
-26.1 ms MP3 frame. Exact sidecar durations include all silence and drive
+Kokoro inserts PCM silence between chunks and at the segment tail; source-token
+spans include every preceding gap. On the MP3 storage path it encodes once;
+external audio gets whole CBR silence frames at the tail, rounded to the
+nearest 26.1 ms MP3 frame. Standalone narration formats use their compatible
+assembly paths rather than appending MP3 frames. Exact sidecar durations include all silence and drive
 streaming, seeks, highlighting and exports, and pending estimates and the
 stream's advertised upper bound account for it too. Both timing readers decode
 settings stored as JSON strings as well as objects, so bootstrap, resumed
@@ -171,11 +179,12 @@ sessions and worker streams agree. Browser playback rate scales pauses with the
 speech, and voice previews use the effective customization without entering
 the document cache.
 
-## Not planned
+## Related capabilities
 
-As of the parity work (2026-10-26), these were explicitly out of scope:
-additional local ONNX models beyond Kokoro, offline or chapter downloads, new
-cache-retention workflows, export redesign or new formats, lookup,
-translation and annotations, player layout changes and remappable shortcuts,
-Zotero, WebDAV and cross-product sync. Queueing voice changes (instead of
-Apply) was proposed but never specified.
+Annotations, chapter and whole-book exports, playback/player layouts and
+multiple narration storage formats are implemented and documented at their
+own boundaries; the original reader-settings parity scope is not a current
+feature backlog. See [Reader annotations](READER_ANNOTATIONS.md),
+[Playback and derived media architecture](PLAYBACK_ARCHITECTURE.md) and
+[Codebase conventions](CODEBASE_CONVENTIONS.md). Swift and web keep separate
+libraries. Do not infer support for cross-product sync from UI parity.

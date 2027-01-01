@@ -12,7 +12,7 @@ pieces are:
 
 - one server-owned bootstrap operation;
 - TanStack Query for the latest snapshot and explicit retry;
-- one Next SSE route for pending updates;
+- one ticketed direct worker SSE subscription for pending updates;
 - a small amount of local React state for the mounted renderer;
 - one renderer callback when the initial surface is usable.
 
@@ -36,15 +36,17 @@ The server returns one discriminated result for every reader type:
 
 ```ts
 type ReaderBootstrapResult =
-  | { status: 'pending'; progress?: PdfParseProgress }
+  | { status: 'pending'; progress?: PdfParseProgress; operationId?: string }
   | { status: 'ready'; payload: ReaderPayload }
-  | { status: 'error'; message: string; retryable: boolean };
+  | { status: 'error'; message: string; retryable: boolean; notFound?: boolean; code?: string };
 
 type PdfParseProgress = {
   kind: 'pdf-parse';
-  phase: 'queued' | 'parsing' | 'merging';
+  phase: 'queued' | 'downloading-model' | 'parsing' | 'merging';
   pagesParsed: number;
   totalPages: number;
+  downloadedBytes?: number;
+  totalBytes?: number;
 };
 ```
 
@@ -54,6 +56,13 @@ settings, the playback plan, the effective playback request with its initial
 cached or estimated timeline (`seekLayout`), and the initial position. Each
 reader type adds only its source and immutable renderer data; the PDF payload
 includes its parsed document.
+
+This is the private web reader's composition contract. The public
+`POST /api/v1/documents/{id}/playback/prepare` shares the owned preparation
+pipeline without mounting a reader or recording an open. It returns only the
+saved-document playback plan and position (or the pending operation ticket);
+outside clients then start a v1 playback session. See
+[Public API](PUBLIC_API.md).
 
 TTS adopts the plan, request, timeline and position together and starts no
 other preparation. Bootstrap resolves the provider's default voice before
@@ -198,16 +207,25 @@ Bootstrap, source, adoption and pre-ready renderer failures all reach the same
 adoption or the renderer increments the attempt. Nothing retries because a
 provider rerendered.
 
+An absent immutable plan accompanied by surviving ordinal-addressed narration
+returns `PLAN_CACHE_MISSING` instead of silently rebuilding it. The shared
+reader error exposes the existing document Storage action to clear that
+document's cache deliberately; existing narration is never automatically
+deleted just because the segmenter changed. The plan may be rebuilt after
+the explicit clear, or adopted if a concurrent operation has already supplied
+the original plan.
+
 A PDF layout redo is an explicit restart, not a query refresh. It is the
 optional part of Clear document cache (`POST /api/tts/segments/clear` with
 `layout: 'redo'`), which returns one restart command with the replacement
 operation ID and its initial progress. The reader's layout update
 (`layout: 'update'`, from its "Improved page layout available" notice) only
-moves the reader's pin and returns the same restart with no operation: the SSE
-route then resolves the pinned layout like a first open, admitting its parse
+moves the reader's pin and returns the same restart with no operation: the
+next watched bootstrap request then resolves the pinned layout like a first open, admitting its parse
 when it is missing. The hook replaces the ready entry with that
-pending snapshot at once, and the SSE route validates the operation against the
-document and namespace before following it through parsing and plan readiness.
+pending snapshot at once, and the bootstrap request resolves the current
+operation against the document and namespace before issuing the direct worker
+ticket and following it through parsing and plan readiness.
 That operation stays authoritative over the still-readable previous artifact,
 so page progress shows on the shared loader. `ReaderShell.restartBootstrap`
 closes the ready gate and advances the attempt without a second POST, so the
@@ -268,7 +286,7 @@ These patterns are not allowed:
 - **Effect-driven orchestration**, such as preparing a plan when an artifact
   becomes ready: preparation belongs to the server operation.
 - **Timer-based readiness**: renderers use their real completion callback, and
-  pending work arrives over the bootstrap SSE route.
+  pending work is observed through the direct worker SSE ticket.
 - **State copied between contexts**: query results, plans, positions and
   readiness are passed as data.
 

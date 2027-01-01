@@ -1,0 +1,158 @@
+---
+title: Live Events (SSE)
+description: Subscribe to worker progress, reconnect safely, and respond to live reader changes.
+---
+
+OpenReader uses server-sent events (SSE) for jobs that take time. Rather than polling the app continuously, a client authorizes an operation with a short HTTP request, opens the returned worker URL, and uses event notifications to read the next authenticated result. Both the web app and other clients can follow this protocol.
+
+## Which event stream do I use?
+
+| Flow | Obtain a ticket | Respond to updates |
+| --- | --- | --- |
+| [Document preparation](/reference/public-api/playback#1-prepare-the-document) | Pending preparation's `eventTicket` | Re-prepare on terminal status; follow a new operation if needed |
+| [Document playback](/reference/public-api/playback#3-activate-playback-and-follow-generation) | Current session's `eventTicketUrl?operationId=...` | Refresh the canonical timeline; follow the operation ID returned by cursor updates |
+| [Upload conversion](/reference/public-api/uploads#live-progress) | Upload's `eventTicketUrl`, or `/uploads/{uploadId}/event-ticket?opId=...` | Read upload status when the operation settles |
+| [Audiobook](/reference/public-api/audiobooks#progress) | `/documents/{id}/audiobooks/event-ticket?opId=...` | Read audiobook status to get the next operation or download |
+| [Shared reader state](/reference/public-api/reader#follow-live-reader-changes) | `/reader/event-ticket` | Refetch the shared live reader on `changed` |
+
+All instance paths in this table are relative to `/api/v1` unless a response provides a complete resource URL. Authorize them using the scopes described by each API. Do not construct a worker path yourself or send your OAuth token to the worker.
+
+## Operation snapshots
+
+An operation ticket returns `{ url, expiresAt, operationId }`. The worker emits SSE frames named `snapshot`. Each has an SSE event ID and JSON data with `eventId` and `snapshot`. The snapshot's `opId` identifies the operation and `status` is `queued`, `running`, `succeeded` or `failed`. Progress fields depend on the operation; the narrower reader-preparation ticket exposes only status and PDF layout progress.
+
+The worker provides a current snapshot immediately and newer snapshots as the operation changes. Read the corresponding instance resource when required; a snapshot is not a media download or an authorization to access unrelated files.
+
+## Example: subscribe from JavaScript
+
+This example is for a client that can already call the instance's Public API (for example a browser extension with host permission or a native client). In a regular cross-origin website, the instance API does not offer general CORS. The worker's signed SSE URL does support cross-origin ticket requests.
+
+```js
+// getTicket obtains a fresh ticket using your existing authenticated API client.
+// For playback, pass the current workerOpId to the session's eventTicketUrl.
+// onSnapshot handles progress; onFailure reports a transport/authorization error.
+function followOperation({ getTicket, operationId, onSnapshot, onFailure }) {
+  let lastId = "";
+  let failures = 0;
+  let stopped = false;
+  let connection;
+  let timer;
+  const controller = new AbortController();
+
+  function stop() {
+    stopped = true;
+    controller.abort();
+    clearTimeout(timer);
+    connection?.close();
+  }
+
+  function reconnect(error) {
+    connection?.close();
+    connection = undefined;
+    if (stopped) return;
+    if (++failures > 5) {
+      stop();
+      onFailure(error);
+      return;
+    }
+    timer = setTimeout(connect, Math.min(1000 * 2 ** (failures - 1), 8000));
+  }
+
+  async function connect() {
+    if (stopped) return;
+    try {
+      const ticket = await getTicket(controller.signal);
+      if (stopped) return;
+      if (ticket.operationId !== operationId) {
+        stop();
+        onFailure(new Error("Operation changed; obtain its current ID."));
+        return;
+      }
+      const url = new URL(ticket.url);
+      if (lastId !== "") url.searchParams.set("sinceEventId", lastId);
+      const source = new EventSource(url.toString());
+      connection = source;
+      let firstSnapshotAt;
+      source.addEventListener("snapshot", event => {
+        if (stopped || connection !== source) return;
+        let snapshot;
+        try { ({ snapshot } = JSON.parse(event.data)); }
+        catch { return; }
+        if (snapshot?.opId !== operationId) return;
+        firstSnapshotAt ??= Date.now();
+        if (Number(event.lastEventId) > Number(lastId)) {
+          lastId = event.lastEventId;
+          failures = 0;
+        }
+        if (snapshot.status === "succeeded" || snapshot.status === "failed") {
+          stop();
+        }
+        onSnapshot(snapshot);
+      });
+      source.onerror = () => {
+        if (connection !== source) return;
+        // A healthy stream is deliberately renewed by the worker after five minutes.
+        if (firstSnapshotAt && Date.now() - firstSnapshotAt >= 30_000) failures = 0;
+        reconnect(new Error("Worker stream lost."));
+      };
+    } catch (error) {
+      if (stopped) return;
+      // Do not keep retrying a rejected OAuth authorization or a changed operation.
+      if ([400, 401, 403, 404, 409].includes(error.status)) {
+        stop();
+        onFailure(error);
+      } else {
+        reconnect(error);
+      }
+    }
+  }
+
+  void connect();
+  return stop;
+}
+```
+
+Have `getTicket` throw an error with its HTTP status for unsuccessful instance requests. Use the returned stop function when leaving the page or operation. Native clients can implement the same behavior with an HTTP SSE parser.
+
+For example, after a successful playback cursor update with a non-null `workerOpId`, use this ticket function:
+
+```js
+const operationId = cursor.workerOpId;
+const ticketUrl = new URL(session.eventTicketUrl, baseUrl);
+ticketUrl.searchParams.set("operationId", operationId);
+
+const stop = followOperation({
+  operationId,
+  async getTicket(signal) {
+    const response = await fetch(ticketUrl, {
+      signal,
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error("Cannot authorize events"), { status: response.status });
+    }
+    return response.json();
+  },
+  onSnapshot(snapshot) {
+    // Schedule a timeline refresh; coalesce rapid snapshots in your player.
+    refreshTimeline(snapshot);
+  },
+  onFailure(error) {
+    handlePlaybackEventError(error);
+  },
+});
+
+// When the cursor returns a different workerOpId, call stop() and
+// start a new subscription for the new operation.
+```
+
+## Reconnect and completion
+
+- Open a fresh signed URL within 60 seconds of issuance. A connection lasts at most five minutes; it also closes on a terminal snapshot.
+- Close the old connection before reconnecting. Get a fresh ticket through the instance and reuse `sinceEventId` only for the same operation. Reset it when changing operations. The worker accepts the `Last-Event-ID` header as well.
+- Deduplicate repeated snapshots and coalesce rapid timeline refreshes. Use the job's terminal status to read the authoritative resource, not to assume the whole workflow is finished.
+- If authorization is denied, stop and request the appropriate access. Honor `Retry-After` on admission limits.
+- Treat a ticket URL like a credential. Do not log it, persist it, send it to another app, or forward the OAuth token or cookies to the worker.
+
+Shared reader state uses a different stream: its payload-free `changed` events are invalidations, not operation snapshots. It has no replay cursor. Read the already-shared reader state after opening or reconnecting and whenever an event arrives; see [Reader control](/reference/public-api/reader#follow-live-reader-changes).

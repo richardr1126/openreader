@@ -1,0 +1,64 @@
+---
+title: Browser Extension
+description: Save articles, pages and selections to your library, and listen on the original page.
+---
+
+The OpenReader browser extension connects to your web, self-hosted or local Desktop instance. It uses that instance's library, voices, generation limits and cached audio rather than operating a second reader or speech service.
+
+## Install
+
+Download the latest extension from the [browser extension page](https://openreader.richardr.dev/extension).
+
+| Browser | Install |
+| --- | --- |
+| Chrome | Extract the ZIP, open `chrome://extensions`, turn on **Developer mode**, and choose **Load unpacked** to select the extracted folder. |
+| Firefox for desktop (140 or later) | Open the signed XPI in Firefox and confirm installation. |
+| Safari on Mac | Open the DMG, install and open the companion app, then enable OpenReader in **Safari → Settings → Extensions**. |
+
+The Safari companion installs the extension only; it is not OpenReader Desktop or the native Apple reader.
+
+## Connect it
+
+In the extension's **Settings**, enter your instance's address and connect. Sign in and approve the requested permissions. Saving needs document access; listening also needs the audio permission. Controlling an existing reader is optional. Read [Connected apps](/guide/connected-apps) for what the consent screen means.
+
+For a self-hosted instance, its administrator needs to allow new OAuth client registration in **Settings → Admin → Features** for the first connection. If you use Desktop, choose **Use OpenReader Desktop** and enter the local address from **Settings → Connected apps → Browser extension** in Desktop. Follow the approval in its owner window. The address is local to the computer running Desktop.
+
+## Save or listen
+
+<Steps>
+<Step>
+
+### Capture a page
+
+Open the extension on an article. The **Save** tab can capture the article, selected text, a link or a PDF. Choose the title and folder. **Preview and edit** lets you inspect and adjust captured text before saving it.
+
+</Step>
+<Step>
+
+### Choose where to listen
+
+- **Save** adds the document to your library.
+- **Save & Listen** saves and opens the OpenReader web reader. For Desktop use **Save for Desktop**, then **Open in Desktop**.
+- **Save & play on this page** in **Listen** saves the article as an ordinary library document, then plays and highlights it on the original page. If your browser blocks autoplay, press Play in the on-page player.
+
+</Step>
+<Step>
+
+### Keep listening
+
+The on-page player can continue while the popup is closed. Follow narration to stay on the spoken passage, or scroll independently and return to narration when ready. Use the **Listen** tab to choose a voice for this saved document and adjust playback. Applying a different voice changes that book, not your account defaults.
+
+</Step>
+</Steps>
+
+Article capture reads the rendered page rather than asking the server to fetch its URL again. It retains image URLs, alt text and captions in saved Markdown; the preview is text-only, and remote image display follows the instance's reader setting. Some pages are not reliably extractable or alignable, so preview the text, capture a selection, or save a link instead. PDF capture uses the normal upload flow and may require storage access.
+
+## Control an existing reader
+
+The **OpenReader tab** or **Desktop reader** view is distinct from the article player. With the appropriate [reader-sharing permissions](/reference/public-api/reader), it follows the user's open reader and can control it. It updates from live events instead of polling.
+
+## Privacy and disconnecting
+
+The extension reads the selected page on demand; it sends the captured content to your instance only when you save. It does not operate in private windows. The instance and your configured voice provider handle narration, so their privacy and usage rules apply. Disconnect under **Settings → Connected apps** in OpenReader to revoke the extension's account access.
+
+Developing a similar client? The extension uses the normal [Public API document playback](/reference/public-api/playback) and [OAuth](/reference/oauth), not MCP or a separate speech endpoint.

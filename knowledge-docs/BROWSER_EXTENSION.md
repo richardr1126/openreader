@@ -108,8 +108,8 @@ older releases. The extension page keeps the newest available download for each
 browser at the top. Its Past versions section groups the remaining downloads by
 release, newest first, and is hidden when there are no earlier downloads.
 Fumadocs discovers the assets on release-feed revalidation;
-merging alone does not publish downloads. Before the first beta is released,
-run the protected, no-publish signing rehearsal and clean-install both
+merging alone does not publish downloads. When changing release packaging or
+signing, run the protected, no-publish signing rehearsal and clean-install both
 artifacts. [Package README](../packages/browser-extension/README.md) owns the
 build commands, signing instructions, and release recovery procedure. Firefox
 PR builds are unsigned and installed temporarily in CI with GeckoDriver.

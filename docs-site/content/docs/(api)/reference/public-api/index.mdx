@@ -1,9 +1,21 @@
 ---
 title: Public API Quick Start
-description: Authenticate, add a document and make an audiobook over HTTP.
+description: Authenticate, manage a library, stream document playback and make audiobooks over HTTP.
 ---
 
-OpenReader's web app uses the same `/api/v1` routes available to other clients. Each instance publishes its specification at `/api/v1/openapi.json`, which also generates the [API reference](/reference/api/documents/list-documents).
+Use the Public API to build a client for the user's own OpenReader web or Desktop instance. Many of the web app's document and playback operations use the same `/api/v1` routes available to other clients. Each instance publishes its specification at `/api/v1/openapi.json`, which also generates the [API reference](/reference/api/documents/list-documents).
+
+## Choose an integration
+
+- [Manage a library](/reference/public-api/documents): import, browse, organize, search, bookmark, and save reading progress.
+- [Build a listening client](/reference/public-api/playback): prepare a document's canonical plan, start and seek playback, stream audio directly from the worker, and synchronize highlighting with live SSE and the timeline.
+- [Generate an audiobook](/reference/public-api/audiobooks): request background generation and file assembly, follow SSE for job progress, then download MP3 or chaptered M4B.
+- [Speak short text](/reference/public-api/speech): synthesize a short passage without adding it to the library.
+- [Control the open reader](/reference/public-api/reader): observe or move the user's existing web reader with additional consent, rather than creating your own media player.
+
+All use scoped OAuth. The app server authorizes and creates or reads operations; long-running media and event streams connect directly to the compute worker through signed URLs. They do not carry OAuth bearer tokens or session cookies.
+
+## Quick start: create an audiobook
 
 <Steps>
 <Step>
@@ -41,7 +53,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ### Download it
 
-Read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` until `downloadUrl` is present, then follow it.
+Follow [direct worker events](/reference/public-api/audiobooks#progress) while generation or assembly is active. Read `GET /api/v1/documents/{id}/audiobooks/{audiobookId}` after an operation settles, follow the next operation if needed, and download when `downloadUrl` is present.
 
 </Step>
 </Steps>
@@ -75,6 +87,8 @@ Resolve relative resource URLs against the instance's origin, not against `/api/
   <Card title="Documents" href="/reference/public-api/documents">Add, find and organize.</Card>
   <Card title="Uploads" href="/reference/public-api/uploads">Send files and DOCX.</Card>
   <Card title="Speech and voices" href="/reference/public-api/speech">Pick voices and speak text.</Card>
+  <Card title="Document playback" href="/reference/public-api/playback">Stream audio and synchronize text with SSE events and the timeline.</Card>
+  <Card title="Live events (SSE)" href="/reference/public-api/events">Follow worker operations and reconnect with fresh tickets.</Card>
   <Card title="Audiobooks" href="/reference/public-api/audiobooks">Generate, follow and stop.</Card>
   <Card title="Reader control" href="/reference/public-api/reader">See and move the open reader.</Card>
   <Card title="Errors and downloads" href="/reference/public-api/errors">Retries, redirects and files.</Card>
