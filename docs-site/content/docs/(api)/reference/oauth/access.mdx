@@ -9,6 +9,8 @@ description: What ends an app's access, and the errors it sees.
 
 Reconnecting creates a new grant; it does not revive old tokens. Signing out of the browser does not disconnect an app with offline access.
 
+This revokes OAuth requests, not bytes already delivered or a previously issued short-lived worker URL. A disconnected client cannot obtain or renew signed [audio and SSE URLs](/reference/public-api/playback); already opened connections and capabilities expire independently. Clients should close their media and event streams when disconnecting.
+
 ## Revoke
 
 Submit refresh tokens to the discovered revocation endpoint. Access-token revocation there is unsupported; Disconnect revokes the whole grant.

@@ -73,6 +73,8 @@ Open the returned `url` on the worker without forwarding your OAuth token or coo
 Use the same [ticket and reconnect rules as uploads](./uploads#live-progress); worker
 connections last at most five minutes. The old audiobook `/events` route is retired.
 
+Use the [Live events (SSE)](/reference/public-api/events) example for reconnecting with new tickets and stopping a completed operation.
+
 ## List
 
 `GET /api/v1/documents/{id}/audiobooks` lists the most recently requested first, 20 to a page (`limit` up to 50). Listing only observes. Each names its `provider`, `model`, `voice`, `modelSpeed` and `requestedAt`.

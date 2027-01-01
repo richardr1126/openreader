@@ -14,6 +14,20 @@ description: See what the user is reading, and move, play or pause it.
 
 `open` is `reader` when a reader view is sharing, `library` when OpenReader is open on another page, and `null` otherwise. `webUrl` opens the reader there. With no document ever opened, the answer is `404 READER_EMPTY`.
 
+## Follow live reader changes
+
+Use `GET /api/v1/reader/event-ticket` with `reader:read` to obtain a short-lived signed worker URL. Open it directly as SSE, without forwarding your OAuth token or cookies:
+
+```bash
+TICKET=$(curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "$BASE_URL/api/v1/reader/event-ticket")
+curl -fsS --no-buffer "$(jq -r '.url' <<< "$TICKET")"
+```
+
+Read `GET /api/v1/reader?mode=shared-live` for the initial state and again on each `event: changed`. These events carry no reader text or position; the authenticated instance request checks sharing and returns the currently shared snapshot. This avoids polling while the client has the reader panel open. Get a new ticket and read the state again on reconnect; the observer ticket is valid for 60 seconds to connect, and the stream closes after five minutes. Do not try to replay an old event ID on this payload-free invalidation stream.
+
+This observes the reader the user has opened. To play documents in your own client and receive narration-generation progress or word timings, use [Document Playback](/reference/public-api/playback) instead.
+
 ## Move, play or pause
 
 `POST /api/v1/reader/commands` needs `reader:control`.

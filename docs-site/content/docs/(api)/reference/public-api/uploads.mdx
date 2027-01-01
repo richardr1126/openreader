@@ -66,3 +66,5 @@ then updates. Stop on `succeeded` or `failed`.
 If the connection closes before a terminal snapshot, get a new ticket and append
 `sinceEventId` with the last SSE event ID you received for that same operation.
 The old `/events` route and `eventsUrl` field are no longer served.
+
+See [Live events (SSE)](/reference/public-api/events) for a JavaScript subscriber with reconnect and cleanup.

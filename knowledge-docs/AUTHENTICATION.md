@@ -44,10 +44,10 @@ the desktop app (`knowledge-docs/DESKTOP_SINGLE_OWNER.md`).
 | --- | --- | --- |
 | Browser to Next.js | Better Auth session/cookie | User identity, document ownership, admin access, quota decisions |
 | Next.js to compute worker | `COMPUTE_WORKER_TOKEN` bearer token | Create, inspect, update, and clean up worker operations |
-| Browser to worker audio and reader stream | Short-lived `TTS_PLAYBACK_TOKEN_SECRET` HMAC token, signed over a different message for each so neither passes as the other | Audio: read one playback session scoped to one user and document. Reader stream (one-minute token): open one reader tab's command stream for one user; Next.js issues it only while a connected app can see the reader, and the worker ends each stream after five minutes so the session is checked again |
+| Browser or connected API client to worker | Short-lived `TTS_PLAYBACK_TOKEN_SECRET` HMAC tokens signed for distinct purposes | Read one owned playback session's audio, subscribe to one operation's progress, or use a scoped reader command, state-observer or notification-publisher capability. Each SSE ticket has a one-minute connection window and the stream ends after at most five minutes. |
 | Compute worker to Next.js broker | `COMPUTE_CREDENTIAL_BROKER_TOKEN` bearer token | Resolve one enabled TTS provider, and run the bounded SQL steps the worker needs (below) |
 | Desktop shell to Next.js | Per-launch `DESKTOP_LAUNCH_TOKEN` bearer token | Obtain one boundary-1 session for the single desktop owner |
-| External app to Next.js v1 | Scoped OAuth access token with the instance's `/api/v1` audience | User-approved library and audiobook operations only; no private/admin or worker access |
+| External app to Next.js v1 or MCP | Scoped OAuth access token with the matching instance resource audience, `/api/v1` or `/api/mcp` | User-approved library, speech/audiobook and consent-based reader context/control operations. The v1 audience can request signed saved-document playback and progress URLs. No private/admin, broker or worker-token access. |
 
 The compute-worker bearer token and credential-broker bearer token are
 deliberately separate. The direction, receiving service, and permitted actions
@@ -97,9 +97,10 @@ not `BASE_URL` loses nothing in the app itself: only links the app hands out
 
 ### Next.js to compute worker
 
-`COMPUTE_WORKER_TOKEN` continues protecting every worker control route except
-health checks and the two intentionally browser-reachable routes: playback
-audio and the reader command stream, which take their own signed tokens.
+`COMPUTE_WORKER_TOKEN` protects internal worker control routes. Health checks
+and the intentionally client-reachable playback audio, operation events,
+reader command stream and reader-state observer/publisher endpoints have their
+own narrower authorization contracts.
 The app sends this token only in the `Authorization` header.
 
 The token must never appear in:
@@ -110,9 +111,9 @@ The token must never appear in:
 - NATS payloads;
 - application or worker logs.
 
-### Browser to worker audio
+### Client to worker audio and events
 
-Direct browser-to-worker playback remains intentional. Next.js creates a
+Direct browser- and connected-client-to-worker playback is intentional. Next.js creates a
 short-lived HMAC token containing the canonical playback session, user,
 storage-user, document, and expiry scope. The worker verifies the signature,
 expiry, URL session identifier, and stored session scope before returning
@@ -120,6 +121,18 @@ audio.
 
 The public audio token is not a worker-control credential and cannot create,
 resolve, cancel, or clean up operations.
+
+For direct SSE, Next.js authorizes the resource and issues a separate operation
+event ticket bound to its operation ID and view (ordinary operation or reduced
+reader-bootstrap view). The signed URL opens only that stream. Reader-state
+invalidations use a different observer token scoped to the user; an authorized
+open reader can publish payload-free changes with its own publisher token.
+Reader command tokens additionally scope the reader tab. None of these tokens
+can be reused for audio or worker control. Clients obtain fresh tickets
+through their authenticated app endpoints; neither the OAuth bearer nor
+session cookies are forwarded to the worker. See
+[Direct worker events](OPERATION_EVENT_STREAMS.md) and
+[Public API](PUBLIC_API.md).
 
 ### Compute worker to credential broker
 

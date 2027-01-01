@@ -1,8 +1,11 @@
 # Playback and Derived Media Architecture
 
-The current architecture for TTS playback and adjacent derived-media work
-across the browser client, the Next.js app on Vercel and the compute worker on
-Railway. The reader's open sequence is in `READER_BOOTSTRAP.md`, per-reader and
+The shared architecture for TTS playback and adjacent derived-media work
+across the web reader, browser extension, independent Public API clients,
+the Next.js control plane and the compute worker. Hosted, self-hosted and
+Desktop installations use these same boundaries. The independent client
+contract is in `PUBLIC_API.md`, the web reader's open sequence in
+`READER_BOOTSTRAP.md`, per-reader and
 voice settings in `READER_SETTINGS.md`, and compute and provider limits in
 `COMPUTE_LIMITS.md`.
 
@@ -17,7 +20,7 @@ must remain contention-free.
 | State | Home | Write model |
 |---|---|---|
 | Playback plan | S3, immutable object under `tts_playback_plan_v1/<documentId>/` | write once |
-| Segment audio | S3, content-addressed CBR MP3 under `tts_playback_segments_audio_v1/` | idempotent put |
+| Segment audio | S3, content-addressed MP3, FLAC, WAV or Ogg/Opus under `tts_playback_segments_audio_v1/` | idempotent put |
 | Segment duration/alignment/status | S3, one sidecar per plan ordinal | put to unique key |
 | Session record | JetStream KV, `tts_playback.session.*` | retrying CAS for patches and generation ownership |
 | Cursor/playhead | JetStream KV, `tts_playback.cursor.*` | expiry-tagged plain `put`, last-write-wins within one session generation |
@@ -62,10 +65,11 @@ credential broker, keeps it in memory for the generation job, and never reads
 ## Components
 
 ```
-[Browser client] --HTTP--> [Next.js API routes] --HTTP--> [Compute worker]
-  <audio> element             auth + control plane      Fastify routes
-  projection loop             presigned URLs            JetStream KV/streams
-  scrubber/seek               operation tickets         S3 artifacts
+[Reader / extension / API client] --HTTP--> [Next.js] --HTTP--> [Compute worker]
+  media clock and navigation                auth/control       Fastify
+  timeline projection                       signed URLs        JetStream + S3
+                  |                                               ^
+                  +-------- signed audio and operation SSE ------+
 ```
 
 The Next.js app is not the durable media worker. It remains the authenticated
@@ -108,8 +112,10 @@ Next route ownership:
   resolves deterministic jobs, returns short snapshots, and signs operation
   tickets for a bounded, reconnectable direct worker stream. The parsed PDF reaches the reader
   inside the bootstrap payload.
-- The web reader and connected extensions start playback and use cursor,
-  timeline, and event tickets through document-scoped v1 routes. Session start
+- The web reader, connected extensions and independent clients start playback
+  and use cursor, timeline and event tickets through document-scoped v1 routes.
+  Independent clients prepare the same canonical plan using
+  `POST /api/v1/documents/{id}/playback/prepare`. Session start
   submits a canonical plan ID, signature and ordinal; the server resolves the
   saved speech configuration and verifies the plan. The timeline is also the
   seek grid. Page bootstrap remains a private UI composition.
@@ -168,6 +174,16 @@ and reveals the document with playback unavailable; it is not treated as an
 incomplete operation. Queued plan operations take part in worker stale-operation
 reconciliation, so a lost queue delivery becomes an explicit failure instead of
 an endless active snapshot.
+
+The splitter prefers sentence endings, then semicolons/colons and nearby
+clause punctuation (commas and em dashes), before falling back to a word
+boundary. Existing immutable plans and their audio keys stay unchanged.
+An absent plan with surviving ordinal-addressed narration is not rebuilt
+under new segmentation rules: the worker looks for sidecars matching this
+plan's effective settings or a variant that cannot safely be ruled out,
+rechecks the plan for concurrent publication, and only then fails with
+`PLAN_CACHE_MISSING`. A document-only cache clear is an explicit user
+action; it is not triggered automatically on upgrade.
 
 A normalized plan does not imply a current segment. `currentSegment` remains
 null until a plan ordinal is explicitly selected. For a readable surface,
@@ -398,10 +414,13 @@ right behavior for "where playback probably is now".
 
 Client playback state is split across three owners.
 
-Playback EQ is an account preference, not part of the audio cache. A rollback
-to a server version that predates EQ can drop the EQ preference when that
-version normalizes or saves preferences. It does not change stored narration,
-documents, or audiobook exports; users can set the EQ again after upgrading.
+Playback EQ is listening-only: each field of the book override inherits the
+account preference when absent (explicit false and zero are not missing).
+The browser resolves the effective EQ before configuring its playback effects;
+the book editor's preview and queued saves are scoped to its account/document,
+not its mounted reader. A shared reader-settings writer orders EQ/presentation
+and speech settings acknowledgements across remounts. EQ never changes a
+synthesis request, plan identity, cache entry or audiobook export.
 
 `TTSContext` is the app-level coordinator. It exposes playback state/actions and
 owns document/config inputs that are outside the media controller:
@@ -745,9 +764,11 @@ A lost lease or a failure stops that document and leaves it for a later run.
 Per-kind worker policy (`reusesSucceeded`, slow-job thresholds) lives in one
 exhaustive registry, `WORKER_OPERATION_KIND_POLICY`.
 
-Every provider response, MP3 included, is transcoded to the one stream profile
-before it enters the stream or cache, which also repairs malformed provider
-headers.
+For the MP3 playback profile, every provider response (even MP3) is
+normalized to that stream profile before storage or streaming; this also
+repairs malformed provider headers. Explicit standalone FLAC/WAV/Opus
+storage uses the format-specific validation and assembly path described
+above, not that MP3 transcode.
 
 ---
 

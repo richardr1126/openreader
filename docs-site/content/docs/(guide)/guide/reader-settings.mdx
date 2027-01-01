@@ -11,7 +11,7 @@ description: Language, page layout, typography, highlighting and pauses.
 | [**Display**](#display) | PDF and EPUB | No |
 | [**Typography**](#typography) | Flowing text and EPUB | No |
 | [**Highlight appearance**](#highlights) | Every document | No |
-| [**Advanced**](#advanced) | Every document | Yes |
+| [**Advanced**](#advanced) | Every document | Speech settings only; playback EQ does not |
 | [**PDF Layout**](#pdf-layout) | PDF | Only if you redo the layout |
 
 OpenReader asks before applying a change to what is spoken, then regenerates audio from your position.
@@ -51,6 +51,9 @@ Choose a preset (**Theme**, **Amber**, **Ocean** or **Mint**), or set **Narratio
 | **Text grouping** | Built-in Kokoro only. **Piece length** sets how much text the model speaks in one pass. |
 | **Added pauses** | Extra silence **Between segments**, and for built-in Kokoro **Between pieces**. **Automatic** adds none, keeping the voice's natural pauses. Included in audiobook exports. |
 | **Max segment length** | Target length for each narrated segment. Long sentences can extend to nearby punctuation to avoid awkward pauses. |
+| **Audio → Playback EQ** | Adjust bass, mids and highs or reduce harsh S sounds for this book only. Unchanged settings follow the default EQ. This is playback-only and does not regenerate audio or affect exports. |
+
+Use **Use global EQ** to reset the book's equalizer to the defaults in [Model & Voice](/guide/voices).
 
 ## PDF Layout
 
@@ -65,4 +68,4 @@ Shows the processing status and re-runs layout analysis. **Show block overlay** 
 **Settings** holds what every book starts from. A book you have changed keeps its own setting.
 
 - **Model & Voice**: your default provider, model and voice, what is [skipped](/guide/voices#skipping-text), and the **Advanced** settings above.
-- **Customize**: the app theme, whether PDFs and EPUBs open showing their pages, the default typography and highlights, and [keyboard shortcuts](/guide/keyboard-shortcuts).
+- [**Customize**](/guide/customize): the app theme and interface, whether PDFs and EPUBs open showing their pages, the default typography and highlights, and [keyboard shortcuts](/guide/keyboard-shortcuts).

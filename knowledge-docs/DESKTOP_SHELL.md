@@ -51,12 +51,16 @@ The staged runtime mirrors the Docker image:
 | `embedded-compute-worker/` | `pnpm deploy --prod` of the worker, `onnxruntime-node` binaries pruned to the target |
 | `bin/` | nats-server and weed from `runtime-binaries.json` |
 | `ffmpeg/` | the LGPL build from `packaging/ffmpeg` |
-| `licenses/` | NATS and SeaweedFS licence texts |
+| `licenses/` | OpenReader licence, app/worker acknowledgements, Desktop production dependency notices, and NATS and SeaweedFS licence texts |
 
 It ships as an `extraResources` directory (`Resources/runtime`), outside the
 asar, because it runs as ordinary processes. Native modules come from the
 checkout's install and the bundled Node.js is the version that staged it, so
 every target is staged and packaged on its own platform and architecture.
+The staging scripts collect the Desktop shell's installed production
+dependencies separately from the web/worker workspace (excluding builder
+tooling). On Linux, if `libatomic.so.1` ships with Node, its copyright text and
+exact distribution-source information accompany it in `node/lib/`.
 
 ## Runtime supervision
 

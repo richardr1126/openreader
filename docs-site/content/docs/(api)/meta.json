@@ -19,6 +19,8 @@
     "reference/public-api/documents",
     "reference/public-api/uploads",
     "reference/public-api/speech",
+    "reference/public-api/playback",
+    "reference/public-api/events",
     "reference/public-api/audiobooks",
     "reference/public-api/reader",
     "reference/public-api/errors",

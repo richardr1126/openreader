@@ -51,8 +51,9 @@ Rules:
   Playwright Firefox hangs at 100% CPU on macOS 27; restore them only after an
   upstream fix is confirmed with the owner. Don't replace the local matrix
   with Linux or Docker as a workaround.
-- True generation and playback is three journeys per browser, for text, EPUB,
-  and PDF with DOCX (`playback-controls.spec.ts`, projects `playback-chromium`
+- True generation and playback is four journeys per browser: text, EPUB,
+  PDF with DOCX, and book EQ applied to the live audio graph without replacing
+  the narration session (`playback-controls.spec.ts`, projects `playback-chromium`
   and `playback-webkit`). Each project has `workers: 1`, so a browser runs one
   playback journey at a time. These projects are local-only: CI has no TTS
   service.

@@ -1,9 +1,23 @@
 ---
 title: OpenReader
-description: Read along with natural-sounding narration for EPUB, PDF, TXT, Markdown and DOCX documents.
+description: Read and listen to documents, create audiobooks, listen to web pages, or build your own client on an OpenReader instance.
 ---
 
-Add a document, press play, and follow each sentence and word as it is spoken. OpenReader is open source and runs as a desktop app or on your own server.
+OpenReader is an open-source reading and narration platform. Add books, articles and documents, listen with synchronized sentence and word highlighting, save your place, or export audiobooks. You can run the complete app locally on your computer, share a self-hosted instance, connect a browser extension or assistant, or build another client using its Public API.
+
+The web app and OpenReader Desktop use the same reader and compute worker. The separate native Apple app uses its own local library and on-device speech engines.
+
+## What would you like to do?
+
+| Goal | Start here |
+| --- | --- |
+| Read and listen on my computer without a server | [Desktop app](/desktop-app) |
+| Read on iPhone, iPad or Mac with native on-device voices | [Native Apple app](https://apps.apple.com/app/id6815458359) |
+| Keep a shared reading library accessible from my devices | [Self-host with Docker](/docker-quick-start) |
+| Read aloud on the original article page or save it for later | [Browser extension](/guide/browser-extension) |
+| Create a chaptered audiobook or MP3 | [Audiobook export](/guide/audiobook-export) |
+| Ask an assistant to find, add or narrate my documents | [Connected apps](/guide/connected-apps) |
+| Build a companion reader or listening app | [Public API and playback](/reference/public-api/playback) |
 
 ## Get OpenReader
 
@@ -24,7 +38,7 @@ Add a document, press play, and follow each sentence and word as it is spoken. O
 
 Want to try upcoming native app builds? [Join the TestFlight beta](https://testflight.apple.com/join/eJTYjDwV).
 
-## Find your way
+## Use OpenReader
 
 <Cards>
   <Card icon={<BookOpen />} title="Read and listen" href="/guide/reading-and-listening">
@@ -32,6 +46,9 @@ Want to try upcoming native app builds? [Join the TestFlight beta](https://testf
   </Card>
   <Card icon={<AudioLines />} title="Choose a voice" href="/guide/voices">
     Voices, speeds, skipped text and your own voice.
+  </Card>
+  <Card icon={<SlidersHorizontal />} title="Customize the reader" href="/guide/customize">
+    Themes, glass, docked and floating controls, and per-book reading settings.
   </Card>
   <Card icon={<Headphones />} title="Export an audiobook" href="/guide/audiobook-export">
     Turn a document into an M4B or MP3 file.
@@ -43,7 +60,7 @@ Want to try upcoming native app builds? [Join the TestFlight beta](https://testf
     Let an AI assistant work with your library.
   </Card>
   <Card icon={<Code />} title="Build with the API" href="/reference">
-    MCP, OAuth and the public API.
+    Scoped OAuth, MCP, document playback with direct audio and SSE, and library APIs.
   </Card>
 </Cards>
 
@@ -53,12 +70,12 @@ Want to try upcoming native app builds? [Join the TestFlight beta](https://testf
 | --- | --- |
 | **Formats** | EPUB, PDF, TXT, Markdown and DOCX, with previews in the library |
 | **Instant listening** | Audio starts with the first segment and generates ahead. Cached audio is reused for seeks, reloads and exports. |
-| **Word highlighting** | From local Kokoro's own timings, or Whisper alignment for other providers |
+| **Word highlighting** | From provider-native timing where available, or Whisper alignment; local Kokoro supplies its own timings |
 | **PDF layout** | Detects headings, paragraphs, tables and footnotes, joins text across pages and highlights it on the page |
 | **Voices** | Local Kokoro with no API key, self-hosted servers, or OpenAI, Replicate, Google AI Studio, Fish Audio and OpenRouter |
 | **Languages** | Narration and highlighting follow the document's language. Available languages depend on the provider, model and voice. |
 | **Audiobooks** | M4B or MP3, built from the same cached audio |
-| **Apps and assistants** | A built-in [MCP server](/reference/mcp) and [public API](/reference/public-api) with scoped sign-in |
+| **Apps and assistants** | A built-in [MCP server](/reference/mcp) and [public API](/reference/public-api) with scoped sign-in; independent clients get document plans, direct worker media and live SSE |
 | **Storage** | SQLite or Postgres, and embedded or S3-compatible object storage |
 
 OpenReader was previously named **OpenReader-WebUI**. The source is at [richardr1126/openreader](https://github.com/richardr1126/openreader).
