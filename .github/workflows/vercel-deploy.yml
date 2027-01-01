@@ -1,0 +1,62 @@
+name: Vercel Deploy
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - 'docs-site/**'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target
+        type: choice
+        options:
+          - web-preview
+          - docs-preview
+          - web-production
+          - docs-production
+        default: web-preview
+      source_ref:
+        description: Branch, release tag or commit to deploy (workflow must run from main)
+        type: string
+        default: main
+      validate_only:
+        description: Inspect deployment inputs without creating a build
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  hosted:
+    if: >-
+      github.repository == 'richardr1126/openreader' &&
+      (github.event_name != 'release' || !github.event.release.prerelease) &&
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+      id-token: write
+    # Even stable tags execute the reviewed main-branch deployment runner.
+    # Vercel's OIDC policies bind to this exact reusable workflow identity.
+    uses: richardr1126/openreader/.github/workflows/vercel-deploy-runner.yml@main
+
+  self-hosted:
+    # Forks must explicitly configure their own project IDs and tokens.
+    if: >-
+      github.repository != 'richardr1126/openreader' &&
+      vars.VERCEL_ORG_ID != '' &&
+      ((github.event_name == 'push' || startsWith(inputs.target, 'docs-')) &&
+       vars.VERCEL_DOCS_PROJECT_ID != '' ||
+       (github.event_name == 'release' || startsWith(inputs.target, 'web-')) &&
+       vars.VERCEL_WEB_PROJECT_ID != '') &&
+      (github.event_name != 'release' || !github.event.release.prerelease) &&
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/vercel-deploy-runner.yml
+    secrets:
+      web_token: ${{ secrets.VERCEL_WEB_TOKEN }}
+      docs_token: ${{ secrets.VERCEL_DOCS_TOKEN }}
