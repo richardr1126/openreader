@@ -1,5 +1,5 @@
 import { normalizeLanguageTag } from '@openreader/tts/language';
-import { normalizeSpeechText } from '@openreader/tts/speech-text';
+import { normalizeSpeechText, type OmittedRange } from '@openreader/tts/speech-text';
 import { normalizeVoiceCustomization } from '@openreader/tts/voice-customization';
 import { buildHtmlSourceUnits, parseHtmlBlocks } from '@openreader/tts/html-blocks';
 import { buildPdfPageSourceUnits } from '@openreader/tts/pdf-sources';
@@ -33,6 +33,7 @@ export type TtsPlaybackSegmentInput = {
   ordinal: number;
   segmentKey?: string | null;
   text: string;
+  rubyOmittedRanges?: OmittedRange[];
   locator: unknown;
 };
 
@@ -133,14 +134,17 @@ async function deriveEpubSourceUnits(
   for (const item of spine) {
     const chapterText = normalizeSourceText(item.text);
     let searchFrom = 0;
-    for (const block of item.blocks) {
+    for (let blockIdx = 0; blockIdx < item.blocks.length; blockIdx += 1) {
+      const block = item.blocks[blockIdx];
       const normalized = normalizeSourceText(block);
       if (!normalized) continue;
       const found = chapterText.indexOf(normalized, searchFrom);
       const chapterOffset = found >= 0 ? found : searchFrom;
+      const rubyOmittedRanges = item.blockRubyRanges?.[blockIdx];
       units.push({
         sourceKey: `spine:${item.index}:${item.href}#${chapterOffset}`,
         text: block,
+        ...(Array.isArray(rubyOmittedRanges) && rubyOmittedRanges.length ? { rubyOmittedRanges } : {}),
         locator: {
           readerType: 'epub',
           spineHref: item.href,
@@ -210,6 +214,9 @@ export function planTtsPlaybackSegments(
     ordinal: index,
     segmentKey: segment.key,
     text: segment.text,
+    ...(Array.isArray(segment.rubyOmittedRanges) && segment.rubyOmittedRanges.length
+      ? { rubyOmittedRanges: segment.rubyOmittedRanges }
+      : {}),
     locator: perSegmentLocator(segment.ownerLocator, segment.startAnchor.offset),
   }));
 }
@@ -290,6 +297,7 @@ export function computePlaybackPlanSignature(
     // A layout revision joins only when present, so a never-reparsed PDF keeps
     // its existing plan identity.
     namespace: JSON.stringify([
+      ...(request.readerType === 'epub' ? ['ruby-tts-v1'] : []),
       documentSource?.namespace ?? null,
       request.storageUserId,
       ...(layoutRevision ? [layoutRevision] : []),
@@ -317,6 +325,9 @@ async function persistTtsPlaybackPlan(input: {
       segmentKey: segment.segmentKey ?? null,
       text: segment.text,
       locator: segment.locator,
+      ...(Array.isArray(segment.rubyOmittedRanges) && segment.rubyOmittedRanges.length
+        ? { rubyOmittedRanges: segment.rubyOmittedRanges }
+        : {}),
     })),
   };
   await input.write(Buffer.from(JSON.stringify(artifact)), 'application/json');
@@ -340,7 +351,13 @@ export async function readPersistedTtsPlaybackPlanSegments(
     documentId?: unknown;
     documentVersion?: unknown;
     readerType?: unknown;
-    segments?: Array<{ ordinal?: unknown; segmentKey?: unknown; text?: unknown; locator?: unknown }>;
+    segments?: Array<{
+      ordinal?: unknown;
+      segmentKey?: unknown;
+      text?: unknown;
+      rubyOmittedRanges?: unknown;
+      locator?: unknown;
+    }>;
   };
   if (parsed.schemaVersion !== 1) {
     throw new Error(`Unsupported TTS playback plan schema version: ${String(parsed.schemaVersion)}`);
@@ -360,6 +377,9 @@ export async function readPersistedTtsPlaybackPlanSegments(
       ordinal: Math.max(0, Math.floor(ordinal)),
       segmentKey: typeof row.segmentKey === 'string' ? row.segmentKey : null,
       text,
+      ...(Array.isArray(row.rubyOmittedRanges) && row.rubyOmittedRanges.length
+        ? { rubyOmittedRanges: row.rubyOmittedRanges as OmittedRange[] }
+        : {}),
       locator: row.locator ?? null,
     };
   });

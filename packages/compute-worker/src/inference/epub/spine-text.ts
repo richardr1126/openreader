@@ -3,6 +3,14 @@ import JSZip from 'jszip';
 import { XMLParser } from 'fast-xml-parser';
 import { DOMParser } from 'linkedom';
 import type { OutlineEntry } from '@openreader/tts/chapters';
+import {
+  HYPHENATION_PATTERN,
+  isStrippedGlyph,
+  linkReplacement,
+  URL_PATTERN,
+} from '@openreader/tts/audio-text';
+import { normalizeSourceText } from '@openreader/tts/segment-plan';
+import type { OmittedRange } from '@openreader/tts/speech-text';
 
 /**
  * One spine item's worker-extracted plain text. `index` is the 0-based spine
@@ -25,6 +33,8 @@ export interface EpubSpineItemText {
    * worker on large EPUBs.
    */
   blocks: string[];
+  /** Per-block omitted `[start, end)` ranges relative to `normalizeSourceText(block)`. */
+  blockRubyRanges?: OmittedRange[][];
 }
 
 // Block-level elements whose boundaries split a chapter into TTS source units.
@@ -50,39 +60,135 @@ interface DomNodeLike {
   tagName?: string;
 }
 
-/**
- * Split a chapter body into block-level text chunks in document order. Text nodes
- * are grouped by their nearest block-level ancestor, so the chunks tile the body's
- * `textContent` (concatenation reproduces it). Empty/whitespace-only chunks are
- * dropped. Falls back to a single chunk when the body has no block elements; the
- * per-chapter size is still bounded, so derivation stays well-behaved.
- */
-function extractBlocks(body: DomNodeLike): string[] {
-  const blocks: string[] = [];
-  let current: string[] = [];
+const KANA_HAS_LETTER_RE = /[\u3041-\u3096\u30A1-\u30FA\uFF66-\uFF9D]/;
+const KANA_ALLOWED_RE = /^[\u3040-\u309F\u30A0-\u30FF\uFF66-\uFF9F\u30FC\u30FB\uFF65\u3099\u309A\u3000\s]+$/;
+const KANA_REJECT_RE = /[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF]/;
+
+function isKanaReading(rtText: string): boolean {
+  const t = rtText.trim();
+  if (!t) return false;
+  if (!KANA_HAS_LETTER_RE.test(t)) return false;
+  if (KANA_REJECT_RE.test(t)) return false;
+  return KANA_ALLOWED_RE.test(t);
+}
+
+function rubyNodeText(node: DomNodeLike | null): string {
+  if (!node) return '';
+  if (node.nodeType === TEXT_NODE) return node.textContent ?? '';
+  if (node.nodeType !== ELEMENT_NODE) return '';
+  let s = '';
+  for (let child = node.firstChild; child; child = child.nextSibling) s += rubyNodeText(child);
+  return s;
+}
+
+interface BlockWithRubyFlags {
+  text: string;
+  omitFlags: Uint8Array;
+}
+
+function extractBlocksWithRuby(body: DomNodeLike): BlockWithRubyFlags[] {
+  const blocks: BlockWithRubyFlags[] = [];
+  let currentChars: string[] = [];
+  let currentFlags: number[] = [];
   let currentKey: DomNodeLike | null | undefined = undefined;
 
   const flush = (): void => {
-    if (current.length) {
-      const text = current.join('');
-      if (text.trim()) blocks.push(text);
+    if (currentChars.length) {
+      const text = currentChars.join('');
+      if (text.trim()) {
+        blocks.push({ text, omitFlags: Uint8Array.from(currentFlags) });
+      }
     }
-    current = [];
+    currentChars = [];
+    currentFlags = [];
+  };
+
+  const emitText = (text: string, flag: number, nearestBlock: DomNodeLike | null): void => {
+    if (!text) return;
+    if (currentKey !== nearestBlock) {
+      flush();
+      currentKey = nearestBlock;
+    }
+    for (let i = 0; i < text.length; i += 1) {
+      currentChars.push(text[i]);
+      currentFlags.push(flag);
+    }
+  };
+
+  const emitNode = (node: DomNodeLike, flag: number, nearestBlock: DomNodeLike | null): void => {
+    if (node.nodeType === TEXT_NODE) {
+      emitText(node.textContent ?? '', flag, nearestBlock);
+      return;
+    }
+    if (node.nodeType !== ELEMENT_NODE) return;
+    const tag = node.tagName ? node.tagName.toUpperCase() : '';
+    const nextBlock = BLOCK_TAGS.has(tag) ? node : nearestBlock;
+    if (tag === 'RUBY') {
+      walkRuby(node, nextBlock);
+      return;
+    }
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      emitNode(child, flag, nextBlock);
+    }
+  };
+
+  const walkRuby = (rubyEl: DomNodeLike, nearestBlock: DomNodeLike | null): void => {
+    const kids: DomNodeLike[] = [];
+    let hasRtc = false;
+    for (let child = rubyEl.firstChild; child; child = child.nextSibling) {
+      kids.push(child);
+      if (child.nodeType === ELEMENT_NODE && (child.tagName || '').toUpperCase() === 'RTC') hasRtc = true;
+    }
+    if (hasRtc) {
+      for (const child of kids) {
+        const tag = child.nodeType === ELEMENT_NODE ? (child.tagName || '').toUpperCase() : '';
+        const omit = tag === 'RT' || tag === 'RP' || tag === 'RTC' ? 1 : 0;
+        emitNode(child, omit, nearestBlock);
+      }
+      return;
+    }
+
+    let pendingItems: Array<{ node: DomNodeLike; isRp: boolean }> = [];
+    const flushPendingAsBase = (): void => {
+      for (const item of pendingItems) {
+        emitNode(item.node, item.isRp ? 1 : 0, nearestBlock);
+      }
+      pendingItems = [];
+    };
+
+    for (const child of kids) {
+      const tag = child.nodeType === ELEMENT_NODE ? (child.tagName || '').toUpperCase() : '';
+      if (tag === 'RT') {
+        const kana = isKanaReading(rubyNodeText(child));
+        for (const item of pendingItems) {
+          emitNode(item.node, item.isRp ? 1 : (kana ? 1 : 0), nearestBlock);
+        }
+        pendingItems = [];
+        emitNode(child, kana ? 0 : 1, nearestBlock);
+      } else if (tag === 'RP') {
+        pendingItems.push({ node: child, isRp: true });
+      } else {
+        if (pendingItems.length && pendingItems.every((item) => item.isRp)) {
+          flushPendingAsBase();
+        }
+        pendingItems.push({ node: child, isRp: false });
+      }
+    }
+    flushPendingAsBase();
   };
 
   const walk = (node: DomNodeLike, nearestBlock: DomNodeLike | null): void => {
     for (let child = node.firstChild; child; child = child.nextSibling) {
       if (child.nodeType === TEXT_NODE) {
-        const text = child.textContent ?? '';
-        if (!text) continue;
-        if (currentKey !== nearestBlock) {
-          flush();
-          currentKey = nearestBlock;
-        }
-        current.push(text);
+        emitText(child.textContent ?? '', 0, nearestBlock);
       } else if (child.nodeType === ELEMENT_NODE) {
         const tag = child.tagName ? child.tagName.toUpperCase() : '';
-        walk(child, BLOCK_TAGS.has(tag) ? child : nearestBlock);
+        const nextBlock = BLOCK_TAGS.has(tag) ? child : nearestBlock;
+        if (tag === 'RUBY') {
+          walkRuby(child, nextBlock);
+        } else {
+          walk(child, nextBlock);
+        }
       }
     }
   };
@@ -90,6 +196,125 @@ function extractBlocks(body: DomNodeLike): string[] {
   walk(body, null);
   flush();
   return blocks;
+}
+
+function normalizeBlockWithRubyOmit(
+  rawText: string,
+  omitFlags: Uint8Array,
+): { text: string; rubyOmittedRanges: OmittedRange[] } {
+  if (omitFlags.length !== rawText.length) {
+    return { text: normalizeSourceText(rawText), rubyOmittedRanges: [] };
+  }
+  let hasOmit = false;
+  for (let i = 0; i < omitFlags.length; i += 1) {
+    if (omitFlags[i]) {
+      hasOmit = true;
+      break;
+    }
+  }
+  if (!hasOmit) {
+    return { text: normalizeSourceText(rawText), rubyOmittedRanges: [] };
+  }
+
+  let s1 = '';
+  const f1: number[] = [];
+  {
+    const re = new RegExp(URL_PATTERN.source, URL_PATTERN.flags.includes('g') ? URL_PATTERN.flags : `${URL_PATTERN.flags}g`);
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(rawText)) !== null) {
+      for (let i = last; i < m.index; i += 1) {
+        s1 += rawText[i];
+        f1.push(omitFlags[i]);
+      }
+      const rep = linkReplacement(m[1]);
+      for (let i = 0; i < rep.length; i += 1) {
+        s1 += rep[i];
+        f1.push(0);
+      }
+      last = m.index + m[0].length;
+      if (m[0].length === 0) re.lastIndex += 1;
+    }
+    for (let i = last; i < rawText.length; i += 1) {
+      s1 += rawText[i];
+      f1.push(omitFlags[i]);
+    }
+  }
+
+  let s2 = '';
+  const f2: number[] = [];
+  {
+    const re = new RegExp(
+      HYPHENATION_PATTERN.source,
+      HYPHENATION_PATTERN.flags.includes('g') ? HYPHENATION_PATTERN.flags : `${HYPHENATION_PATTERN.flags}g`,
+    );
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(s1)) !== null) {
+      for (let i = last; i < m.index; i += 1) {
+        s2 += s1[i];
+        f2.push(f1[i]);
+      }
+      const g1Start = m.index;
+      const g1Len = m[1].length;
+      const g2Start = m.index + m[0].length - m[2].length;
+      const g2Len = m[2].length;
+      for (let i = g1Start; i < g1Start + g1Len; i += 1) {
+        s2 += s1[i];
+        f2.push(f1[i]);
+      }
+      for (let i = g2Start; i < g2Start + g2Len; i += 1) {
+        s2 += s1[i];
+        f2.push(f1[i]);
+      }
+      last = m.index + m[0].length;
+      if (m[0].length === 0) re.lastIndex += 1;
+    }
+    for (let i = last; i < s1.length; i += 1) {
+      s2 += s1[i];
+      f2.push(f1[i]);
+    }
+  }
+
+  let out = '';
+  const outFlags: number[] = [];
+  let inSpace = false;
+  for (let i = 0; i < s2.length; i += 1) {
+    const ch = s2[i];
+    if (isStrippedGlyph(ch)) continue;
+    if (/\s/.test(ch)) {
+      if (out.length === 0 || inSpace) continue;
+      out += ' ';
+      outFlags.push(0);
+      inSpace = true;
+    } else {
+      out += ch;
+      outFlags.push(f2[i]);
+      inSpace = false;
+    }
+  }
+  if (out.endsWith(' ')) {
+    out = out.slice(0, -1);
+    outFlags.pop();
+  }
+
+  const canonical = normalizeSourceText(rawText);
+  if (out !== canonical) {
+    return { text: canonical, rubyOmittedRanges: [] };
+  }
+
+  const ranges: OmittedRange[] = [];
+  let start = -1;
+  for (let i = 0; i < outFlags.length; i += 1) {
+    if (outFlags[i]) {
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      ranges.push([start, i]);
+      start = -1;
+    }
+  }
+  if (start >= 0) ranges.push([start, outFlags.length]);
+  return { text: out, rubyOmittedRanges: ranges };
 }
 
 function asArray<T>(value: T | T[] | undefined | null): T[] {
@@ -197,8 +422,16 @@ export async function extractEpubSpine(bytes: Buffer | Uint8Array | ArrayBuffer)
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const bodyEl = (doc.body ?? doc.documentElement) as unknown as DomNodeLike | null;
     const text = bodyEl?.textContent ?? '';
-    const blocks = bodyEl ? extractBlocks(bodyEl) : [];
-    out.push({ index, href, text, blocks: blocks.length ? blocks : (text.trim() ? [text] : []) });
+    const rubyBlocks = bodyEl ? extractBlocksWithRuby(bodyEl) : [];
+    const blocks = rubyBlocks.map((b) => b.text);
+    const blockRubyRanges = rubyBlocks.map((b) => normalizeBlockWithRubyOmit(b.text, b.omitFlags).rubyOmittedRanges);
+    out.push({
+      index,
+      href,
+      text,
+      blocks: blocks.length ? blocks : (text.trim() ? [text] : []),
+      blockRubyRanges: blocks.length ? blockRubyRanges : [],
+    });
   }
   return { items: out, outline };
 }

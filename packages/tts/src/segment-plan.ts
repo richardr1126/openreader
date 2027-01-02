@@ -1,4 +1,5 @@
 import { preprocessSentenceForAudio, splitTextToTtsBlocks, splitTextToTtsBlocksEPUB } from './nlp';
+import { sliceOmittedRanges, type OmittedRange } from './speech-text';
 import type { TTSSegmentLocator } from './types';
 import type { ReaderType } from './types';
 
@@ -7,6 +8,7 @@ export const TTS_SEGMENT_PLAN_VERSION = 'tts-segment-plan-v2';
 export interface CanonicalTtsSourceUnit {
   sourceKey: string;
   text: string;
+  rubyOmittedRanges?: OmittedRange[];
   locator?: TTSSegmentLocator | null;
 }
 
@@ -19,6 +21,7 @@ export interface CanonicalTtsSegment {
   key: string;
   ordinal: number;
   text: string;
+  rubyOmittedRanges?: OmittedRange[];
   ownerSourceKey: string;
   ownerLocator: TTSSegmentLocator | null;
   startAnchor: CanonicalTtsAnchor;
@@ -192,6 +195,7 @@ export function planCanonicalTtsSegments(
   const sourceSeparator = enforceSourceBoundaries ? '\n\n' : ' ';
   const preparedSources: PreparedSourceUnit[] = [];
   const textParts: string[] = [];
+  const canonicalRubyOmittedRanges: OmittedRange[] = [];
   let combinedLength = 0;
 
   for (const sourceUnit of sourceUnits) {
@@ -206,6 +210,13 @@ export function planCanonicalTtsSegments(
     const startOffset = combinedLength;
     textParts.push(text);
     combinedLength += text.length;
+    if (Array.isArray(sourceUnit.rubyOmittedRanges) && sourceUnit.rubyOmittedRanges.length > 0) {
+      for (const r of sourceUnit.rubyOmittedRanges) {
+        if (Array.isArray(r) && r.length >= 2) {
+          canonicalRubyOmittedRanges.push([startOffset + r[0], startOffset + r[1]]);
+        }
+      }
+    }
     preparedSources.push({
       sourceKey: sourceUnit.sourceKey,
       text,
@@ -265,10 +276,12 @@ export function planCanonicalTtsSegments(
         const absoluteStart = source.startOffset + localStart;
         const absoluteEnd = source.startOffset + localEnd;
         const ordinal = segments.length;
+        const rubyOmittedRanges = sliceOmittedRanges(canonicalRubyOmittedRanges, absoluteStart, absoluteEnd);
         segments.push({
           key: buildSegmentKey(keyPrefix, text),
           ordinal,
           text,
+          ...(rubyOmittedRanges.length ? { rubyOmittedRanges } : {}),
           ownerSourceKey: source.sourceKey,
           ownerLocator: source.locator,
           startAnchor: anchorForOffset(source, absoluteStart),
@@ -345,10 +358,12 @@ export function planCanonicalTtsSegments(
       const ordinal = segments.length;
       const startAnchor = anchorForOffset(ownerSource, startOffset);
       const endAnchor = anchorForOffset(endSource, endOffset);
+      const rubyOmittedRanges = sliceOmittedRanges(canonicalRubyOmittedRanges, startOffset, endOffset);
       segments.push({
         key: buildSegmentKey(keyPrefix, text),
         ordinal,
         text,
+        ...(rubyOmittedRanges.length ? { rubyOmittedRanges } : {}),
         ownerSourceKey: ownerSource.sourceKey,
         ownerLocator: ownerSource.locator,
         startAnchor,
@@ -367,12 +382,19 @@ export function planCanonicalTtsSegments(
           const subEnd = srcIdx < endIdx ? source.endOffset : endOffset;
           if (subEnd <= subStart) continue;
 
-          const subText = canonicalText.slice(subStart, subEnd).trim();
+          const rawSubSlice = canonicalText.slice(subStart, subEnd);
+          const subText = rawSubSlice.trim();
           if (!subText) {
             subStart = subEnd;
             continue;
           }
 
+          const leadTrim = rawSubSlice.length - rawSubSlice.trimStart().length;
+          const subRubyOmittedRanges = sliceOmittedRanges(
+            canonicalRubyOmittedRanges,
+            subStart + leadTrim,
+            subStart + leadTrim + subText.length,
+          );
           const nextSource = srcIdx < endIdx ? preparedSources[srcIdx + 1] : null;
           const subStartAnchor = anchorForOffset(source, subStart);
           const subEndAnchor = anchorForOffset(source, subEnd);
@@ -381,6 +403,7 @@ export function planCanonicalTtsSegments(
             key: buildSegmentKey(keyPrefix, subText),
             ordinal,
             text: subText,
+            ...(subRubyOmittedRanges.length ? { rubyOmittedRanges: subRubyOmittedRanges } : {}),
             ownerSourceKey: source.sourceKey,
             ownerLocator: source.locator,
             startAnchor: subStartAnchor,
@@ -424,10 +447,12 @@ export function planCanonicalTtsSegments(
         const ordinal = segments.length;
         const startAnchor = anchorForOffset(ownerSource, startOffset);
         const endAnchor = anchorForOffset(endSource, endOffset);
+        const rubyOmittedRanges = sliceOmittedRanges(canonicalRubyOmittedRanges, startOffset, endOffset);
         segments.push({
           key: buildSegmentKey(keyPrefix, text),
           ordinal,
           text,
+          ...(rubyOmittedRanges.length ? { rubyOmittedRanges } : {}),
           ownerSourceKey: ownerSource.sourceKey,
           ownerLocator: ownerSource.locator,
           startAnchor,
@@ -461,10 +486,12 @@ export function planCanonicalTtsSegments(
           const ordinal = segments.length;
           const startAnchor = anchorForOffset(ownerSource, startOffset);
           const endAnchor = anchorForOffset(endSource, endOffset);
+          const rubyOmittedRanges = sliceOmittedRanges(canonicalRubyOmittedRanges, startOffset, endOffset);
           segments.push({
             key: buildSegmentKey(keyPrefix, text),
             ordinal,
             text,
+            ...(rubyOmittedRanges.length ? { rubyOmittedRanges } : {}),
             ownerSourceKey: ownerSource.sourceKey,
             ownerLocator: ownerSource.locator,
             startAnchor,

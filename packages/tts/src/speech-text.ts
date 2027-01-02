@@ -65,18 +65,84 @@ function omittedRanges(text: string, options: SpeechTextOptions): Array<[number,
   return merged;
 }
 
+export type OmittedRange = [number, number];
+
+export function mergeOmittedRanges(
+  rangesA?: ReadonlyArray<OmittedRange>,
+  rangesB?: ReadonlyArray<OmittedRange>,
+  maxLen?: number,
+): OmittedRange[] {
+  const all: OmittedRange[] = [];
+  if (Array.isArray(rangesA)) for (const r of rangesA) all.push(r);
+  if (Array.isArray(rangesB)) for (const r of rangesB) all.push(r);
+  if (!all.length) return [];
+  const limit = typeof maxLen === 'number' ? maxLen : Infinity;
+  const norm: OmittedRange[] = [];
+  for (const r of all) {
+    if (!Array.isArray(r) || r.length < 2) continue;
+    const s = Math.max(0, Math.floor(r[0]));
+    const e = Math.min(limit, Math.floor(r[1]));
+    if (s >= e) continue;
+    norm.push([s, e]);
+  }
+  if (!norm.length) return [];
+  norm.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged: OmittedRange[] = [];
+  for (const r of norm) {
+    const prev = merged[merged.length - 1];
+    if (prev && r[0] <= prev[1]) prev[1] = Math.max(prev[1], r[1]);
+    else merged.push([r[0], r[1]]);
+  }
+  return merged;
+}
+
+export function sliceOmittedRanges(
+  ranges: ReadonlyArray<OmittedRange> | undefined,
+  start: number,
+  end: number,
+): OmittedRange[] {
+  if (!Array.isArray(ranges) || !ranges.length || end <= start) return [];
+  const out: OmittedRange[] = [];
+  for (const r of ranges) {
+    if (!Array.isArray(r) || r.length < 2) continue;
+    if (r[1] <= start) continue;
+    if (r[0] >= end) break;
+    const s = Math.max(start, r[0]) - start;
+    const e = Math.min(end, r[1]) - start;
+    if (e > s) out.push([s, e]);
+  }
+  return out;
+}
+
+const RUBY_CJK_CHAR_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC\u30F5\u30F6\u3005]/u;
+
 /** Full section context is resolved before windowing, including deep-start seeks. */
-export function mapSpeechTextSegments<T extends { ordinal: number; text: string }>(
+export function mapSpeechTextSegments<T extends { ordinal: number; text: string; rubyOmittedRanges?: ReadonlyArray<OmittedRange> }>(
   segments: readonly T[], options: SpeechTextOptions, section: (segment: T) => string,
 ): Map<number, SpokenText> {
   const result = new Map<number, SpokenText>();
-  if (!speechTextEnabled(options)) return result;
+  const hasRuby = segments.some((segment) => Array.isArray(segment.rubyOmittedRanges) && segment.rubyOmittedRanges.length > 0);
+  if (!speechTextEnabled(options) && !hasRuby) return result;
   let first = 0;
   while (first < segments.length) {
     let last = first + 1;
     while (last < segments.length && section(segments[last]) === section(segments[first])) last += 1;
     const text = segments.slice(first, last).map((segment) => segment.text).join(' ');
-    const ranges = omittedRanges(text, options);
+    const citationRanges = speechTextEnabled(options) ? omittedRanges(text, options) : [];
+    const rubyGlobalRanges: OmittedRange[] = [];
+    let rubyOffset = 0;
+    for (let index = first; index < last; index += 1) {
+      const segment = segments[index];
+      if (Array.isArray(segment.rubyOmittedRanges) && segment.rubyOmittedRanges.length > 0) {
+        for (const r of segment.rubyOmittedRanges) {
+          if (Array.isArray(r) && r.length >= 2) {
+            rubyGlobalRanges.push([rubyOffset + r[0], rubyOffset + r[1]]);
+          }
+        }
+      }
+      rubyOffset += segment.text.length + 1;
+    }
+    const ranges = rubyGlobalRanges.length ? mergeOmittedRanges(citationRanges, rubyGlobalRanges, text.length) : citationRanges;
     let offset = 0;
     let rangeIndex = 0;
     for (let index = first; index < last; index += 1) {
@@ -92,8 +158,9 @@ export function mapSpeechTextSegments<T extends { ordinal: number; text: string 
           const global = offset + local;
           while (localRange < ranges.length && ranges[localRange][1] <= global) localRange += 1;
           if (localRange < ranges.length && ranges[localRange][0] <= global) {
+            const prevChar = characters[characters.length - 1] ?? '';
             const next = text[ranges[localRange][1]] ?? '';
-            if (/[\p{L}\p{N}]/u.test(characters[characters.length - 1] ?? '') && /[\p{L}\p{N}]/u.test(next)) pendingSpace = local;
+            if (/[\p{L}\p{N}]/u.test(prevChar) && /[\p{L}\p{N}]/u.test(next) && !RUBY_CJK_CHAR_RE.test(prevChar) && !RUBY_CJK_CHAR_RE.test(next)) pendingSpace = local;
             continue;
           }
           const character = segment.text[local];
@@ -104,7 +171,10 @@ export function mapSpeechTextSegments<T extends { ordinal: number; text: string 
           pendingSpace = null;
           characters.push(character); sourceOffsets.push(local);
         }
-        result.set(segment.ordinal, { text: characters.join(''), sourceOffsets });
+        const spokenText = characters.join('');
+        if (spokenText.trim().length > 0 || !segment.rubyOmittedRanges?.length) {
+          result.set(segment.ordinal, { text: spokenText, sourceOffsets });
+        }
       }
       offset = end + 1;
     }
