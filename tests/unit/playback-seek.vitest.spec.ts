@@ -109,6 +109,20 @@ describe('playback seek ownership', () => {
     expect(f.input.retiredCacheSeekRef.current).toHaveBeenCalledTimes(1);
   });
 
+  test('retirement arriving after an explicit seek starts one cache recovery', async () => {
+    const f = await fixture();
+    f.input.playbackSeekLayout = layout(false);
+    f.input.retiredCacheSeekRef = { current: vi.fn() };
+    await f.render();
+    await act(async () => f.controller.seekPlaybackTo(20));
+    expect(f.controller.hasPendingSeek()).toBe(true);
+    f.input.playbackSeekLayout = { ...layout(false), status: 'succeeded', stopReason: 'provider_retired' };
+    await f.render();
+    expect(f.input.retiredCacheSeekRef.current).toHaveBeenCalledTimes(1);
+    expect(f.controller.hasPendingSeek()).toBe(false);
+    expect(f.input.onPendingSeekExpired).not.toHaveBeenCalled();
+  });
+
   test('generation progress preserves a slow seek and cached readiness hands its deadline to media positioning', async () => {
     vi.useFakeTimers();
     const f = await fixture();

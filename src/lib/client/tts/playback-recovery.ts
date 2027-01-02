@@ -82,8 +82,16 @@ export function createTtsMediaRecovery(input: {
     currentTime: () => input.audio.currentTime,
     hasTerminalFailure: () => {
       const layout = input.getLayout();
-      return layout?.status === 'failed' || (layout?.stopReason === 'provider_retired'
-        && !layout.segments.some(segment => segment.ordinal === input.getOrdinal() && isPlaybackSlotPlayable(segment)));
+      if (layout?.status === 'failed') return true;
+      if (layout?.stopReason !== 'provider_retired') return false;
+      const ordinal = input.getOrdinal();
+      const slot = layout.segments.find(segment => segment.ordinal === ordinal);
+      if (!slot || !isPlaybackSlotPlayable(slot)) return true;
+      // Encoded sample counts can end just before a rounded millisecond
+      // boundary. Don't reconnect a stalled retired stream to the same island.
+      const next = layout.segments.find(segment => segment.ordinal === slot.ordinal + 1);
+      return Boolean(next && !isPlaybackSlotPlayable(next)
+        && input.getDocumentTime() * 1000 >= next.startMs - 1);
     },
     readyTarget: () => {
       const layout = input.getLayout();

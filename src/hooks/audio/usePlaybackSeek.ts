@@ -121,6 +121,14 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     }
     const layout = playbackSeekLayout;
     const slot = layout?.segments.find((segment) => segment.ordinal === pendingSeek.ordinal);
+    if (playbackActiveRef.current && pendingSeekRef.current === pendingSeek
+      && layout?.stopReason === 'provider_retired' && slot && !isPlaybackSlotPlayable(slot)
+      && retiredCacheSeekRef?.current) {
+      // The explicit seek may predate cache discovery's retirement response.
+      setPendingSeek(null);
+      retiredCacheSeekRef.current();
+      return;
+    }
     if (layout?.status === 'failed') {
       // The SSE read model reported the layout failed, so the seek expires.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -172,7 +180,7 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     })();
   }, [
     audioRef, audioSpeed, isPlayingRef, expirePendingSeek, onBlocked, pendingSeek,
-    playbackActiveRef, playbackRunIdRef, playbackSeekLayout, playbackSessionRef,
+    playbackActiveRef, playbackRunIdRef, playbackSeekLayout, playbackSessionRef, retiredCacheSeekRef,
     projectPlaybackTime, publishPlaybackTimeSec, setAudioDocumentTime, setPendingSeek, setPlaybackPhase,
   ]);
 

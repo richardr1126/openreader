@@ -166,7 +166,7 @@ export function mergePlaybackGrid(
     // silence. A delayed pre-retirement read must not overwrite that decision;
     // actual discovered audio still supersedes either non-generated state.
     const keepRetiredClassification = older && previous.stopReason === 'provider_retired'
-      && !cached?.generated && !segment.generated;
+      && incoming.stopReason !== 'provider_retired' && !cached?.generated && !segment.generated;
     const ready = !authoritative && cached && ((cached.generated && (!segment.generated || (cached.alignment && !segment.alignment)))
       || keepRetiredClassification) ? cached : segment;
     const merged = { ...ready, startMs: cursorMs, endMs: cursorMs + ready.durationMs };

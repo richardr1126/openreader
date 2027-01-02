@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createPlaybackRecovery } from '@/lib/client/tts/playback-recovery';
+import { createPlaybackRecovery, createTtsMediaRecovery } from '@/lib/client/tts/playback-recovery';
 
 describe('same-session media recovery', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(0); });
@@ -67,6 +67,25 @@ describe('same-session media recovery', () => {
     vi.advanceTimersByTime(30_000);
     f.recovery.check();
     expect(f.reconnect).toHaveBeenCalledTimes(2);
+  });
+
+  test('retired FLAC playback stalls a fraction of a millisecond before the unavailable next slot', () => {
+    const onTerminalFailure = vi.fn();
+    const reposition = vi.fn(async () => true);
+    const layout = { status: 'succeeded', stopReason: 'provider_retired', segments: [
+      { ordinal: 0, startMs: 0, endMs: 2000, durationMs: 2000, generated: true, audioState: 'ready' },
+      { ordinal: 1, startMs: 2000, endMs: 4000, durationMs: 2000, generated: false, audioState: 'pending' },
+    ] } as unknown as import('@/lib/client/api/tts').TtsPlaybackSeekLayout;
+    const recovery = createTtsMediaRecovery({
+      audio: { currentTime: 88190 / 44100, playbackRate: 1 } as HTMLAudioElement,
+      sessionUrl: '/audio', isCurrent: () => true, getDocumentTime: () => 88190 / 44100,
+      getOrdinal: () => 0, getLayout: () => layout, setStreamBase: vi.fn(), reposition,
+      onBuffering: vi.fn(), onBlocked: vi.fn(), onExhausted: vi.fn(), onTerminalFailure,
+    });
+    recovery.check();
+    expect(onTerminalFailure).toHaveBeenCalledTimes(1);
+    expect(reposition).not.toHaveBeenCalled();
+    recovery.stop();
   });
 
   test('stops immediately on terminal generation failure instead of retrying the media URL', () => {

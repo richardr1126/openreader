@@ -90,6 +90,17 @@ describe('playback grid mapping', () => {
     expect(cached.segments[1].generated).toBe(true);
   });
 
+  test('an older retired overview still classifies intentional silence outside a newer window', () => {
+    const pending = grid.segments.map(row => ({ ...row, generated: false, audioState: 'pending' as const }));
+    const prior: TtsPlaybackGrid = { ...grid, segments: pending, sessionUpdatedAt: 10 };
+    const window: TtsPlaybackGrid = { ...grid, stopReason: 'provider_retired', sessionUpdatedAt: 30,
+      readWindow: { minOrdinal: 1, limit: 1, rowsOnly: true }, segments: [pending[1]] };
+    const overview: TtsPlaybackGrid = { ...grid, stopReason: 'provider_retired', sessionUpdatedAt: 20,
+      segments: [{ ...pending[0], audioState: 'error' }, pending[1]] };
+    expect(mergePlaybackGrid(mergePlaybackGrid(prior, window), overview).segments.map(isPlaybackSlotPlayable))
+      .toEqual([true, false]);
+  });
+
   test('translates between a session-relative stream and whole-document time', () => {
     expect(mediaTimeToDocumentTime(2.5, 120)).toBe(122.5);
     expect(documentTimeToMediaTime(122.5, 120)).toBe(2.5);

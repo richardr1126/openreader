@@ -276,9 +276,9 @@ export function createRetiredGapStopper(input: {
   };
   return {
     atOrdinal,
-    atTime: (seconds: number, fromOrdinal?: number) => atOrdinal(input.getLayout()?.segments.find(segment =>
+    atTime: (seconds: number, fromOrdinal?: number, throughOrdinal = Infinity) => atOrdinal(input.getLayout()?.segments.find(segment =>
       fromOrdinal === undefined
         ? seconds * 1000 >= segment.startMs && seconds * 1000 < segment.endMs
-        : segment.ordinal >= fromOrdinal && !isPlaybackSlotPlayable(segment) && seconds * 1000 >= segment.startMs)?.ordinal),
+        : segment.ordinal >= fromOrdinal && segment.ordinal <= throughOrdinal && !isPlaybackSlotPlayable(segment) && seconds * 1000 >= segment.startMs)?.ordinal),
   };
 }

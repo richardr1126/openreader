@@ -30,7 +30,7 @@ const timelineUI = bindArticleTimeline(document, ({ ordinal, offset }) => {
 mountArticlePlayerIcons();
 const launch = window.location.hash.slice(1);
 let grant, session, mapping, grid, anchorSec, audioStartOrdinal, ordinal, segments;
-let voiceName = '', preparing = Promise.resolve(), voiceChangePosition;
+let voiceName = '', preparing = Promise.resolve(), voiceChangePosition, retiredRetryPosition;
 let followRevision = 0, following = true;
 let preparationEpoch = 0;
 let stopped = false, wantsPlay = false, buffering = false, playbackAttempt = 0, displayed = '', raf;
@@ -101,7 +101,7 @@ const retiredGap = createRetiredGapStopper({
   stop: () => failed(new Error(OPENAI_SPEECH_RETIRED_MESSAGE)),
 });
 function stopAtRetiredAudioGap() {
-  return wantsPlay && retiredGap.atTime(anchorSec + audio.currentTime, audioStartOrdinal);
+  return wantsPlay && retiredGap.atTime(anchorSec + audio.currentTime, audioStartOrdinal, mapping?.lastOrdinal);
 }
 
 const refresh = createCoalescedPlaybackRefresh(async () => {
@@ -323,12 +323,14 @@ async function prepare(position, epoch = preparationEpoch, readyPlan) {
   listen.disabled = false;
   updateSkipButtons();
   voiceChangePosition = undefined;
+  retiredRetryPosition = undefined;
   if (!position || position.playing) play();
   else announce(voiceName || 'Paused', 'Paused.');
 }
 
 function changeVoice(changes) {
   if (!grant || changes.openreaderDocumentVoiceChange?.newValue?.id !== grant || stopped) return;
+  retiredRetryPosition = undefined;
   const epoch = ++preparationEpoch;
   const position = voiceChangePosition ??= {
     ordinal, key: segments?.find(row => row.ordinal === ordinal)?.segmentKey, playing: wantsPlay,
@@ -482,17 +484,18 @@ function failed(error) {
   if (stopped) return;
   voiceChangePosition = undefined;
   if (grant) reader.hidden = false;
+  if (retiredRetryPosition) listen.disabled = false; // Play retries preparation, not an obsolete media URL.
   void pause('Can’t play here', error?.message ?? 'Playback couldn’t continue.');
 }
 
 function play() {
   const target = pendingStartOrdinal === undefined ? null : grid?.segments.find(row => row.ordinal === pendingStartOrdinal);
-  if (target && grid.stopReason === 'provider_retired' && !target.generated && target.audioState !== 'error') {
+  if (retiredRetryPosition || (target && grid.stopReason === 'provider_retired' && !target.generated && target.audioState !== 'error')) {
     // Explicit seek into an uncatalogued retired cache island. Prepare one
     // fresh canonical session at that target, rather than reusing a finished
     // window that cannot repair its missing sidecar.
     const epoch = ++preparationEpoch;
-    const position = { ordinal: target.ordinal, key: segments?.find(row => row.ordinal === target.ordinal)?.segmentKey, playing: true };
+    const position = retiredRetryPosition ??= { ordinal: target.ordinal, key: segments?.find(row => row.ordinal === target.ordinal)?.segmentKey, playing: true };
     pendingStartOrdinal = undefined;
     listen.disabled = true;
     updateSkipButtons();
@@ -500,6 +503,7 @@ function play() {
       if (stopped || epoch !== preparationEpoch) return;
       await pause('Checking saved audio…');
       if (stopped || epoch !== preparationEpoch) return;
+      stopPreparing?.();
       events.update(null); session = undefined; grid = undefined;
       audio.removeAttribute('src'); audio.load();
       await prepare(position, epoch);
