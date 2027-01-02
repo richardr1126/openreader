@@ -78,8 +78,9 @@ export function resolveTtsSettingsViewModel({
   const providerSelectionChanged = selectedProviderRef !== normalizedInputProviderRef;
 
   const selectedShared = legacyRetired ?? sharedProviders.find((p) => p.slug === selectedProviderRef) ?? null;
+  const modelPolicyProviderRef = legacyRetired?.slug ?? selectedProviderRef;
   const selectedProviderType = resolveEffectiveProviderType({
-    providerRef: selectedProviderRef,
+    providerRef: modelPolicyProviderRef,
     providerType,
     sharedProviders,
   });
@@ -90,12 +91,12 @@ export function resolveTtsSettingsViewModel({
 
   const catalogModels = resolveProviderModels(knownProviderType ?? 'custom-openai', { openRouterModels });
   const providerDefaults = resolveProviderDefaults({
-    providerRef: selectedProviderRef,
+    providerRef: modelPolicyProviderRef,
     providerType: selectedProviderType,
     sharedProviders,
   });
   const defaultModel = resolveTtsModelForProvider({
-    providerRef: selectedProviderRef,
+    providerRef: modelPolicyProviderRef,
     providerType: selectedProviderType,
     model: providerDefaults.defaultModel,
     sharedProviders,
@@ -109,7 +110,7 @@ export function resolveTtsSettingsViewModel({
     : catalogModels;
   const supportsCustomModel = showAllProviderModels && knownProviderType
     ? BUILT_IN_DEFINITION_BY_ID.has(knownProviderType) && resolveTtsProviderModelPolicy({
-      providerRef: selectedProviderRef,
+      providerRef: modelPolicyProviderRef,
       providerType: knownProviderType,
       model: modelValue,
       sharedProviders,

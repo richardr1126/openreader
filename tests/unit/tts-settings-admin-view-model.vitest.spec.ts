@@ -80,6 +80,14 @@ describe('resolveTtsSettingsViewModel (admin/shared modes)', () => {
     expect(vm.canSubmit).toBe(true);
   });
 
+  test('legacy retired provider alias keeps a nonstandard locked shared model', () => {
+    const legacy: SharedProviderEntry = { ...SHARED[0], slug: 'old-openai', defaultModel: 'tts-1-hd', retired: true };
+    const vm = resolveTtsSettingsViewModel({ providerRef: 'openai', providerType: 'openai',
+      modelValue: 'tts-1-hd', customModelInput: '', showAllProviderModels: false, sharedProviders: [legacy] });
+    expect(vm.selectedProviderRef).toBe('openai');
+    expect(vm.selectedModelId).toBe('tts-1-hd');
+  });
+
   test('exposes only shared providers', () => {
     const vm = resolveTtsSettingsViewModel({
       providerRef: 'shared-openai',
