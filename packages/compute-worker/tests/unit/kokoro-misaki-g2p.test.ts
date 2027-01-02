@@ -93,6 +93,26 @@ describe('Misaki G2P', () => {
     expect(tokens.map((token) => token.text + token.whitespace).join('')).toBe(text);
   });
 
+  it('restores malformed apostrophes without shifting timing text after skipped characters', () => {
+    for (const dialect of [g2p, createG2P(true)]) {
+      const canonical = dialect.phonemize("1980's music by Gand'alf.");
+      const malformed = dialect.phonemize("1980's music by Gand`alf.");
+      expect(malformed.phonemes).toBe(canonical.phonemes);
+      expect(malformed.tokens.map(({ text, whitespace }) => text + whitespace))
+        .toEqual(canonical.tokens.map(({ text, whitespace }) => text.replace("Gand'alf", 'Gand`alf') + whitespace));
+      expect(malformed.tokens.map(({ text }) => text)).toContain('music');
+      expect(malformed.tokens.map(({ text }) => text)).toContain('by');
+
+      // Keep accent spelling through split-and-merged subtokens and explicit
+      // pronunciation overrides, without changing unrelated punctuation.
+      const expected = dialect.phonemize("1980's [Gand'Alf met Zorva'nel](/hello/)  Don’t stop.");
+      const actual = dialect.phonemize("1980's [Gand`Alf met Zorva´nel](/hello/)  Don’t stop.");
+      expect(actual.phonemes).toBe(expected.phonemes);
+      expect(actual.tokens.map(({ text, whitespace }) => text + whitespace))
+        .toEqual(expected.tokens.map(({ text, whitespace }) => text.replace("Gand'Alf", 'Gand`Alf').replace("Zorva'nel", 'Zorva´nel') + whitespace));
+    }
+  });
+
   it('drops the apostrophe of a plural possessive', () => {
     expect(say("the boys' room")).toBe('ðə bˈYz ɹˈum');
     expect(say("Chris' hat")).toBe('kɹˈɪs hˈæt');

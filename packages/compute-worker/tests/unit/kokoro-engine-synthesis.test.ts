@@ -137,6 +137,19 @@ describe('local Kokoro synthesis', () => {
     }
   });
 
+  test('keeps original name spelling in synthesis word timings after a numeric possessive', async () => {
+    const canonical = await synthesizeKokoro({ text: "1980's book by Gand'alf.", voice: 'af_heart', speed: 1 });
+    const malformed = await synthesizeKokoro({ text: "1980's book by Gand`alf.", voice: 'af_heart', speed: 1 });
+
+    expect(fake.runs[1]!.ids).toEqual(fake.runs[0]!.ids);
+    expect(malformed.wav.equals(canonical.wav)).toBe(true);
+    expect(malformed.words).toEqual(canonical.words.map((word) => ({
+      ...word, word: word.word.replace("Gand'alf", 'Gand`alf'),
+    })));
+    expect(malformed.words.map((word) => word.word)).toContain('book');
+    expect(malformed.words.map((word) => word.word)).toContain('Gand`alf.');
+  });
+
   test('splits long text into several runs, concatenated in order', async () => {
     const { wav, words } = await synthesizeKokoro({ text: longText, voice: 'af_heart', speed: 1 });
 
