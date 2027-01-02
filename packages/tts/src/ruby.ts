@@ -115,7 +115,11 @@ interface RubyDomNode {
 /** Web/article imports keep only these semantic tags and inert text. Drop
  * attributes and all unrelated markup (including active content). */
 export function serializeRubyMarkup(node: RubyDomNode): string {
-  if (node.nodeType === 3) return (node.textContent ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  if (node.nodeType === 3) {
+    // Numeric references prevent Markdown from interpreting literal DOM text
+    // as formatting, links, code or raw HTML. mdast decodes these back to text.
+    return (node.textContent ?? '').replace(/[&<>!#*_`~\\|\[\]]/g, char => `&#${char.charCodeAt(0)};`);
+  }
   if (node.nodeType !== 1) return '';
   const tag = node.tagName?.toLowerCase() ?? '';
   if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'noscript') return '';

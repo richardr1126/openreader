@@ -11,6 +11,7 @@
  */
 
 import type { CanonicalTtsSourceUnit } from './segment-plan';
+import { protectRubyMarkdownText } from './ruby-markdown';
 
 export type HtmlBlockKind =
   | 'heading'
@@ -257,7 +258,8 @@ export function mdToPlainText(raw: string, kind: HtmlBlockKind): string {
 }
 
 function stripInlineMarkdown(text: string): string {
-  return text
+  const protectedRuby = protectRubyMarkdownText(text);
+  return protectedRuby.restore(protectedRuby.text
     // Image-link wrappers: [![alt](badge.svg)](https://...) — common for
     // shields/license/CI badges. The visible DOM is just an `<a><img></a>`
     // with no text node, so keeping the alt text in `plainText` would cause
@@ -282,7 +284,7 @@ function stripInlineMarkdown(text: string): string {
     // strikethrough: ~~x~~ → x
     .replace(/~~(.+?)~~/g, '$1')
     // stray html tags (also strips inline <img> / <svg> / <picture>)
-    .replace(/<[^>]+>/g, '');
+    .replace(/<[^>]+>/g, ''));
 }
 
 /**

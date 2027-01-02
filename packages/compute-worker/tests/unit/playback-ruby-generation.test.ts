@@ -16,10 +16,8 @@ vi.mock('../../src/jobs/tts-credential-broker', () => ({
   })),
 }));
 
-async function generate(segments: TtsPlaybackSegmentInput[]) {
+async function generate(segments: TtsPlaybackSegmentInput[], audio = new Map<string, Buffer>(), sidecars = new Map<number, TtsPlaybackSegmentMetadata>()) {
   const { generateExplicitTtsPlaybackSegments } = await import('../../src/jobs/playback/segment-generation');
-  const sidecars = new Map<number, TtsPlaybackSegmentMetadata>();
-  const audio = new Map<string, Buffer>();
   const consumeUsage = vi.fn(async (_request: { characters: number }) => ({ allowed: true }));
   await generateExplicitTtsPlaybackSegments({
     request: {
@@ -58,9 +56,16 @@ test('ruby plan speech reaches synthesis, aligns to the original source, and sil
     ordinal: 1, segmentKey: 'split-source-key', text: '漢字',
     rubyOmittedRanges: [[0, 2]], locator: { readerType: 'epub', spineIndex: 0, spineHref: 'a.xhtml', charOffset: 5 },
   };
-  const result = await generate([ruby, baseOnly]);
-  expect(mocks.generateTimedTTS).toHaveBeenCalledTimes(1);
-  expect(mocks.generateTimedTTS.mock.calls[0][0].text).toBe('からだ');
+  const { rubyOmittedRanges: _ruby, ...legacy } = ruby;
+  const old = await generate([legacy]);
+  const oldKey = old.sidecars.get(0)!.audioKey;
+  expect(old.audio.has(oldKey)).toBe(true);
+  expect(mocks.generateTimedTTS.mock.calls[0][0].text).toBe('身体からだ');
+
+  // Old audio remains in content-addressed storage when the new plan is made.
+  const result = await generate([ruby, baseOnly], old.audio);
+  expect(mocks.generateTimedTTS).toHaveBeenCalledTimes(2);
+  expect(mocks.generateTimedTTS.mock.calls[1][0].text).toBe('からだ');
   expect(result.consumeUsage).toHaveBeenCalledTimes(1);
   expect(result.consumeUsage.mock.calls[0][0]).toMatchObject({ characters: 3 });
   const spoken = result.sidecars.get(0)!;
@@ -75,7 +80,9 @@ test('ruby plan speech reaches synthesis, aligns to the original source, and sil
 
   // Same document, settings, source and ordinal; changed spoken text has
   // a distinct content-addressed audio key. Legacy plans keep their old key.
-  const { rubyOmittedRanges: _ruby, ...legacy } = ruby;
-  const old = await generate([legacy]);
-  expect(old.sidecars.get(0)?.audioKey).not.toBe(spoken.audioKey);
+  expect(oldKey).not.toBe(spoken.audioKey);
+  expect(result.audio.has(oldKey)).toBe(true);
+  const reopened = await generate([legacy], old.audio, old.sidecars);
+  expect(reopened.sidecars.get(0)?.audioKey).toBe(oldKey);
+  expect(mocks.generateTimedTTS).toHaveBeenCalledTimes(2);
 });
