@@ -88,6 +88,27 @@ describe('playback seek ownership', () => {
     expect(input.selectedOrdinalRef.current).toBe(1);
   });
 
+  test('retired seeks play short cache islands and only reprepare an explicit unavailable target', async () => {
+    const f = await fixture();
+    f.input.playbackSeekLayout = { ...layout(false), status: 'succeeded', stopReason: 'provider_retired',
+      segments: layout(false).segments.map((row, index) => ({
+        ...row, startMs: index * 2000, endMs: (index + 1) * 2000, durationMs: 2000,
+        ...(index === 1 ? {} : { generated: true, audioState: 'ready' as const }),
+      })) };
+    f.input.retiredCacheSeekRef = { current: vi.fn() };
+    await f.render();
+    await act(async () => f.controller.seekPlaybackTo(0));
+    await vi.waitFor(() => expect(f.input.setAudioDocumentTime).toHaveBeenCalledTimes(1));
+    await act(async () => f.controller.seekPlaybackTo(2));
+    expect(f.input.retiredCacheSeekRef.current).toHaveBeenCalledTimes(1);
+    expect(f.input.updateWorkerPlaybackCursor).not.toHaveBeenCalledWith(1);
+    expect(f.controller.hasPendingSeek()).toBe(false);
+    // A known cached island past the gap does not need another prepare.
+    await act(async () => f.controller.seekPlaybackTo(4));
+    await vi.waitFor(() => expect(f.input.setAudioDocumentTime).toHaveBeenCalledTimes(2));
+    expect(f.input.retiredCacheSeekRef.current).toHaveBeenCalledTimes(1);
+  });
+
   test('generation progress preserves a slow seek and cached readiness hands its deadline to media positioning', async () => {
     vi.useFakeTimers();
     const f = await fixture();

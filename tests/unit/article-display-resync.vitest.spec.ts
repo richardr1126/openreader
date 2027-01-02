@@ -4,7 +4,7 @@ vi.mock('../../packages/browser-extension/src/article-player-icons.jsx', () => (
 
 afterEach(() => vi.unstubAllGlobals());
 
-test.each(['visibility', 'frame-gap', 'article-end', 'retired-gap'])('handles %s after the display stops drawing', async trigger => {
+test.each(['visibility', 'frame-gap', 'article-end', 'retired-gap', 'retired-seek', 'retired-seek-missing'])('handles %s after the display stops drawing', async trigger => {
   vi.resetModules();
   class FakeAudio extends EventTarget {
     paused = true;
@@ -34,13 +34,14 @@ test.each(['visibility', 'frame-gap', 'article-end', 'retired-gap'])('handles %s
   });
   let raf: FrameRequestCallback;
   const requestFrame = (cb: FrameRequestCallback) => { raf = cb; return 1; };
+  const retiredSeek = trigger === 'retired-seek' || trigger === 'retired-seek-missing';
   const timeline = {
-    sessionId: 'one', status: trigger === 'retired-gap' ? 'succeeded' : 'running', durationMs: 30_000,
-    ...(trigger === 'retired-gap' ? { stopReason: 'provider_retired' } : {}),
-    segments: [0, 1, 2].map(ordinal => ({
+    sessionId: 'one', status: trigger === 'retired-gap' || retiredSeek ? 'succeeded' : 'running', durationMs: trigger === 'retired-gap' ? 40_000 : 30_000,
+    ...(trigger === 'retired-gap' || retiredSeek ? { stopReason: 'provider_retired' } : {}),
+    segments: (trigger === 'retired-gap' ? [0, 1, 2, 3] : [0, 1, 2]).map(ordinal => ({
       ordinal, startMs: ordinal * 10000, endMs: (ordinal + 1) * 10000, durationMs: 10000,
-      generated: trigger !== 'retired-gap' || ordinal !== 1,
-      audioState: trigger === 'retired-gap' && ordinal === 1 ? 'pending' : 'ready', durationSource: 'exact',
+      generated: retiredSeek ? ordinal !== 1 : trigger !== 'retired-gap' || ordinal === 0 || ordinal === 3,
+      audioState: retiredSeek && ordinal === 1 ? 'pending' : trigger === 'retired-gap' && ordinal === 1 ? 'error' : trigger === 'retired-gap' && ordinal === 2 ? 'pending' : 'ready', durationSource: 'exact',
       alignment: { words: [
         { startSec: 0, endSec: 4, charStart: 0, charEnd: 3 },
         { startSec: 4, endSec: 10, charStart: 4, charEnd: 7 },
@@ -50,16 +51,19 @@ test.each(['visibility', 'frame-gap', 'article-end', 'retired-gap'])('handles %s
   type Message = { intent: string; minOrdinal?: number; word?: unknown };
   type Result = { value: unknown };
   let finishRefresh: (result: Result) => void;
-  let timelineReads = 0;
+  let timelineReads = 0, sessions = 0;
   const sendMessage = vi.fn(async ({ intent }: Message): Promise<Result> => {
     switch (intent) {
       case 'connect': return { value: { id: 'article' } };
       case 'prepare': return { value: { status: 'ready', segments: [] } };
       case 'voice': return { value: { voiceName: 'Voice' } };
-      case 'map': return { value: { covered: true, firstOrdinal: 0, lastOrdinal: trigger === 'article-end' ? 1 : 2 } };
-      case 'session': return { value: { sessionId: 'one', sessionInstanceId: 'instance', audioUrl: 'https://worker.test/v1/tts-playback/sessions/one/audio' } };
+      case 'map': return { value: { covered: true, firstOrdinal: 0, lastOrdinal: trigger === 'article-end' ? 1 : trigger === 'retired-gap' ? 3 : 2 } };
+      case 'session': sessions++; return { value: { sessionId: 'one', sessionInstanceId: 'instance-' + sessions, audioUrl: 'https://worker.test/v1/tts-playback/sessions/one/audio' } };
       case 'timeline': {
         if (++timelineReads === 1) return { value: timeline };
+        if (retiredSeek) return { value: trigger === 'retired-seek' && sessions > 1
+          ? { ...timeline, segments: timeline.segments.map(segment => ({ ...segment, generated: true, audioState: 'ready' })) }
+          : timeline };
         return new Promise<Result>(resolve => { finishRefresh = resolve; });
       }
       default: return { value: { matched: true, following: true, revision: 0 } };
@@ -79,14 +83,26 @@ test.each(['visibility', 'frame-gap', 'article-end', 'retired-gap'])('handles %s
     const previousSrc = audio.src;
     const now = performance.now();
     raf!(now);
+    if (retiredSeek) {
+      nodes.get('#skip-forward').dispatchEvent(new Event('click'));
+      await vi.waitFor(() => expect(sessions).toBe(2));
+      if (trigger === 'retired-seek') await vi.waitFor(() => expect(audio.play).toHaveBeenCalledTimes(2));
+      else await vi.waitFor(() => expect(nodes.get('#status-detail').textContent).toContain('OpenAI speech is retired'));
+      expect(sessions).toBe(2);
+      expect(sendMessage.mock.calls.filter(([message]) => message.intent === 'prepare')).toHaveLength(2);
+      return;
+    }
     if (trigger === 'retired-gap') {
       // A background tab may miss frames and jump past the first gap.
       // Do not paint a later cached island over the retired stream's silence.
-      audio.currentTime = 25;
+      audio.currentTime = 12;
+      audio.dispatchEvent(new Event('timeupdate'));
+      expect(audio.pause).not.toHaveBeenCalled(); // Intentional citation silence is playable.
+      audio.currentTime = 35;
       audio.dispatchEvent(new Event('timeupdate'));
       expect(audio.pause).toHaveBeenCalledTimes(1);
       expect(nodes.get('#status-detail').textContent).toContain('OpenAI speech is retired');
-      expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ intent: 'word', ordinal: 2 }));
+      expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ intent: 'word', ordinal: 3 }));
       return;
     }
     if (trigger === 'article-end') {

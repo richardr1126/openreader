@@ -162,7 +162,12 @@ export function isPlaybackStartBufferReady(input: {
   playbackRate: number;
   minimumWallMs?: number;
   offsetWithinStartSegmentMs?: number;
+  stopReason?: 'provider_retired';
 }): boolean {
+  if (input.stopReason === 'provider_retired') {
+    const slot = input.segments.find(segment => segment.ordinal === input.startOrdinal);
+    return Boolean(slot && isPlaybackSlotPlayable(slot));
+  }
   return isPlaybackBufferReady({
     segments: input.segments,
     startOrdinal: input.startOrdinal,
@@ -193,7 +198,7 @@ export async function waitForPlaybackStartBuffer<T extends PlaybackStartLayout>(
     const remainingMs = remainingWait(startOrdinal, offsetMs, belongsToSession ? layout.segments : []);
     if (belongsToSession && layout.stopReason === 'provider_retired') {
       const target = layout.segments.find((segment) => segment.ordinal === startOrdinal);
-      if (!target?.generated) throw new Error(OPENAI_SPEECH_RETIRED_MESSAGE);
+      if (!target || !isPlaybackSlotPlayable(target)) throw new Error(OPENAI_SPEECH_RETIRED_MESSAGE);
       return layout;
     }
     if (belongsToSession && layout.status === 'failed') {
@@ -265,7 +270,7 @@ export function createRetiredGapStopper(input: {
     const layout = input.getLayout();
     if (layout?.stopReason !== 'provider_retired') return false;
     const slot = layout.segments.find(segment => segment.ordinal === ordinal);
-    if (!slot || slot.generated) return false;
+    if (!slot || isPlaybackSlotPlayable(slot)) return false;
     input.stop();
     return true;
   };
@@ -274,6 +279,6 @@ export function createRetiredGapStopper(input: {
     atTime: (seconds: number, fromOrdinal?: number) => atOrdinal(input.getLayout()?.segments.find(segment =>
       fromOrdinal === undefined
         ? seconds * 1000 >= segment.startMs && seconds * 1000 < segment.endMs
-        : segment.ordinal >= fromOrdinal && !segment.generated && seconds * 1000 >= segment.startMs)?.ordinal),
+        : segment.ordinal >= fromOrdinal && !isPlaybackSlotPlayable(segment) && seconds * 1000 >= segment.startMs)?.ordinal),
   };
 }

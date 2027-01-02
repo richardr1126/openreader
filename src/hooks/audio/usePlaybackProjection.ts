@@ -427,7 +427,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
   ]);
 
   const seedPlaybackTimeline = useCallback((layout: TtsPlaybackSeekLayout, sessionId: string) => {
-    playbackTimelineRef.current = normalizePlaybackGrid({ ...layout, sessionId, status: 'queued' });
+    playbackTimelineRef.current = normalizePlaybackGrid({ ...layout, sessionId, status: 'queued', stopReason: undefined });
   }, []);
 
   const resetPlaybackProjection = useCallback((options?: { preservePosition?: boolean }) => {

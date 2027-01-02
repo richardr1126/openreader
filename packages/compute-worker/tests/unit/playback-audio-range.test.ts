@@ -217,13 +217,13 @@ test.each(['mp3', 'wav'] as const)('retired %s playback stops delivery at error 
     sessionId: 'retired-session', userId: 'user', storageUserId: 'owner', documentId: 'doc',
     status: 'succeeded', stopReason: 'provider_retired', expiresAt: Date.now() + 60_000,
     generationStartOrdinal: 0, cursorOrdinal: 0, planObjectKey: 'plan.json',
-    settingsJson: { ...(format === 'wav' ? { audioStorageFormat: 'wav' } : {}), nativeSpeed: 1 },
+    settingsJson: { ...(format === 'wav' ? { audioStorageFormat: 'wav' } : {}), nativeSpeed: 1, speechText: { citations: true } },
   };
   const readObject = vi.fn(async (key: string) => Uint8Array.from([key.endsWith('0') ? 11 : 22, 42]).buffer);
   registerPlaybackAudioRoutes({ app, storage: { readObject }, markActivity: vi.fn() } as never, {
     readSession: async () => session,
-    readPlanSegments: async () => [0, 1, 2].map(ordinal => ({ ordinal, text: 'Hi.' })),
-    readSegmentState: async (_: unknown, ordinal: number) => ordinal === 1 ? { status: 'error', ordinal }
+    readPlanSegments: async () => [0, 1, 2, 3].map(ordinal => ({ ordinal, text: ordinal === 1 ? '[12]' : 'Hi.' })),
+    readSegmentState: async (_: unknown, ordinal: number) => ordinal === 1 || ordinal === 2 ? { status: 'error', ordinal }
       : { status: 'completed', ordinal, audioKey: `audio/${ordinal}`, ...(format === 'wav' ? { audioFormat: 'wav' } : {}) },
   } as unknown as PlaybackSessionReadModel, { updateCursor: async () => undefined } as never);
   const token = createTtsPlaybackToken({ ...session, exp: session.expiresAt }, process.env.TTS_PLAYBACK_TOKEN_SECRET!);
@@ -231,20 +231,22 @@ test.each(['mp3', 'wav'] as const)('retired %s playback stops delivery at error 
   try {
     if (format === 'wav') {
       expect((await app.inject({ url: url + '&fragmentOrdinal=0' })).rawPayload).toEqual(Buffer.from([11, 42]));
-      const gap = await app.inject({ url: url + '&fragmentOrdinal=1' });
+      const intentional = await app.inject({ url: url + '&fragmentOrdinal=1' });
+      expect(intentional.statusCode).toBe(200); expect(readWaveSpeechAudio(intentional.rawPayload)).toBeTruthy();
+      const gap = await app.inject({ url: url + '&fragmentOrdinal=2' });
       expect(gap.statusCode).toBe(409);
       expect(gap.json().error).toContain('OpenAI speech is retired');
-      expect((await app.inject({ url: url + '&fragmentOrdinal=2' })).rawPayload).toEqual(Buffer.from([22, 42]));
+      expect((await app.inject({ url: url + '&fragmentOrdinal=3' })).rawPayload).toEqual(Buffer.from([22, 42]));
     } else {
       const prefix = await app.inject({ url: url + '&fromOrdinal=0' });
       expect(prefix.statusCode).toBe(200);
       expect(prefix.rawPayload.subarray(0, 2)).toEqual(Buffer.from([11, 42]));
       expect(readObject.mock.calls.map(([key]) => key)).toEqual(['audio/0']);
-      const seek = await app.inject({ url: url + '&fromOrdinal=2', headers: { range: 'bytes=0-1' } });
+      const seek = await app.inject({ url: url + '&fromOrdinal=3', headers: { range: 'bytes=0-1' } });
       expect(seek.statusCode).toBe(206);
       expect(seek.rawPayload).toEqual(Buffer.from([22, 42]));
     }
-    expect(readObject.mock.calls.map(([key]) => key)).toEqual(['audio/0', 'audio/2']);
+    expect(readObject.mock.calls.map(([key]) => key)).toEqual(['audio/0', 'audio/3']);
   } finally { await app.close(); }
 });
 

@@ -486,6 +486,26 @@ function failed(error) {
 }
 
 function play() {
+  const target = pendingStartOrdinal === undefined ? null : grid?.segments.find(row => row.ordinal === pendingStartOrdinal);
+  if (target && grid.stopReason === 'provider_retired' && !target.generated && target.audioState !== 'error') {
+    // Explicit seek into an uncatalogued retired cache island. Prepare one
+    // fresh canonical session at that target, rather than reusing a finished
+    // window that cannot repair its missing sidecar.
+    const epoch = ++preparationEpoch;
+    const position = { ordinal: target.ordinal, key: segments?.find(row => row.ordinal === target.ordinal)?.segmentKey, playing: true };
+    pendingStartOrdinal = undefined;
+    listen.disabled = true;
+    updateSkipButtons();
+    preparing = preparing.catch(() => {}).then(async () => {
+      if (stopped || epoch !== preparationEpoch) return;
+      await pause('Checking saved audio…');
+      if (stopped || epoch !== preparationEpoch) return;
+      events.update(null); session = undefined; grid = undefined;
+      audio.removeAttribute('src'); audio.load();
+      await prepare(position, epoch);
+    }).catch(error => { if (epoch === preparationEpoch) failed(error); });
+    return;
+  }
   if (retiredGap.atOrdinal(pendingStartOrdinal ?? ordinal)) return;
   const offset = pendingStartOrdinal === undefined ? 0 : pendingStartOffset;
   if (pendingStartOrdinal !== undefined) {

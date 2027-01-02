@@ -83,7 +83,7 @@ export function createTtsMediaRecovery(input: {
     hasTerminalFailure: () => {
       const layout = input.getLayout();
       return layout?.status === 'failed' || (layout?.stopReason === 'provider_retired'
-        && !layout.segments.some(segment => segment.ordinal === input.getOrdinal() && segment.generated));
+        && !layout.segments.some(segment => segment.ordinal === input.getOrdinal() && isPlaybackSlotPlayable(segment)));
     },
     readyTarget: () => {
       const layout = input.getLayout();
@@ -93,7 +93,7 @@ export function createTtsMediaRecovery(input: {
       const documentTime = input.getDocumentTime();
       return isPlaybackStartBufferReady({
         segments: layout.segments, startOrdinal: slot.ordinal, playbackRate: input.audio.playbackRate,
-        minimumWallMs: PLAYBACK_RECOVERY_BUFFER_WALL_MS,
+        minimumWallMs: PLAYBACK_RECOVERY_BUFFER_WALL_MS, stopReason: layout.stopReason,
         offsetWithinStartSegmentMs: Math.max(0, documentTime * 1000 - slot.startMs),
       }) ? { slot, documentTime } : null;
     },

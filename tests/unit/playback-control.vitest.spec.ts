@@ -28,6 +28,16 @@ test('stops only at a retired timeline gap, never at ready audio or an unrelated
   expect(stopper.atOrdinal(2)).toBe(false);
   expect(stopper.atTime(6, 0)).toBe(true); // Background media jumps past the first gap.
   expect(stopper.atTime(6, 2)).toBe(false); // Explicit cached seek after the gap stays playable.
+  expect(isPlaybackStartBufferReady({ segments: layout.segments, startOrdinal: 0, playbackRate: 1 })).toBe(false);
+  expect(isPlaybackStartBufferReady({ segments: layout.segments, startOrdinal: 0, playbackRate: 1,
+    stopReason: 'provider_retired', minimumWallMs: 20_000 })).toBe(true);
+  expect(isPlaybackStartBufferReady({ segments: layout.segments, startOrdinal: 1, playbackRate: 1,
+    stopReason: 'provider_retired' })).toBe(false);
+  const filtered = { ...layout, segments: layout.segments.map(segment => segment.ordinal === 1
+    ? { ...segment, audioState: 'error' } : segment) };
+  expect(createRetiredGapStopper({ getLayout: () => filtered, stop }).atTime(3, 0)).toBe(false);
+  expect(isPlaybackStartBufferReady({ segments: filtered.segments, startOrdinal: 1, playbackRate: 1,
+    stopReason: 'provider_retired' })).toBe(true);
   expect(stop).toHaveBeenCalledTimes(2);
   expect(createRetiredGapStopper({ getLayout: () => ({ ...layout, stopReason: undefined }), stop }).atOrdinal(1)).toBe(false);
 });

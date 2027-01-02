@@ -25,7 +25,7 @@ import { usePlaybackAudioElement } from '@/hooks/audio/usePlaybackAudioElement';
 import type { PlaybackEqSettings } from '@/lib/client/tts/playback-eq';
 import { usePlaybackRunLifecycle } from '@/hooks/audio/usePlaybackRunLifecycle';
 import { usePlaybackMediaResume } from '@/hooks/audio/usePlaybackMediaResume';
-import { usePlaybackSeek } from '@/hooks/audio/usePlaybackSeek';
+import { usePlaybackSeek, useRetiredCacheSeekRestart } from '@/hooks/audio/usePlaybackSeek';
 import { createPlaybackRecovery, createTtsMediaRecovery } from '@/lib/client/tts/playback-recovery';
 import { installPlaybackMediaEvents } from '@/lib/client/tts/playback-media-events';
 import { usePlaybackForegroundSync } from '@/hooks/audio/usePlaybackForegroundSync';
@@ -197,7 +197,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     refreshPlaybackTimeline,
     setPlaybackSeekLayout: setActivePlaybackSeekLayout,
   });
-  const activationRef = useRef<Promise<void> | null>(null);
+  const activationRef = useRef<Promise<void> | null>(null), retiredCacheSeekRef = useRef<(() => void) | null>(null);
   const expirePendingSeek = useCallback(() => {
     if (!isPlayingRef.current) {
       setPlaybackPhase('ready');
@@ -267,7 +267,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     audioRef: unlockedAudioRef,
     audioSpeed,
     isPlayingRef,
-    onPendingSeekExpired,
+    onPendingSeekExpired, retiredCacheSeekRef,
     onBlocked,
     playbackActiveRef,
     playbackRunIdRef,
@@ -316,10 +316,8 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   }, [resetPlaybackProjection, setPlaybackSeekLayout, stopPlaybackForegroundSync, stopPlaybackRecovery]);
 
   const abortAudio = useCallback(() => {
-    setWorkerPlaybackActive(false);
-    invalidatePlaybackRun();
-    cancelPendingSeek();
-    resetPlaybackSession();
+    setWorkerPlaybackActive(false); invalidatePlaybackRun();
+    cancelPendingSeek(); resetPlaybackSession();
     clearAudioSource();
     setCurrentWordIndex(null);
   }, [
@@ -656,6 +654,8 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     unlockedAudioRef,
   ]);
 
+  useRetiredCacheSeekRestart({ ref: retiredCacheSeekRef, isPlayingRef, playbackInFlightRef, setWorkerPlaybackActive, invalidatePlaybackRun,
+    resetPlaybackSession, clearAudioSource, playWorkerPlaybackStream });
   const activatePreparedSession = useCallback(() => {
     const runId = playbackRunIdRef.current;
     const session = playbackSessionRef.current;
@@ -740,7 +740,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       const slot = latestSeekLayoutRef.current?.segments.find((segment) => segment.ordinal === ordinal);
       const offsetSec = pendingSeekOrdinal !== null
         ? getPendingSeekOffsetSec() : Math.max(0, playbackTimeSec - (slot?.startMs ?? playbackTimeSec * 1000) / 1000);
-      startPendingSeek(ordinal, offsetSec);
+      if (!startPendingSeek(ordinal, offsetSec)) return;
       activatePreparedSession();
       startPlaybackForegroundSync(playbackRunIdRef.current);
       return;
