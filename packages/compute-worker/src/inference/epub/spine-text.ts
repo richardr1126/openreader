@@ -3,6 +3,8 @@ import JSZip from 'jszip';
 import { XMLParser } from 'fast-xml-parser';
 import { DOMParser } from 'linkedom';
 import type { OutlineEntry } from '@openreader/tts/chapters';
+import { normalizedRubyOmittedRanges, selectRubyOmissions } from '@openreader/tts/ruby';
+import type { OmittedRange } from '@openreader/tts/speech-text';
 
 /**
  * One spine item's worker-extracted plain text. `index` is the 0-based spine
@@ -25,6 +27,8 @@ export interface EpubSpineItemText {
    * worker on large EPUBs.
    */
   blocks: string[];
+  /** Per-block omitted `[start, end)` ranges relative to `normalizeSourceText(block)`. */
+  blockRubyRanges?: OmittedRange[][];
 }
 
 // Block-level elements whose boundaries split a chapter into TTS source units.
@@ -50,39 +54,85 @@ interface DomNodeLike {
   tagName?: string;
 }
 
-/**
- * Split a chapter body into block-level text chunks in document order. Text nodes
- * are grouped by their nearest block-level ancestor, so the chunks tile the body's
- * `textContent` (concatenation reproduces it). Empty/whitespace-only chunks are
- * dropped. Falls back to a single chunk when the body has no block elements; the
- * per-chapter size is still bounded, so derivation stays well-behaved.
- */
-function extractBlocks(body: DomNodeLike): string[] {
-  const blocks: string[] = [];
-  let current: string[] = [];
+function rubyNodeText(node: DomNodeLike | null): string {
+  return node && (node.nodeType === TEXT_NODE || node.nodeType === ELEMENT_NODE) ? node.textContent ?? '' : '';
+}
+
+interface BlockWithRubyFlags {
+  text: string;
+  omittedRawRanges: OmittedRange[];
+}
+
+function extractBlocksWithRuby(body: DomNodeLike): BlockWithRubyFlags[] {
+  const blocks: BlockWithRubyFlags[] = [];
+  let currentChunks: string[] = [];
+  let currentRanges: OmittedRange[] = [];
+  let currentLength = 0;
   let currentKey: DomNodeLike | null | undefined = undefined;
 
   const flush = (): void => {
-    if (current.length) {
-      const text = current.join('');
-      if (text.trim()) blocks.push(text);
+    if (currentChunks.length) {
+      const text = currentChunks.join('');
+      if (text.trim()) {
+        blocks.push({ text, omittedRawRanges: currentRanges });
+      }
     }
-    current = [];
+    currentChunks = [];
+    currentRanges = [];
+    currentLength = 0;
+  };
+
+  const emitText = (text: string, flag: number, nearestBlock: DomNodeLike | null): void => {
+    if (!text) return;
+    if (currentKey !== nearestBlock) {
+      flush();
+      currentKey = nearestBlock;
+    }
+    currentChunks.push(text);
+    if (flag) currentRanges.push([currentLength, currentLength + text.length]);
+    currentLength += text.length;
+  };
+
+  const emitNode = (node: DomNodeLike, flag: number, nearestBlock: DomNodeLike | null): void => {
+    if (node.nodeType === TEXT_NODE) {
+      emitText(node.textContent ?? '', flag, nearestBlock);
+      return;
+    }
+    if (node.nodeType !== ELEMENT_NODE) return;
+    const tag = node.tagName ? node.tagName.toUpperCase() : '';
+    const nextBlock = BLOCK_TAGS.has(tag) ? node : nearestBlock;
+    if (tag === 'RUBY' && !flag) {
+      walkRuby(node, nextBlock);
+      return;
+    }
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      emitNode(child, flag, nextBlock);
+    }
+  };
+
+  const walkRuby = (rubyEl: DomNodeLike, nearestBlock: DomNodeLike | null): void => {
+    const kids: DomNodeLike[] = [];
+    for (let child = rubyEl.firstChild; child; child = child.nextSibling) {
+      kids.push(child);
+    }
+    const omitted = selectRubyOmissions(kids,
+      node => node.nodeType === ELEMENT_NODE ? (node.tagName || '').toUpperCase() : '',
+      rubyNodeText);
+    for (const child of kids) emitNode(child, omitted.has(child) ? 1 : 0, nearestBlock);
   };
 
   const walk = (node: DomNodeLike, nearestBlock: DomNodeLike | null): void => {
     for (let child = node.firstChild; child; child = child.nextSibling) {
       if (child.nodeType === TEXT_NODE) {
-        const text = child.textContent ?? '';
-        if (!text) continue;
-        if (currentKey !== nearestBlock) {
-          flush();
-          currentKey = nearestBlock;
-        }
-        current.push(text);
+        emitText(child.textContent ?? '', 0, nearestBlock);
       } else if (child.nodeType === ELEMENT_NODE) {
         const tag = child.tagName ? child.tagName.toUpperCase() : '';
-        walk(child, BLOCK_TAGS.has(tag) ? child : nearestBlock);
+        const nextBlock = BLOCK_TAGS.has(tag) ? child : nearestBlock;
+        if (tag === 'RUBY') {
+          walkRuby(child, nextBlock);
+        } else {
+          walk(child, nextBlock);
+        }
       }
     }
   };
@@ -197,8 +247,16 @@ export async function extractEpubSpine(bytes: Buffer | Uint8Array | ArrayBuffer)
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const bodyEl = (doc.body ?? doc.documentElement) as unknown as DomNodeLike | null;
     const text = bodyEl?.textContent ?? '';
-    const blocks = bodyEl ? extractBlocks(bodyEl) : [];
-    out.push({ index, href, text, blocks: blocks.length ? blocks : (text.trim() ? [text] : []) });
+    const rubyBlocks = bodyEl ? extractBlocksWithRuby(bodyEl) : [];
+    const blocks = rubyBlocks.map((b) => b.text);
+    const blockRubyRanges = rubyBlocks.map((b) => normalizedRubyOmittedRanges(b.text, b.omittedRawRanges));
+    out.push({
+      index,
+      href,
+      text,
+      blocks: blocks.length ? blocks : (text.trim() ? [text] : []),
+      blockRubyRanges: blocks.length ? blockRubyRanges : [],
+    });
   }
   return { items: out, outline };
 }
