@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { createImport, extractPage } from '../src/capture-model.js';
+import { articleMarkdown, createImport, extractPage } from '../src/capture-model.js';
 import { browserAuthorization, browserAuthorizationResult, CALLBACK_PATH, connectionScopes, desktopApprovalDetails, desktopInstanceOrigin, desktopOpenUrl, hostPermission, instanceOrigin, instanceUrl, publicState, readerControls, tokenRecord } from '../src/api.js';
 
 test('legacy OpenReader instances never get playback scopes on initial connect', () => {
@@ -44,6 +44,12 @@ test('uses the responsive image URL already chosen by the browser', () => {
   const article = extractPage(document, 'https://example.org/book').article;
   assert.ok(article.includes('![A view](https://cdn.example.org/large.webp)'));
   assert.doesNotMatch(article, /fallback/);
+});
+
+test('article capture preserves only inert semantic ruby markup', () => {
+  const article = articleMarkdown('<p>これは<ruby data-id="id"><span>身体</span><rt onclick="bad()">からだ</rt>'
+    + '<script>bad()</script></ruby>です。</p>', 'https://example.org/book');
+  assert.equal(article, 'これは<ruby>身体<rt>からだ</rt></ruby>です。');
 });
 
 test('text capture keeps provenance without asking the server to fetch it', () => {

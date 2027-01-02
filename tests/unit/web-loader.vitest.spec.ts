@@ -47,3 +47,13 @@ test('converts a web page to Markdown', async () => {
   expect(source).toMatchObject({ kind: 'page', title: 'Essay', language: 'en' });
   expect(source.kind === 'page' && source.content).toContain('A paragraph long enough');
 });
+
+test('web articles retain semantic ruby without HTML attributes or active content', async () => {
+  reply('text/html; charset=utf-8', '<html lang="ja"><head><title>Essay</title></head><body><article><h1>Essay</h1><p>'
+    + 'これは長い日本語の記事の本文です。'.repeat(30)
+    + '<ruby data-id="private"><span>身体</span><rt onclick="bad()">からだ</rt></ruby>です。</p></article></body></html>',
+  { finalUrl: 'https://example.test/essay' });
+  const source = await fetchUrlSource('https://example.test/essay', 1024);
+  expect(source.kind === 'page' && source.content).toContain('<ruby>身体<rt>からだ</rt></ruby>');
+  expect(source.kind === 'page' && source.content).not.toMatch(/data-id|onclick|bad\(\)/);
+});

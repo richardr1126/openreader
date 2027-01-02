@@ -1,7 +1,8 @@
 import { normalizeLanguageTag } from '@openreader/tts/language';
-import { normalizeSpeechText, type OmittedRange } from '@openreader/tts/speech-text';
+import { mergeOmittedRanges, normalizeSpeechText, type OmittedRange } from '@openreader/tts/speech-text';
 import { normalizeVoiceCustomization } from '@openreader/tts/voice-customization';
-import { buildHtmlSourceUnits, parseHtmlBlocks } from '@openreader/tts/html-blocks';
+import { buildHtmlSourceUnits, mdToPlainText, parseHtmlBlocks } from '@openreader/tts/html-blocks';
+import { markdownRubyOmittedRanges } from '@openreader/tts/ruby-markdown';
 import { buildPdfPageSourceUnits } from '@openreader/tts/pdf-sources';
 import {
   buildSegmentKeyPrefix,
@@ -111,7 +112,15 @@ async function deriveHtmlSourceUnits(
     title: block.plainText, depth: (block.headingLevel ?? 1) - 1,
     target: { readerType: 'html', location: block.anchorId },
   })));
-  return buildHtmlSourceUnits(blocks);
+  const units = buildHtmlSourceUnits(blocks);
+  if (documentSource.isPlainText) return units;
+  const rangesByKey = new Map(blocks.filter(block => block.kind !== 'code').map(block => [
+    block.anchorId, markdownRubyOmittedRanges(block.raw, block.plainText, raw => mdToPlainText(raw, block.kind)),
+  ]));
+  return units.map(unit => {
+    const rubyOmittedRanges = rangesByKey.get(unit.sourceKey);
+    return rubyOmittedRanges?.length ? { ...unit, rubyOmittedRanges } : unit;
+  });
 }
 
 async function deriveEpubSourceUnits(
@@ -297,7 +306,6 @@ export function computePlaybackPlanSignature(
     // A layout revision joins only when present, so a never-reparsed PDF keeps
     // its existing plan identity.
     namespace: JSON.stringify([
-      ...(request.readerType === 'epub' ? ['ruby-tts-v1'] : []),
       documentSource?.namespace ?? null,
       request.storageUserId,
       ...(layoutRevision ? [layoutRevision] : []),
@@ -373,13 +381,18 @@ export async function readPersistedTtsPlaybackPlanSegments(
     if (!Number.isFinite(ordinal) || !text) {
       throw new Error('TTS playback plan segment requires ordinal and text');
     }
+    const rawRanges = row.rubyOmittedRanges;
+    if (rawRanges !== undefined && (!Array.isArray(rawRanges) || rawRanges.some(range =>
+      !Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger)
+      || range[0] < 0 || range[0] >= range[1] || range[1] > text.length))) {
+      throw new Error('TTS playback plan has invalid ruby omission ranges');
+    }
+    const rubyOmittedRanges = mergeOmittedRanges(rawRanges as OmittedRange[] | undefined, undefined, text.length);
     return {
       ordinal: Math.max(0, Math.floor(ordinal)),
       segmentKey: typeof row.segmentKey === 'string' ? row.segmentKey : null,
       text,
-      ...(Array.isArray(row.rubyOmittedRanges) && row.rubyOmittedRanges.length
-        ? { rubyOmittedRanges: row.rubyOmittedRanges as OmittedRange[] }
-        : {}),
+      ...(rubyOmittedRanges.length ? { rubyOmittedRanges } : {}),
       locator: row.locator ?? null,
     };
   });

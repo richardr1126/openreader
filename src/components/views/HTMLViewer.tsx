@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { remarkRuby } from '@openreader/tts/ruby-markdown';
 import { useTTS, useTTSHighlight } from '@/contexts/TTSContext';
 import { useReaderAppearance } from '@/contexts/ReaderAppearanceContext';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -335,7 +336,7 @@ export function HTMLViewer({
           className="openreader-html-block"
         >
           {format === 'markdown' ? (
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={showImages ? REMOTE_IMAGES : HIDDEN_IMAGES}>{block.raw}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkRuby]} components={showImages ? REMOTE_IMAGES : HIDDEN_IMAGES}>{block.raw}</ReactMarkdown>
           ) : (
             <p>{block.plainText}</p>
           )}

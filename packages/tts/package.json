@@ -10,6 +10,9 @@
     "./openrouter": "./src/openrouter.ts",
     "./audio-format": "./src/audio-format.ts",
     "./audio-text": "./src/audio-text.ts",
+    "./mapped-audio-text": "./src/mapped-audio-text.ts",
+    "./ruby": "./src/ruby.ts",
+    "./ruby-markdown": "./src/ruby-markdown.ts",
     "./speech-text": "./src/speech-text.ts",
     "./voice-customization": "./src/voice-customization.ts",
     "./credential-broker": "./src/credential-broker.ts",
@@ -38,6 +41,7 @@
   },
   "dependencies": {
     "lru-cache": "^11.6.4",
+    "mdast-util-from-markdown": "2.1.0",
     "openai": "^7.80.0",
     "pino": "^10.4.0",
     "pino-pretty": "^13.2.0",

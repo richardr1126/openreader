@@ -1,6 +1,7 @@
 import { parseHTML } from 'linkedom';
 import { Readability } from '@mozilla/readability';
 import TurndownService from 'turndown';
+import { serializeRubyMarkup } from '@openreader/tts/ruby';
 import { fetchExternal } from '@openreader/runtime-config/external-fetch';
 import { normalizeAuthor, normalizeLanguage } from '@/lib/server/documents/import-metadata';
 
@@ -156,6 +157,10 @@ function parsePage(body: Buffer, finalUrl: string): { title: string; content: st
     hr: '---',
     bulletListMarker: '-',
     codeBlockStyle: 'fenced',
+  });
+  turndownService.addRule('semantic-ruby', {
+    filter: 'ruby',
+    replacement: (_content, node) => serializeRubyMarkup(node),
   });
 
   const markdown = turndownService.turndown(article.content);
