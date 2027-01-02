@@ -16,6 +16,8 @@ export interface TokenUnderscore {
 
 export interface MToken {
   text: string;
+  /** Original spelling of this token's matched source, when normalized for pronunciation. */
+  sourceText?: string;
   tag: string;
   whitespace: string;
   phonemes: string | null;

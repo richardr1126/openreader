@@ -61,6 +61,11 @@ function joinedText(tokens: MToken[]): string {
   return tokens.map((token, index) => (index < tokens.length - 1 ? token.text + token.whitespace : token.text)).join('');
 }
 
+function preserveSourceText(token: MToken, sourceText: string | undefined): MToken {
+  if (sourceText !== undefined && sourceText !== token.text) token.sourceText = sourceText;
+  return token;
+}
+
 export function mergeTokens(tokens: MToken[], unk: string | null = null): MToken {
   const stresses = new Set(tokens.map((t) => t._.stress).filter((s): s is number => s !== null));
   const currencies = tokens.map((t) => t._.currency).filter((c): c is string => c !== null);
@@ -81,7 +86,7 @@ export function mergeTokens(tokens: MToken[], unk: string | null = null): MToken
     if (chosen === undefined || caseWeight(chosen.text) < caseWeight(token.text)) chosen = token;
   }
 
-  return {
+  return preserveSourceText({
     text: joinedText(tokens),
     tag: chosen?.tag ?? '',
     whitespace: tokens.at(-1)?.whitespace ?? '',
@@ -94,7 +99,9 @@ export function mergeTokens(tokens: MToken[], unk: string | null = null): MToken
       prespace: tokens[0]?._.prespace ?? false,
       rating: ratings.includes(null) ? null : Math.min(...(ratings as number[])),
     }),
-  };
+  }, tokens.some((t) => t.sourceText !== undefined)
+    ? tokens.map((t, index) => (t.sourceText ?? t.text) + (index < tokens.length - 1 ? t.whitespace : '')).join('')
+    : undefined);
 }
 
 function parseFeature(feature: string): FeatureKind | null {
@@ -156,8 +163,8 @@ function precedingNumber(pieces: MToken[], pieceIndex: number, tokens: MToken[],
   return previous;
 }
 
-function subtokenize(word: string): string[] {
-  return Array.from(word.matchAll(SUBTOKEN_REGEX), (match) => match[0]);
+function subtokenize(word: string): RegExpExecArray[] {
+  return Array.from(word.matchAll(SUBTOKEN_REGEX));
 }
 
 export interface G2PResult {
@@ -197,7 +204,7 @@ export class G2P {
     return { text: result, features };
   }
 
-  tokenize(text: string, features: FeatureSpan[] = []): MToken[] {
+  tokenize(text: string, features: FeatureSpan[] = [], sourceText?: string): MToken[] {
     let slices = tagText(text, this.lexicon.abbreviations);
 
     // Glue an apostrophe back onto the word it touches, taking a following
@@ -243,11 +250,11 @@ export class G2P {
       slices[index] = { ...slice, tag: 'HYPH' };
     }
 
-    const tokens = slices.map((slice, index) => createToken({
+    const tokens = slices.map((slice, index) => preserveSourceText(createToken({
       text: text.slice(slice.start, slice.end),
       tag: slice.tag,
       whitespace: text.slice(slice.end, index + 1 < slices.length ? slices[index + 1]!.start : text.length),
-    }));
+    }), sourceText?.slice(slice.start, slice.end)));
 
     for (const span of features) {
       const indices = slices
@@ -303,12 +310,12 @@ export class G2P {
 
     tokens.forEach((token, tokenIndex) => {
       const pieces = token._.alias === null && token.phonemes === null
-        ? subtokenize(token.text).map((piece) => createToken({
-          text: piece,
+        ? subtokenize(token.text).map((match) => preserveSourceText(createToken({
+          text: match[0],
           tag: token.tag,
           whitespace: '',
           underscore: { stress: token._.stress, numFlags: token._.numFlags },
-        }))
+        }), token.sourceText?.slice(match.index, match.index + match[0].length)))
         : [token];
       if (pieces.length === 0) return;
       pieces.at(-1)!.whitespace = token.whitespace;
@@ -454,7 +461,11 @@ export class G2P {
 
   phonemize(text: string, options: { preprocess?: boolean } = {}): G2PResult {
     const prepared = options.preprocess === false ? { text, features: [] } : G2P.preprocess(text);
-    const tokens = this.foldLeft(this.tokenize(prepared.text, prepared.features));
+    // Some book exports use a grave or acute accent in place of a medial
+    // apostrophe. Keep the substitution length-preserving for word spans.
+    const normalized = prepared.text.replace(/(?<=\p{L})[`´](?=\p{L})/gu, "'");
+    const tokens = this.foldLeft(this.tokenize(normalized, prepared.features,
+      normalized !== prepared.text ? prepared.text : undefined));
     const units = G2P.retokenize(tokens);
     let ctx = emptyTokenContext();
 
@@ -507,6 +518,17 @@ export class G2P {
     if (this.version !== '2.0') {
       for (const token of resolved) {
         if (token.phonemes !== null) token.phonemes = token.phonemes.replaceAll('ɾ', 'T').replaceAll('ʔ', 't');
+      }
+    }
+    // Word timings use the token text to align back to the input. Restore
+    // the original characters after pronunciation, not in the document.
+    // Source spelling follows each matched piece through retokenization and
+    // merging. A skipped character (e.g. the apostrophe in 1980's) cannot
+    // shift the restoration of a later word.
+    for (const token of resolved) {
+      if (token.sourceText !== undefined) {
+        token.text = token.sourceText;
+        delete token.sourceText;
       }
     }
     const phonemes = resolved.map((token) => (token.phonemes ?? this.unk) + token.whitespace).join('');

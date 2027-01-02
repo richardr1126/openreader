@@ -52,3 +52,9 @@ These were already in the Swift sources and are kept unchanged. The iOS
   marked.
 - **Numbers.** `NumberToWords` uses `BigInt` for the large scales. The output
   is unchanged.
+- **Medial apostrophes.** English speech normalizes grave/acute accents between
+  letters and removes medial apostrophes only in the spelling fallback for
+  unknown names with at least two letters on each side. The original token
+  text remains available for word timings and highlighting; matched source
+  spelling is carried through retokenization and merges so an earlier skipped
+  character cannot shift a later word's timing text.

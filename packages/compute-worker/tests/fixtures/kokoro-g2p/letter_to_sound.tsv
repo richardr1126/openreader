@@ -7,14 +7,18 @@ s3	^g|a|nd	æ
 s3	^h|e|rm	ɜ
 s3	^j|e|rr	
 s3	^k|a|la	æ
+s3	^k|u|re	u
 s3	al|a|di	ə
 s3	al|i|na	ə
+s3	an|e|l$	ᵊ
 s3	ch|a|n$	ə
 s3	gg|i|ns	ə
 s3	ha|l|la	l
 s3	in|a|r$	ɑ
 s3	je|r|ry	ɛ
 s3	ll|a|n$	ə
+s3	rv|a|ne	A
+s3	ur|e|n$	ə
 s4	^|b|j	bi
 s4	^|c|h	
 s4	^|g|a	ɡ
@@ -67,7 +71,9 @@ t3	aia|2	10
 t3	alf|1	1
 t3	iss|2	01
 t3	jan|1	1
+t3	ren|1	1
 t4	adin|2	10
+t4	anel|1	1
 t4	chan|1	1
 t4	erry|2	10
 t4	gins|1	1
