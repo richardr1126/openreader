@@ -374,6 +374,9 @@ importers:
       '@mozilla/readability':
         specifier: ^0.6.0
         version: 0.6.0
+      '@openreader/tts':
+        specifier: workspace:*
+        version: link:../tts
       '@openreader/ui':
         specifier: workspace:*
         version: link:../ui
@@ -511,6 +514,9 @@ importers:
       lru-cache:
         specifier: ^11.6.4
         version: 11.6.4
+      mdast-util-from-markdown:
+        specifier: 2.1.0
+        version: 2.1.0(supports-color@10.2.2)
       openai:
         specifier: ^7.80.0
         version: 7.80.0(@aws-sdk/credential-provider-node@3.973.2)(@smithy/signature-v4@5.7.6)(zod@4.6.7)

@@ -94,6 +94,18 @@ commit, and initial highlighting form one startup boundary for PDF, EPUB, and
 HTML. Playback start never branches across CFI, viewport locator, text, segment
 key, or current index; it requires one selected worker-plan ordinal.
 
+New EPUB and Markdown plans can additionally store speech-only ruby omission ranges in the
+segment's own UTF-16 text coordinates. Ruby selection precedes optional citation
+and bracket filtering, and their maps compose back to the displayed text.
+Already-persisted plans remain immutable, including plans generated before
+ruby support; do not change the plan signature or settings hash merely to add
+this metadata. Existing ordinal-addressed audio must remain tied to its plan.
+An explicit per-document cache clear can rebuild an older plan.
+Markdown supports an allowlisted, balanced inline ruby AST transform, not
+arbitrary raw HTML. Web article imports serialize only Ruby tags and inert
+text; no arbitrary attributes enter the Markdown renderer. Plain text and PDF
+layout extraction do not infer annotations without semantic markup.
+
 ### Next API Surface
 
 Next route ownership:

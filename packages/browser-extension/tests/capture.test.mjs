@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { createImport, extractPage } from '../src/capture-model.js';
+import { articleMarkdown, createImport, extractPage } from '../src/capture-model.js';
 import { browserAuthorization, browserAuthorizationResult, CALLBACK_PATH, connectionScopes, desktopApprovalDetails, desktopInstanceOrigin, desktopOpenUrl, hostPermission, instanceOrigin, instanceUrl, publicState, readerControls, tokenRecord } from '../src/api.js';
 
 test('legacy OpenReader instances never get playback scopes on initial connect', () => {
@@ -44,6 +44,23 @@ test('uses the responsive image URL already chosen by the browser', () => {
   const article = extractPage(document, 'https://example.org/book').article;
   assert.ok(article.includes('![A view](https://cdn.example.org/large.webp)'));
   assert.doesNotMatch(article, /fallback/);
+});
+
+test('article capture preserves only inert semantic ruby markup', () => {
+  const article = articleMarkdown('<p>これは<ruby data-id="id"><span>身体</span><rt onclick="bad()">からだ</rt>'
+    + '<script>bad()</script></ruby>です。</p>', 'https://example.org/book');
+  assert.equal(article, 'これは<ruby>身体<rt>からだ</rt></ruby>です。');
+});
+
+test('article capture avoids raw Markdown emphasis delimiters at ruby edges', () => {
+  assert.equal(articleMarkdown('<p>日本<strong><ruby>漢字<rt>かんじ</rt></ruby></strong>です。</p>', 'https://example.org/book'),
+    '日本<ruby>漢字<rt>かんじ</rt></ruby>です。');
+  assert.equal(articleMarkdown('<p>日本<strong><span><span><ruby>漢字<rt>かんじ</rt></ruby></span></span></strong>です。</p>', 'https://example.org/book'),
+    '日本<ruby>漢字<rt>かんじ</rt></ruby>です。');
+  assert.equal(articleMarkdown('<p>日本<strong>前<span> <ruby>漢字<rt>かんじ</rt></ruby><!-- ignore --></span></strong>です。</p>', 'https://example.org/book'),
+    '日本前 <ruby>漢字<rt>かんじ</rt></ruby>です。');
+  assert.equal(articleMarkdown('<p>日本<strong><span>前</span><span><ruby>漢字<rt>かんじ</rt></ruby></span><span>後</span></strong>です。</p>', 'https://example.org/book'),
+    '日本**前<ruby>漢字<rt>かんじ</rt></ruby>後**です。');
 });
 
 test('text capture keeps provenance without asking the server to fetch it', () => {

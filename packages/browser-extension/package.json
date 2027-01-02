@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
+    "@openreader/tts": "workspace:*",
     "@openreader/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

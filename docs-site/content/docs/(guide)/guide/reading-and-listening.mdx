@@ -41,6 +41,12 @@ Pausing, seeking, closing the document or reloading never throws away generated 
 
 Your reading position, bookmarks, highlights and settings are saved to your account and follow you to other devices.
 
+### Japanese pronunciation annotations
+
+When preparing a new EPUB or Markdown reading plan, OpenReader uses Japanese kana ruby annotations (furigana) instead of reading both the base text and its pronunciation. New web article imports also preserve supported ruby markup. Non-kana annotations, fallback parentheses and emphasis dots are not narrated; their base text is retained. The displayed text and highlighting coordinates stay aligned. Plain text and PDF pages without semantic annotations are not guessed or altered.
+
+Existing reading plans and generated audio are kept. If an older annotated EPUB or Markdown plan still reads both forms, you can optionally choose [Clear document cache](/guide/reader-settings#storage) for that book and listen again to use the new readings. This removes that book's generated narration and audiobook exports, but keeps the document, bookmarks and reading position. Previously imported articles that flattened their annotations to plain text need to be imported again to recover those annotations.
+
 ## Look around while it reads
 
 Scroll or turn pages to look elsewhere without interrupting playback. The reader stops following the narration until you bring it back:

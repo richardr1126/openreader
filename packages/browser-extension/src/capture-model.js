@@ -1,5 +1,6 @@
 import { Readability } from '@mozilla/readability';
 import TurndownService from 'turndown';
+import { rubyAtEmphasisEdge, serializeRubyMarkup } from '@openreader/tts/ruby';
 
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 export function webUrl(value) {
@@ -60,6 +61,14 @@ export function extractPage(doc, href, selectedText = '', extractArticle = true)
 export function articleMarkdown(content, source, base = source) {
   const toMarkdown = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' });
   toMarkdown.remove(['video', 'audio', 'iframe', 'script', 'style']);
+  toMarkdown.addRule('semantic-ruby', {
+    filter: 'ruby',
+    replacement: (_content, node) => serializeRubyMarkup(node),
+  });
+  toMarkdown.addRule('ruby-emphasis-edge', {
+    filter: rubyAtEmphasisEdge,
+    replacement: content => content,
+  });
   toMarkdown.addRule('article-image', {
     filter: 'img',
     replacement(_text, node) {

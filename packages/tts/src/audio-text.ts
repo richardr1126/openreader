@@ -5,7 +5,7 @@
  * rules:
  *  - `preprocessSentenceForAudio` (below) — the plain-string form used wherever
  *    TTS input text is produced.
- *  - `normalizeMappedChars` in `src/lib/client/highlight-char-map.ts` — a
+ *  - `normalizeMappedChars` in `mapped-audio-text.ts` — a
  *    position-preserving variant that reuses the same patterns/glyph set so
  *    viewer highlight offsets line up with the audio text.
  *
