@@ -12,7 +12,7 @@ vi.mock('../../src/inference/runtime', () => ({ runWhisperAlignmentFromAudioBuff
 vi.mock('../../src/jobs/tts-credential-broker', () => ({
   resolveTtsCredentialsFromBroker: vi.fn(async () => ({
     providerRef: 'speech', providerType: 'custom-openai', apiKey: 'test-key',
-    baseUrl: null, defaultModel: 'test', defaultInstructions: null,
+    baseUrl: 'http://127.0.0.1:8880/v1', defaultModel: 'test', defaultInstructions: null,
   })),
 }));
 

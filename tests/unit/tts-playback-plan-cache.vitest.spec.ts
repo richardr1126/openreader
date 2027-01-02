@@ -8,6 +8,7 @@ vi.mock('@/lib/server/storage/s3', () => ({
 }));
 vi.mock('@/lib/server/compute-worker/client', () => ({ getComputeWorkerClient: vi.fn() }));
 
+import { intentionalSilenceOrdinals } from '@openreader/tts/speech-text';
 import { readTtsPlaybackPlanArtifact } from '@/lib/server/tts/playback-plans';
 
 const body = JSON.stringify({ schemaVersion: 1, storageUserId: 'u1', segments: [{ ordinal: 0, text: 'A sentence.' }] });
@@ -25,6 +26,18 @@ test('reads an immutable plan artifact once per object key', async () => {
   expect(second).toBe(first);
   expect(first.artifact.segments).toHaveLength(1);
   expect(mocks.send).toHaveBeenCalledTimes(2);
+});
+
+test('preserves optional ruby ranges for retired silence classification in a stored plan', async () => {
+  mocks.send.mockResolvedValueOnce({ Body: { transformToString: async () => JSON.stringify({
+    schemaVersion: 1, storageUserId: 'u1', segments: [
+      { ordinal: 0, text: 'reading', rubyOmittedRanges: [[0, 7]] },
+      { ordinal: 1, text: 'Legacy speech.' },
+    ],
+  }) } });
+  const { artifact } = await readTtsPlaybackPlanArtifact('plans/ruby-retired.json');
+  expect(intentionalSilenceOrdinals(artifact.segments, undefined)).toEqual(new Set([0]));
+  expect(artifact.segments[1]).not.toHaveProperty('rubyOmittedRanges');
 });
 
 test('a new preparation incarnation reads the rebuilt plan at the same key', async () => {

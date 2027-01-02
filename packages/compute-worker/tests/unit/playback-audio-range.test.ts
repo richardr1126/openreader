@@ -211,7 +211,7 @@ test('answers the WebKit two-byte media probe with a bounded partial response', 
   }
 });
 
-test.each(['mp3', 'wav'] as const)('retired %s playback stops delivery at error gaps and allows a direct cached seek', async format => {
+test.each([['mp3', 'citation'], ['wav', 'citation'], ['mp3', 'ruby'], ['wav', 'ruby']] as const)('retired %s playback preserves %s silence and stops at speech gaps', async (format, omitted) => {
   const app = Fastify();
   const session = {
     sessionId: 'retired-session', userId: 'user', storageUserId: 'owner', documentId: 'doc',
@@ -222,7 +222,7 @@ test.each(['mp3', 'wav'] as const)('retired %s playback stops delivery at error 
   const readObject = vi.fn(async (key: string) => Uint8Array.from([key.endsWith('0') ? 11 : 22, 42]).buffer);
   registerPlaybackAudioRoutes({ app, storage: { readObject }, markActivity: vi.fn() } as never, {
     readSession: async () => session,
-    readPlanSegments: async () => [0, 1, 2, 3].map(ordinal => ({ ordinal, text: ordinal === 1 ? '[12]' : 'Hi.' })),
+    readPlanSegments: async () => [0, 1, 2, 3].map(ordinal => ({ ordinal, ...(ordinal === 1 ? omitted === 'ruby' ? { text: 'reading', rubyOmittedRanges: [[0, 7]] } : { text: '[12]' } : { text: 'Hi.' }) })),
     readSegmentState: async (_: unknown, ordinal: number) => ordinal === 1 || ordinal === 2 ? { status: 'error', ordinal }
       : { status: 'completed', ordinal, audioKey: `audio/${ordinal}`, ...(format === 'wav' ? { audioFormat: 'wav' } : {}) },
   } as unknown as PlaybackSessionReadModel, { updateCursor: async () => undefined } as never);

@@ -1,4 +1,5 @@
 import type { ArtifactStorage } from '../../infrastructure/storage';
+import { mergeOmittedRanges, type OmittedRange } from '@openreader/tts/speech-text';
 import { normalizeLocator } from '@openreader/tts/locator';
 import { isTtsStandaloneAudioFormat, type TTSSegmentLocator, type TtsStandaloneAudioFormat } from '@openreader/tts/types';
 import { toErrorMessage } from '../../infrastructure/errors';
@@ -10,7 +11,7 @@ import type {
 } from '../../playback/storage';
 
 export type PlaybackSessionRow = TtsPlaybackSessionState;
-type PlaybackPlanSegment = { ordinal: number; text: string; locator?: TTSSegmentLocator };
+type PlaybackPlanSegment = { ordinal: number; text: string; locator?: TTSSegmentLocator; rubyOmittedRanges?: OmittedRange[] };
 
 export type PlaybackSegmentState =
   | { status: 'completed'; ordinal: number; audioKey: string; durationMs: number; audioFormat?: TtsStandaloneAudioFormat }
@@ -246,7 +247,7 @@ export function createPlaybackSessionReadModel(input: {
     try {
       const bytes = await storage.readObject(planObjectKey);
       const parsed = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
-        segments?: Array<{ ordinal?: unknown; text?: unknown; locator?: TTSSegmentLocator }>;
+        segments?: Array<{ ordinal?: unknown; text?: unknown; locator?: TTSSegmentLocator; rubyOmittedRanges?: OmittedRange[] }>;
       };
       if (!Array.isArray(parsed.segments)) return null;
       const result: PlaybackPlanSegment[] = [];
@@ -255,7 +256,9 @@ export function createPlaybackSessionReadModel(input: {
         const text = typeof row.text === 'string' ? row.text : '';
         if (Number.isFinite(ordinal) && text) {
           const locator = normalizeLocator(row.locator);
-          result.push({ ordinal: Math.max(0, Math.floor(ordinal)), text, ...(locator ? { locator } : {}) });
+          const rubyOmittedRanges = mergeOmittedRanges(row.rubyOmittedRanges, undefined, text.length);
+          result.push({ ordinal: Math.max(0, Math.floor(ordinal)), text, ...(locator ? { locator } : {}),
+            ...(rubyOmittedRanges.length ? { rubyOmittedRanges } : {}) });
         }
       }
       if (plans.size >= PLAN_CACHE_MAX) {

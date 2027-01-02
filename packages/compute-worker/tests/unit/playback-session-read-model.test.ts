@@ -1,3 +1,4 @@
+import { intentionalSilenceOrdinals } from '@openreader/tts/speech-text';
 import { describe, expect, test, vi } from 'vitest';
 import type { ArtifactStorage } from '../../src/infrastructure/storage';
 import type {
@@ -283,6 +284,17 @@ describe('playback session read model', () => {
     expect(fixture.listSegmentOrdinals).toHaveBeenCalledTimes(2);
     release([0]);
     await staleRead;
+  });
+
+  test('preserves optional ruby ranges for retired silence classification in a stored plan', async () => {
+    const fixture = createFixture();
+    fixture.objects.set(session.planObjectKey!, Buffer.from(JSON.stringify({ segments: [
+      { ordinal: 0, text: 'reading', rubyOmittedRanges: [[0, 7]] },
+      { ordinal: 1, text: 'Legacy speech.' },
+    ] })));
+    const plan = await fixture.model.readPlanSegments(session.planObjectKey!);
+    expect(intentionalSilenceOrdinals(plan ?? [], undefined)).toEqual(new Set([0]));
+    expect(plan?.[1]).not.toHaveProperty('rubyOmittedRanges');
   });
 
   test('invalidates cached sidecars by exact scope and parsed plans by prefix', async () => {

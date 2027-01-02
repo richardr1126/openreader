@@ -59,14 +59,14 @@ test('a client holding the grid receives only the window rows, failed sentences 
   expect(grid.readWindow).toEqual({ minOrdinal: 8000, limit: 64, rowsOnly: true });
 });
 
-test('retired narration exposes cached islands and does not advertise historical error silence', async () => {
+test.each(['citation', 'ruby'])('retired narration preserves %s silence but not historical speech errors', async omitted => {
   vi.mocked(resolveOwnedTtsPlaybackSession).mockResolvedValue({
     sessionId: 'session', sessionInstanceId: 'incarnation', documentId, storageUserId: 'owner',
     documentVersion: 1, readerType: 'epub', status: 'succeeded', stopReason: 'provider_retired',
     settingsJson: { speechText: { citations: true, brackets: 'off' } }, planObjectKey: 'plan', generationStartOrdinal: 8000, updatedAt: 10,
   } as never);
   vi.mocked(readTtsPlaybackPlanArtifact).mockResolvedValue({ artifact: { storageUserId: 'owner', segments: [
-    { ordinal: 8000, text: 'Cached.' }, { ordinal: 8001, text: '[12]' },
+    { ordinal: 8000, text: 'Cached.' }, { ordinal: 8001, ...(omitted === 'ruby' ? { text: 'reading', rubyOmittedRanges: [[0, 7]] } : { text: '[12]' }) },
     { ordinal: 8002, text: 'Missing speech.' }, { ordinal: 8003, text: 'Cached seek.' },
   ] } } as never);
   vi.mocked(listCompletedTtsPlaybackSegments).mockResolvedValue({

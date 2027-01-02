@@ -217,7 +217,7 @@ export function mapSpokenRange(mapping: SpokenText, start: number, end: number):
  * retired provider's historical synthesis failures must not be treated as
  * silence for spoken text, while a filtered citation keeps its old behavior. */
 export function intentionalSilenceOrdinals(
-  segments: readonly { ordinal: number; text: string; locator?: TTSSegmentLocator | null }[],
+  segments: readonly { ordinal: number; text: string; locator?: TTSSegmentLocator | null; rubyOmittedRanges?: ReadonlyArray<OmittedRange> }[],
   speechText: unknown,
 ): ReadonlySet<number> {
   const mapping = mapSpeechTextSegments(segments, normalizeSpeechText(speechText),
