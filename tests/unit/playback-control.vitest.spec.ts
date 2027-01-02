@@ -10,8 +10,37 @@ import {
   resolvePlaybackControlPresentation,
   waitForPlaybackStartBuffer,
   createPlaybackReadinessDeadline,
+  createRetiredGapStopper,
   PLAYBACK_CURSOR_READ_LIMIT,
 } from '../../src/lib/client/tts/playback-control';
+
+test('stops only at a retired timeline gap, never at ready audio or an unrelated pending slot', () => {
+  const stop = vi.fn();
+  const layout = { status: 'succeeded', stopReason: 'provider_retired' as const, generationStartOrdinal: 0,
+    segments: [
+      { ordinal: 0, durationMs: 2000, startMs: 0, endMs: 2000, generated: true },
+      { ordinal: 1, durationMs: 3000, startMs: 2000, endMs: 5000, generated: false },
+      { ordinal: 2, durationMs: 2000, startMs: 5000, endMs: 7000, generated: true },
+    ] };
+  const stopper = createRetiredGapStopper({ getLayout: () => layout, stop });
+  expect(stopper.atTime(1)).toBe(false);
+  expect(stopper.atTime(2)).toBe(true);
+  expect(stopper.atOrdinal(2)).toBe(false);
+  expect(stopper.atTime(6, 0)).toBe(true); // Background media jumps past the first gap.
+  expect(stopper.atTime(6, 2)).toBe(false); // Explicit cached seek after the gap stays playable.
+  expect(isPlaybackStartBufferReady({ segments: layout.segments, startOrdinal: 0, playbackRate: 1 })).toBe(false);
+  expect(isPlaybackStartBufferReady({ segments: layout.segments, startOrdinal: 0, playbackRate: 1,
+    stopReason: 'provider_retired', minimumWallMs: 20_000 })).toBe(true);
+  expect(isPlaybackStartBufferReady({ segments: layout.segments, startOrdinal: 1, playbackRate: 1,
+    stopReason: 'provider_retired' })).toBe(false);
+  const filtered = { ...layout, segments: layout.segments.map(segment => segment.ordinal === 1
+    ? { ...segment, audioState: 'error' } : segment) };
+  expect(createRetiredGapStopper({ getLayout: () => filtered, stop }).atTime(3, 0)).toBe(false);
+  expect(isPlaybackStartBufferReady({ segments: filtered.segments, startOrdinal: 1, playbackRate: 1,
+    stopReason: 'provider_retired' })).toBe(true);
+  expect(stop).toHaveBeenCalledTimes(2);
+  expect(createRetiredGapStopper({ getLayout: () => ({ ...layout, stopReason: undefined }), stop }).atOrdinal(1)).toBe(false);
+});
 
 describe('SSE readiness deadlines', () => {
   test('only new cached slots in the selected window extend idle time, within a hard cap', () => {
@@ -312,6 +341,17 @@ describe('playback start buffer', () => {
       sessionId: 'session-current',
       generationStartOrdinal: 40,
     });
+  });
+
+  test('plays a retired provider cached segment without requiring a new synthesis buffer', async () => {
+    const layout = {
+      sessionId: 'retired', status: 'succeeded', stopReason: 'provider_retired' as const,
+      generationStartOrdinal: 0, segments: [segment(0, 2_000), segment(1, 8_000, false)],
+    };
+    const input = { sessionId: 'retired', loadLayout: async () => layout, isCurrent: () => true, playbackRate: 1 };
+    await expect(waitForPlaybackStartBuffer(input)).resolves.toBe(layout);
+    await expect(waitForPlaybackStartBuffer({ ...input, getStartOrdinal: () => 1 }))
+      .rejects.toThrow('OpenAI speech is retired.');
   });
 
   test('fails immediately when generation reaches a terminal failure', async () => {

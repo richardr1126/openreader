@@ -1,5 +1,6 @@
 /** Speech-only filtering. Source text and canonical segment identities never change. */
 import type { TTSSentenceAlignment, TTSSegmentLocator } from './types';
+import { normalizeLocator } from './locator';
 export type BracketedTextMode = 'off' | 'square' | 'parentheses' | 'both';
 export type SpeechTextOptions = { citations: boolean; brackets: BracketedTextMode };
 export const DEFAULT_SPEECH_TEXT: SpeechTextOptions = { citations: false, brackets: 'off' };
@@ -210,6 +211,18 @@ export function mapSpokenRange(mapping: SpokenText, start: number, end: number):
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > mapping.text.length) return null;
   if (!mapping.sourceOffsets) return [start, end];
   return [mapping.sourceOffsets[start], mapping.sourceOffsets[end - 1] + 1];
+}
+
+/** Only completely filtered source segments are intentional silence. A
+ * retired provider's historical synthesis failures must not be treated as
+ * silence for spoken text, while a filtered citation keeps its old behavior. */
+export function intentionalSilenceOrdinals(
+  segments: readonly { ordinal: number; text: string; locator?: TTSSegmentLocator | null; rubyOmittedRanges?: ReadonlyArray<OmittedRange> }[],
+  speechText: unknown,
+): ReadonlySet<number> {
+  const mapping = mapSpeechTextSegments(segments, normalizeSpeechText(speechText),
+    segment => speechTextSection(normalizeLocator(segment.locator ?? undefined)));
+  return new Set([...mapping].filter(([, spoken]) => !spoken.text.trim()).map(([ordinal]) => ordinal));
 }
 
 export function speechTextSection(locator: TTSSegmentLocator | null): string {

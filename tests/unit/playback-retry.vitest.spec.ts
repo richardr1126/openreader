@@ -146,6 +146,38 @@ async function fixture(initialLayout = layout) {
   return { get playback() { return playback; }, publishLayout: (value: TtsPlaybackSeekLayout) => publishLayout(value) };
 }
 
+test.each([true, false])('an explicit retired cache seek prepares one new session and %s', async recovered => {
+  const retired: TtsPlaybackSeekLayout = {
+    ...layout, status: 'succeeded', stopReason: 'provider_retired',
+    segments: layout.segments.map((segment, index) => index === 0 ? {
+      ...segment, generated: false, estimated: true, audioState: 'pending',
+    } : segment),
+  };
+  const renewed = recovered ? { ...retired, segments: layout.segments } : retired;
+  const currentLayout = () => mocks.createSession.mock.calls.length <= 1 ? retired : renewed;
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => currentLayout() })));
+  mocks.foreground.mockImplementation((input: { setPlaybackSeekLayout: (value: TtsPlaybackSeekLayout) => void }) => ({
+    modelDownload: null, setWorkerPlaybackActive: mocks.activity,
+    startPlaybackForegroundSync: () => input.setPlaybackSeekLayout(currentLayout()),
+    stopPlaybackForegroundSync: mocks.stop, updateWorkerPlaybackCursor: vi.fn(),
+    refreshPlaybackOverview: mocks.refresh,
+  }));
+  const f = await fixture(retired);
+  await act(async () => f.playback.togglePlay());
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe('playing'));
+  expect(mocks.createSession).toHaveBeenCalledTimes(1);
+  await act(async () => f.playback.seekPlaybackTo(0));
+  await vi.waitFor(() => expect(f.playback.playbackPhase).toBe(recovered ? 'playing' : 'failed'));
+  expect(mocks.createSession).toHaveBeenCalledTimes(2);
+  expect(mocks.createSession.mock.calls[1][0]).toMatchObject({ ordinal: 0, planId: 'plan' });
+  if (recovered) {
+    expect(TestAudio.instance.src).toContain('fromOrdinal=0');
+    expect(toast.error).not.toHaveBeenCalled();
+  } else {
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('OpenAI speech is retired'), expect.anything());
+  }
+});
+
 test('Play after recovery exhaustion reinstalls media events and advances the preserved cursor', async () => {
   const f = await fixture();
   const playback = f.playback;

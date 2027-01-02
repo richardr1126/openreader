@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { getUpstreamStatus } from '@openreader/tts/upstream-response';
+import { RetiredOpenAiSpeechError } from '@openreader/tts/provider-policy';
 import { ProviderCapacityWaitTimeoutError } from '../../../jobs/provider-capacity';
 import { TtsCredentialBrokerClientError } from '../../../jobs/tts-credential-broker-error';
 import { TtsPlaybackSegmentTimeoutError } from '../../../jobs/playback/segment-generation';
@@ -15,7 +16,7 @@ import { apiErrorResponseSchema, jsonSchema, ttsSpeechRequestSchema, ttsVoicePre
 
 const errorResponseSchema = jsonSchema(apiErrorResponseSchema);
 
-type VoicePreviewErrorStatus = 429 | 500 | 502 | 503 | 504;
+type VoicePreviewErrorStatus = 422 | 429 | 500 | 502 | 503 | 504;
 
 /** Maps a preview failure to a status and a stable code; upstream text never leaves the worker. */
 export function classifyVoicePreviewError(error: unknown, what = 'Voice preview'): {
@@ -23,6 +24,9 @@ export function classifyVoicePreviewError(error: unknown, what = 'Voice preview'
   code: string;
   error: string;
 } {
+  if (error instanceof RetiredOpenAiSpeechError) {
+    return { status: 422, code: error.code, error: error.message };
+  }
   if (error instanceof TtsCredentialBrokerClientError) {
     return { status: 503, code: error.code, error: 'TTS provider is unavailable' };
   }
@@ -75,6 +79,7 @@ function clipRoute(context: ComputeWorkerRouteContext, route: ClipRoute) {
           content: { 'audio/mpeg': { schema: { type: 'string', format: 'binary' } } },
         },
         400: errorResponseSchema,
+        422: errorResponseSchema,
         429: errorResponseSchema,
         500: errorResponseSchema,
         502: errorResponseSchema,

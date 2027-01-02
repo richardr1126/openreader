@@ -1161,7 +1161,8 @@
                   "stopReason": {
                     "type": "string",
                     "enum": [
-                      "usage_limit"
+                      "usage_limit",
+                      "provider_retired"
                     ]
                   },
                   "downloadedBytes": {
@@ -1753,7 +1754,8 @@
                       "stopReason": {
                         "type": "string",
                         "enum": [
-                          "usage_limit"
+                          "usage_limit",
+                          "provider_retired"
                         ]
                       },
                       "downloadedBytes": {
@@ -2374,7 +2376,8 @@
                       "stopReason": {
                         "type": "string",
                         "enum": [
-                          "usage_limit"
+                          "usage_limit",
+                          "provider_retired"
                         ]
                       },
                       "downloadedBytes": {
@@ -3084,7 +3087,8 @@
                       "stopReason": {
                         "type": "string",
                         "enum": [
-                          "usage_limit"
+                          "usage_limit",
+                          "provider_retired"
                         ]
                       },
                       "downloadedBytes": {
@@ -3779,7 +3783,8 @@
                       "stopReason": {
                         "type": "string",
                         "enum": [
-                          "usage_limit"
+                          "usage_limit",
+                          "provider_retired"
                         ]
                       },
                       "downloadedBytes": {
@@ -4456,7 +4461,8 @@
                       "stopReason": {
                         "type": "string",
                         "enum": [
-                          "usage_limit"
+                          "usage_limit",
+                          "provider_retired"
                         ]
                       },
                       "downloadedBytes": {
@@ -5128,7 +5134,8 @@
                       "stopReason": {
                         "type": "string",
                         "enum": [
-                          "usage_limit"
+                          "usage_limit",
+                          "provider_retired"
                         ]
                       },
                       "downloadedBytes": {
@@ -6487,7 +6494,8 @@
                                 "stopReason": {
                                   "type": "string",
                                   "enum": [
-                                    "usage_limit"
+                                    "usage_limit",
+                                    "provider_retired"
                                   ]
                                 },
                                 "downloadedBytes": {
@@ -6699,7 +6707,8 @@
                         "stopReason": {
                           "type": "string",
                           "enum": [
-                            "usage_limit"
+                            "usage_limit",
+                            "provider_retired"
                           ]
                         },
                         "downloadedBytes": {
@@ -8820,7 +8829,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -9503,7 +9513,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -10176,7 +10187,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -10964,7 +10976,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -11713,7 +11726,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -12477,7 +12491,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -12822,6 +12837,25 @@
               }
             }
           },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
           "429": {
             "description": "Default Response",
             "content": {
@@ -13040,6 +13074,25 @@
             }
           },
           "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -13622,7 +13675,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -14361,7 +14415,8 @@
                                 "stopReason": {
                                   "type": "string",
                                   "enum": [
-                                    "usage_limit"
+                                    "usage_limit",
+                                    "provider_retired"
                                   ]
                                 },
                                 "downloadedBytes": {
@@ -15035,7 +15090,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -15701,7 +15757,8 @@
                                 "stopReason": {
                                   "type": "string",
                                   "enum": [
-                                    "usage_limit"
+                                    "usage_limit",
+                                    "provider_retired"
                                   ]
                                 },
                                 "downloadedBytes": {
@@ -16400,7 +16457,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -17127,7 +17185,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -17836,7 +17895,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {
@@ -18626,7 +18686,8 @@
                                 "stopReason": {
                                   "type": "string",
                                   "enum": [
-                                    "usage_limit"
+                                    "usage_limit",
+                                    "provider_retired"
                                   ]
                                 },
                                 "downloadedBytes": {
@@ -19317,7 +19378,8 @@
                                 "stopReason": {
                                   "type": "string",
                                   "enum": [
-                                    "usage_limit"
+                                    "usage_limit",
+                                    "provider_retired"
                                   ]
                                 },
                                 "downloadedBytes": {
@@ -20110,7 +20172,8 @@
                                 "stopReason": {
                                   "type": "string",
                                   "enum": [
-                                    "usage_limit"
+                                    "usage_limit",
+                                    "provider_retired"
                                   ]
                                 },
                                 "downloadedBytes": {
@@ -20874,7 +20937,8 @@
                                 "stopReason": {
                                   "type": "string",
                                   "enum": [
-                                    "usage_limit"
+                                    "usage_limit",
+                                    "provider_retired"
                                   ]
                                 },
                                 "downloadedBytes": {
@@ -21511,7 +21575,8 @@
                             "stopReason": {
                               "type": "string",
                               "enum": [
-                                "usage_limit"
+                                "usage_limit",
+                                "provider_retired"
                               ]
                             },
                             "downloadedBytes": {

@@ -26,6 +26,7 @@ import { resolveTtsCredentialsFromBroker } from '../tts-credential-broker';
 import { parseTtsSettings, type TtsPlaybackSegmentInput } from './plan';
 import { resolveEffectiveTtsSettings } from './provider-settings';
 import { resolveClonedVoice } from './cloned-voice';
+import { assertSpeechProviderAvailable, isRetiredOpenAiSpeech } from '@openreader/tts/provider-policy';
 import type { TtsPlaybackRequest } from './schemas';
 import type { ModelDownloadProgressHandler } from '../../inference/model-download';
 import { ProviderCapacityWaitTimeoutError } from '../provider-capacity';
@@ -202,6 +203,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   onSegmentAligned?: (planOrdinal: number) => Promise<void>;
   onSegmentErrored?: (planOrdinal: number) => Promise<void>;
   onUsageDenied?: (storageLimit?: string) => Promise<void>;
+  onRetiredProviderGap?: () => void;
   onModelDownloadProgress?: ModelDownloadProgressHandler;
   /** Alignment failed; it degrades to no word timing, ending any model download it awaited. */
   onAlignmentFailed?: () => Promise<void>;
@@ -584,6 +586,10 @@ export async function generateExplicitTtsPlaybackSegments(input: {
   ): Promise<PendingAlignment | null> => {
     if (stopScheduling || input.signal?.aborted) return null;
     const planOrdinal = segment.original.ordinal;
+    // Speech-only filtering can turn a nonempty source segment into intentional
+    // silence. Existing silence errors keep the ordinary terminal behavior.
+    const retiredSpeech = Boolean(segment.text.trim())
+      && isRetiredOpenAiSpeech(requestCreds.providerType, requestCreds.baseUrl);
     if (input.onBeforeSegment && await input.onBeforeSegment(planOrdinal) === 'stop') {
       stopScheduling = true;
       return null;
@@ -670,7 +676,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
       return null;
     }
 
-    if (existing?.status === 'error' && !input.retryErroredSegments) {
+    if (existing?.status === 'error' && !input.retryErroredSegments && !retiredSpeech) {
       await input.onSegmentErrored?.(planOrdinal);
       return null;
     }
@@ -683,7 +689,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         await input.onSegmentCompleted?.(planOrdinal);
         return null;
       }
-      if (existing?.status === 'error') {
+      if (existing?.status === 'error' && !retiredSpeech) {
         await input.onSegmentErrored?.(planOrdinal);
         return null;
       }
@@ -691,6 +697,18 @@ export async function generateExplicitTtsPlaybackSegments(input: {
 
     if (!await shouldContinueWrites(planOrdinal)) {
       stopScheduling = true;
+      return null;
+    }
+    // Existing audio above remains playable/exportable, including its
+    // metadata repair. An unavailable provider must not consume quota,
+    // acquire a lease or persist silence at a missing narration segment.
+    if (retiredSpeech) {
+      // Live readers can still play the cached islands (including a seek past
+      // an earlier gap). Document generation must fail if any audio is absent.
+      if (input.request.generationExtent === 'document' || !input.onRetiredProviderGap) {
+        assertSpeechProviderAvailable(requestCreds.providerType, requestCreds.baseUrl);
+      }
+      input.onRetiredProviderGap?.();
       return null;
     }
     const usage: { allowed: boolean; storageLimit?: string } = segment.text.trim() ? await (input.consumeUsage ?? (async () => ({ allowed: true })))({
@@ -729,7 +747,7 @@ export async function generateExplicitTtsPlaybackSegments(input: {
         await input.onSegmentCompleted?.(planOrdinal);
         return null;
       }
-      if (existing?.status === 'error' && !input.retryErroredSegments) {
+      if (existing?.status === 'error' && !input.retryErroredSegments && !retiredSpeech) {
         await input.onSegmentErrored?.(planOrdinal);
         return null;
       }

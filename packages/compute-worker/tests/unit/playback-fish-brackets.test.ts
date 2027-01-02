@@ -15,7 +15,7 @@ vi.mock('@openreader/tts/segments', async (importOriginal) => ({
 vi.mock('../../src/inference/runtime', () => ({ runWhisperAlignmentFromAudioBuffer: vi.fn(async () => ({ alignments: [] })) }));
 vi.mock('../../src/jobs/tts-credential-broker', () => ({
   resolveTtsCredentialsFromBroker: vi.fn(async () => ({
-    providerRef: 'speech', providerType: mocks.providerType, apiKey: 'test-key', baseUrl: null,
+    providerRef: 'speech', providerType: mocks.providerType, apiKey: 'test-key', baseUrl: mocks.providerType === 'custom-openai' ? 'https://compatible.test/v1' : null,
     defaultModel: mocks.model, defaultInstructions: null,
   })),
 }));

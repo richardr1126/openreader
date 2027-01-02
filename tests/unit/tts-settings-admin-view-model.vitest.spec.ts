@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
+import { cachedVoiceChange } from '../../src/components/player/CachedVoiceList';
 import { resolveTtsSettingsViewModel } from '../../src/lib/client/settings/tts-settings';
 import type { SharedProviderEntry } from '../../src/hooks/useSharedProviders';
 
@@ -46,6 +47,45 @@ describe('resolveTtsSettingsViewModel (admin/shared modes)', () => {
     expect(vm.selectedProviderRef).toBe('default-openai');
     expect(vm.selectedSharedProvider?.slug).toBe('default-openai');
     expect(vm.selectedModelId).toBe('gpt-4o-mini-tts');
+  });
+
+  test('retains a saved retired selection without offering it to other users', () => {
+    const providers: SharedProviderEntry[] = [{ ...SHARED[0], retired: true }, SHARED[1]];
+    const input = { providerType: 'unknown' as const, modelValue: 'gpt-4o-mini-tts',
+      customModelInput: '', showAllProviderModels: true, sharedProviders: providers };
+    const existing = resolveTtsSettingsViewModel({ ...input, providerRef: 'shared-openai' });
+    expect(existing.selectedProviderRef).toBe('shared-openai');
+    expect(existing.selectedModelId).toBe('gpt-4o-mini-tts');
+    expect(existing.providers[0].name).toContain('retired');
+    const other = resolveTtsSettingsViewModel({ ...input, providerRef: 'shared-replicate' });
+    expect(other.providers.map(provider => provider.id)).toEqual(['shared-replicate']);
+    // The book's existing Cached list still permits an explicit return to
+    // old audio without reopening this provider for new selections.
+    expect(cachedVoiceChange({ provider: 'shared-openai', model: 'gpt-4o-mini-tts',
+      voice: 'alloy', name: 'Alloy', modelSpeed: 1, segments: 10, durationMs: 30_000, updatedAt: 1 }, providers))
+      .toEqual({ voice: 'alloy', nativeSpeed: 1, target: {
+        providerRef: 'shared-openai', providerType: 'openai', ttsModel: 'gpt-4o-mini-tts',
+      } });
+
+  });
+
+  test('legacy built-in default keeps its retired cached identity visible', () => {
+    const legacy: SharedProviderEntry = { ...SHARED[0], slug: 'default-openai', retired: true };
+    const vm = resolveTtsSettingsViewModel({ providerRef: 'custom-openai', providerType: 'custom-openai',
+      modelValue: 'gpt-4o-mini-tts', customModelInput: 'gpt-4o-mini-tts',
+      showAllProviderModels: true, sharedProviders: [legacy] });
+    expect(vm.selectedProviderRef).toBe('custom-openai');
+    expect(vm.selectedSharedProvider).toBe(legacy);
+    expect(vm.providers).toMatchObject([{ id: 'custom-openai', name: expect.stringContaining('retired') }]);
+    expect(vm.canSubmit).toBe(true);
+  });
+
+  test('legacy retired provider alias keeps a nonstandard locked shared model', () => {
+    const legacy: SharedProviderEntry = { ...SHARED[0], slug: 'old-openai', defaultModel: 'tts-1-hd', retired: true };
+    const vm = resolveTtsSettingsViewModel({ providerRef: 'openai', providerType: 'openai',
+      modelValue: 'tts-1-hd', customModelInput: '', showAllProviderModels: false, sharedProviders: [legacy] });
+    expect(vm.selectedProviderRef).toBe('openai');
+    expect(vm.selectedModelId).toBe('tts-1-hd');
   });
 
   test('exposes only shared providers', () => {

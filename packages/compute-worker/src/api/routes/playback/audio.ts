@@ -1,4 +1,6 @@
 import { Readable } from 'node:stream';
+import { intentionalSilenceOrdinals } from '@openreader/tts/speech-text';
+import { OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 import { estimateAddedPauseMs } from '@openreader/tts/voice-customization';
 import { isTtsStandaloneAudioFormat, type TTSSegmentSettings } from '@openreader/tts/types';
 import { estimateDurationMs, estimateMsPerCharForNativeSpeed } from '@openreader/tts/playback-cbr-layout';
@@ -173,6 +175,14 @@ export function registerPlaybackAudioRoutes(
         return { error: 'Playback segment is not in the canonical plan' };
       }
       const segment = await readModel.readSegmentState(initialSession, query.fragmentOrdinal);
+      const settings = (typeof initialSession.settingsJson === 'string'
+        ? JSON.parse(initialSession.settingsJson) : initialSession.settingsJson) as TTSSegmentSettings | null;
+      const intentionalSilence = segment.status === 'error' && initialSession.stopReason === 'provider_retired'
+        && intentionalSilenceOrdinals(plan ?? [], settings?.speechText).has(segment.ordinal);
+      if (initialSession.stopReason === 'provider_retired' && segment.status !== 'completed' && !intentionalSilence) {
+        reply.code(409);
+        return { error: OPENAI_SPEECH_RETIRED_MESSAGE };
+      }
       const gapAnchor = segment.status === 'error' && query.flacAnchorOrdinal !== undefined
         && query.flacAnchorOrdinal !== query.fragmentOrdinal
         ? plan?.find(({ ordinal }) => ordinal === query.flacAnchorOrdinal) : undefined;
@@ -182,8 +192,6 @@ export function registerPlaybackAudioRoutes(
       }
       const sourceSegment = gapAnchor
         ? await readModel.readSegmentState(initialSession, gapAnchor.ordinal) : segment;
-      const settings = (typeof initialSession.settingsJson === 'string'
-        ? JSON.parse(initialSession.settingsJson) : initialSession.settingsJson) as TTSSegmentSettings | null;
       const requestedFormat = settings?.audioStorageFormat;
       const durationMs = segment.status === 'error'
         ? estimateDurationMs(slot.text, estimateMsPerCharForNativeSpeed(settings?.nativeSpeed))
@@ -289,7 +297,7 @@ export function registerPlaybackAudioRoutes(
     // it streams. Far-away cached chapters never gate a direct/suffix start.
     type Layout = { totalBytes: number; slots: ReturnType<typeof buildByteLayout>['slots'] };
     type Resolved =
-      | { kind: 'ok'; total: number; mapLayout: Layout }
+      | { kind: 'ok'; total: number; mapLayout: Layout; isIntentionalSilence: (ordinal: number) => boolean }
       | { kind: 'error'; code: 400 | 404 | 409 | 503; message: string };
 
     const resolveLayout = async (): Promise<Resolved> => {
@@ -371,7 +379,11 @@ export function registerPlaybackAudioRoutes(
             app.log.info({ sessionId, fromOrdinal: startOrdinal, rangeStart,
               durationMs: Date.now() - startedAt, durationReads: completed.size,
             }, 'tts.playback.audio.layout_ready');
-            return { kind: 'ok', total, mapLayout };
+            // Ordinary streams never need this classification. Compute the
+            // speech-only mapping once, lazily, if a retired error is reached.
+            let silence: ReadonlySet<number> | undefined;
+            return { kind: 'ok', total, mapLayout,
+              isIntentionalSilence: ordinal => (silence ??= intentionalSilenceOrdinals(planSegments, settings?.speechText)).has(ordinal) };
           }
         }
         if (Date.now() > deadline) {
@@ -387,7 +399,7 @@ export function registerPlaybackAudioRoutes(
       reply.code(resolved.code);
       return { error: resolved.message };
     }
-    const { total, mapLayout } = resolved;
+    const { total, mapLayout, isIntentionalSilence } = resolved;
 
     const rangeHeaderRaw = request.headers.range;
     const rangeHeader = Array.isArray(rangeHeaderRaw) ? rangeHeaderRaw[0] : rangeHeaderRaw;
@@ -500,7 +512,7 @@ export function registerPlaybackAudioRoutes(
               audioKey = segmentState.audioKey;
               break;
             }
-            if (segmentState.status === 'error') {
+            if (segmentState.status === 'error' && (session.stopReason !== 'provider_retired' || isIntentionalSilence(ordinal))) {
               const room = need - sent;
               const silenceBytes = Math.max(0, Math.min(room, slot.byteLength - skipWithin));
               if (silenceBytes > 0) {
@@ -541,7 +553,7 @@ export function registerPlaybackAudioRoutes(
               paddedMissingPrefix = true;
               break;
             }
-            if (session.status === 'succeeded') {
+            if (session.status === 'succeeded' || session.stopReason === 'provider_retired') {
               // Generation finished but this ordinal has no audio (gap / end of the
               // generated extent): stop pulling real audio and pad the rest.
               app.log.info({ sessionId, ordinal }, 'tts.playback.audio.stopped_at_gap');

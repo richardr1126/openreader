@@ -8,9 +8,11 @@ const hoisted = vi.hoisted(() => ({
   activate: vi.fn(async () => undefined),
   finish: vi.fn(async () => undefined),
   consume: vi.fn(),
+  provider: vi.fn(),
 }));
 
 vi.mock('@/lib/server/auth/auth', () => ({ requireAuthContext: hoisted.auth }));
+vi.mock('@/lib/server/admin/resolve-credentials', () => ({ resolveTtsProvider: hoisted.provider }));
 
 vi.mock('@/lib/server/compute-worker/client', () => ({
   isComputeWorkerAvailable: vi.fn(() => true),
@@ -64,6 +66,7 @@ describe('POST /api/tts/voice-preview', () => {
     hoisted.finish.mockResolvedValue(undefined);
     hoisted.activate.mockResolvedValue(undefined);
     hoisted.auth.mockResolvedValue({ userId: 'user-1', user: { id: 'user-1', isAnonymous: false }, session: {} });
+    hoisted.provider.mockResolvedValue({ providerType: 'custom-openai', baseUrl: 'https://self-host.test/v1' });
     hoisted.reserve.mockResolvedValue({ allowed: true, admissionId: 'adm-1', retryAfterMs: 0 });
     hoisted.consume.mockResolvedValue({ allowed: true, retryAfterMs: 0 });
     hoisted.synthesize.mockResolvedValue({ ok: true, audio: new TextEncoder().encode('mp3').buffer });
@@ -74,6 +77,15 @@ describe('POST /api/tts/voice-preview', () => {
     const response = await POST(request({ settings: SETTINGS, text: 'Hello.' }));
     expect(response.status).toBe(401);
     expect(hoisted.reserve).not.toHaveBeenCalled();
+    expect(hoisted.synthesize).not.toHaveBeenCalled();
+  });
+  test('rejects a retired endpoint before admission, quota or speech', async () => {
+    hoisted.provider.mockResolvedValue({ providerType: 'custom-openai', baseUrl: 'https://api.openai.com/v1' });
+    const response = await POST(request({ settings: SETTINGS, text: 'Hello.' }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'OPENAI_SPEECH_RETIRED' });
+    expect(hoisted.reserve).not.toHaveBeenCalled();
+    expect(hoisted.consume).not.toHaveBeenCalled();
     expect(hoisted.synthesize).not.toHaveBeenCalled();
   });
 

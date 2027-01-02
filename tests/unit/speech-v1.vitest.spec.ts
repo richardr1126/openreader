@@ -121,6 +121,14 @@ describe('POST /api/v1/speech', () => {
     expect((await unavailable.json()).error.code).toBe('PROVIDER_UNAVAILABLE');
     expect(hoisted.reserve).not.toHaveBeenCalled();
   });
+  test('retired speech exits before admission or quota', async () => {
+    hoisted.resolve.mockResolvedValueOnce({ error: 'OpenAI speech is retired.', retired: true });
+    const response = await POST(request({ text: 'Hello.' }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe('OPENAI_SPEECH_RETIRED');
+    expect(hoisted.reserve).not.toHaveBeenCalled();
+    expect(hoisted.consume).not.toHaveBeenCalled();
+  });
 
   test('stops at the usage limit and releases its admission', async () => {
     hoisted.consume.mockResolvedValue({ allowed: false, retryAfterMs: 30_000 });

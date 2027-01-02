@@ -20,6 +20,8 @@ export type SpeechProviderResource = {
   selectedModel: string | null;
   models: Array<{ id: string; name: string }>;
   acceptsCustomModel: boolean;
+  /** Legacy provider identity; existing audio may be reused, but no new speech. */
+  retired?: true;
 };
 
 /** A voice this document has audio for that a request naming it reuses. */

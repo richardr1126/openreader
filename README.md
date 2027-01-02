@@ -37,7 +37,7 @@ Want to self-host for several people instead? **Get started in the [docs](https:
 - ⏱️ **Word-by-word highlighting** from local Kokoro's own phoneme durations, provider-native timing where supported, or ONNX Whisper alignment.
 - 📚 **Five readable formats** — synchronized EPUB, PDF, TXT, MD, and worker-converted DOCX,
   with generated library covers and previews.
-- 🎯 **Multi-provider TTS** — Kokoro running locally with no API key, self-hosted OpenAI-compatible servers (Kokoro-FastAPI, KittenTTS-FastAPI, Orpheus-FastAPI, Supertonic), or cloud APIs (OpenAI, Replicate, Google AI Studio, Fish Audio, and OpenRouter).
+- 🎯 **Multi-provider TTS** — Kokoro running locally with no API key, self-hosted OpenAI-compatible servers (Kokoro-FastAPI, KittenTTS-FastAPI, Orpheus-FastAPI, Supertonic), or cloud APIs (Replicate, Google AI Studio, Fish Audio, and OpenRouter).
 - 🎙️ **Your own voice** — record or import a short sample and narrate with it through Fish Audio or a voice-cloning OpenRouter model.
 - 🎨 **Reading your way** — customize the interface, typography, highlight colors, follow-or-browse narration, skipped citations and brackets, added pauses and playback EQ, with app defaults and per-book reading overrides.
 - 🌐 **Multilingual support** — choose a document language for language-aware narration and highlighting. Available languages depend on the configured TTS provider and voice.

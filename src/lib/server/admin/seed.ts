@@ -15,6 +15,7 @@ import { parseAccountEmailSettingsSeed, seedAccountEmailSettings, type AccountEm
 import { parseGutendexSettingsSeed, seedGutendexSettings, type GutendexSettingsSeed } from '@/lib/server/admin/gutendex-settings';
 import { parseScheduledTasksSeed, seedScheduledTasks, type ScheduledTasksSeed } from '@/lib/server/tasks/seed';
 import type { TtsProviderId } from '@openreader/tts/provider-catalog';
+import { isRetiredOpenAiSpeech } from '@openreader/tts/provider-policy';
 
 /**
  * Idempotent boot-time seeding for the admin layer. Safe to call multiple times.
@@ -90,7 +91,14 @@ async function runSeed(): Promise<void> {
   const parsedSeed = await loadRuntimeSeedFromEnv();
 
   if (parsedSeed?.seed.runtimeConfig) {
-    await seedRuntimeConfigStrict(parsedSeed.seed.runtimeConfig);
+    const runtime = { ...parsedSeed.seed.runtimeConfig };
+    const retiredDefault = parsedSeed.seed.providers?.find(p => p.slug === runtime.defaultTtsProvider && isRetiredOpenAiSpeech(p.providerType, p.baseUrl));
+    // Do not seed a dangling default for a direct provider skipped on a new install.
+    if (retiredDefault) {
+      const existing = await db.select({ id: adminProviders.id }).from(adminProviders).where(eq(adminProviders.slug, retiredDefault.slug)).limit(1);
+      if (!existing.length) delete runtime.defaultTtsProvider;
+    }
+    await seedRuntimeConfigStrict(runtime);
   }
 
   if (parsedSeed?.seed.providers) {
@@ -288,6 +296,10 @@ async function seedAdminProvidersFromJson(providers: SeedProviderInput[]): Promi
       .limit(1);
     if (existing.length > 0) continue;
 
+    if (isRetiredOpenAiSpeech(provider.providerType, provider.baseUrl)) {
+      serverLogger.warn({ event: 'admin.seed.provider_retired', providerSlug: provider.slug }, 'Skipped retired OpenAI speech provider seed');
+      continue;
+    }
     try {
       const apiKey = provider.apiKey ?? '';
       const encrypted = encryptSecret(apiKey);
@@ -326,6 +338,10 @@ async function seedDefaultAdminProviderFromEnvFallback(): Promise<void> {
   const baseUrl = process.env.API_BASE?.trim() || null;
   const defaultModel = process.env.API_MODEL_NAME?.trim() || 'kokoro';
   if (!apiKey && !baseUrl) return;
+  if (isRetiredOpenAiSpeech('custom-openai', baseUrl)) {
+    serverLogger.warn({ event: 'admin.seed.provider_retired' }, 'Skipped retired OpenAI speech environment seed');
+    return;
+  }
 
   let existing: Array<unknown>;
   try {

@@ -1,3 +1,4 @@
+import { mergeOmittedRanges, type OmittedRange } from '@openreader/tts/speech-text';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { estimateAddedPauseMs } from '@openreader/tts/voice-customization';
 import { isTtsStandaloneAudioFormat, type TTSSegmentSettings, type TtsStandaloneAudioFormat } from '@openreader/tts/types';
@@ -19,6 +20,7 @@ export type TtsPlaybackPlanArtifactSegment = {
   segmentKey: string | null;
   text: string;
   locator: TTSSegmentLocator | null;
+  rubyOmittedRanges?: OmittedRange[];
 };
 
 export type TtsPlaybackPlanArtifact = {
@@ -116,10 +118,12 @@ async function fetchTtsPlaybackPlanArtifact(planObjectKey: string): Promise<TtsP
       const ordinal = normalizePlanOrdinal(row);
       const text = typeof row.text === 'string' ? row.text : '';
       if (!text.trim()) return null;
+      const rubyOmittedRanges = mergeOmittedRanges(row.rubyOmittedRanges as OmittedRange[] | undefined, undefined, text.length);
       return {
         ordinal,
         segmentKey: typeof row.segmentKey === 'string' ? row.segmentKey : null,
         text,
+        ...(rubyOmittedRanges.length ? { rubyOmittedRanges } : {}),
         locator: row.locator && typeof row.locator === 'object' ? row.locator as TTSSegmentLocator : null,
       };
     }).filter((item): item is TtsPlaybackPlanArtifactSegment => Boolean(item))

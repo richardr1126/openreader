@@ -59,6 +59,31 @@ test('a client holding the grid receives only the window rows, failed sentences 
   expect(grid.readWindow).toEqual({ minOrdinal: 8000, limit: 64, rowsOnly: true });
 });
 
+test.each(['citation', 'ruby'])('retired narration preserves %s silence but not historical speech errors', async omitted => {
+  vi.mocked(resolveOwnedTtsPlaybackSession).mockResolvedValue({
+    sessionId: 'session', sessionInstanceId: 'incarnation', documentId, storageUserId: 'owner',
+    documentVersion: 1, readerType: 'epub', status: 'succeeded', stopReason: 'provider_retired',
+    settingsJson: { speechText: { citations: true, brackets: 'off' } }, planObjectKey: 'plan', generationStartOrdinal: 8000, updatedAt: 10,
+  } as never);
+  vi.mocked(readTtsPlaybackPlanArtifact).mockResolvedValue({ artifact: { storageUserId: 'owner', segments: [
+    { ordinal: 8000, text: 'Cached.' }, { ordinal: 8001, ...(omitted === 'ruby' ? { text: 'reading', rubyOmittedRanges: [[0, 7]] } : { text: '[12]' }) },
+    { ordinal: 8002, text: 'Missing speech.' }, { ordinal: 8003, text: 'Cached seek.' },
+  ] } } as never);
+  vi.mocked(listCompletedTtsPlaybackSegments).mockResolvedValue({
+    segments: [8000, 8003].map(ordinal => ({ ordinal, durationMs: 12000, alignmentJson: null, alignmentSource: null })),
+    erroredOrdinals: new Set([8001, 8002]),
+  } as never);
+  const response = await GET(new NextRequest(route + '?minOrdinal=8000&limit=64&rows=window'), ctx);
+  const grid = await response.json();
+  expect(grid.stopReason).toBe('provider_retired');
+  expect(grid.segments.slice(0, 4)).toMatchObject([
+    { ordinal: 8000, audioState: 'ready', generated: true },
+    { ordinal: 8001, audioState: 'error', generated: false },
+    { ordinal: 8002, audioState: 'pending', generated: false },
+    { ordinal: 8003, audioState: 'ready', generated: true },
+  ]);
+});
+
 test('an overview still reads every cached chapter', async () => {
   const response = await GET(new NextRequest(route), ctx);
   expect(response.status).toBe(200);

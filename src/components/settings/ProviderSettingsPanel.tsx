@@ -37,6 +37,7 @@ import {
   resolveEffectiveProviderType,
   resolveProviderDefaults,
   resolveTtsProviderModelPolicy,
+  OPENAI_SPEECH_RETIRED_MESSAGE,
 } from '@openreader/tts/provider-policy';
 
 const noop = () => {};
@@ -198,6 +199,7 @@ export function ProviderSettingsPanel({
   const { play: playSample, stop: stopPreview } = preview;
   useEffect(() => stopPreview, [stopPreview]);
   const playPreview = useCallback((key: string, previewVoice: string) => {
+    if (viewModel.selectedSharedProvider?.retired) { toast.error(OPENAI_SPEECH_RETIRED_MESSAGE); return; }
     const previewOptions = readModelOptions(effectiveProviderType, localModelOptions, finalModel);
     if (previewOptions.error) { toast.error(previewOptions.error); return; }
     void playSample(key, {
@@ -225,6 +227,7 @@ export function ProviderSettingsPanel({
     providerModelPolicy.supportsInstructions,
     providerModelPolicy.supportsNativeModelSpeed,
     viewModel.selectedProviderRef,
+    viewModel.selectedSharedProvider?.retired,
   ]);
   const pickerPreview: VoicePickerPreview = { state: preview.state, play: playPreview, stop: stopPreview };
   const voicePickPolicy = {
@@ -377,6 +380,9 @@ export function ProviderSettingsPanel({
             />
           )}
         </SettingRow>
+        {viewModel.selectedSharedProvider?.retired && (
+          <p role="status" className="text-xs text-accent">{OPENAI_SPEECH_RETIRED_MESSAGE}</p>
+        )}
 
         <SettingRow
           label="Model"

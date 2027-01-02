@@ -152,6 +152,8 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
     pumpNative();
     return true;
   }, [nextNative, pumpNative]);
+  const nextNativeOrdinal = useCallback(() => nativeQueue.current ? nextNative()?.ordinal : undefined, [nextNative]);
+  const getPlaybackStreamStartOrdinal = useCallback(() => playbackStreamStartOrdinalRef.current ?? undefined, []);
   const isWaitingForNativeNext = useCallback(() => nativeEnded.current, []);
   const playbackCursorOrdinalRef = useRef<number | null>(null);
   const [playbackTimeSec, setPlaybackTimeSec] = useState(0);
@@ -425,7 +427,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
   ]);
 
   const seedPlaybackTimeline = useCallback((layout: TtsPlaybackSeekLayout, sessionId: string) => {
-    playbackTimelineRef.current = normalizePlaybackGrid({ ...layout, sessionId, status: 'queued' });
+    playbackTimelineRef.current = normalizePlaybackGrid({ ...layout, sessionId, status: 'queued', stopReason: undefined });
   }, []);
 
   const resetPlaybackProjection = useCallback((options?: { preservePosition?: boolean }) => {
@@ -455,6 +457,7 @@ export function usePlaybackProjection(input: UsePlaybackProjectionInput) {
   return {
     playbackCursorOrdinalRef,
     advanceNativeAtEnd,
+    nextNativeOrdinal, getPlaybackStreamStartOrdinal,
     isWaitingForNativeNext,
     pumpNative,
     playbackTimeSec,

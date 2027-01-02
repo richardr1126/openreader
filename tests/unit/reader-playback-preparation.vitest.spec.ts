@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { createAdmittedPlaybackPlanOperation, resolveDefaultPlaybackRequest, resolveReaderPlaybackPlan } from '@/lib/server/reader/playback';
+import { createAdmittedPlaybackPlanOperation, resolveDefaultPlaybackRequest, resolveReaderPlaybackPlan, resolveSpeechSettings } from '@/lib/server/reader/playback';
 import { buildTtsPlaybackPlanningInput } from '@/lib/server/tts/playback-request';
 import type { ResolvedSegmentDocumentScope } from '@/lib/server/tts/segments-auth';
 import { DEFAULT_DOCUMENT_SETTINGS, PDF_TABLE_TEXT_ADDED_AT_MS } from '@/types/document-settings';
 
 const mocks = vi.hoisted(() => ({
   providers: vi.fn(), voices: vi.fn(), credentials: vi.fn(), completed: vi.fn(), enqueue: vi.fn(), readPlan: vi.fn(), resolvePlan: vi.fn(),
-  createdAt: vi.fn(), voiceEditable: true, layoutRevision: null as string | null,
+  createdAt: vi.fn(), voiceEditable: true, defaultProvider: 'kitten', layoutRevision: null as string | null,
 }));
 vi.mock('@/lib/server/pdf-parse/layout-pin', () => ({
   resolvePinnedPdfLayout: async () => ({
@@ -27,7 +27,7 @@ vi.mock('@/lib/server/admin/providers', () => ({
   listAdminProviders: mocks.providers,
 }));
 vi.mock('@/lib/server/runtime-config', () => ({
-  getResolvedRuntimeConfig: async () => ({ defaultTtsProvider: 'kitten', enableTtsProvidersTab: mocks.voiceEditable, showAllProviderModels: true, computeLimitPolicies: {} }),
+  getResolvedRuntimeConfig: async () => ({ defaultTtsProvider: mocks.defaultProvider, enableTtsProvidersTab: mocks.voiceEditable, showAllProviderModels: true, computeLimitPolicies: {} }),
 }));
 vi.mock('@/lib/server/compute-limits/run-admitted', () => ({
   ComputeAdmissionLimitedError: class extends Error {},
@@ -63,6 +63,7 @@ function plan(segments = [0, 1], readerType = 'html') {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.voiceEditable = true;
+  mocks.defaultProvider = 'kitten';
   mocks.resolvePlan.mockResolvedValue(null);
   mocks.createdAt.mockResolvedValue(null);
   mocks.providers.mockResolvedValue([{ slug: 'kitten', providerType: 'custom-openai', defaultModel: 'KittenTTS', enabled: true }]);
@@ -153,6 +154,7 @@ describe('bootstrap playback preparation', () => {
     mocks.voiceEditable = false;
     expect(await resolve(pinned)).toMatchObject({ settings: { providerRef: 'kitten' } });
     mocks.voiceEditable = true;
+  mocks.defaultProvider = 'kitten';
     mocks.providers.mockResolvedValue([kitten, { ...fish, enabled: false }]);
     expect(await resolve(pinned)).toMatchObject({ settings: { providerRef: 'kitten' } });
   });
@@ -263,6 +265,21 @@ describe('bootstrap playback preparation', () => {
     expect(result.playback.seekLayout.durationMs).toBeGreaterThan(0);
     expect(mocks.credentials).not.toHaveBeenCalled();
     expect(mocks.voices).not.toHaveBeenCalled();
+  });
+
+  test('legacy built-in fallback refuses direct generation before any voice or credential lookup', async () => {
+    mocks.defaultProvider = 'custom-openai';
+    mocks.providers.mockResolvedValue([{ slug: 'default-openai', providerType: 'openai', baseUrl: 'https://api.openai.com/v1',
+      defaultModel: 'tts-1', enabled: true }]);
+    const retired = await resolveSpeechSettings('user', DEFAULT_DOCUMENT_SETTINGS, {}, 'en', { generationOnly: true });
+    expect(retired).toMatchObject({ retired: true, error: expect.stringContaining('OpenAI speech is retired') });
+    expect(mocks.credentials).not.toHaveBeenCalled();
+    expect(mocks.voices).not.toHaveBeenCalled();
+    // A genuine compatible endpoint with the exact same legacy alias remains usable.
+    mocks.providers.mockResolvedValue([{ slug: 'default-openai', providerType: 'custom-openai', baseUrl: 'https://compatible.test/v1',
+      defaultModel: 'tts-1', enabled: true }]);
+    const compatible = await resolveSpeechSettings('user', DEFAULT_DOCUMENT_SETTINGS, {}, 'en', { generationOnly: true });
+    expect(compatible).toMatchObject({ settings: { providerRef: 'custom-openai' } });
   });
 
   test('a static voice catalogue does not require provider credentials for reading', async () => {

@@ -80,7 +80,19 @@ export function createTtsMediaRecovery(input: {
   return createPlaybackRecovery({
     isCurrent: input.isCurrent,
     currentTime: () => input.audio.currentTime,
-    hasTerminalFailure: () => input.getLayout()?.status === 'failed',
+    hasTerminalFailure: () => {
+      const layout = input.getLayout();
+      if (layout?.status === 'failed') return true;
+      if (layout?.stopReason !== 'provider_retired') return false;
+      const ordinal = input.getOrdinal();
+      const slot = layout.segments.find(segment => segment.ordinal === ordinal);
+      if (!slot || !isPlaybackSlotPlayable(slot)) return true;
+      // Encoded sample counts can end just before a rounded millisecond
+      // boundary. Don't reconnect a stalled retired stream to the same island.
+      const next = layout.segments.find(segment => segment.ordinal === slot.ordinal + 1);
+      return Boolean(next && !isPlaybackSlotPlayable(next)
+        && input.getDocumentTime() * 1000 >= next.startMs - 1);
+    },
     readyTarget: () => {
       const layout = input.getLayout();
       const ordinal = input.getOrdinal();
@@ -89,7 +101,7 @@ export function createTtsMediaRecovery(input: {
       const documentTime = input.getDocumentTime();
       return isPlaybackStartBufferReady({
         segments: layout.segments, startOrdinal: slot.ordinal, playbackRate: input.audio.playbackRate,
-        minimumWallMs: PLAYBACK_RECOVERY_BUFFER_WALL_MS,
+        minimumWallMs: PLAYBACK_RECOVERY_BUFFER_WALL_MS, stopReason: layout.stopReason,
         offsetWithinStartSegmentMs: Math.max(0, documentTime * 1000 - slot.startMs),
       }) ? { slot, documentTime } : null;
     },

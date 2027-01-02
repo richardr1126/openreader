@@ -211,6 +211,45 @@ test('answers the WebKit two-byte media probe with a bounded partial response', 
   }
 });
 
+test.each([['mp3', 'citation'], ['wav', 'citation'], ['mp3', 'ruby'], ['wav', 'ruby']] as const)('retired %s playback preserves %s silence and stops at speech gaps', async (format, omitted) => {
+  const app = Fastify();
+  const session = {
+    sessionId: 'retired-session', userId: 'user', storageUserId: 'owner', documentId: 'doc',
+    status: 'succeeded', stopReason: 'provider_retired', expiresAt: Date.now() + 60_000,
+    generationStartOrdinal: 0, cursorOrdinal: 0, planObjectKey: 'plan.json',
+    settingsJson: { ...(format === 'wav' ? { audioStorageFormat: 'wav' } : {}), nativeSpeed: 1, speechText: { citations: true } },
+  };
+  const readObject = vi.fn(async (key: string) => Uint8Array.from([key.endsWith('0') ? 11 : 22, 42]).buffer);
+  registerPlaybackAudioRoutes({ app, storage: { readObject }, markActivity: vi.fn() } as never, {
+    readSession: async () => session,
+    readPlanSegments: async () => [0, 1, 2, 3].map(ordinal => ({ ordinal, ...(ordinal === 1 ? omitted === 'ruby' ? { text: 'reading', rubyOmittedRanges: [[0, 7]] } : { text: '[12]' } : { text: 'Hi.' }) })),
+    readSegmentState: async (_: unknown, ordinal: number) => ordinal === 1 || ordinal === 2 ? { status: 'error', ordinal }
+      : { status: 'completed', ordinal, audioKey: `audio/${ordinal}`, ...(format === 'wav' ? { audioFormat: 'wav' } : {}) },
+  } as unknown as PlaybackSessionReadModel, { updateCursor: async () => undefined } as never);
+  const token = createTtsPlaybackToken({ ...session, exp: session.expiresAt }, process.env.TTS_PLAYBACK_TOKEN_SECRET!);
+  const url = `/v1/tts-playback/sessions/${session.sessionId}/audio?token=${token}`;
+  try {
+    if (format === 'wav') {
+      expect((await app.inject({ url: url + '&fragmentOrdinal=0' })).rawPayload).toEqual(Buffer.from([11, 42]));
+      const intentional = await app.inject({ url: url + '&fragmentOrdinal=1' });
+      expect(intentional.statusCode).toBe(200); expect(readWaveSpeechAudio(intentional.rawPayload)).toBeTruthy();
+      const gap = await app.inject({ url: url + '&fragmentOrdinal=2' });
+      expect(gap.statusCode).toBe(409);
+      expect(gap.json().error).toContain('OpenAI speech is retired');
+      expect((await app.inject({ url: url + '&fragmentOrdinal=3' })).rawPayload).toEqual(Buffer.from([22, 42]));
+    } else {
+      const prefix = await app.inject({ url: url + '&fromOrdinal=0' });
+      expect(prefix.statusCode).toBe(200);
+      expect(prefix.rawPayload.subarray(0, 2)).toEqual(Buffer.from([11, 42]));
+      expect(readObject.mock.calls.map(([key]) => key)).toEqual(['audio/0']);
+      const seek = await app.inject({ url: url + '&fromOrdinal=3', headers: { range: 'bytes=0-1' } });
+      expect(seek.statusCode).toBe(206);
+      expect(seek.rawPayload).toEqual(Buffer.from([22, 42]));
+    }
+    expect(readObject.mock.calls.map(([key]) => key)).toEqual(['audio/0', 'audio/3']);
+  } finally { await app.close(); }
+});
+
 test('stored JSON settings retain pause headroom in the same stream layout as object settings', async () => {
   const app = Fastify();
   const settings = { nativeSpeed: 1, providerType: 'custom-openai', voiceCustomization: { blockPauseMilliseconds: 2000 } };

@@ -13,6 +13,7 @@ export interface SharedProviderEntry {
   defaultModel: string | null;
   defaultInstructions: string | null;
   defaultModelOptions: string | null;
+  retired?: true;
 }
 
 async function fetchSharedProviders(signal?: AbortSignal): Promise<SharedProviderEntry[]> {

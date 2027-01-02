@@ -5,6 +5,7 @@ import type { resolveTtsCredentialsFromBroker } from '../tts-credential-broker';
 import { resolveEffectiveTtsSettings } from './provider-settings';
 import { resolveClonedVoice } from './cloned-voice';
 import { withAbortableTimeout } from './segment-generation';
+import { assertSpeechProviderAvailable } from '@openreader/tts/provider-policy';
 
 /** A preview speaks one short sentence; longer text is a caller bug. */
 export const TTS_VOICE_PREVIEW_MAX_TEXT_CHARS = 300;
@@ -77,6 +78,7 @@ export async function synthesizeTtsVoicePreview(
     throw new Error('Speech text is empty or too long');
   }
   const creds = await deps.resolveCredentials(input.settings.providerRef, signal ? { signal } : {});
+  assertSpeechProviderAvailable(creds.providerType, creds.baseUrl);
   const settings = resolveEffectiveTtsSettings(input.settings, creds);
   const resolvedVoice = await resolveClonedVoice({ settings, userId: input.userId, prefix: deps.s3Prefix ?? '',
     readObject: deps.readObject ?? (async () => { throw new Error('Cloned voice storage is unavailable'); }) });

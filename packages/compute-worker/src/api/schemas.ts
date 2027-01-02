@@ -393,7 +393,7 @@ export const ttsPlaybackProgressSchema = z.object({
   plannedCount: z.number(),
   alignedCount: z.number().optional(),
   phase: z.enum(['downloading_model', 'generating', 'checking_cache']).optional(),
-  stopReason: z.literal('usage_limit').optional(),
+  stopReason: z.enum(['usage_limit', 'provider_retired']).optional(),
   downloadedBytes: z.number().optional(),
   totalBytes: z.number().optional(),
   modelComponents: z.array(modelComponentProgressSchema).optional(),

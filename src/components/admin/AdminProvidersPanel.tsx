@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { DotsHorizontalIcon, PlusIcon } from '@openreader/ui/icons';
 import { isLocalTtsProviderType, KOKORO_LOCAL_MODEL } from '@openreader/tts/provider-catalog';
-import { defaultModelForProviderType } from '@openreader/tts/provider-policy';
+import { defaultModelForProviderType, isRetiredOpenAiSpeech, OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 import { ConfirmDialog, Badge, IconButton, MenuActionItem, MenuItemsSurface, MenuRoot, MenuTrigger, Section } from '@openreader/ui';
 import { ProviderLogo } from '@/components/providers/provider-brands';
 import { queryKeys } from '@/lib/client/query-keys';
@@ -255,12 +255,14 @@ export function AdminProvidersPanel() {
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className={`truncate text-sm font-medium ${p.enabled ? 'text-foreground' : 'text-soft'}`}>{p.displayName}</span>
                   {defaultProviderSlug === p.slug && <Badge tone="accent">Default</Badge>}
+                  {isRetiredOpenAiSpeech(p.providerType, p.baseUrl) && <Badge tone="danger">Retired</Badge>}
                   {!p.enabled && <Badge tone="muted">Disabled</Badge>}
                 </div>
                 <div className="mt-0.5 truncate font-mono text-[11px] text-soft" title={p.defaultModel ?? undefined}>
                   {truncateModelLabel(p.defaultModel ?? defaultModelForProviderType(p.providerType))}
                   {p.baseUrl ? ` · ${baseUrlHost(p.baseUrl)}` : ''}
                 </div>
+                {isRetiredOpenAiSpeech(p.providerType, p.baseUrl) && <p className="mt-1 text-xs text-soft">{OPENAI_SPEECH_RETIRED_MESSAGE} Add a new provider and set it as default.</p>}
               </div>
               <MenuRoot>
                 <MenuTrigger
@@ -281,7 +283,7 @@ export function AdminProvidersPanel() {
                     </MenuActionItem>
                     <MenuActionItem
                       onClick={() => setDefault(p.slug)}
-                      disabled={!p.enabled || defaultProviderSlug === p.slug}
+                      disabled={!p.enabled || defaultProviderSlug === p.slug || isRetiredOpenAiSpeech(p.providerType, p.baseUrl)}
                     >
                       Set as default
                     </MenuActionItem>

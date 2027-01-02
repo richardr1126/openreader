@@ -16,13 +16,14 @@ A provider is the service that turns text into speech. Add providers in **Settin
 | --- | --- | --- |
 | **Kokoro** (local model) | English, Spanish, Hindi, Italian and Brazilian Portuguese. Voices can be blended. | Nothing. It downloads on first use. |
 | **OpenAI-compatible server** | Any server with an OpenAI-compatible speech endpoint, such as Kokoro-FastAPI or Supertonic. | Base URL; API key if the server requires one. |
-| **OpenAI** | OpenAI's speech API (`tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`). | API key. |
 | **Replicate** | Hosted models on Replicate, from a built-in list or any model ID. | API key. |
 | **Google AI Studio** | Gemini 3.8 Flash TTS and Flash-Lite TTS, with style instructions and 30 prebuilt voices. | Google AI Studio API key. |
 | **Fish Audio** | S3 Pro Free, S3 Pro, S2.1 Pro, S2 Pro and Drama 3, with style instructions and voice cloning. | API key. |
 | **OpenRouter** | Every speech model in OpenRouter's catalog, including free variants, through one key. | API key. |
 
 The sidebar has setup guides for specific services.
+
+OpenAI's official Speech API models retire on January 6, 2027. Direct OpenAI generation is no longer available. [Migrate a saved OpenAI configuration](/configure/tts-provider-guides/openai) without removing its existing narration. Compatible servers using their own endpoint are unaffected.
 
 ## Local models
 
@@ -157,7 +158,7 @@ With [Fish Audio](/configure/tts-provider-guides/fish-audio), or an [OpenRouter]
 
 ## Seed a provider from the environment
 
-Prefer a [JSON runtime seed](/reference/environment-variables#runtime-json-seed) with the exact `providerType`. For older deployments, set `API_BASE`, `API_KEY`, or both, and OpenReader adds a **OpenAI-compatible server** provider (slug `default-openai`) when it starts with no providers. `API_MODEL_NAME` sets its model (default `kokoro`).
+Prefer a [JSON runtime seed](/reference/environment-variables#runtime-json-seed) with the exact `providerType`. For older deployments, set `API_BASE` to a compatible server and optionally `API_KEY`, and OpenReader adds an **OpenAI-compatible server** provider (slug `default-openai`) when it starts with no providers. A key alone or the official OpenAI endpoint no longer seeds a speech provider. `API_MODEL_NAME` sets its model (default `kokoro`).
 
 - After that, edit it in the admin panel. Changing the variables does nothing.
 - If you delete it and no provider remains, the next start adds it again. Remove the variables too.

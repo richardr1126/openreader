@@ -519,7 +519,7 @@ export interface paths {
                                     /** @enum {string} */
                                     phase?: "downloading_model" | "generating" | "checking_cache";
                                     /** @enum {string} */
-                                    stopReason?: "usage_limit";
+                                    stopReason?: "usage_limit" | "provider_retired";
                                     downloadedBytes?: number;
                                     totalBytes?: number;
                                     modelComponents?: {
@@ -564,7 +564,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -1723,7 +1723,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -1916,7 +1916,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -2106,7 +2106,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -2322,7 +2322,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -2529,7 +2529,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -2748,7 +2748,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -2858,6 +2858,19 @@ export interface paths {
                 };
                 /** @description Default Response */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2993,6 +3006,19 @@ export interface paths {
                 };
                 /** @description Default Response */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                        } & {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3208,7 +3234,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -3416,7 +3442,7 @@ export interface paths {
                                     /** @enum {string} */
                                     phase?: "downloading_model" | "generating" | "checking_cache";
                                     /** @enum {string} */
-                                    stopReason?: "usage_limit";
+                                    stopReason?: "usage_limit" | "provider_retired";
                                     downloadedBytes?: number;
                                     totalBytes?: number;
                                     modelComponents?: {
@@ -3607,7 +3633,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -3794,7 +3820,7 @@ export interface paths {
                                     /** @enum {string} */
                                     phase?: "downloading_model" | "generating" | "checking_cache";
                                     /** @enum {string} */
-                                    stopReason?: "usage_limit";
+                                    stopReason?: "usage_limit" | "provider_retired";
                                     downloadedBytes?: number;
                                     totalBytes?: number;
                                     modelComponents?: {
@@ -4022,7 +4048,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -4264,7 +4290,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -4462,7 +4488,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -4683,7 +4709,7 @@ export interface paths {
                                     /** @enum {string} */
                                     phase?: "downloading_model" | "generating" | "checking_cache";
                                     /** @enum {string} */
-                                    stopReason?: "usage_limit";
+                                    stopReason?: "usage_limit" | "provider_retired";
                                     downloadedBytes?: number;
                                     totalBytes?: number;
                                     modelComponents?: {
@@ -4878,7 +4904,7 @@ export interface paths {
                                     /** @enum {string} */
                                     phase?: "downloading_model" | "generating" | "checking_cache";
                                     /** @enum {string} */
-                                    stopReason?: "usage_limit";
+                                    stopReason?: "usage_limit" | "provider_retired";
                                     downloadedBytes?: number;
                                     totalBytes?: number;
                                     modelComponents?: {
@@ -5097,7 +5123,7 @@ export interface paths {
                                     /** @enum {string} */
                                     phase?: "downloading_model" | "generating" | "checking_cache";
                                     /** @enum {string} */
-                                    stopReason?: "usage_limit";
+                                    stopReason?: "usage_limit" | "provider_retired";
                                     downloadedBytes?: number;
                                     totalBytes?: number;
                                     modelComponents?: {
@@ -5309,7 +5335,7 @@ export interface paths {
                                     /** @enum {string} */
                                     phase?: "downloading_model" | "generating" | "checking_cache";
                                     /** @enum {string} */
-                                    stopReason?: "usage_limit";
+                                    stopReason?: "usage_limit" | "provider_retired";
                                     downloadedBytes?: number;
                                     totalBytes?: number;
                                     modelComponents?: {
@@ -5488,7 +5514,7 @@ export interface paths {
                                 /** @enum {string} */
                                 phase?: "downloading_model" | "generating" | "checking_cache";
                                 /** @enum {string} */
-                                stopReason?: "usage_limit";
+                                stopReason?: "usage_limit" | "provider_retired";
                                 downloadedBytes?: number;
                                 totalBytes?: number;
                                 modelComponents?: {
@@ -6544,7 +6570,7 @@ export interface components {
                 /** @enum {string} */
                 phase?: "downloading_model" | "generating" | "checking_cache";
                 /** @enum {string} */
-                stopReason?: "usage_limit";
+                stopReason?: "usage_limit" | "provider_retired";
                 downloadedBytes?: number;
                 totalBytes?: number;
                 modelComponents?: {
@@ -6677,7 +6703,7 @@ export interface components {
                     /** @enum {string} */
                     phase?: "downloading_model" | "generating" | "checking_cache";
                     /** @enum {string} */
-                    stopReason?: "usage_limit";
+                    stopReason?: "usage_limit" | "provider_retired";
                     downloadedBytes?: number;
                     totalBytes?: number;
                     modelComponents?: {
@@ -6816,7 +6842,7 @@ export interface components {
                     /** @enum {string} */
                     phase?: "downloading_model" | "generating" | "checking_cache";
                     /** @enum {string} */
-                    stopReason?: "usage_limit";
+                    stopReason?: "usage_limit" | "provider_retired";
                     downloadedBytes?: number;
                     totalBytes?: number;
                     modelComponents?: {
@@ -6978,7 +7004,7 @@ export interface components {
                     /** @enum {string} */
                     phase?: "downloading_model" | "generating" | "checking_cache";
                     /** @enum {string} */
-                    stopReason?: "usage_limit";
+                    stopReason?: "usage_limit" | "provider_retired";
                     downloadedBytes?: number;
                     totalBytes?: number;
                     modelComponents?: {
@@ -7135,7 +7161,7 @@ export interface components {
                     /** @enum {string} */
                     phase?: "downloading_model" | "generating" | "checking_cache";
                     /** @enum {string} */
-                    stopReason?: "usage_limit";
+                    stopReason?: "usage_limit" | "provider_retired";
                     downloadedBytes?: number;
                     totalBytes?: number;
                     modelComponents?: {
@@ -7288,7 +7314,7 @@ export interface components {
                     /** @enum {string} */
                     phase?: "downloading_model" | "generating" | "checking_cache";
                     /** @enum {string} */
-                    stopReason?: "usage_limit";
+                    stopReason?: "usage_limit" | "provider_retired";
                     downloadedBytes?: number;
                     totalBytes?: number;
                     modelComponents?: {
@@ -7440,7 +7466,7 @@ export interface components {
                     /** @enum {string} */
                     phase?: "downloading_model" | "generating" | "checking_cache";
                     /** @enum {string} */
-                    stopReason?: "usage_limit";
+                    stopReason?: "usage_limit" | "provider_retired";
                     downloadedBytes?: number;
                     totalBytes?: number;
                     modelComponents?: {

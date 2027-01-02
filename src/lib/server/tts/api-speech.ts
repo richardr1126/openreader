@@ -72,8 +72,9 @@ export async function resolveApiSpeechSettings(
     mergeDocumentSettings(DEFAULT_DOCUMENT_SETTINGS, {}),
     storedRecord(rows[0]?.dataJson),
     null,
-    { provider: body.provider, model: body.model, voice: body.voice, modelSpeed: body.modelSpeed, checkVoice: true },
+    { provider: body.provider, model: body.model, voice: body.voice, modelSpeed: body.modelSpeed, checkVoice: true, generationOnly: true },
   );
+  if ('error' in resolved && resolved.retired) return apiErrorResponse(400, 'OPENAI_SPEECH_RETIRED', resolved.error);
   if ('error' in resolved && resolved.invalid) return apiErrorResponse(400, 'REQUEST_INVALID', resolved.error);
   if ('error' in resolved) return apiErrorResponse(503, 'PROVIDER_UNAVAILABLE', resolved.error, { retryAfterMs: 5_000 });
   const { settings } = resolved;

@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { signInAdmin } from './support/admin';
@@ -11,11 +13,20 @@ test('Kokoro warnings follow the document across the player, settings, export, a
   // needs no provider key; this journey never requests generation or previews.
   const admin = await signInAdmin(playwright);
   const providerName = `Kokoro language check ${testInfo.project.name}`;
-  const provider = await admin.createProvider({
-    slug: `language-check-${testInfo.project.name}`, displayName: providerName,
-    providerType: 'custom-openai', defaultModel: 'kokoro',
-  });
+  // A reachable compatible server that has no voice-list endpoint returns
+  // the built-in Kokoro catalogue. An unreachable URL is correctly rejected
+  // by the real voice-application validation, so keep this fixture local.
+  const upstream = createServer((_request, response) => response.writeHead(404).end());
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  const address = upstream.address();
+  if (!address || typeof address === 'string') throw new Error('Kokoro fixture has no TCP address');
+  let provider: Awaited<ReturnType<typeof admin.createProvider>> | undefined;
   try {
+    provider = await admin.createProvider({
+      slug: `language-check-${testInfo.project.name}`, displayName: providerName,
+      providerType: 'custom-openai', baseUrl: `http://127.0.0.1:${address.port}/v1`, defaultModel: 'kokoro',
+    });
     await enterAnonymousLibrary(page);
     await page.goto('/app/settings?section=api');
     await page.getByRole('combobox', { name: 'Provider', exact: true }).click();
@@ -66,7 +77,11 @@ test('Kokoro warnings follow the document across the player, settings, export, a
       .getByRole('button', { name: 'Change and regenerate', exact: true }).click();
     await expect(settings.getByText("Kokoro's built-in voice catalog does not include Turkish. Choose another model.", { exact: true })).toBeVisible();
   } finally {
-    await admin.deleteProvider(provider.id);
+    try {
+      if (provider) await admin.deleteProvider(provider.id);
+    } finally {
+      await new Promise<void>((resolve, reject) => upstream.close(error => error ? reject(error) : resolve()));
+    }
   }
 });
 

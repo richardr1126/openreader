@@ -26,6 +26,7 @@ export type TtsPlaybackGrid = {
   sessionId: string;
   documentId: string;
   status: string;
+  stopReason?: 'provider_retired';
   startOrdinal: number;
   generationStartOrdinal: number;
   durationMs: number;
@@ -116,6 +117,7 @@ export function normalizePlaybackGrid(value: unknown): TtsPlaybackGrid {
     sessionId: typeof rec.sessionId === 'string' ? rec.sessionId : '',
     documentId: typeof rec.documentId === 'string' ? rec.documentId : '',
     status: typeof rec.status === 'string' ? rec.status : 'unknown',
+    ...(rec.stopReason === 'provider_retired' ? { stopReason: 'provider_retired' as const } : {}),
     startOrdinal: Number.isFinite(Number(rec.startOrdinal)) ? Math.max(0, Math.floor(Number(rec.startOrdinal))) : 0,
     generationStartOrdinal: Number.isFinite(Number(rec.generationStartOrdinal))
       ? Math.max(0, Math.floor(Number(rec.generationStartOrdinal)))
@@ -147,6 +149,7 @@ export function mergePlaybackGrid(
   if (!previous || previous.sessionId !== incoming.sessionId) return incoming;
   // A canceled snapshot (for example after clearing audio) is authoritative.
   const authoritative = incoming.status === 'canceled';
+  const older = (incoming.sessionUpdatedAt ?? 0) < (previous.sessionUpdatedAt ?? 0);
   if (authoritative && !incoming.readWindow?.rowsOnly) return incoming;
   const old = new Map(previous.segments.map((segment) => [segment.ordinal, segment]));
   // A window-only read updates its rows in place of the held grid's.
@@ -159,19 +162,24 @@ export function mergePlaybackGrid(
   let cursorMs = 0;
   const segments = rows.map((segment) => {
     const cached = old.get(segment.ordinal);
-    const ready = !authoritative && cached?.generated && (!segment.generated || (cached.alignment && !segment.alignment))
-      ? cached : segment;
+    // Retirement reclassifies historical errors as unavailable or intentional
+    // silence. A delayed pre-retirement read must not overwrite that decision;
+    // actual discovered audio still supersedes either non-generated state.
+    const keepRetiredClassification = older && previous.stopReason === 'provider_retired'
+      && incoming.stopReason !== 'provider_retired' && !cached?.generated && !segment.generated;
+    const ready = !authoritative && cached && ((cached.generated && (!segment.generated || (cached.alignment && !segment.alignment)))
+      || keepRetiredClassification) ? cached : segment;
     const merged = { ...ready, startMs: cursorMs, endMs: cursorMs + ready.durationMs };
     cursorMs = merged.endMs;
     return merged;
   });
   // A queued snapshot that started before a running/terminal response cannot
   // return the current run to its preparation state.
-  const older = (incoming.sessionUpdatedAt ?? 0) < (previous.sessionUpdatedAt ?? 0);
   const status = older || (incoming.status === 'queued' && previous.status !== 'queued')
     ? previous.status : incoming.status;
   const { readWindow, ...snapshot } = incoming;
   return { ...snapshot, ...(windowRows || !readWindow ? {} : { readWindow }), status,
+    ...(older && previous.stopReason ? { stopReason: previous.stopReason } : {}),
     sessionUpdatedAt: Math.max(incoming.sessionUpdatedAt ?? 0, previous.sessionUpdatedAt ?? 0),
     durationMs: cursorMs, segments };
 }

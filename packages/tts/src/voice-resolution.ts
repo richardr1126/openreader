@@ -9,7 +9,7 @@ import {
   type ReplicateVoiceInputKey,
   type ResolveVoicesOptions,
 } from './provider-catalog';
-import { resolveTtsProviderModelPolicy } from './provider-policy';
+import { isRetiredOpenAiSpeech, resolveTtsProviderModelPolicy } from './provider-policy';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -491,6 +491,10 @@ export async function resolveVoices({ provider, model, apiKey = '', baseUrl = ''
   });
   const defaultVoices = providerModelPolicy.defaultVoices;
   const voiceSource = providerModelPolicy.voiceSource;
+
+  // Keep the legacy catalogue usable for saved selections, without ever
+  // contacting the retired official service (including compatible aliases).
+  if (isRetiredOpenAiSpeech(provider, baseUrl)) return { voices: defaultVoices, status: 'defaults' };
 
   if (voiceSource === 'custom-openai-api') {
     // Without a voices endpoint, offer defaults; some servers require a

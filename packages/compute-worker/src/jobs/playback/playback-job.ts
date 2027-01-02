@@ -247,6 +247,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
 
       let stoppedEarly = false;
       let usageLimited = false;
+      let retiredProviderGap = false;
       let usageLimitCode = 'COMPUTE_USAGE_LIMIT_REACHED';
       const satisfaction: {
         value: { fromOrdinal: number; throughOrdinal: number } | null;
@@ -274,7 +275,8 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           alignedCount: alignedOrdinals.size,
           phase: modelDownload ? 'downloading_model' : 'generating',
           ...modelDownload,
-          ...(usageLimited ? { stopReason: 'usage_limit' as const } : {}),
+          ...(retiredProviderGap ? { stopReason: 'provider_retired' as const }
+            : usageLimited ? { stopReason: 'usage_limit' as const } : {}),
         });
       };
       await emitProgress();
@@ -394,6 +396,12 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           yieldSlot: async () => hooks?.slot?.yieldIfContended(generationSignal),
           onSynthesisSettled: async () => {
             await persistSatisfiedWindowIfCurrent();
+            // Cache discovery has settled. Publish the stop boundary before a
+            // cold alignment model can delay playback of the cached prefix.
+            if (retiredProviderGap) {
+              await patchSession({ lastError: 'OPENAI_SPEECH_RETIRED', stopReason: 'provider_retired' });
+              await emitProgress();
+            }
             // Alignment has its own lane; draining it must not hold up listeners.
             if (!forceDocumentExtent) hooks?.slot?.release();
           },
@@ -404,6 +412,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
             if (planOrdinal > lastCompletedThrough) lastCompletedThrough = planOrdinal;
             await emitProgress();
           },
+          onRetiredProviderGap: () => { retiredProviderGap = true; },
           onUsageDenied: async (storageLimit) => {
             usageLimitCode = storageLimit ?? 'COMPUTE_USAGE_LIMIT_REACHED';
             usageLimited = true;
@@ -466,7 +475,22 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           generationSatisfiedThroughOrdinal: satisfiedWindow.throughOrdinal,
         });
       }
-      if (usageLimited && generationRunIsCurrent) {
+      if (retiredProviderGap && generationRunIsCurrent) {
+        await patchSession({
+          status: 'succeeded',
+          planObjectKey,
+          lastError: 'OPENAI_SPEECH_RETIRED',
+          stopReason: 'provider_retired',
+        });
+        await hooks?.onProgress?.({
+          completedThroughOrdinal: lastCompletedThrough,
+          completedCount: completedOrdinals.size,
+          skippedCount: erroredOrdinals.size,
+          plannedCount: plannedSegments.length,
+          alignedCount: alignedOrdinals.size,
+          stopReason: 'provider_retired',
+        });
+      } else if (usageLimited && generationRunIsCurrent) {
         await patchSession({
           status: 'succeeded',
           planObjectKey,

@@ -13,6 +13,7 @@ import {
   resolveTtsModelForProvider,
   resolveTtsProviderModelPolicy,
 } from '@openreader/tts/provider-policy';
+import { resolvePreferredSharedProviderSlug } from '@/lib/shared/shared-provider-selection';
 import type { SharedProviderEntry } from '@/hooks/useSharedProviders';
 import type { OpenRouterSpeechModel } from '@openreader/tts/openrouter';
 
@@ -58,21 +59,28 @@ export function resolveTtsSettingsViewModel({
   sharedProviders = [],
   openRouterModels,
 }: ResolveTtsSettingsViewModelOptions): TtsSettingsViewModel {
-  const sharedOptions: ProviderPickerOption[] = sharedProviders.map((entry) => ({
-    id: entry.slug,
-    name: entry.displayName,
+  const normalizedInputProviderRef = providerRef.trim();
+  // Legacy built-in defaults resolve through the same preferred shared slug as
+  // the broker. Keep that alias for the already-selected retired row, so
+  // saving unrelated settings neither changes its cache identity nor loses it.
+  const legacyRetired = isBuiltInTtsProviderId(normalizedInputProviderRef)
+    ? sharedProviders.find(entry => entry.retired && entry.slug === resolvePreferredSharedProviderSlug({ providers: sharedProviders }))
+    : undefined;
+  const sharedOptions: ProviderPickerOption[] = sharedProviders.filter((entry) => !entry.retired || entry.slug === normalizedInputProviderRef || entry === legacyRetired).map((entry) => ({
+    id: entry === legacyRetired ? normalizedInputProviderRef : entry.slug,
+    name: entry.retired ? `${entry.displayName} (retired)` : entry.displayName,
     providerType: entry.providerType,
   }));
   const providers = sharedOptions;
-  const normalizedInputProviderRef = providerRef.trim();
   const selectedProviderRef = providers.some((opt) => opt.id === normalizedInputProviderRef)
     ? normalizedInputProviderRef
     : providers[0]?.id ?? '';
   const providerSelectionChanged = selectedProviderRef !== normalizedInputProviderRef;
 
-  const selectedShared = sharedProviders.find((p) => p.slug === selectedProviderRef) ?? null;
+  const selectedShared = legacyRetired ?? sharedProviders.find((p) => p.slug === selectedProviderRef) ?? null;
+  const modelPolicyProviderRef = legacyRetired?.slug ?? selectedProviderRef;
   const selectedProviderType = resolveEffectiveProviderType({
-    providerRef: selectedProviderRef,
+    providerRef: modelPolicyProviderRef,
     providerType,
     sharedProviders,
   });
@@ -83,12 +91,12 @@ export function resolveTtsSettingsViewModel({
 
   const catalogModels = resolveProviderModels(knownProviderType ?? 'custom-openai', { openRouterModels });
   const providerDefaults = resolveProviderDefaults({
-    providerRef: selectedProviderRef,
+    providerRef: modelPolicyProviderRef,
     providerType: selectedProviderType,
     sharedProviders,
   });
   const defaultModel = resolveTtsModelForProvider({
-    providerRef: selectedProviderRef,
+    providerRef: modelPolicyProviderRef,
     providerType: selectedProviderType,
     model: providerDefaults.defaultModel,
     sharedProviders,
@@ -102,7 +110,7 @@ export function resolveTtsSettingsViewModel({
     : catalogModels;
   const supportsCustomModel = showAllProviderModels && knownProviderType
     ? BUILT_IN_DEFINITION_BY_ID.has(knownProviderType) && resolveTtsProviderModelPolicy({
-      providerRef: selectedProviderRef,
+      providerRef: modelPolicyProviderRef,
       providerType: knownProviderType,
       model: modelValue,
       sharedProviders,

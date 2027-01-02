@@ -75,6 +75,41 @@ describe('playback locator projection', () => {
     },
   );
 
+  test('uses native fragment identity for the next ordinal despite a projected boundary cursor', async () => {
+    const dom = parseHTML('<html><body><div id="root"></div></body></html>');
+    Object.defineProperty(dom.window, 'location', { value: { href: 'http://localhost/' } });
+    vi.stubGlobal('window', dom.window); vi.stubGlobal('document', dom.document);
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const root = createRoot(dom.document.getElementById('root') as unknown as HTMLElement);
+    const media = () => Object.assign(new EventTarget(), { src: '', currentTime: 0, readyState: 2,
+      seeking: false, error: null, load: vi.fn(), pause: vi.fn(), removeAttribute: vi.fn(),
+      play: vi.fn(async () => undefined) }) as unknown as HTMLAudioElement;
+    const audio = media(), reserve = media();
+    const session = { sessionId: 'session', sessionInstanceId: 'instance', planId: 'plan', fragmentAudioFormat: 'wav' as const,
+      timelineUrl: '/timeline', cursorUrl: '/cursor', eventTicketUrl: '/events', audioUrl: 'http://localhost/audio' };
+    const grid = normalizePlaybackGrid({ sessionId: 'session', status: 'succeeded', stopReason: 'provider_retired',
+      segments: [0, 1, 2].map(ordinal => ({ ordinal, startMs: ordinal * 2000, endMs: (ordinal + 1) * 2000,
+        durationMs: 2000, generated: ordinal !== 2 })) });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: async () => grid })
+      .mockResolvedValue({ ok: true, blob: async () => new Blob(['cached'], { type: 'audio/wav' }) }));
+    let projection!: ReturnType<typeof usePlaybackProjection>;
+    function Probe() {
+      projection = usePlaybackProjection({ playbackRunIdRef: { current: 1 }, playbackSessionRef: { current: session },
+        readPlaybackStartIntent: () => 0, ensureReserve: () => reserve, onNativeSwap: vi.fn(), onNativeFailure: vi.fn(),
+        discardFragmentEffects: () => reserve, hasRoutedEffects: () => false, selectedOrdinalRef: { current: 0 },
+        setCurrentSentenceAlignment: vi.fn(), setCurrentWordIndex: vi.fn(), setSelectedOrdinal: vi.fn() });
+      return null;
+    }
+    try {
+      await act(async () => root.render(createElement(Probe)));
+      await projection.refreshPlaybackTimeline('/timeline');
+      expect(await projection.setAudioDocumentTime(audio, 0, 0, 0, { reopenStream: true })).toBe(true);
+      projection.projectPlaybackTime(2); // exact boundary, cursor now points at cached fragment 1
+      expect(projection.playbackCursorOrdinalRef.current).toBe(1);
+      expect(projection.nextNativeOrdinal()).toBe(1);
+    } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
+  });
+
   test('navigates the renderer only when the projected locator changes', () => {
     expect(shouldSyncPlaybackLocator(undefined, 'epub|4|chapter.xhtml|120')).toBe(true);
     expect(shouldSyncPlaybackLocator(

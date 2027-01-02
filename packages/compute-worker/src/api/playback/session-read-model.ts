@@ -1,5 +1,7 @@
 import type { ArtifactStorage } from '../../infrastructure/storage';
-import { isTtsStandaloneAudioFormat, type TtsStandaloneAudioFormat } from '@openreader/tts/types';
+import { mergeOmittedRanges, type OmittedRange } from '@openreader/tts/speech-text';
+import { normalizeLocator } from '@openreader/tts/locator';
+import { isTtsStandaloneAudioFormat, type TTSSegmentLocator, type TtsStandaloneAudioFormat } from '@openreader/tts/types';
 import { toErrorMessage } from '../../infrastructure/errors';
 import type {
   TtsPlaybackSegmentMetadata,
@@ -9,6 +11,7 @@ import type {
 } from '../../playback/storage';
 
 export type PlaybackSessionRow = TtsPlaybackSessionState;
+type PlaybackPlanSegment = { ordinal: number; text: string; locator?: TTSSegmentLocator; rubyOmittedRanges?: OmittedRange[] };
 
 export type PlaybackSegmentState =
   | { status: 'completed'; ordinal: number; audioKey: string; durationMs: number; audioFormat?: TtsStandaloneAudioFormat }
@@ -33,7 +36,7 @@ export type PlaybackSegmentManifestRow = {
 
 export interface PlaybackSessionReadModel {
   readSession(sessionId: string): Promise<PlaybackSessionRow | null>;
-  readPlanSegments(planObjectKey: string): Promise<Array<{ ordinal: number; text: string }> | null>;
+  readPlanSegments(planObjectKey: string): Promise<PlaybackPlanSegment[] | null>;
   readSegmentIndexRows(
     session: PlaybackSessionRow,
     options?: { minOrdinal?: number; limit?: number },
@@ -128,7 +131,7 @@ export function createPlaybackSessionReadModel(input: {
   const { storage, playbackStorage, logger } = input;
   const sidecarScopes = new Map<string, Map<number, TtsPlaybackSegmentMetadata>>();
   const scopeCollections = new Map<string, Promise<Map<number, TtsPlaybackSegmentMetadata>>>();
-  const plans = new Map<string, Array<{ ordinal: number; text: string }>>();
+  const plans = new Map<string, PlaybackPlanSegment[]>();
   // Completed audio never changes status or duration within one cache epoch
   // (alignment may still arrive, which export progress does not need), so
   // progress refreshes re-read only error/generating sidecars.
@@ -238,21 +241,24 @@ export function createPlaybackSessionReadModel(input: {
 
   const readPlanSegments = async (
     planObjectKey: string,
-  ): Promise<Array<{ ordinal: number; text: string }> | null> => {
+  ): Promise<PlaybackPlanSegment[] | null> => {
     const cached = plans.get(planObjectKey);
     if (cached) return cached;
     try {
       const bytes = await storage.readObject(planObjectKey);
       const parsed = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
-        segments?: Array<{ ordinal?: unknown; text?: unknown }>;
+        segments?: Array<{ ordinal?: unknown; text?: unknown; locator?: TTSSegmentLocator; rubyOmittedRanges?: OmittedRange[] }>;
       };
       if (!Array.isArray(parsed.segments)) return null;
-      const result: Array<{ ordinal: number; text: string }> = [];
+      const result: PlaybackPlanSegment[] = [];
       for (const row of parsed.segments) {
         const ordinal = Number(row.ordinal);
         const text = typeof row.text === 'string' ? row.text : '';
         if (Number.isFinite(ordinal) && text) {
-          result.push({ ordinal: Math.max(0, Math.floor(ordinal)), text });
+          const locator = normalizeLocator(row.locator);
+          const rubyOmittedRanges = mergeOmittedRanges(row.rubyOmittedRanges, undefined, text.length);
+          result.push({ ordinal: Math.max(0, Math.floor(ordinal)), text, ...(locator ? { locator } : {}),
+            ...(rubyOmittedRanges.length ? { rubyOmittedRanges } : {}) });
         }
       }
       if (plans.size >= PLAN_CACHE_MAX) {

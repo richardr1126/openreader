@@ -16,7 +16,7 @@ import {
 import type { TTSRequestHeaders } from '@/types/client';
 import type { TtsPlaybackPlan } from '@/lib/shared/playback-plan';
 import {
-  isPlaybackAbortError,
+  createRetiredGapStopper, isPlaybackAbortError,
   resumePlaybackMedia,
   waitForPlaybackStartBuffer,
 } from '@/lib/client/tts/playback-control';
@@ -25,7 +25,7 @@ import { usePlaybackAudioElement } from '@/hooks/audio/usePlaybackAudioElement';
 import type { PlaybackEqSettings } from '@/lib/client/tts/playback-eq';
 import { usePlaybackRunLifecycle } from '@/hooks/audio/usePlaybackRunLifecycle';
 import { usePlaybackMediaResume } from '@/hooks/audio/usePlaybackMediaResume';
-import { usePlaybackSeek } from '@/hooks/audio/usePlaybackSeek';
+import { usePlaybackSeek, useRetiredCacheSeekRestart } from '@/hooks/audio/usePlaybackSeek';
 import { createPlaybackRecovery, createTtsMediaRecovery } from '@/lib/client/tts/playback-recovery';
 import { installPlaybackMediaEvents } from '@/lib/client/tts/playback-media-events';
 import { usePlaybackForegroundSync } from '@/hooks/audio/usePlaybackForegroundSync';
@@ -37,6 +37,7 @@ import {
   type PlaybackSessionState,
 } from '@/hooks/audio/usePlaybackProjection';
 import type { CanonicalTtsSegment } from '@openreader/tts/segment-plan';
+import { OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 import { isPlaybackSlotPlayable } from '@openreader/tts/playback-buffer';
 export type TtsPlaybackPlanRequest = {
   payload: TtsPlaybackPlanPayload;
@@ -143,7 +144,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
 
   const {
     playbackCursorOrdinalRef,
-    advanceNativeAtEnd,
+    advanceNativeAtEnd, nextNativeOrdinal, getPlaybackStreamStartOrdinal,
     isWaitingForNativeNext,
     pumpNative,
     playbackTimeSec,
@@ -196,7 +197,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     refreshPlaybackTimeline,
     setPlaybackSeekLayout: setActivePlaybackSeekLayout,
   });
-  const activationRef = useRef<Promise<void> | null>(null);
+  const activationRef = useRef<Promise<void> | null>(null), retiredCacheSeekRef = useRef<(() => void) | null>(null);
   const expirePendingSeek = useCallback(() => {
     if (!isPlayingRef.current) {
       setPlaybackPhase('ready');
@@ -266,7 +267,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     audioRef: unlockedAudioRef,
     audioSpeed,
     isPlayingRef,
-    onPendingSeekExpired,
+    onPendingSeekExpired, retiredCacheSeekRef,
     onBlocked,
     playbackActiveRef,
     playbackRunIdRef,
@@ -315,10 +316,8 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
   }, [resetPlaybackProjection, setPlaybackSeekLayout, stopPlaybackForegroundSync, stopPlaybackRecovery]);
 
   const abortAudio = useCallback(() => {
-    setWorkerPlaybackActive(false);
-    invalidatePlaybackRun();
-    cancelPendingSeek();
-    resetPlaybackSession();
+    setWorkerPlaybackActive(false); invalidatePlaybackRun();
+    cancelPendingSeek(); resetPlaybackSession();
     clearAudioSource();
     setCurrentWordIndex(null);
   }, [
@@ -472,13 +471,21 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         if (positioned) break;
       }
       const recover = () => { setPlaybackPhase('buffering'); checkRecovery(); };
+      const retiredGap = createRetiredGapStopper({
+        getLayout: () => latestSeekLayoutRef.current,
+        stop: () => {
+          pauseActivePlayback(); resetPlaybackSession({ preservePosition: true }); clearAudioSource();
+          setIsPlaying(false); setPlaybackPhase('failed');
+          toast.error(OPENAI_SPEECH_RETIRED_MESSAGE, { id: 'tts-playback-error', duration: 7000 });
+        },
+      });
       const installEvents = (audio: HTMLAudioElement) => {
         const activeSession = playbackSessionRef.current;
         const isCurrent = () => runId === playbackRunIdRef.current && unlockedAudioRef.current === audio;
         installPlaybackMediaEvents({ audio,
           isCurrent,
           isPlaying: () => isPlayingRef.current,
-          onIntermediateEnd: advanceNativeAtEnd,
+          onIntermediateEnd: () => retiredGap.atOrdinal(nextNativeOrdinal()) || advanceNativeAtEnd(),
           shouldRecoverEnd: () => {
             if (hasPendingSeek()) return true;
             const last = latestSeekLayoutRef.current?.segments.at(-1)?.ordinal;
@@ -505,6 +512,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
           onTime: () => {
             if (!isPlayingRef.current || hasPendingSeek()) return;
             const documentTimeSec = documentTimeForAudio(audio);
+            if (retiredGap.atTime(documentTimeSec, getPlaybackStreamStartOrdinal())) return;
             publishPlaybackTimeSec(documentTimeSec, { force: true });
             projectPlaybackTime(documentTimeSec);
           },
@@ -550,20 +558,15 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
           },
           onBlocked,
           onExhausted: () => {
-            pauseActivePlayback();
-            resetPlaybackSession({ preservePosition: true });
-            clearAudioSource();
-            setIsPlaying(false);
-            setPlaybackPhase('failed');
+            pauseActivePlayback(); resetPlaybackSession({ preservePosition: true }); clearAudioSource();
+            setIsPlaying(false); setPlaybackPhase('failed');
             toast.error('Playback stopped making progress. Try Play again.', { id: 'tts-playback-error' });
           },
           onTerminalFailure: () => {
-            pauseActivePlayback();
-            resetPlaybackSession();
-            clearAudioSource();
-            setIsPlaying(false);
-            setPlaybackPhase('failed');
-            toast.error('TTS generation stopped before more audio became available. Try Play again.', {
+            const retired = latestSeekLayoutRef.current?.stopReason === 'provider_retired';
+            pauseActivePlayback(); resetPlaybackSession({ preservePosition: retired }); clearAudioSource();
+            setIsPlaying(false); setPlaybackPhase('failed');
+            toast.error(retired ? OPENAI_SPEECH_RETIRED_MESSAGE : 'TTS generation stopped before more audio became available. Try Play again.', {
               id: 'tts-playback-error',
               duration: 7000,
             });
@@ -600,21 +603,18 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         if (onPlanLayoutChanged()) return;
       }
       console.error('Error playing TTS playback:', error);
-      setWorkerPlaybackActive(false);
-      stopPlaybackProjectionLoop();
-      playbackInFlightRef.current = false;
-      cancelPendingSeek();
+      setWorkerPlaybackActive(false); stopPlaybackProjectionLoop();
+      playbackInFlightRef.current = false; cancelPendingSeek();
       resetPlaybackSession({ preservePosition: true });
-      setIsPlaying(false);
-      setPlaybackPhase('failed');
-      toast.error('TTS playback failed. Paused playback.', {
+      setIsPlaying(false); setPlaybackPhase('failed');
+      toast.error(error instanceof Error && error.message === OPENAI_SPEECH_RETIRED_MESSAGE ? error.message : 'TTS playback failed. Paused playback.', {
         id: 'tts-playback-error',
         duration: 7000,
       });
     }
   }, [
     audioSpeed,
-    advanceNativeAtEnd,
+    advanceNativeAtEnd, nextNativeOrdinal, getPlaybackStreamStartOrdinal,
     clearAudioSource,
     controller,
     checkRecovery,
@@ -654,6 +654,8 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     unlockedAudioRef,
   ]);
 
+  useRetiredCacheSeekRestart({ ref: retiredCacheSeekRef, isPlayingRef, playbackInFlightRef, setWorkerPlaybackActive, invalidatePlaybackRun,
+    resetPlaybackSession, clearAudioSource, playWorkerPlaybackStream });
   const activatePreparedSession = useCallback(() => {
     const runId = playbackRunIdRef.current;
     const session = playbackSessionRef.current;
@@ -738,7 +740,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
       const slot = latestSeekLayoutRef.current?.segments.find((segment) => segment.ordinal === ordinal);
       const offsetSec = pendingSeekOrdinal !== null
         ? getPendingSeekOffsetSec() : Math.max(0, playbackTimeSec - (slot?.startMs ?? playbackTimeSec * 1000) / 1000);
-      startPendingSeek(ordinal, offsetSec);
+      if (!startPendingSeek(ordinal, offsetSec)) return;
       activatePreparedSession();
       startPlaybackForegroundSync(playbackRunIdRef.current);
       return;

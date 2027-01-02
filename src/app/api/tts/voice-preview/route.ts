@@ -16,6 +16,8 @@ import {
 } from '@/lib/server/compute-limits/admission';
 import { consumeComputeUsage } from '@/lib/server/compute-limits/usage';
 import { TTS_VOICE_PREVIEW_MAX_TEXT_CHARS } from '@/lib/shared/tts-voice-preview';
+import { isRetiredOpenAiSpeech, OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
+import { resolveTtsProvider } from '@/lib/server/admin/resolve-credentials';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -67,6 +69,10 @@ export async function POST(request: NextRequest) {
 
     const parsed = parsePreviewBody(await request.json().catch(() => null));
     if (!parsed) return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 });
+    const provider = await resolveTtsProvider({ providerHeader: parsed.settings.providerRef });
+    if (provider && isRetiredOpenAiSpeech(provider.providerType, provider.baseUrl)) {
+      return NextResponse.json({ error: OPENAI_SPEECH_RETIRED_MESSAGE, code: 'OPENAI_SPEECH_RETIRED' }, { status: 400 });
+    }
 
     const isAnonymous = Boolean((ctx.user as { isAnonymous?: boolean } | null)?.isAnonymous);
     const subject = { userId, isAnonymous };
@@ -108,6 +114,7 @@ export async function POST(request: NextRequest) {
           status: result.status,
           code: result.code,
         }, 'Worker rejected a voice preview');
+        if (result.code === 'OPENAI_SPEECH_RETIRED') return NextResponse.json({ error: OPENAI_SPEECH_RETIRED_MESSAGE, code: result.code }, { status: 400 });
         const status = result.status === 429 ? 429 : result.status === 400 ? 400 : 502;
         return NextResponse.json({
           error: 'Voice preview is unavailable right now.',

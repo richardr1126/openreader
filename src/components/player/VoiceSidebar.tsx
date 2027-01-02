@@ -11,7 +11,7 @@ import { SELECTION_PREVIEW_KEY, VoicePicker, VoicePreviewButton, type VoicePicke
 import { useSharedProviders } from '@/hooks/useSharedProviders';
 import { useVoicePreview } from '@/hooks/audio/useVoicePreview';
 import { getTtsLanguageCompatibilityWarnings, resolveTtsLanguage } from '@openreader/tts/language';
-import { resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
+import { OPENAI_SPEECH_RETIRED_MESSAGE, resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
 import {
   describePendingVoiceChanges,
   formatModelSpeed,
@@ -128,6 +128,7 @@ export function VoiceSidebar({ isOpen, onClose, pdf = false }: { isOpen: boolean
     documentLanguage: detectedDocumentLanguage,
   });
   const providerName = providers.find((entry) => entry.slug === providerRef)?.displayName || providerRef;
+  const retired = providers.some((entry) => entry.slug === providerRef && entry.retired);
 
   const playPreview = (key: string, voice: string) => {
     void preview.play(key, {
@@ -196,6 +197,7 @@ export function VoiceSidebar({ isOpen, onClose, pdf = false }: { isOpen: boolean
       panelClassName="w-full sm:w-[24rem]"
     >
       <div className="space-y-5">
+        {retired && <p role="status" className="text-xs text-accent">{OPENAI_SPEECH_RETIRED_MESSAGE}</p>}
         <div className="flex items-center gap-3 rounded-xl border border-line-soft bg-surface-solid px-3 py-2.5">
           <BookIcon className="h-4 w-4 shrink-0 text-accent" aria-hidden />
           <p className="min-w-0 flex-1 text-xs text-soft">

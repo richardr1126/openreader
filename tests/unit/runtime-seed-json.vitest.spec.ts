@@ -404,7 +404,7 @@ describe('runtime config JSON seeding', () => {
     }
   });
 
-  test.each(['openai', 'openrouter', 'replicate'])('accepts the %s guide’s documented provider seed', (provider) => {
+  test.each(['openrouter', 'replicate'])('accepts the %s guide’s documented provider seed', (provider) => {
     const guide = readFileSync(`docs-site/content/docs/(self-host)/configure/tts-provider-guides/${provider}.mdx`, 'utf8');
     const seedJson = guide.match(/```json\r?\n([\s\S]+?)\r?\n```/)?.[1];
     expect(seedJson).toBeDefined();
@@ -479,6 +479,33 @@ describe('runtime config JSON seeding', () => {
 
 describe('provider seeding and fallback precedence', () => {
   const testSlugs = ['json-seeded-provider', 'default-openai'];
+
+  test('ignores a new retired direct provider seed and its dangling default, not a stored legacy row', async () => {
+    const providerSnapshot = await snapshotProvidersBySlug(testSlugs);
+    const key = 'defaultTtsProvider';
+    const settingsSnapshot = await snapshotSettings([key]);
+    const slug = testSlugs[0];
+    const env = { RUNTIME_SEED_JSON: JSON.stringify({ version: 1,
+      runtimeConfig: { defaultTtsProvider: slug },
+      providers: [{ slug, displayName: 'Legacy direct', providerType: 'openai', apiKey: 'test-only', defaultModel: 'tts-1' }] }),
+      RUNTIME_SEED_JSON_PATH: undefined, AUTH_SECRET: 'seed-test-only' };
+    try {
+      await db.delete(adminProviders).where(inArray(adminProviders.slug, testSlugs));
+      await db.delete(adminSettings).where(eq(adminSettings.key, key));
+      await withEnv(env, __seedInternals.runSeed);
+      expect(await snapshotProvidersBySlug(testSlugs)).toHaveLength(0);
+      expect(await snapshotSettings([key])).toHaveLength(0);
+      // Simulate a previously stored configuration from an older install.
+      await db.insert(adminProviders).values({ id: 'retired-provider-fixture', slug, displayName: 'Existing direct', providerType: 'openai',
+        baseUrl: 'https://api.openai.com/v1', defaultModel: 'tts-1', apiKeyCiphertext: 'old', apiKeyIv: 'old', apiKeyLast4: 'old', enabled: 1 });
+      const before = await snapshotProvidersBySlug(testSlugs);
+      await withEnv(env, __seedInternals.runSeed);
+      expect(await snapshotProvidersBySlug(testSlugs)).toEqual(before);
+    } finally {
+      await restoreProvidersBySlug(testSlugs, providerSnapshot);
+      await restoreSettings([key], settingsSnapshot);
+    }
+  });
 
   test('seeds providers from JSON and skips API_BASE/API_KEY/API_MODEL_NAME fallback', async () => {
     const providerSnapshot = await snapshotProvidersBySlug(testSlugs);

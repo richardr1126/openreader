@@ -2725,7 +2725,7 @@
           "Speech"
         ],
         "summary": "List providers",
-        "description": "Returns the speech providers the caller can use. Provider keys and addresses are never included.",
+        "description": "Returns speech providers including retired selections that can still identify cached audio. Provider keys and addresses are never included.",
         "x-required-scope": "documents:read",
         "security": [
           {
@@ -4328,6 +4328,13 @@
                         "type": "object"
                       }
                     },
+                    "stopReason": {
+                      "type": "string",
+                      "enum": [
+                        "provider_retired"
+                      ],
+                      "description": "Existing cached audio is available; new speech cannot be generated."
+                    },
                     "readWindow": {
                       "type": "object"
                     }
@@ -5798,6 +5805,10 @@
                 },
                 "acceptsCustomModel": {
                   "type": "boolean"
+                },
+                "retired": {
+                  "type": "boolean",
+                  "description": "When true, new speech is unavailable; existing narration retains its provider identity."
                 }
               },
               "required": [

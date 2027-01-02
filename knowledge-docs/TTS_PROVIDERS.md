@@ -103,6 +103,24 @@ never converted, and cached audio is kept).
   Whisper. Existing saved audio, voice previews, and `/speech` are unchanged.
 - Guide: [OpenRouter TTS](https://openrouter.ai/docs/guides/overview/multimodal/tts).
 
+## Official OpenAI Speech retirement
+
+The official Speech API models (`tts-1`, `tts-1-hd`, `gpt-4o-mini-tts` and its
+dated snapshots) retire January 6, 2027. The existing direct provider ID and
+catalogue remain readable for saved provider/model/voice identity. Do not
+offer or seed a new official configuration, change existing provider rows,
+select another provider automatically, or change narration cache keys.
+
+The shared retirement policy checks the resolved endpoint (including an
+omitted URL previously falling through to the SDK default), not the model ID,
+slug or display name. OpenAI-compatible servers with their own base URL
+continue to work. The worker rejects the official endpoint on missing-audio
+synthesis and preview/speech before quota/lease use; existing cached segments,
+metadata, and exports are untouched. Public provider discovery marks retired
+records, and the app retains the current retired selection but does not offer
+it as a new choice. Add a replacement as a separate provider to avoid mixing
+new audio into the old narration identity.
+
 ## Personal voices (cloning)
 
 Available for native Fish Audio and for OpenRouter endpoints that advertise

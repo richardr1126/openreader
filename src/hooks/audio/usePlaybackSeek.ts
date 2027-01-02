@@ -25,6 +25,7 @@ type UsePlaybackSeekInput = {
   /** `isCurrent` stays true until a later seek or playback run replaces this one. */
   onPendingSeekExpired: (isCurrent: () => boolean) => void;
   onBlocked: () => void;
+  retiredCacheSeekRef?: MutableRefObject<(() => void) | null>;
   playbackActiveRef: MutableRefObject<boolean>;
   playbackRunIdRef: MutableRefObject<number>;
   playbackSeekLayout: TtsPlaybackSeekLayout | null;
@@ -51,7 +52,7 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     playbackRunIdRef, playbackSeekLayout, playbackSessionRef, cancelMediaPosition,
     projectPlaybackTime, publishPlaybackTimeSec, setAudioDocumentTime,
     setPlaybackPhase, setSelectedOrdinal, syncPlaybackLocator, updateWorkerPlaybackCursor,
-    onBlocked,
+    onBlocked, retiredCacheSeekRef,
   } = input;
   const [pendingSeek, setPendingSeekState] = useState<PendingSeek | null>(null);
   const pendingSeekRef = useRef<PendingSeek | null>(null);
@@ -74,13 +75,23 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
 
   const startPendingSeek = useCallback((ordinal: number, offsetSec = 0, reopenStream = true) => {
     const normalizedOrdinal = Math.max(0, Math.floor(ordinal));
+    const slot = playbackSeekLayout?.segments.find(segment => segment.ordinal === normalizedOrdinal);
+    if (playbackActiveRef.current && playbackSeekLayout?.stopReason === 'provider_retired'
+      && slot && !isPlaybackSlotPlayable(slot) && retiredCacheSeekRef?.current) {
+      // One fresh canonical preparation at an unverified explicit target can
+      // repair orphan cache metadata. It can never generate retired speech.
+      cancelPendingSeek();
+      retiredCacheSeekRef.current();
+      return false;
+    }
     setPendingSeek({
       ordinal: normalizedOrdinal, offsetSec, reopenStream,
       runId: playbackRunIdRef.current, remainingWait: createPlaybackReadinessDeadline(),
     });
     setPlaybackPhase('buffering');
     updateWorkerPlaybackCursor(normalizedOrdinal);
-  }, [playbackRunIdRef, setPendingSeek, setPlaybackPhase, updateWorkerPlaybackCursor]);
+    return true;
+  }, [cancelPendingSeek, playbackActiveRef, playbackRunIdRef, playbackSeekLayout, retiredCacheSeekRef, setPendingSeek, setPlaybackPhase, updateWorkerPlaybackCursor]);
 
   useEffect(() => {
     // Startup owns preparation, runway readiness, and initial positioning.
@@ -90,7 +101,7 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     const segments = playbackSeekLayout?.segments ?? [];
     // Once cached audio is ready, browser positioning owns its own deadline.
     if (isPlaybackStartBufferReady({
-      segments, startOrdinal: pendingSeek.ordinal, playbackRate: audioSpeed,
+      segments, startOrdinal: pendingSeek.ordinal, playbackRate: audioSpeed, stopReason: playbackSeekLayout?.stopReason,
       offsetWithinStartSegmentMs: pendingSeek.offsetSec * 1000,
     })) return undefined;
     const remainingMs = pendingSeek.remainingWait(pendingSeek.ordinal, pendingSeek.offsetSec * 1000, segments);
@@ -110,6 +121,14 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     }
     const layout = playbackSeekLayout;
     const slot = layout?.segments.find((segment) => segment.ordinal === pendingSeek.ordinal);
+    if (playbackActiveRef.current && pendingSeekRef.current === pendingSeek
+      && layout?.stopReason === 'provider_retired' && slot && !isPlaybackSlotPlayable(slot)
+      && retiredCacheSeekRef?.current) {
+      // The explicit seek may predate cache discovery's retirement response.
+      setPendingSeek(null);
+      retiredCacheSeekRef.current();
+      return;
+    }
     if (layout?.status === 'failed') {
       // The SSE read model reported the layout failed, so the seek expires.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -121,7 +140,7 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     if (!audio || !playbackActiveRef.current || !playbackSessionRef.current
       || !layout || !slot || !isPlaybackSlotPlayable(slot) || !isPlaybackStartBufferReady({
         segments: layout.segments, startOrdinal: pendingSeek.ordinal,
-        playbackRate: audioSpeed, offsetWithinStartSegmentMs: pendingSeek.offsetSec * 1000,
+        playbackRate: audioSpeed, offsetWithinStartSegmentMs: pendingSeek.offsetSec * 1000, stopReason: layout.stopReason,
       })) return;
 
     applyingSeekRef.current = pendingSeek;
@@ -161,7 +180,7 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     })();
   }, [
     audioRef, audioSpeed, isPlayingRef, expirePendingSeek, onBlocked, pendingSeek,
-    playbackActiveRef, playbackRunIdRef, playbackSeekLayout, playbackSessionRef,
+    playbackActiveRef, playbackRunIdRef, playbackSeekLayout, playbackSessionRef, retiredCacheSeekRef,
     projectPlaybackTime, publishPlaybackTimeSec, setAudioDocumentTime, setPendingSeek, setPlaybackPhase,
   ]);
 
@@ -217,4 +236,32 @@ export function usePlaybackSeek(input: UsePlaybackSeekInput) {
     cancelPendingSeek, getPendingSeekOrdinal, getPendingSeekOffsetSec, hasPendingSeek,
     seekPlaybackTo, seekPlaybackToOrdinal, startPendingSeek, syncActivePlaybackToOrdinal,
   };
+}
+
+export function useRetiredCacheSeekRestart(input: {
+  ref: MutableRefObject<(() => void) | null>;
+  isPlayingRef: MutableRefObject<boolean>;
+  playbackInFlightRef: MutableRefObject<boolean>;
+  setWorkerPlaybackActive: (active: boolean) => unknown;
+  invalidatePlaybackRun: () => void;
+  resetPlaybackSession: (options: { preservePosition: boolean }) => void;
+  clearAudioSource: () => void;
+  playWorkerPlaybackStream: () => Promise<void>;
+}) {
+  const { ref, isPlayingRef, playbackInFlightRef, setWorkerPlaybackActive, invalidatePlaybackRun,
+    resetPlaybackSession, clearAudioSource, playWorkerPlaybackStream } = input;
+  useEffect(() => {
+    ref.current = () => {
+      void setWorkerPlaybackActive(false);
+      invalidatePlaybackRun();
+      resetPlaybackSession({ preservePosition: true });
+      clearAudioSource();
+      if (isPlayingRef.current) {
+        playbackInFlightRef.current = true;
+        void playWorkerPlaybackStream();
+      }
+    };
+    return () => { ref.current = null; };
+  }, [ref, isPlayingRef, playbackInFlightRef, setWorkerPlaybackActive, invalidatePlaybackRun,
+    resetPlaybackSession, clearAudioSource, playWorkerPlaybackStream]);
 }

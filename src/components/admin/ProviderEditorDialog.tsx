@@ -27,7 +27,7 @@ import {
   type TtsProviderId,
 } from '@openreader/tts/provider-catalog';
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
-import { defaultModelForProviderType } from '@openreader/tts/provider-policy';
+import { defaultModelForProviderType, isRetiredOpenAiSpeech, OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 import { OpenRouterOptionsEditor, readableOpenRouterOptions } from '@/components/settings/OpenRouterOptionsControls';
 import { useOpenRouterModels } from '@/hooks/useOpenRouterModels';
 
@@ -347,7 +347,8 @@ function ProviderForm({
   const [customModel, setCustomModel] = useState(modelIsPreset ? '' : form.defaultModel);
   const keptKey = editing?.apiKeyMask.startsWith('••••') ? editing.apiKeyMask : null;
   const optionsError = modelOptionsError(form);
-  const submitDisabled = saving || !form.slug.trim() || !form.displayName.trim() || (isCustom && !form.baseUrl.trim()) || !!optionsError;
+  const retired = isRetiredOpenAiSpeech(form.providerType, form.baseUrl);
+  const submitDisabled = saving || !form.slug.trim() || !form.displayName.trim() || (isCustom && !form.baseUrl.trim()) || (retired && !editing) || !!optionsError;
 
   return (
     <form
@@ -357,6 +358,7 @@ function ProviderForm({
         if (!submitDisabled) onSubmit();
       }}
     >
+      {retired && (!isCustom || form.baseUrl.trim()) && <p role="status" className="text-xs text-accent">{OPENAI_SPEECH_RETIRED_MESSAGE} Add a replacement as a new provider, rather than reusing this configuration.</p>}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {isCustom && (
           <Field label="Base URL" className="sm:col-span-2">

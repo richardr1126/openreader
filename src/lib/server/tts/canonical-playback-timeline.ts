@@ -1,3 +1,5 @@
+import { intentionalSilenceOrdinals } from '@openreader/tts/speech-text';
+import type { TTSSegmentSettings } from '@openreader/tts/types';
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/server/api/responses';
 import type { ServerLogger } from '@/lib/server/logger';
@@ -53,12 +55,18 @@ export async function readCanonicalPlaybackTimeline(
     audioFormat: segment.audioFormat,
     updatedAt: segment.updatedAt,
   }]));
+  const settings = (typeof session.settingsJson === 'string' ? JSON.parse(session.settingsJson) : session.settingsJson) as TTSSegmentSettings | null;
+  const intentionalSilence = session.stopReason === 'provider_retired'
+    ? intentionalSilenceOrdinals(artifact.segments, settings?.speechText) : null;
   const layout = buildPlaybackGrid({
     artifact,
     settingsJson: session.settingsJson,
     completedDurations: new Map(segments.map((segment) => [segment.ordinal, segment.durationMs])),
     startOrdinal: 0,
-    erroredOrdinals,
+    // Preserve errors for intentionally filtered speech, not historical
+    // synthesis failures. The original sidecars remain untouched.
+    erroredOrdinals: intentionalSilence
+      ? new Set([...erroredOrdinals].filter(ordinal => intentionalSilence.has(ordinal))) : erroredOrdinals,
     completedSegments,
   });
   const windowEnd = readWindow ? readWindow.minOrdinal + readWindow.limit : 0;
@@ -73,6 +81,7 @@ export async function readCanonicalPlaybackTimeline(
     sessionId: session.sessionId,
     documentId: session.documentId,
     status: session.status,
+    ...(session.stopReason === 'provider_retired' ? { stopReason: session.stopReason } : {}),
     sessionUpdatedAt: session.updatedAt,
     startOrdinal: 0,
     generationStartOrdinal: Math.max(0, Math.floor(session.generationStartOrdinal)),
