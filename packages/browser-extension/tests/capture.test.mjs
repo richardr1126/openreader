@@ -55,6 +55,12 @@ test('article capture preserves only inert semantic ruby markup', () => {
 test('article capture avoids raw Markdown emphasis delimiters at ruby edges', () => {
   assert.equal(articleMarkdown('<p>日本<strong><ruby>漢字<rt>かんじ</rt></ruby></strong>です。</p>', 'https://example.org/book'),
     '日本<ruby>漢字<rt>かんじ</rt></ruby>です。');
+  assert.equal(articleMarkdown('<p>日本<strong><span><span><ruby>漢字<rt>かんじ</rt></ruby></span></span></strong>です。</p>', 'https://example.org/book'),
+    '日本<ruby>漢字<rt>かんじ</rt></ruby>です。');
+  assert.equal(articleMarkdown('<p>日本<strong>前<span> <ruby>漢字<rt>かんじ</rt></ruby><!-- ignore --></span></strong>です。</p>', 'https://example.org/book'),
+    '日本前 <ruby>漢字<rt>かんじ</rt></ruby>です。');
+  assert.equal(articleMarkdown('<p>日本<strong><span>前</span><span><ruby>漢字<rt>かんじ</rt></ruby></span><span>後</span></strong>です。</p>', 'https://example.org/book'),
+    '日本**前<ruby>漢字<rt>かんじ</rt></ruby>後**です。');
 });
 
 test('text capture keeps provenance without asking the server to fetch it', () => {

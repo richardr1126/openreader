@@ -136,11 +136,43 @@ interface RubyDomNode {
  * cases rather than emitting unusable formatting. Shared by both importers. */
 export function rubyAtEmphasisEdge(node: RubyDomNode): boolean {
   if (!['strong', 'b', 'em', 'i'].includes(node.tagName?.toLowerCase() ?? '')) return false;
-  const children: RubyDomNode[] = [];
-  for (let child = node.firstChild; child; child = child.nextSibling) {
-    if (child.nodeType !== 3 || child.textContent?.trim()) children.push(child);
-  }
-  return children[0]?.tagName?.toLowerCase() === 'ruby' || children[children.length - 1]?.tagName?.toLowerCase() === 'ruby';
+  // Walk either edge through transparent wrappers, ignoring comments and
+  // whitespace. Other visible content stops the walk, so ordinary emphasis
+  // containing ruby in the middle keeps its formatting. Iterative traversal
+  // also handles deeply nested imported markup without recursive stack growth.
+  const edgeIsRuby = (last: boolean): boolean => {
+    const pending: RubyDomNode[] = [];
+    const pushChildren = (parent: RubyDomNode) => {
+      const children: RubyDomNode[] = [];
+      for (let child = parent.firstChild; child; child = child.nextSibling) children.push(child);
+      if (last) {
+        for (const child of children) pending.push(child);
+      } else {
+        for (let i = children.length - 1; i >= 0; i -= 1) pending.push(children[i]);
+      }
+    };
+    pushChildren(node);
+    while (pending.length) {
+      const child = pending.pop()!;
+      if (child.nodeType === 3) {
+        if (child.textContent?.trim()) return false;
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const tag = child.tagName?.toLowerCase() ?? '';
+      if (tag === 'ruby') {
+        if (child.textContent?.trim()) return true;
+        continue;
+      }
+      if (['script', 'style', 'iframe', 'noscript'].includes(tag)) continue;
+      // These elements have their own Markdown representation and therefore
+      // are not transparent, even without a text child.
+      if (['img', 'picture', 'br', 'hr', 'code', 'pre'].includes(tag)) return false;
+      pushChildren(child);
+    }
+    return false;
+  };
+  return edgeIsRuby(false) || edgeIsRuby(true);
 }
 
 /** Web/article imports keep only these semantic tags and inert text. Drop
