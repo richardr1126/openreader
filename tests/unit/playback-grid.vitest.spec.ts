@@ -75,6 +75,21 @@ describe('playback grid mapping', () => {
     expect(mergePlaybackGrid(merged, { ...overview, sessionId: 'replacement' }).segments[1].generated).toBe(false);
     expect(mergePlaybackGrid(merged, { ...overview, status: 'canceled' }).segments[1].generated).toBe(false);
   });
+  test('a delayed pre-retirement timeline cannot make a retired gap playable silence', () => {
+    const retired: TtsPlaybackGrid = { ...grid, status: 'succeeded', stopReason: 'provider_retired', sessionUpdatedAt: 20,
+      segments: [{ ...grid.segments[0], generated: false, audioState: 'error' },
+        { ...grid.segments[1], generated: false, audioState: 'pending' }] };
+    const stale: TtsPlaybackGrid = { ...grid, sessionUpdatedAt: 10,
+      segments: [{ ...grid.segments[0], generated: false, audioState: 'pending' },
+        { ...grid.segments[1], generated: false, audioState: 'error' }] };
+    const merged = mergePlaybackGrid(retired, stale);
+    expect(merged.stopReason).toBe('provider_retired');
+    expect(merged.segments.map(isPlaybackSlotPlayable)).toEqual([true, false]);
+    // New real, completed bytes discovered in a late overview still win.
+    const cached = mergePlaybackGrid(retired, { ...stale, segments: [stale.segments[0], grid.segments[1]] });
+    expect(cached.segments[1].generated).toBe(true);
+  });
+
   test('translates between a session-relative stream and whole-document time', () => {
     expect(mediaTimeToDocumentTime(2.5, 120)).toBe(122.5);
     expect(documentTimeToMediaTime(122.5, 120)).toBe(2.5);
