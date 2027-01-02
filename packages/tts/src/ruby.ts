@@ -43,13 +43,32 @@ export function selectRubyOmissions<T>(
     return omitted;
   }
   let pending: T[] = [];
-  for (const child of kids) {
+  for (let i = 0; i < kids.length; i += 1) {
+    const child = kids[i];
     const tag = tagOf(child);
     if (tag === 'RT') {
+      // Consecutive readings can describe a single preceding base. Consume
+      // them together, including intervening fallback delimiters/formatting
+      // whitespace, instead of dropping later syllables after pending clears.
+      const annotations = [child];
+      const separators: T[] = [];
+      let lastReading = i;
+      for (let j = i + 1; j < kids.length; j += 1) {
+        const next = kids[j];
+        if (tagOf(next) === 'RT') {
+          annotations.push(next);
+          for (const separator of separators) omitted.add(separator);
+          separators.length = 0;
+          lastReading = j;
+        } else if (tagOf(next) === 'RP' || !nodeText(next).trim()) {
+          separators.push(next);
+        } else break;
+      }
+      i = lastReading;
       const kana = pending.some(item => tagOf(item) !== 'RP' && nodeText(item).trim())
-        && isKanaReading(nodeText(child));
+        && annotations.every(item => isKanaReading(nodeText(item)));
       if (kana) for (const item of pending) omitted.add(item);
-      else omitted.add(child);
+      else for (const item of annotations) omitted.add(item);
       pending = [];
     } else if (tag === 'RP') {
       omitted.add(child);
@@ -110,6 +129,18 @@ interface RubyDomNode {
   tagName?: string;
   firstChild: RubyDomNode | null;
   nextSibling: RubyDomNode | null;
+}
+
+/** CommonMark emphasis delimiters adjacent to raw ruby tags can be printed
+ * literally between CJK words. Preserve clean semantic text for these edge
+ * cases rather than emitting unusable formatting. Shared by both importers. */
+export function rubyAtEmphasisEdge(node: RubyDomNode): boolean {
+  if (!['strong', 'b', 'em', 'i'].includes(node.tagName?.toLowerCase() ?? '')) return false;
+  const children: RubyDomNode[] = [];
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (child.nodeType !== 3 || child.textContent?.trim()) children.push(child);
+  }
+  return children[0]?.tagName?.toLowerCase() === 'ruby' || children[children.length - 1]?.tagName?.toLowerCase() === 'ruby';
 }
 
 /** Web/article imports keep only these semantic tags and inert text. Drop

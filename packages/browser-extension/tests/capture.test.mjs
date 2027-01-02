@@ -52,6 +52,11 @@ test('article capture preserves only inert semantic ruby markup', () => {
   assert.equal(article, 'これは<ruby>身体<rt>からだ</rt></ruby>です。');
 });
 
+test('article capture avoids raw Markdown emphasis delimiters at ruby edges', () => {
+  assert.equal(articleMarkdown('<p>日本<strong><ruby>漢字<rt>かんじ</rt></ruby></strong>です。</p>', 'https://example.org/book'),
+    '日本<ruby>漢字<rt>かんじ</rt></ruby>です。');
+});
+
 test('text capture keeps provenance without asking the server to fetch it', () => {
   const result = createImport({ mode: 'article', text: 'This is a chapter.', name: 'A chapter.md', url: 'https://example.org/read(a)' });
   assert.deepEqual(result, { name: 'A chapter.md', folderId: null, source: {

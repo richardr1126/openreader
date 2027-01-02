@@ -20,6 +20,19 @@ function tagToken(node: Node): { tag: string; closing: boolean } | null {
   return { tag, closing: Boolean(match[1]) };
 }
 
+/** GFM recognizes bare links in the viewer. They are ordinary text in the
+ * non-GFM worker parse. Flatten only generated bare links (matching child
+ * positions, or both absent for decoded entities), never explicit links. */
+function rubyTextNode(node: Node): Node | null {
+  if (node.type === 'text') return node;
+  if (node.type !== 'link' || node.children?.length !== 1 || node.children[0].type !== 'text') return null;
+  const child = node.children[0];
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
+  if (start !== child.position?.start.offset || end !== child.position?.end.offset) return null;
+  return child;
+}
+
 /** Convert a balanced inline ruby group only. Ordinary raw HTML is still
  * escaped by ReactMarkdown; attributes are never transferred to HAST. */
 function transformGroup(children: Node[], start: number, end: number): { node: Node; end: number } | null {
@@ -42,8 +55,9 @@ function transformGroup(children: Node[], start: number, end: number): { node: N
     } else {
       // This deliberately supports simple semantic inline ruby and nested
       // ruby, not a raw HTML subtree or arbitrary Markdown inside it.
-      if (child.type !== 'text') return null;
-      stack[stack.length - 1]?.children?.push(child);
+      const text = rubyTextNode(child);
+      if (!text) return null;
+      stack[stack.length - 1]?.children?.push(text);
     }
   }
   return null;
@@ -58,7 +72,7 @@ function balancedRubyGroups(children: Node[]): Map<number, number> {
   for (let i = 0; i < children.length; i += 1) {
     const token = tagToken(children[i]);
     if (!token) {
-      if (stack.length && children[i].type !== 'text') stack[stack.length - 1].valid = false;
+      if (stack.length && !rubyTextNode(children[i])) stack[stack.length - 1].valid = false;
       continue;
     }
     if (!token.closing) {

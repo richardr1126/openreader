@@ -56,6 +56,9 @@ describe('EPUB ruby annotations only affect speech', () => {
     ['<ruby>漢<rt><ruby>かん<rt>kan</rt></ruby></rt></ruby>です。', '漢です。'],
     ['<ruby><rb>漢</rb><rb>字</rb><rt>かん</rt><rt>character</rt></ruby>です。', '漢字です。'],
     ['<ruby><rb>漢</rb><rb>字</rb><rt>かんじ</rt></ruby>です。', 'かんじです。'],
+    ['<ruby>漢字<rt>かん</rt><rt>じ</rt></ruby>です。', 'かんじです。'],
+    ['<ruby>漢字<rt>かん</rt><rt>character</rt></ruby>です。', '漢字です。'],
+    ['<ruby>漢字<rt>かん</rt><rp>(</rp> <rt>じ</rt><rp>)</rp>仮名<rt>かな</rt></ruby>です。', 'かんじかなです。'],
     ['<ruby>漢 \n<rt>かん</rt>字 \n<rt>じ</rt></ruby>です。', 'かんじです。'],
     ['<ruby>字<rtc><rt>じ</rt></rtc></ruby>です。', '字です。'],
     ['<ruby><rt>よみ</rt></ruby>です。', 'よみです。'],
@@ -80,6 +83,12 @@ describe('EPUB ruby annotations only affect speech', () => {
       { sourceKey: 'one', text, rubyOmittedRanges: [[...range]] },
     ], { readerType: 'epub', language, maxBlockLength: 450, enforceSourceBoundaries: true });
     expect(mapSpeechTextSegments(segments, DEFAULT_SPEECH_TEXT, () => 'chapter').get(0)?.text).toBe(expected);
+  });
+
+  test('continuous cursor distinguishes repeated CJK text when sentence joining removes whitespace', async () => {
+    const prefix = 'ここには長い前置きの文章が書かれていますよ。';
+    const segments = await plan(prefix + ' <ruby>漢<rt>かん</rt></ruby>です。' + prefix + '漢かんです。', 'ja', 50);
+    expect(speech(segments)).toBe(prefix + 'かんです。' + prefix + '漢かんです。');
   });
 
   test('a segment containing only omitted base text stays silent across a split ruby', async () => {

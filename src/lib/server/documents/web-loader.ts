@@ -1,7 +1,7 @@
 import { parseHTML } from 'linkedom';
 import { Readability } from '@mozilla/readability';
 import TurndownService from 'turndown';
-import { serializeRubyMarkup } from '@openreader/tts/ruby';
+import { rubyAtEmphasisEdge, serializeRubyMarkup } from '@openreader/tts/ruby';
 import { fetchExternal } from '@openreader/runtime-config/external-fetch';
 import { normalizeAuthor, normalizeLanguage } from '@/lib/server/documents/import-metadata';
 
@@ -161,6 +161,10 @@ function parsePage(body: Buffer, finalUrl: string): { title: string; content: st
   turndownService.addRule('semantic-ruby', {
     filter: 'ruby',
     replacement: (_content, node) => serializeRubyMarkup(node),
+  });
+  turndownService.addRule('ruby-emphasis-edge', {
+    filter: rubyAtEmphasisEdge,
+    replacement: content => content,
   });
 
   const markdown = turndownService.turndown(article.content);

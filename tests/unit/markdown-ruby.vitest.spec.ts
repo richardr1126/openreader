@@ -71,6 +71,19 @@ describe('safe Markdown ruby', () => {
     expect(text.slice(...mapSpokenRange(mapping, 3, 10)!)).toBe('エーアンドビー');
   });
 
+  test.each(['a@example.com', 'a&#64;example&#46;com', 'https://example.test', 'www.example.test'])('GFM bare autolinks remain inert ruby text: %s', base => {
+    const source = 'これは<ruby>' + base + '<rt>かんじ</rt></ruby>です。';
+    const block = parseHtmlBlocks(source, false)[0];
+    const rendered = render(source);
+    expect(rendered.querySelector('ruby rt')?.textContent).toBe('かんじ');
+    expect(rendered.querySelector('ruby a')).toBeNull();
+    expect(normalizeSourceText(rendered.body.textContent ?? '')).toBe(normalizeSourceText(block.plainText));
+  });
+
+  test('explicit Markdown links do not become semantic ruby', () => {
+    expect(render('これは<ruby>[a](https://example.test)<rt>かんじ</rt></ruby>です。').querySelector('ruby')).toBeNull();
+  });
+
   test('malformed outer group keeps a valid inner ruby without rescanning unmatched suffixes', () => {
     const raw = '前 ' + '<ruby>'.repeat(10000) + '<ruby>漢<rt>かん</rt></ruby> 後';
     const rendered = render(raw);

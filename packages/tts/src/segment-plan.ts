@@ -250,8 +250,7 @@ export function planCanonicalTtsSegments(
     // Prefer the continuous source stream, then the existing anchor when
     // earlier blocks were deliberately skipped. The latter cannot move us
     // backwards onto a repeated phrase.
-    let from = start >= rubyCursor && canonicalText.slice(start, end) === text
-      ? start : rubyCursor;
+    let from = rubyCursor;
     let match = matchFrom(from);
     if (!match && start >= rubyCursor) {
       from = start;
