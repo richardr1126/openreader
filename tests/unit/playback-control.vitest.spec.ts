@@ -26,7 +26,9 @@ test('stops only at a retired timeline gap, never at ready audio or an unrelated
   expect(stopper.atTime(1)).toBe(false);
   expect(stopper.atTime(2)).toBe(true);
   expect(stopper.atOrdinal(2)).toBe(false);
-  expect(stop).toHaveBeenCalledTimes(1);
+  expect(stopper.atTime(6, 0)).toBe(true); // Background media jumps past the first gap.
+  expect(stopper.atTime(6, 2)).toBe(false); // Explicit cached seek after the gap stays playable.
+  expect(stop).toHaveBeenCalledTimes(2);
   expect(createRetiredGapStopper({ getLayout: () => ({ ...layout, stopReason: undefined }), stop }).atOrdinal(1)).toBe(false);
 });
 

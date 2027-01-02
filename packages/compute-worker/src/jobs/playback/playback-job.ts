@@ -275,7 +275,8 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           alignedCount: alignedOrdinals.size,
           phase: modelDownload ? 'downloading_model' : 'generating',
           ...modelDownload,
-          ...(usageLimited ? { stopReason: 'usage_limit' as const } : {}),
+          ...(retiredProviderGap ? { stopReason: 'provider_retired' as const }
+            : usageLimited ? { stopReason: 'usage_limit' as const } : {}),
         });
       };
       await emitProgress();
@@ -395,6 +396,12 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           yieldSlot: async () => hooks?.slot?.yieldIfContended(generationSignal),
           onSynthesisSettled: async () => {
             await persistSatisfiedWindowIfCurrent();
+            // Cache discovery has settled. Publish the stop boundary before a
+            // cold alignment model can delay playback of the cached prefix.
+            if (retiredProviderGap) {
+              await patchSession({ lastError: 'OPENAI_SPEECH_RETIRED', stopReason: 'provider_retired' });
+              await emitProgress();
+            }
             // Alignment has its own lane; draining it must not hold up listeners.
             if (!forceDocumentExtent) hooks?.slot?.release();
           },

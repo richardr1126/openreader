@@ -144,7 +144,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
 
   const {
     playbackCursorOrdinalRef,
-    advanceNativeAtEnd,
+    advanceNativeAtEnd, nextNativeOrdinal, getPlaybackStreamStartOrdinal,
     isWaitingForNativeNext,
     pumpNative,
     playbackTimeSec,
@@ -487,7 +487,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         installPlaybackMediaEvents({ audio,
           isCurrent,
           isPlaying: () => isPlayingRef.current,
-          onIntermediateEnd: () => retiredGap.atOrdinal((playbackCursorOrdinalRef.current ?? -1) + 1) || advanceNativeAtEnd(),
+          onIntermediateEnd: () => retiredGap.atOrdinal(nextNativeOrdinal()) || advanceNativeAtEnd(),
           shouldRecoverEnd: () => {
             if (hasPendingSeek()) return true;
             const last = latestSeekLayoutRef.current?.segments.at(-1)?.ordinal;
@@ -514,7 +514,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
           onTime: () => {
             if (!isPlayingRef.current || hasPendingSeek()) return;
             const documentTimeSec = documentTimeForAudio(audio);
-            if (retiredGap.atTime(documentTimeSec)) return;
+            if (retiredGap.atTime(documentTimeSec, getPlaybackStreamStartOrdinal())) return;
             publishPlaybackTimeSec(documentTimeSec, { force: true });
             projectPlaybackTime(documentTimeSec);
           },
@@ -616,7 +616,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
     }
   }, [
     audioSpeed,
-    advanceNativeAtEnd,
+    advanceNativeAtEnd, nextNativeOrdinal, getPlaybackStreamStartOrdinal,
     clearAudioSource,
     controller,
     checkRecovery,

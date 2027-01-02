@@ -59,6 +59,26 @@ test('a client holding the grid receives only the window rows, failed sentences 
   expect(grid.readWindow).toEqual({ minOrdinal: 8000, limit: 64, rowsOnly: true });
 });
 
+test('retired narration exposes cached islands and does not advertise historical error silence', async () => {
+  vi.mocked(resolveOwnedTtsPlaybackSession).mockResolvedValue({
+    sessionId: 'session', sessionInstanceId: 'incarnation', documentId, storageUserId: 'owner',
+    documentVersion: 1, readerType: 'epub', status: 'succeeded', stopReason: 'provider_retired',
+    settingsJson: {}, planObjectKey: 'plan', generationStartOrdinal: 8000, updatedAt: 10,
+  } as never);
+  vi.mocked(listCompletedTtsPlaybackSegments).mockResolvedValue({
+    segments: [8000, 8002].map(ordinal => ({ ordinal, durationMs: 12000, alignmentJson: null, alignmentSource: null })),
+    erroredOrdinals: new Set([8001]),
+  } as never);
+  const response = await GET(new NextRequest(route + '?minOrdinal=8000&limit=64&rows=window'), ctx);
+  const grid = await response.json();
+  expect(grid.stopReason).toBe('provider_retired');
+  expect(grid.segments.slice(0, 3)).toMatchObject([
+    { ordinal: 8000, audioState: 'ready', generated: true },
+    { ordinal: 8001, audioState: 'pending', generated: false },
+    { ordinal: 8002, audioState: 'ready', generated: true },
+  ]);
+});
+
 test('an overview still reads every cached chapter', async () => {
   const response = await GET(new NextRequest(route), ctx);
   expect(response.status).toBe(200);

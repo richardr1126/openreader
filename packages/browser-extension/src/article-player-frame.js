@@ -1,6 +1,6 @@
 import { subscribeOperationEvents } from '../../../src/lib/client/api/operation-events';
 import { WORD_HIGHLIGHT_LEAD_SEC, mergePlaybackGrid, normalizePlaybackGrid, projectPlaybackGridAtTime } from '../../../src/lib/client/tts/playback-grid';
-import { PLAYBACK_CURSOR_READ_LIMIT, positionPlaybackMedia } from '../../../src/lib/client/tts/playback-control';
+import { createRetiredGapStopper, OPENAI_SPEECH_RETIRED_MESSAGE, PLAYBACK_CURSOR_READ_LIMIT, positionPlaybackMedia } from '../../../src/lib/client/tts/playback-control';
 import { createCoalescedPlaybackRefresh, createPlaybackOperationSubscription } from '../../../src/lib/client/tts/playback-refresh';
 import { TTS_PLAYBACK_CURSOR_HEARTBEAT_MS } from '../../../src/types/tts';
 import { formatPlaybackSpeed, MAX_SPEED, MIN_SPEED } from '../../../src/components/player/PlaybackSpeedPanel';
@@ -96,6 +96,14 @@ function setPlaybackSpeed(speed) {
   renderTimeline(true);
 }
 
+const retiredGap = createRetiredGapStopper({
+  getLayout: () => grid,
+  stop: () => failed(new Error(OPENAI_SPEECH_RETIRED_MESSAGE)),
+});
+function stopAtRetiredAudioGap() {
+  return wantsPlay && retiredGap.atTime(anchorSec + audio.currentTime, audioStartOrdinal);
+}
+
 const refresh = createCoalescedPlaybackRefresh(async () => {
   if (!grid || !Number.isSafeInteger(ordinal)) return;
   const readingSession = session;
@@ -116,6 +124,7 @@ const refresh = createCoalescedPlaybackRefresh(async () => {
     grid = mergePlaybackGrid(grid, normalizePlaybackGrid(value));
     const anchor = grid.segments.find(row => row.ordinal === audioStartOrdinal);
     if (anchor) anchorSec = anchor.startMs / 1000;
+    if (stopAtRetiredAudioGap()) return;
     renderTimeline(true);
     const segment = grid.segments.find(row => row.ordinal === ordinal);
     if (audio.error && segment?.audioState === 'ready' && wantsPlay && !recovery && !scrubPositioning) {
@@ -190,6 +199,7 @@ function resyncVisibleAudio() {
 
 function projectCurrentAudio(paint = true) {
   lastMediaTime = audio.currentTime;
+  if (stopAtRetiredAudioGap()) return;
   const hit = projectionAt(lastMediaTime);
   renderTimeline();
   if (hit.segment) {
@@ -476,6 +486,7 @@ function failed(error) {
 }
 
 function play() {
+  if (retiredGap.atOrdinal(pendingStartOrdinal ?? ordinal)) return;
   const offset = pendingStartOrdinal === undefined ? 0 : pendingStartOffset;
   if (pendingStartOrdinal !== undefined) {
     const row = grid?.segments.find(segment => segment.ordinal === pendingStartOrdinal);
@@ -574,8 +585,9 @@ async function stop() {
 document.addEventListener('visibilitychange', resyncVisibleAudio);
 window.addEventListener('focus', resyncVisibleAudio);
 audio.addEventListener('playing', () => { buffering = false; cancelAnimationFrame(raf); draw(); });
-audio.addEventListener('ended', () => { void pause('Finished'); });
-audio.addEventListener('waiting', () => { if (wantsPlay) { buffering = true; announce('Buffering audio…'); } });
+audio.addEventListener('timeupdate', stopAtRetiredAudioGap);
+audio.addEventListener('ended', () => { if (!stopAtRetiredAudioGap()) void pause('Finished'); });
+audio.addEventListener('waiting', () => { if (wantsPlay && !stopAtRetiredAudioGap()) { buffering = true; announce('Buffering audio…'); } });
 audio.addEventListener('error', () => { if (wantsPlay) refresh.request(); });
 listen.addEventListener('click', () => { if (wantsPlay) void pause(); else play(); });
 skipBackward.addEventListener('click', () => skip(-1));

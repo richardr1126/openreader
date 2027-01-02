@@ -949,13 +949,36 @@ describe('playback audio-first segment generation', () => {
     await generateExplicitTtsPlaybackSegments(input);
     expect(onSegmentCompleted).toHaveBeenCalledWith(0);
     expect(onRetiredProviderGap).not.toHaveBeenCalled();
-    const missing = { ...input, audioObjectExists: vi.fn(async () => false) };
+    const oldError = { status: 'error', cacheEpoch: 0 };
+    const putSegmentMetadata = vi.fn(async () => 'sidecar');
+    const missing = {
+      ...input, audioObjectExists: vi.fn(async () => false),
+      playbackStorage: { artifacts: {
+        readSegmentMetadata: vi.fn(async () => oldError), putSegmentMetadata,
+        getScopeEpoch: vi.fn(async () => 0),
+      } } as unknown as TtsPlaybackStorage,
+    };
     if (generationExtent === 'document') {
       await expect(generateExplicitTtsPlaybackSegments(missing)).rejects.toMatchObject({ code: 'OPENAI_SPEECH_RETIRED' });
     } else {
       await generateExplicitTtsPlaybackSegments(missing);
       expect(onRetiredProviderGap).toHaveBeenCalledTimes(1);
     }
+    expect(putSegmentMetadata).not.toHaveBeenCalled();
+    // A bracket-filtered source segment has no speech to synthesize; its
+    // historical silence error should settle normally, not wait on a lease.
+    onRetiredProviderGap.mockClear();
+    const onSegmentErrored = vi.fn(async () => undefined);
+    await generateExplicitTtsPlaybackSegments({
+      ...missing,
+      request: { ...missing.request, settingsJson: { ...(missing.request.settingsJson as object),
+        speechText: { citations: true, brackets: 'off' } } },
+      segments: [{ ordinal: 0, text: '[12]', locator: { readerType: 'html', location: '1' } }],
+      onSegmentErrored,
+    });
+    expect(onSegmentErrored).toHaveBeenCalledExactlyOnceWith(0);
+    expect(onRetiredProviderGap).not.toHaveBeenCalled();
+    expect(putSegmentMetadata).not.toHaveBeenCalled();
     expect(mocks.generateTTSBuffer).not.toHaveBeenCalled();
     expect(consumeUsage).not.toHaveBeenCalled();
     expect(putAudioObject).not.toHaveBeenCalled();

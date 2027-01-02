@@ -13,6 +13,7 @@ import {
   resolveTtsModelForProvider,
   resolveTtsProviderModelPolicy,
 } from '@openreader/tts/provider-policy';
+import { resolvePreferredSharedProviderSlug } from '@/lib/shared/shared-provider-selection';
 import type { SharedProviderEntry } from '@/hooks/useSharedProviders';
 import type { OpenRouterSpeechModel } from '@openreader/tts/openrouter';
 
@@ -59,10 +60,14 @@ export function resolveTtsSettingsViewModel({
   openRouterModels,
 }: ResolveTtsSettingsViewModelOptions): TtsSettingsViewModel {
   const normalizedInputProviderRef = providerRef.trim();
-  // Keep an existing retired selection so editing unrelated settings never
-  // silently switches voices; do not offer a retired choice to other users.
-  const sharedOptions: ProviderPickerOption[] = sharedProviders.filter((entry) => !entry.retired || entry.slug === normalizedInputProviderRef).map((entry) => ({
-    id: entry.slug,
+  // Legacy built-in defaults resolve through the same preferred shared slug as
+  // the broker. Keep that alias for the already-selected retired row, so
+  // saving unrelated settings neither changes its cache identity nor loses it.
+  const legacyRetired = isBuiltInTtsProviderId(normalizedInputProviderRef)
+    ? sharedProviders.find(entry => entry.retired && entry.slug === resolvePreferredSharedProviderSlug({ providers: sharedProviders }))
+    : undefined;
+  const sharedOptions: ProviderPickerOption[] = sharedProviders.filter((entry) => !entry.retired || entry.slug === normalizedInputProviderRef || entry === legacyRetired).map((entry) => ({
+    id: entry === legacyRetired ? normalizedInputProviderRef : entry.slug,
     name: entry.retired ? `${entry.displayName} (retired)` : entry.displayName,
     providerType: entry.providerType,
   }));
@@ -72,7 +77,7 @@ export function resolveTtsSettingsViewModel({
     : providers[0]?.id ?? '';
   const providerSelectionChanged = selectedProviderRef !== normalizedInputProviderRef;
 
-  const selectedShared = sharedProviders.find((p) => p.slug === selectedProviderRef) ?? null;
+  const selectedShared = legacyRetired ?? sharedProviders.find((p) => p.slug === selectedProviderRef) ?? null;
   const selectedProviderType = resolveEffectiveProviderType({
     providerRef: selectedProviderRef,
     providerType,

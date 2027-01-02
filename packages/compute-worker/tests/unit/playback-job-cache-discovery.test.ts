@@ -160,6 +160,42 @@ describe('playback job cache discovery', () => {
     expect(slot.yieldIfContended).toHaveBeenCalledOnce();
   });
 
+  test('publishes a retired cache gap before best-effort alignment drains', async () => {
+    vi.mocked(resolveAndPersistTtsPlaybackPlan).mockResolvedValue({
+      planObjectKey: 'plan', plannedSegments: [{ ordinal: 0, text: 'Cached.' }, { ordinal: 1, text: 'Missing.' }], startOrdinal: 0,
+    } as never);
+    const session = {
+      sessionId: 'session', status: 'running', generationRunId: 'run', playbackActive: true,
+      cursorOrdinal: 0, generationStartOrdinal: 0, expiresAt: Date.now() + 60_000,
+    };
+    const patchSessionIfGenerationRun = vi.fn(async () => true);
+    const onProgress = vi.fn();
+    vi.mocked(generateExplicitTtsPlaybackSegments).mockImplementationOnce(async (input) => {
+      await input.onSegmentCompleted?.(0);
+      input.onRetiredProviderGap?.();
+      await input.onSynthesisSettled?.();
+      // This is still inside the generator; the alignment phase has not returned.
+      expect(patchSessionIfGenerationRun).toHaveBeenCalledWith('session', 'run',
+        { lastError: 'OPENAI_SPEECH_RETIRED', stopReason: 'provider_retired' });
+      expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({ stopReason: 'provider_retired', completedCount: 1 }));
+      expect(patchSessionIfGenerationRun).not.toHaveBeenCalledWith('session', 'run', expect.objectContaining({ status: 'succeeded' }));
+    });
+    const run = createTtsPlaybackHandler({
+      storage: {}, s3Prefix: 'test', ttsPlaybackSegmentTimeoutMs: 30_000,
+      playbackStorage: { artifacts: { getScopeEpoch: async () => 0 }, sessions: {
+        getSession: async () => session, patchSessionIfGenerationRun,
+        watchGenerationInvalidation: async () => () => undefined,
+      } },
+    } as never);
+    await run({
+      userId: 'user', storageUserId: 'user', documentId: 'document', documentVersion: 1,
+      readerType: 'epub', settingsHash: 'settings', settingsJson: {}, planning: {},
+      sessionId: 'session', generationRunId: 'run', planObjectKey: 'plan',
+    }, 0, { onProgress });
+    expect(patchSessionIfGenerationRun).toHaveBeenCalledWith('session', 'run',
+      expect.objectContaining({ status: 'succeeded', stopReason: 'provider_retired' }));
+  });
+
   test('finishes document export generation when the first segment is terminally unrenderable', async () => {
     vi.mocked(resolveAndPersistTtsPlaybackPlan).mockResolvedValue({
       planObjectKey: 'plan', plannedSegments: [{ ordinal: 0, text: 'Unreadable.' }], startOrdinal: 0,

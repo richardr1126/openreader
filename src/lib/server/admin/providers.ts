@@ -325,9 +325,9 @@ export async function updateAdminProvider(
   const nextBaseUrl = patch.baseUrl !== undefined ? patch.baseUrl : current.baseUrl;
   const retired = isRetiredOpenAiSpeech(nextProviderType, nextBaseUrl);
   // Existing retired rows are retained for playback and administration. Do
-  // not introduce another retired endpoint or re-enable a withdrawn one.
-  if (retired && (!isRetiredOpenAiSpeech(current.providerType, current.baseUrl)
-    || (patch.enabled === true && !current.enabled))) {
+  // not introduce another retired endpoint. Re-enabling an existing row
+  // restores access to its cached audio; generation remains guarded.
+  if (retired && !isRetiredOpenAiSpeech(current.providerType, current.baseUrl)) {
     throw new AdminProviderError(OPENAI_SPEECH_RETIRED_MESSAGE, 422);
   }
   if (isRetiredOpenAiSpeech(current.providerType, current.baseUrl) && !retired) {

@@ -81,6 +81,17 @@ describe('admin provider validation', () => {
       .rejects.toMatchObject({ status: 422, message: expect.stringContaining('OpenAI speech is retired') });
   });
 
+  test('an existing disabled retired row can restore cache access but cannot be repointed', async () => {
+    const id = 'retired-provider-' + Date.now();
+    await db.insert(adminProviders).values({ id, slug: id, displayName: 'Legacy direct', providerType: 'openai',
+      baseUrl: 'https://api.openai.com/v1', apiKeyCiphertext: 'old', apiKeyIv: 'old', defaultModel: 'tts-1', enabled: 0 });
+    try {
+      const enabled = await updateAdminProvider(id, { enabled: true });
+      expect(enabled).toMatchObject({ enabled: true, slug: id, providerType: 'openai', defaultModel: 'tts-1' });
+      await expect(updateAdminProvider(id, { baseUrl: 'https://compatible.test/v1' })).rejects.toMatchObject({ status: 422 });
+    } finally { await db.delete(adminProviders).where(inArray(adminProviders.id, [id])); }
+  });
+
   test('checks default instructions against the provider type', async () => {
     const suffix = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
     const created = await createAdminProvider({

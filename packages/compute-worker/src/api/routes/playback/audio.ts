@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import { OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 import { estimateAddedPauseMs } from '@openreader/tts/voice-customization';
 import { isTtsStandaloneAudioFormat, type TTSSegmentSettings } from '@openreader/tts/types';
 import { estimateDurationMs, estimateMsPerCharForNativeSpeed } from '@openreader/tts/playback-cbr-layout';
@@ -173,6 +174,10 @@ export function registerPlaybackAudioRoutes(
         return { error: 'Playback segment is not in the canonical plan' };
       }
       const segment = await readModel.readSegmentState(initialSession, query.fragmentOrdinal);
+      if (initialSession.stopReason === 'provider_retired' && segment.status !== 'completed') {
+        reply.code(409);
+        return { error: OPENAI_SPEECH_RETIRED_MESSAGE };
+      }
       const gapAnchor = segment.status === 'error' && query.flacAnchorOrdinal !== undefined
         && query.flacAnchorOrdinal !== query.fragmentOrdinal
         ? plan?.find(({ ordinal }) => ordinal === query.flacAnchorOrdinal) : undefined;
@@ -500,7 +505,7 @@ export function registerPlaybackAudioRoutes(
               audioKey = segmentState.audioKey;
               break;
             }
-            if (segmentState.status === 'error') {
+            if (segmentState.status === 'error' && session.stopReason !== 'provider_retired') {
               const room = need - sent;
               const silenceBytes = Math.max(0, Math.min(room, slot.byteLength - skipWithin));
               if (silenceBytes > 0) {
@@ -541,7 +546,7 @@ export function registerPlaybackAudioRoutes(
               paddedMissingPrefix = true;
               break;
             }
-            if (session.status === 'succeeded') {
+            if (session.status === 'succeeded' || session.stopReason === 'provider_retired') {
               // Generation finished but this ordinal has no audio (gap / end of the
               // generated extent): stop pulling real audio and pad the rest.
               app.log.info({ sessionId, ordinal }, 'tts.playback.audio.stopped_at_gap');

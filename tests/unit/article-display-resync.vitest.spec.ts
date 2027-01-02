@@ -4,7 +4,7 @@ vi.mock('../../packages/browser-extension/src/article-player-icons.jsx', () => (
 
 afterEach(() => vi.unstubAllGlobals());
 
-test.each(['visibility', 'frame-gap', 'article-end'])('handles %s after the display stops drawing', async trigger => {
+test.each(['visibility', 'frame-gap', 'article-end', 'retired-gap'])('handles %s after the display stops drawing', async trigger => {
   vi.resetModules();
   class FakeAudio extends EventTarget {
     paused = true;
@@ -35,10 +35,12 @@ test.each(['visibility', 'frame-gap', 'article-end'])('handles %s after the disp
   let raf: FrameRequestCallback;
   const requestFrame = (cb: FrameRequestCallback) => { raf = cb; return 1; };
   const timeline = {
-    sessionId: 'one', status: 'running', durationMs: 30_000,
+    sessionId: 'one', status: trigger === 'retired-gap' ? 'succeeded' : 'running', durationMs: 30_000,
+    ...(trigger === 'retired-gap' ? { stopReason: 'provider_retired' } : {}),
     segments: [0, 1, 2].map(ordinal => ({
       ordinal, startMs: ordinal * 10000, endMs: (ordinal + 1) * 10000, durationMs: 10000,
-      generated: true, audioState: 'ready', durationSource: 'exact',
+      generated: trigger !== 'retired-gap' || ordinal !== 1,
+      audioState: trigger === 'retired-gap' && ordinal === 1 ? 'pending' : 'ready', durationSource: 'exact',
       alignment: { words: [
         { startSec: 0, endSec: 4, charStart: 0, charEnd: 3 },
         { startSec: 4, endSec: 10, charStart: 4, charEnd: 7 },
@@ -77,6 +79,16 @@ test.each(['visibility', 'frame-gap', 'article-end'])('handles %s after the disp
     const previousSrc = audio.src;
     const now = performance.now();
     raf!(now);
+    if (trigger === 'retired-gap') {
+      // A background tab may miss frames and jump past the first gap.
+      // Do not paint a later cached island over the retired stream's silence.
+      audio.currentTime = 25;
+      audio.dispatchEvent(new Event('timeupdate'));
+      expect(audio.pause).toHaveBeenCalledTimes(1);
+      expect(nodes.get('#status-detail').textContent).toContain('OpenAI speech is retired');
+      expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ intent: 'word', ordinal: 2 }));
+      return;
+    }
     if (trigger === 'article-end') {
       audio.currentTime = 24;
       doc.dispatchEvent(new Event('visibilitychange'));

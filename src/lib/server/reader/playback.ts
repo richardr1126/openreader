@@ -1,4 +1,6 @@
 import type { NextRequest } from 'next/server';
+import { isBuiltInTtsProviderId } from '@openreader/tts/provider-catalog';
+import { resolvePreferredSharedProviderSlug } from '@/lib/shared/shared-provider-selection';
 import { parseLocalKokoroVoiceBlend } from '@openreader/tts/kokoro';
 import { resolveTtsLanguage } from '@openreader/tts/language';
 import { resolveEffectiveOpenRouterOptions } from '@openreader/tts/openrouter';
@@ -101,7 +103,12 @@ export async function resolveSpeechSettings(
   const provider = selectedProvider && selectedProvider !== savedProvider.providerRef
     ? resolveProviderDefaults({ providerRef: selectedProvider, sharedProviders, fallbackProviderRef: runtimeConfig.defaultTtsProvider })
     : savedProvider;
-  const record = providers.find(entry => entry.slug === provider.providerRef);
+  // Match the credential broker's built-in-ID fallback policy without changing
+  // the saved playback identity. Its worker call does not supply a fallback slug.
+  const generationSlug = selection.generationOnly && isBuiltInTtsProviderId(provider.providerRef)
+    ? resolvePreferredSharedProviderSlug({ providers: providers.filter(entry => entry.enabled) })
+    : provider.providerRef;
+  const record = providers.find(entry => entry.slug === generationSlug);
   if (selection.generationOnly && record && isRetiredOpenAiSpeech(record.providerType, record.baseUrl)) {
     return { error: OPENAI_SPEECH_RETIRED_MESSAGE, retired: true };
   }

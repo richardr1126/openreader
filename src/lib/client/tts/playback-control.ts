@@ -10,6 +10,7 @@ import {
 } from '@openreader/tts/playback-buffer';
 
 export { PLAYBACK_START_BUFFER_WALL_MS } from '@openreader/tts/playback-buffer';
+export { OPENAI_SPEECH_RETIRED_MESSAGE };
 
 export const PLAYBACK_CURSOR_READ_LIMIT = 64;
 
@@ -270,7 +271,9 @@ export function createRetiredGapStopper(input: {
   };
   return {
     atOrdinal,
-    atTime: (seconds: number) => atOrdinal(input.getLayout()?.segments.find(segment =>
-      seconds * 1000 >= segment.startMs && seconds * 1000 < segment.endMs)?.ordinal),
+    atTime: (seconds: number, fromOrdinal?: number) => atOrdinal(input.getLayout()?.segments.find(segment =>
+      fromOrdinal === undefined
+        ? seconds * 1000 >= segment.startMs && seconds * 1000 < segment.endMs
+        : segment.ordinal >= fromOrdinal && !segment.generated && seconds * 1000 >= segment.startMs)?.ordinal),
   };
 }

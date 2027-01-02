@@ -58,7 +58,9 @@ export async function readCanonicalPlaybackTimeline(
     settingsJson: session.settingsJson,
     completedDurations: new Map(segments.map((segment) => [segment.ordinal, segment.durationMs])),
     startOrdinal: 0,
-    erroredOrdinals,
+    // Historical synthesis errors are unavailable gaps for retired providers,
+    // not playable silence. Keep the sidecars untouched for cache provenance.
+    erroredOrdinals: session.stopReason === 'provider_retired' ? new Set<number>() : erroredOrdinals,
     completedSegments,
   });
   const windowEnd = readWindow ? readWindow.minOrdinal + readWindow.limit : 0;

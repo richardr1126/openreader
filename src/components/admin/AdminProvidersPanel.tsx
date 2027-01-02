@@ -287,7 +287,7 @@ export function AdminProvidersPanel() {
                     >
                       Set as default
                     </MenuActionItem>
-                    <MenuActionItem onClick={() => toggleEnabled(p)} disabled={!p.enabled && isRetiredOpenAiSpeech(p.providerType, p.baseUrl)}>
+                    <MenuActionItem onClick={() => toggleEnabled(p)}>
                       {p.enabled ? 'Disable' : 'Enable'}
                     </MenuActionItem>
                     <MenuActionItem tone="danger" onClick={() => setDeleteTarget(p)}>
