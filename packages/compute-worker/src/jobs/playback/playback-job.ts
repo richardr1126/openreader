@@ -247,6 +247,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
 
       let stoppedEarly = false;
       let usageLimited = false;
+      let retiredProviderGap = false;
       let usageLimitCode = 'COMPUTE_USAGE_LIMIT_REACHED';
       const satisfaction: {
         value: { fromOrdinal: number; throughOrdinal: number } | null;
@@ -404,6 +405,7 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
             if (planOrdinal > lastCompletedThrough) lastCompletedThrough = planOrdinal;
             await emitProgress();
           },
+          onRetiredProviderGap: () => { retiredProviderGap = true; },
           onUsageDenied: async (storageLimit) => {
             usageLimitCode = storageLimit ?? 'COMPUTE_USAGE_LIMIT_REACHED';
             usageLimited = true;
@@ -466,7 +468,22 @@ export function createTtsPlaybackHandler(input: JobHandlerContext) {
           generationSatisfiedThroughOrdinal: satisfiedWindow.throughOrdinal,
         });
       }
-      if (usageLimited && generationRunIsCurrent) {
+      if (retiredProviderGap && generationRunIsCurrent) {
+        await patchSession({
+          status: 'succeeded',
+          planObjectKey,
+          lastError: 'OPENAI_SPEECH_RETIRED',
+          stopReason: 'provider_retired',
+        });
+        await hooks?.onProgress?.({
+          completedThroughOrdinal: lastCompletedThrough,
+          completedCount: completedOrdinals.size,
+          skippedCount: erroredOrdinals.size,
+          plannedCount: plannedSegments.length,
+          alignedCount: alignedOrdinals.size,
+          stopReason: 'provider_retired',
+        });
+      } else if (usageLimited && generationRunIsCurrent) {
         await patchSession({
           status: 'succeeded',
           planObjectKey,

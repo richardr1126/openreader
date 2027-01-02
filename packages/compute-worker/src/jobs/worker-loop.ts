@@ -35,6 +35,7 @@ import { toErrorMessage } from '../infrastructure/errors';
 import { TtsCredentialBrokerClientError } from './tts-credential-broker-error';
 import { EmailDeliveryError } from './email-delivery';
 import { TtsProviderFailedError } from './playback/provider-failure';
+import { RetiredOpenAiSpeechError } from '@openreader/tts/provider-policy';
 import { PlanCacheMissingError, PlanLayoutChangedError } from './playback/plan';
 import {
   type ComputeLimitPolicyDocument,
@@ -337,7 +338,7 @@ export function createWorkerLoopController(input: {
       const inputErrorCode = kind === 'pdf_layout' ? pdfInputErrorCode(error) : undefined;
       const retryable = inputErrorCode ? false
         : error instanceof TtsCredentialBrokerClientError || error instanceof EmailDeliveryError
-          || error instanceof TtsProviderFailedError || error instanceof PlanLayoutChangedError || error instanceof PlanCacheMissingError
+          || error instanceof TtsProviderFailedError || error instanceof RetiredOpenAiSpeechError || error instanceof PlanLayoutChangedError || error instanceof PlanCacheMissingError
           ? error.retryable : undefined;
       const notStarted = error instanceof ComputeQueueExpiredError || error instanceof ComputeWorkNotStartedError;
       const action = notStarted
@@ -359,7 +360,7 @@ export function createWorkerLoopController(input: {
             error: {
               message: errorMessage,
               ...(inputErrorCode ? { code: inputErrorCode }
-                : notStarted || error instanceof TtsProviderFailedError || error instanceof PlanLayoutChangedError || error instanceof PlanCacheMissingError
+                : notStarted || error instanceof TtsProviderFailedError || error instanceof RetiredOpenAiSpeechError || error instanceof PlanLayoutChangedError || error instanceof PlanCacheMissingError
                   ? { code: error.code } : {}),
             },
           })));

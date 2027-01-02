@@ -11,7 +11,7 @@ import {
   replicateExecutionModel,
   FISH_AUDIO_MODELS,
 } from './provider-catalog';
-import { defaultBaseUrlForProviderType, resolveTtsProviderModelPolicy } from './provider-policy';
+import { assertSpeechProviderAvailable, defaultBaseUrlForProviderType, resolveTtsProviderModelPolicy } from './provider-policy';
 import {
   resolveReplicateLanguageInput,
   resolveReplicateVoiceInputKey,
@@ -974,6 +974,7 @@ async function runOpenAiCompatibleRequest(
   signal: AbortSignal,
   upstreamSettings: ResolvedTtsUpstreamRuntimeSettings,
 ): Promise<{ audio: Buffer; fallbackFormatKey?: string }> {
+  assertSpeechProviderAvailable(request.provider, request.baseUrl);
   const openai = new OpenAI({
     // The SDK constructor rejects an empty apiKey, but many OpenAI-compatible
     // servers (e.g. a local Supertonic/Kokoro) need no auth. Pass a placeholder to

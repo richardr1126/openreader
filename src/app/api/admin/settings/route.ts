@@ -7,6 +7,8 @@ import {
   type RuntimeConfigKey,
 } from '@/lib/server/admin/settings';
 import { getResolvedRuntimeConfigWithSources } from '@/lib/server/runtime-config';
+import { getAdminProviderBySlug } from '@/lib/server/admin/providers';
+import { isRetiredOpenAiSpeech, OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,6 +56,12 @@ export async function PATCH(req: NextRequest) {
       continue;
     }
     try {
+      if (key === 'defaultTtsProvider' && typeof value === 'string') {
+        const provider = await getAdminProviderBySlug(value);
+        if ((!provider && value === 'openai') || (provider && isRetiredOpenAiSpeech(provider.providerType, provider.baseUrl))) {
+          throw new Error(OPENAI_SPEECH_RETIRED_MESSAGE);
+        }
+      }
       await setRuntimeConfigKey(key, value as never);
     } catch (error) {
       errors.push({ key, message: error instanceof Error ? error.message : String(error) });

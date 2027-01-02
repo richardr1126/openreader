@@ -3,6 +3,8 @@ import {
   defaultBaseUrlForProviderType,
   defaultModelForProviderType,
   defaultVoiceForProviderType,
+  isRetiredOpenAiSpeech,
+  OPENAI_SPEECH_RETIRED_MESSAGE,
 } from '@openreader/tts/provider-policy';
 import { resolveVoices } from '@openreader/tts/voice-resolution';
 import type { TtsVoicePreviewResult } from '@/lib/server/compute-worker/client';
@@ -67,6 +69,7 @@ function checkSettings(draft: ProviderCheckDraft): ProviderCheckItem {
       return item('error', 'The base URL must start with http:// or https://.');
     }
   }
+  if (isRetiredOpenAiSpeech(draft.providerType, draft.baseUrl)) return item('error', OPENAI_SPEECH_RETIRED_MESSAGE);
   if (!draft.apiKey && KEY_REQUIRED.includes(draft.providerType)) {
     return item('error', 'This provider needs an API key.');
   }

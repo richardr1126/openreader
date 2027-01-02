@@ -48,6 +48,18 @@ describe('resolveTtsSettingsViewModel (admin/shared modes)', () => {
     expect(vm.selectedModelId).toBe('gpt-4o-mini-tts');
   });
 
+  test('retains a saved retired selection without offering it to other users', () => {
+    const providers: SharedProviderEntry[] = [{ ...SHARED[0], retired: true }, SHARED[1]];
+    const input = { providerType: 'unknown' as const, modelValue: 'gpt-4o-mini-tts',
+      customModelInput: '', showAllProviderModels: true, sharedProviders: providers };
+    const existing = resolveTtsSettingsViewModel({ ...input, providerRef: 'shared-openai' });
+    expect(existing.selectedProviderRef).toBe('shared-openai');
+    expect(existing.selectedModelId).toBe('gpt-4o-mini-tts');
+    expect(existing.providers[0].name).toContain('retired');
+    const other = resolveTtsSettingsViewModel({ ...input, providerRef: 'shared-replicate' });
+    expect(other.providers.map(provider => provider.id)).toEqual(['shared-replicate']);
+  });
+
   test('exposes only shared providers', () => {
     const vm = resolveTtsSettingsViewModel({
       providerRef: 'shared-openai',

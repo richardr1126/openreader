@@ -163,3 +163,7 @@ Playback shares account and provider compute/storage limits with the web reader.
 | `503` | Check the worker or provider and honor a supplied retry delay. |
 
 See [Speech API reference](/reference/api/speech/prepare-document-playback), [worker deployment](/deploy/compute-worker) and [errors](/reference/public-api/errors).
+
+### Legacy OpenAI narration
+
+A saved direct OpenAI voice remains addressable for existing audio. If new audio would be required, the timeline reports `stopReason: provider_retired`; play only contiguous ready segments, stop at an unavailable segment, and allow the user to choose a different provider. No new synthesis is attempted with the retired endpoint. Fully cached narration and complete audiobook exports remain available.

@@ -1,3 +1,4 @@
+import { OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 import type { TtsPlaybackPhase } from '@/types/tts';
 import {
   isPlaybackBufferReady,
@@ -15,6 +16,7 @@ export const PLAYBACK_CURSOR_READ_LIMIT = 64;
 type PlaybackStartLayout = {
   sessionId?: string;
   status: string | null;
+  stopReason?: 'provider_retired';
   generationStartOrdinal: number;
   segments: PlaybackBufferSegment[];
 };
@@ -188,6 +190,11 @@ export async function waitForPlaybackStartBuffer<T extends PlaybackStartLayout>(
     const offsetMs = input.getStartOffsetMs?.() ?? 0;
     const belongsToSession = layout?.sessionId === input.sessionId;
     const remainingMs = remainingWait(startOrdinal, offsetMs, belongsToSession ? layout.segments : []);
+    if (belongsToSession && layout.stopReason === 'provider_retired') {
+      const target = layout.segments.find((segment) => segment.ordinal === startOrdinal);
+      if (!target?.generated) throw new Error(OPENAI_SPEECH_RETIRED_MESSAGE);
+      return layout;
+    }
     if (belongsToSession && layout.status === 'failed') {
       throw new Error('TTS playback generation failed before audio became ready');
     }
@@ -244,5 +251,26 @@ export function resolvePlaybackControlPresentation(
     statusText: phase === 'planning' || phase === 'ready'
       ? 'Preparing audio…'
       : 'Loading audio…',
+  };
+}
+
+/** Retired providers can finish a cached island, but must not treat an
+ * unavailable segment as an opportunity to advance through padded media. */
+export function createRetiredGapStopper(input: {
+  getLayout: () => (Omit<PlaybackStartLayout, 'segments'> & { segments: (PlaybackBufferSegment & { startMs: number; endMs: number })[] }) | null;
+  stop: () => void;
+}) {
+  const atOrdinal = (ordinal: number | null | undefined): boolean => {
+    const layout = input.getLayout();
+    if (layout?.stopReason !== 'provider_retired') return false;
+    const slot = layout.segments.find(segment => segment.ordinal === ordinal);
+    if (!slot || slot.generated) return false;
+    input.stop();
+    return true;
+  };
+  return {
+    atOrdinal,
+    atTime: (seconds: number) => atOrdinal(input.getLayout()?.segments.find(segment =>
+      seconds * 1000 >= segment.startMs && seconds * 1000 < segment.endMs)?.ordinal),
   };
 }

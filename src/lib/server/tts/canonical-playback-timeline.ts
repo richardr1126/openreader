@@ -73,6 +73,7 @@ export async function readCanonicalPlaybackTimeline(
     sessionId: session.sessionId,
     documentId: session.documentId,
     status: session.status,
+    ...(session.stopReason === 'provider_retired' ? { stopReason: session.stopReason } : {}),
     sessionUpdatedAt: session.updatedAt,
     startOrdinal: 0,
     generationStartOrdinal: Math.max(0, Math.floor(session.generationStartOrdinal)),

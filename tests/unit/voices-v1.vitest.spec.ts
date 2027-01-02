@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({ userId: 'alice' as string | null, credentials:
 vi.mock('@openreader/database', () => ({ get db() { return state.db; } }));
 vi.mock('@/lib/server/admin/providers', () => ({ listAdminProviders: async () => [
   { slug: 'speech', providerType: 'openai', defaultModel: 'tts-1', enabled: true },
-  { slug: 'personal', providerType: 'openai', defaultModel: 'tts-1', enabled: true },
+  { slug: 'personal', providerType: 'openai', baseUrl: 'https://provider.test/v1', defaultModel: 'tts-1', enabled: true },
 ] }));
 vi.mock('@/lib/server/auth/auth', () => ({ getAuthContext: async () => ({ userId: state.userId, user: { isAnonymous: false } }), getTrustedOrigins: () => [] }));
 vi.mock('@/lib/server/runtime-config', () => ({ getResolvedRuntimeConfig: async () => ({ defaultTtsProvider: 'speech', showAllProviderModels: true }) }));
@@ -70,7 +70,8 @@ test('lists enabled providers without credentials and requires authentication', 
   const resource = await response.json();
   expect(resource.nextCursor).toBeNull();
   expect(resource.data.map((provider: { id: string }) => provider.id)).toEqual(['speech', 'personal']);
-  expect(resource.data[0]).toMatchObject({ type: 'openai', defaultModel: 'tts-1', selected: true, acceptsCustomModel: expect.any(Boolean) });
+  expect(resource.data[0]).toMatchObject({ type: 'openai', defaultModel: 'tts-1', selected: true, retired: true, acceptsCustomModel: false });
+  expect(resource.data[1].retired).toBeUndefined();
   expect(JSON.stringify(resource)).not.toMatch(/test-provider-key|provider\.test|ciphertext/i);
   state.userId = null;
   expect((await listProviders(new NextRequest('http://localhost/api/v1/providers'))).status).toBe(401);

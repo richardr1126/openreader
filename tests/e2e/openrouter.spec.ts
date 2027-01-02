@@ -12,7 +12,9 @@ test('OpenRouter discovers models, gates instructions and layers user over provi
   const services = page.getByRole('list', { name: 'Provider services' }).getByRole('button');
   await expect(services.nth(0)).toContainText('OpenRouter');
   await expect(services.nth(1)).toContainText('Fish Audio');
-  await expect(services.nth(2)).toContainText('OpenAI');
+  await expect(services.nth(2)).toContainText('Google AI Studio');
+  await expect(services.filter({ hasText: /^OpenAI$/ })).toHaveCount(0);
+  await expect(services.filter({ hasText: 'OpenAI-compatible server' })).toHaveCount(1);
   await services.nth(0).click();
   const editor = page.getByRole('dialog', { name: 'Add OpenRouter', exact: true });
   await expect(editor.getByRole('combobox', { name: 'Default model', exact: true })).toContainText('S2.1 Pro Free');

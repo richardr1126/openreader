@@ -58,13 +58,15 @@ export function resolveTtsSettingsViewModel({
   sharedProviders = [],
   openRouterModels,
 }: ResolveTtsSettingsViewModelOptions): TtsSettingsViewModel {
-  const sharedOptions: ProviderPickerOption[] = sharedProviders.map((entry) => ({
+  const normalizedInputProviderRef = providerRef.trim();
+  // Keep an existing retired selection so editing unrelated settings never
+  // silently switches voices; do not offer a retired choice to other users.
+  const sharedOptions: ProviderPickerOption[] = sharedProviders.filter((entry) => !entry.retired || entry.slug === normalizedInputProviderRef).map((entry) => ({
     id: entry.slug,
-    name: entry.displayName,
+    name: entry.retired ? `${entry.displayName} (retired)` : entry.displayName,
     providerType: entry.providerType,
   }));
   const providers = sharedOptions;
-  const normalizedInputProviderRef = providerRef.trim();
   const selectedProviderRef = providers.some((opt) => opt.id === normalizedInputProviderRef)
     ? normalizedInputProviderRef
     : providers[0]?.id ?? '';

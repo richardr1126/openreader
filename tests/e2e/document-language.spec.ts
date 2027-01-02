@@ -13,7 +13,7 @@ test('Kokoro warnings follow the document across the player, settings, export, a
   const providerName = `Kokoro language check ${testInfo.project.name}`;
   const provider = await admin.createProvider({
     slug: `language-check-${testInfo.project.name}`, displayName: providerName,
-    providerType: 'custom-openai', defaultModel: 'kokoro',
+    providerType: 'custom-openai', baseUrl: 'http://127.0.0.1:9/v1', defaultModel: 'kokoro',
   });
   try {
     await enterAnonymousLibrary(page);

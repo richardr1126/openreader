@@ -238,8 +238,8 @@ const readCommands: CliCommand<Context>[] = [
       ]);
       const unreachable = voices.status === 'unreachable';
       return {
-        providers: providers.map(({ id, name, defaultModel, selected, selectedModel, models }) => ({
-          id, name, defaultModel, models: models.map(model => model.id), ...(selected ? { saved: true, savedModel: selectedModel } : {}),
+        providers: providers.map(({ id, name, defaultModel, selected, selectedModel, models, retired }) => ({
+          id, name, defaultModel, models: models.map(model => model.id), ...(retired ? { retired } : {}), ...(selected ? { saved: true, savedModel: selectedModel } : {}),
         })),
         provider: voices.provider,
         model: voices.model,

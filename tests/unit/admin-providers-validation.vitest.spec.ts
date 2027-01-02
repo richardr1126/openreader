@@ -73,6 +73,13 @@ describe('admin provider validation', () => {
       await db.delete(adminProviders).where(inArray(adminProviders.id, [created.id]));
     }
   });
+  test.each([
+    ['openai', null],
+    ['custom-openai', 'https://api.openai.com/v1'],
+  ] as const)('rejects new retired speech provider %s %s', async (providerType, baseUrl) => {
+    await expect(createAdminProvider({ slug: 'retired-new', displayName: 'New direct provider', providerType, baseUrl }))
+      .rejects.toMatchObject({ status: 422, message: expect.stringContaining('OpenAI speech is retired') });
+  });
 
   test('checks default instructions against the provider type', async () => {
     const suffix = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`;

@@ -33,7 +33,7 @@ describe('admin provider check', () => {
   });
 
   test('requires a key for hosted providers', async () => {
-    const items = await runProviderCheck(draft({ providerType: 'openai', baseUrl: '' }), null, deps(), signal);
+    const items = await runProviderCheck(draft({ providerType: 'google-ai-studio', baseUrl: '' }), null, deps(), signal);
     expect(items[0]).toMatchObject({ id: 'settings', status: 'error', detail: 'This provider needs an API key.' });
   });
 
@@ -70,12 +70,13 @@ describe('admin provider check', () => {
     expect(items.at(-1)).toMatchObject({ id: 'connection', status: 'error' });
   });
 
-  test('warns when OpenAI does not list the model for the key', async () => {
+  test('rejects retired OpenAI before network discovery', async () => {
     const d = deps({
       fetch: vi.fn(async () => new Response(JSON.stringify({ data: [{ id: 'gpt-4o' }] }), { status: 200 })) as unknown as typeof fetch,
     });
     const items = await runProviderCheck(draft({ providerType: 'openai', baseUrl: '', apiKey: 'k', defaultModel: 'tts-1' }), null, d, signal);
-    expect(statuses(items).connection).toBe('warn');
+    expect(statuses(items)).toEqual({ settings: 'error' });
+    expect(d.fetch).not.toHaveBeenCalled();
   });
 
   test('speaks a sample through the worker for a saved, unchanged provider', async () => {

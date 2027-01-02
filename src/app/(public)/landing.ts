@@ -12,7 +12,7 @@ export const WIZARD_OF_OZ_DEMO: ReaderDemo = {
 
 export const FORMATS = ['EPUB', 'PDF', 'TXT', 'MD', 'DOCX'] as const;
 
-export const PROVIDERS = ['Kokoro', 'KittenTTS', 'Orpheus', 'Supertonic', 'OpenAI', 'Fish Audio', 'OpenRouter', 'Replicate', 'Google AI Studio'] as const;
+export const PROVIDERS = ['Kokoro', 'KittenTTS', 'Orpheus', 'Supertonic', 'Fish Audio', 'OpenRouter', 'Replicate', 'Google AI Studio'] as const;
 
 export const STEPS = [
   {
@@ -21,7 +21,7 @@ export const STEPS = [
   },
   {
     title: 'Pick a voice',
-    body: 'Kokoro runs built in with no API key. Or use OpenAI, Fish Audio, OpenRouter, Replicate, Google AI Studio, or your own speech server, and narrate in your own recorded voice.',
+    body: 'Kokoro runs built in with no API key. Or use Fish Audio, OpenRouter, Replicate, Google AI Studio, or your own speech server, and narrate in your own recorded voice.',
   },
   {
     title: 'Read, listen, export',

@@ -75,7 +75,7 @@ const DESCRIPTIONS: Record<string, string> = {
   deleteAllFolders: 'Deletes every folder the caller has. Documents move to the top of the library.',
   updateFolder: 'Changes the name, the position, or both.',
   deleteFolder: 'Deletes one folder. Its documents move to the top of the library.',
-  listProviders: 'Returns the speech providers the caller can use. Provider keys and addresses are never included.',
+  listProviders: 'Returns speech providers including retired selections that can still identify cached audio. Provider keys and addresses are never included.',
   listVoices: 'Returns the voices of one provider and model. Without parameters, it follows the saved speech settings of the caller. A voice ID is only meaningful within its provider and model.',
   listCachedVoices: 'Returns voices whose generated audio this document can reuse. Request an audiobook with the same provider, model, voice and `modelSpeed` to reuse it.',
   listAudiobooks: 'Returns the audiobooks requested for a document. Listing never starts or resumes one.',
@@ -316,6 +316,7 @@ export const publicApiSpec = {
         '200': response('Canonical audio states, timings and alignments.', object({
           sessionId: string, documentId: docId, status: string, sessionUpdatedAt: integer,
           startOrdinal: integer, generationStartOrdinal: integer, durationMs: number, segments: array({ type: 'object' }),
+          stopReason: { type: 'string', enum: ['provider_retired'], description: 'Existing cached audio is available; new speech cannot be generated.' },
           readWindow: { type: 'object' },
         }, ['sessionId', 'documentId', 'status', 'sessionUpdatedAt', 'startOrdinal', 'generationStartOrdinal', 'durationMs', 'segments'])),
       }, {
@@ -410,7 +411,7 @@ export const publicApiSpec = {
       Upload: object({ id: { type: 'string', format: 'uuid' }, status: enumeration('pending', 'processing', 'ready', 'failed'),
         document: { anyOf: [ref('Document'), { type: 'null' }] }, operationId: nullableString, error: nullableString, statusUrl: string, eventTicketUrl: nullableString }),
       Folder: object({ id: folderId, name: string, position: integer, createdAt: number, updatedAt: number }),
-      ProviderList: object({ data: array(object({ id: string, name: string, type: string, defaultModel: string, selected: boolean, selectedModel: { type: ['string', 'null'] }, models: array(object({ id: string, name: string })), acceptsCustomModel: boolean })), nextCursor: { type: 'null' } }),
+      ProviderList: object({ data: array(object({ id: string, name: string, type: string, defaultModel: string, selected: boolean, selectedModel: { type: ['string', 'null'] }, models: array(object({ id: string, name: string })), acceptsCustomModel: boolean, retired: { ...boolean, description: 'When true, new speech is unavailable; existing narration retains its provider identity.' } }, ['id', 'name', 'type', 'defaultModel', 'selected', 'selectedModel', 'models', 'acceptsCustomModel'])), nextCursor: { type: 'null' } }),
       VoiceList: object({ data: array(object({ id: string, name: string })), nextCursor: { type: 'null' }, provider: string, model: string,
         status: { ...enumeration('listed', 'defaults', 'unreachable'), description: 'listed: the provider named these voices. defaults: it has no voice list, so these are its standard voices. unreachable: it did not answer, so they are unconfirmed.' } }),
       DocumentBookmark: object({

@@ -24,7 +24,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('Fish Audio', () => {
   test('uses the free model explicitly and supports broker resolution', () => {
-    expect(EXTERNAL_PROVIDER_ORDER).toEqual(['openrouter', 'fish-audio', 'openai', 'google-ai-studio', 'replicate', 'custom-openai']);
+    expect(EXTERNAL_PROVIDER_ORDER).toEqual(['openrouter', 'fish-audio', 'google-ai-studio', 'replicate', 'custom-openai']);
     expect(resolveProviderDefaults({ providerRef: 'fish-audio' })).toMatchObject({
       providerType: 'fish-audio', defaultModel: 's3-pro-free', defaultVoice: FISH_AUDIO_VOICES[0].id,
     });

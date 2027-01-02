@@ -168,6 +168,7 @@ describe('provider request text', () => {
         speed: 1,
         model: 'hexgrad/Kokoro-82M',
         provider: 'custom-openai',
+        baseUrl: 'https://tts.example.test/v1',
         apiKey: 'test-key',
       })).rejects.toThrow();
       const [input, init] = fetchMock.mock.calls[0];
@@ -263,6 +264,31 @@ describe('OpenAI-compatible response negotiation', () => {
     await generateTTSBuffer({ ...request, text: 'Use the working default.' });
     await generateTTSBuffer({ ...request, text: 'WAV is accepted explicitly.', format: 'wav' });
     expect(requests).toEqual(['mp3', undefined, 'mp3', undefined, undefined, 'wav']);
+  });
+});
+
+describe('retired direct OpenAI speech', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  test.each([
+    ['openai', undefined],
+    ['custom-openai', undefined],
+    ['custom-openai', 'https://API.OPENAI.COM./v1'],
+    ['openai', 'https://api.openai.com:443/v1'],
+  ])('blocks %s %s without calling upstream or modifying cache identity', async (provider, baseUrl) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const request = { provider, baseUrl, text: 'A saved passage.', voice: 'alloy', model: 'tts-1', apiKey: 'test-key', speed: 1 };
+    const key = buildTTSCacheKey(request);
+    await expect(generateTTSBuffer(request)).rejects.toMatchObject({ code: 'OPENAI_SPEECH_RETIRED', status: 422 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(buildTTSCacheKey(request)).toBe(key);
+  });
+
+  test.each(['https://api.openai.com.example.test/v1', 'http://127.0.0.1:8880/v1'])('permits compatible host %s even with a legacy model ID', async baseUrl => {
+    const fetchMock = vi.fn(async () => new Response('', { status: 400 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(generateTTSBuffer({ provider: 'custom-openai', baseUrl, text: 'Custom compatible passage.', voice: 'alloy', model: 'tts-1', apiKey: '', speed: 1 })).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalled();
   });
 });
 

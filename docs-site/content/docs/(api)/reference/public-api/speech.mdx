@@ -10,7 +10,7 @@ description: List providers and voices, and speak short text.
 
 ### List providers
 
-`GET /api/v1/providers` returns each enabled provider's `id`, `name`, `type`, `models`, `defaultModel`, `selected`, `selectedModel` and `acceptsCustomModel`. Keys and base URLs are never included.
+`GET /api/v1/providers` returns each enabled provider's `id`, `name`, `type`, `models`, `defaultModel`, `selected`, `selectedModel` and `acceptsCustomModel`. A legacy provider with `retired: true` can still identify existing narration but cannot generate new speech. Choose another provider for new speech. Keys and base URLs are never included.
 
 </Step>
 <Step>

@@ -5,7 +5,7 @@ import { resolveEffectiveOpenRouterOptions } from '@openreader/tts/openrouter';
 import { normalizeSpeechText } from '@openreader/tts/speech-text';
 import { effectiveVoiceCustomization } from '@openreader/tts/voice-customization';
 import { resolveVoices } from '@openreader/tts/voice-resolution';
-import { resolveProviderDefaults, resolveTtsModelForProvider, resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
+import { isRetiredOpenAiSpeech, OPENAI_SPEECH_RETIRED_MESSAGE, resolveProviderDefaults, resolveTtsModelForProvider, resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
 import type { ReaderPayload, ReaderPlaybackPreparation } from '@/types/reader-bootstrap';
 import { mergeDocumentSettings, resolveBookVoice } from '@/lib/shared/document-settings';
 import { assertAuthoritativePlaybackPlan, normalizePlaybackPlan } from '@/lib/shared/playback-plan';
@@ -31,7 +31,7 @@ import { isTtsStandaloneAudioFormat } from '@openreader/tts/types';
  * model's speed. With `checkVoice`, a named voice is checked against the
  * provider's own list, and an unreachable provider is refused rather than guessed at.
  */
-export type SpeechSelection = { provider?: string; model?: string; voice?: string; modelSpeed?: number; checkVoice?: boolean };
+export type SpeechSelection = { provider?: string; model?: string; voice?: string; modelSpeed?: number; checkVoice?: boolean; generationOnly?: boolean };
 
 /**
  * Resolves the playback request for a user's saved voice and document settings.
@@ -83,7 +83,7 @@ export async function resolveSpeechSettings(
   settings: ParsedTtsPlaybackRequestBody['settings'];
   language: string;
   preferences: ReturnType<typeof resolveSpeechPreferences>['preferences'];
-} | { error: string; invalid?: true }> {
+} | { error: string; invalid?: true; retired?: true }> {
   const [runtimeConfig, providers] = await Promise.all([
     getResolvedRuntimeConfig(),
     listAdminProviders(),
@@ -101,6 +101,10 @@ export async function resolveSpeechSettings(
   const provider = selectedProvider && selectedProvider !== savedProvider.providerRef
     ? resolveProviderDefaults({ providerRef: selectedProvider, sharedProviders, fallbackProviderRef: runtimeConfig.defaultTtsProvider })
     : savedProvider;
+  const record = providers.find(entry => entry.slug === provider.providerRef);
+  if (selection.generationOnly && record && isRetiredOpenAiSpeech(record.providerType, record.baseUrl)) {
+    return { error: OPENAI_SPEECH_RETIRED_MESSAGE, retired: true };
+  }
   const savedModel = preferences.ttsModel || savedProvider.defaultModel;
   const model = selectedModel
     ? resolveTtsModelForProvider({ providerRef: provider.providerRef, providerType: provider.providerType, model: selectedModel,

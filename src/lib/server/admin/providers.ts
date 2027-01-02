@@ -5,7 +5,7 @@ import { adminProviders } from '@openreader/database/schema';
 import { apiKeyLast4, decryptSecret, encryptSecret } from '@/lib/server/crypto/secrets';
 import { type TtsProviderId } from '@openreader/tts/provider-catalog';
 import { normalizeOpenRouterOptions } from '@openreader/tts/openrouter';
-import { resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
+import { isRetiredOpenAiSpeech, OPENAI_SPEECH_RETIRED_MESSAGE, resolveTtsProviderModelPolicy } from '@openreader/tts/provider-policy';
 import { resolvePreferredSharedProviderSlug } from '@/lib/shared/shared-provider-selection';
 import { getRuntimeConfig, setRuntimeConfigKey } from '@/lib/server/admin/settings';
 
@@ -63,6 +63,8 @@ export interface AdminProviderPublic {
   defaultInstructions: string | null;
   /** OpenRouter request options bound to `defaultModel`; users may override them. */
   defaultModelOptions: string | null;
+  /** Still addressable for cached narration; unavailable for new generation. */
+  retired?: true;
 }
 
 export interface CreateAdminProviderInput {
@@ -177,6 +179,7 @@ export function toPublic(record: AdminProviderRecord): AdminProviderPublic {
     defaultModel: record.defaultModel,
     defaultInstructions: record.defaultInstructions,
     defaultModelOptions: record.defaultModelOptions,
+    ...(isRetiredOpenAiSpeech(record.providerType, record.baseUrl) ? { retired: true as const } : {}),
   };
 }
 
@@ -259,6 +262,9 @@ export async function createAdminProvider(
 ): Promise<AdminProviderRecord> {
   const slug = validateSlug(input.slug);
   const providerType = validateProviderType(input.providerType);
+  if (isRetiredOpenAiSpeech(providerType, input.baseUrl)) {
+    throw new AdminProviderError(OPENAI_SPEECH_RETIRED_MESSAGE, 422);
+  }
   if (!input.displayName || !input.displayName.trim()) {
     throw new AdminProviderError('displayName is required', 400);
   }
@@ -316,6 +322,17 @@ export async function updateAdminProvider(
       ? normalizeOptionalText(patch.defaultInstructions)
       : current.defaultInstructions;
   const nextProviderType = patch.providerType !== undefined ? validateProviderType(patch.providerType) : current.providerType;
+  const nextBaseUrl = patch.baseUrl !== undefined ? patch.baseUrl : current.baseUrl;
+  const retired = isRetiredOpenAiSpeech(nextProviderType, nextBaseUrl);
+  // Existing retired rows are retained for playback and administration. Do
+  // not introduce another retired endpoint or re-enable a withdrawn one.
+  if (retired && (!isRetiredOpenAiSpeech(current.providerType, current.baseUrl)
+    || (patch.enabled === true && !current.enabled))) {
+    throw new AdminProviderError(OPENAI_SPEECH_RETIRED_MESSAGE, 422);
+  }
+  if (isRetiredOpenAiSpeech(current.providerType, current.baseUrl) && !retired) {
+    throw new AdminProviderError('Add the replacement as a new provider to preserve the old narration identity.', 422);
+  }
   assertInstructionsCompatibility(nextProviderType, nextModel, nextInstructions);
   update.defaultModelOptions = normalizeModelOptions(
     nextProviderType,
@@ -433,7 +450,7 @@ async function ensureDefaultSharedProviderValidity(): Promise<void> {
 
 async function swapDefaultSharedProvider(excludedSlug: string): Promise<void> {
   const providers = await listEnabledAdminProviders();
-  const filtered = providers.filter((provider) => provider.slug !== excludedSlug);
+  const filtered = providers.filter((provider) => provider.slug !== excludedSlug && !isRetiredOpenAiSpeech(provider.providerType, provider.baseUrl));
   const selectedSlug = resolvePreferredSharedProviderSlug({
     providers: filtered,
     runtimeDefaultSlug: null,

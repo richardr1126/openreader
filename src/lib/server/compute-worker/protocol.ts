@@ -139,6 +139,7 @@ export type TtsPlaybackSessionState = {
   planObjectKey: string | null;
   expiresAt: number;
   lastError: string | null;
+  stopReason?: 'usage_limit' | 'provider_retired' | null;
   updatedAt: number;
 };
 

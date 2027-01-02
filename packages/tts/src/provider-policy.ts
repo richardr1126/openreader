@@ -63,6 +63,38 @@ export interface ResolveTtsModelForProviderInput {
   showAllProviderModels?: boolean;
 }
 
+export const OPENAI_SPEECH_RETIRED_MESSAGE = 'OpenAI speech is retired. Choose another provider or voice. Cached audio is still available.';
+
+/** Only the official Speech API is retired. IDs and display names of compatible
+ * servers are arbitrary; inspect the actual endpoint. A missing URL used to
+ * fall through to the SDK's official endpoint, so it is not a safe custom server. */
+export function isRetiredOpenAiSpeech(providerType: string, baseUrl?: string | null): boolean {
+  if (providerType !== 'openai' && providerType !== 'custom-openai') return false;
+  if (!baseUrl?.trim()) return true;
+  try {
+    return new URL(baseUrl.trim()).hostname.toLowerCase().replace(/\.+$/, '') === 'api.openai.com';
+  } catch {
+    return false;
+  }
+}
+
+export class RetiredOpenAiSpeechError extends Error {
+  readonly status = 422;
+  readonly retryable = false;
+  readonly code = 'OPENAI_SPEECH_RETIRED';
+
+  constructor() {
+    super(OPENAI_SPEECH_RETIRED_MESSAGE);
+    this.name = 'RetiredOpenAiSpeechError';
+  }
+}
+
+export function assertSpeechProviderAvailable(providerType: string, baseUrl?: string | null): void {
+  if (isRetiredOpenAiSpeech(providerType, baseUrl)) {
+    throw new RetiredOpenAiSpeechError();
+  }
+}
+
 export function defaultModelForProviderType(providerType: TtsProviderId): string {
   if (providerType === 'openrouter') return OPENROUTER_DEFAULT_MODEL;
   if (providerType === 'fish-audio') return 's3-pro-free';

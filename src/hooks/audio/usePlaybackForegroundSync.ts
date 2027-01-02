@@ -170,6 +170,7 @@ export function usePlaybackForegroundSync(input: UsePlaybackForegroundSyncInput)
         startOrdinal: timeline.startOrdinal,
         generationStartOrdinal: timeline.generationStartOrdinal,
         status: timeline.status,
+        ...(timeline.stopReason ? { stopReason: timeline.stopReason } : {}),
         durationMs: timeline.durationMs,
         segments: timeline.segments,
       });

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
     signal?: AbortSignal,
   ) => Promise<Buffer>>(async () => Buffer.from('test-mp3')),
   runAlignment: vi.fn(),
+  retired: false,
 }));
 
 vi.mock('@openreader/tts/generate', () => ({
@@ -25,9 +26,9 @@ vi.mock('../../src/inference/runtime', () => ({
 vi.mock('../../src/jobs/tts-credential-broker', () => ({
   resolveTtsCredentialsFromBroker: vi.fn(async () => ({
     providerRef: 'local-kokoro',
-    providerType: 'custom-openai',
+    providerType: mocks.retired ? 'openai' : 'custom-openai',
     apiKey: 'not-required',
-    baseUrl: 'http://127.0.0.1:8880/v1',
+    baseUrl: mocks.retired ? 'https://api.openai.com/v1' : 'http://127.0.0.1:8880/v1',
     defaultModel: 'kokoro',
     defaultInstructions: null,
   })),
@@ -42,6 +43,7 @@ describe('playback audio-first segment generation', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.retired = false;
   });
 
   test.each([false, true])('settles audiobook audio without invoking alignment (upload collision: %s)', async (collision) => {
@@ -917,6 +919,46 @@ describe('playback audio-first segment generation', () => {
     expect(onSynthesisSettled).toHaveBeenCalledTimes(1);
     expect(putSegmentMetadata).not.toHaveBeenCalled();
     expect(mocks.generateTTSBuffer).not.toHaveBeenCalled();
+  });
+
+  test.each(['window', 'document'] as const)('retired direct provider retains cached narration (%s)', async (generationExtent) => {
+    mocks.retired = true;
+    const consumeUsage = vi.fn(async () => ({ allowed: true }));
+    const onRetiredProviderGap = vi.fn();
+    const onSegmentCompleted = vi.fn(async () => undefined);
+    const putAudioObject = vi.fn(async () => undefined);
+    const { generateExplicitTtsPlaybackSegments } = await import('../../src/jobs/playback/segment-generation');
+    const input: Parameters<typeof generateExplicitTtsPlaybackSegments>[0] = {
+      request: {
+        sessionId: 'retired-session', userId: 'user-1', storageUserId: 'user-1', documentId: 'document-1',
+        documentVersion: 1, readerType: 'html', settingsHash: 'settings-1', planObjectKey: 'plan-key',
+        generationExtent, planning: {},
+        settingsJson: { providerRef: 'local-kokoro', providerType: 'openai', ttsModel: 'tts-1',
+          voice: 'alloy', nativeSpeed: 1, ttsInstructions: '', language: 'en' },
+      },
+      sessionInstanceId: 'instance-1', s3Prefix: 'openreader',
+      segments: [{ ordinal: 0, text: 'Cached speech.', locator: { readerType: 'html', location: '1' } }],
+      putAudioObject, audioObjectExists: vi.fn(async () => true),
+      playbackStorage: { artifacts: {
+        readSegmentMetadata: vi.fn(async () => null),
+        putSegmentMetadata: vi.fn(async () => 'sidecar'),
+        getScopeEpoch: vi.fn(async () => 0),
+      } } as unknown as TtsPlaybackStorage,
+      synthesisTimeoutMs: 30_000, consumeUsage, onRetiredProviderGap, onSegmentCompleted,
+    };
+    await generateExplicitTtsPlaybackSegments(input);
+    expect(onSegmentCompleted).toHaveBeenCalledWith(0);
+    expect(onRetiredProviderGap).not.toHaveBeenCalled();
+    const missing = { ...input, audioObjectExists: vi.fn(async () => false) };
+    if (generationExtent === 'document') {
+      await expect(generateExplicitTtsPlaybackSegments(missing)).rejects.toMatchObject({ code: 'OPENAI_SPEECH_RETIRED' });
+    } else {
+      await generateExplicitTtsPlaybackSegments(missing);
+      expect(onRetiredProviderGap).toHaveBeenCalledTimes(1);
+    }
+    expect(mocks.generateTTSBuffer).not.toHaveBeenCalled();
+    expect(consumeUsage).not.toHaveBeenCalled();
+    expect(putAudioObject).not.toHaveBeenCalled();
   });
 
   test.each(['af_heart', 'clone:7e94cb5c-1032-44b8-84ee-8a7a6f99d629'])('does not charge or require a voice reference for cached audio (%s)', async (voice) => {

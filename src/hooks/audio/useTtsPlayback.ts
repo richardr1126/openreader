@@ -16,7 +16,7 @@ import {
 import type { TTSRequestHeaders } from '@/types/client';
 import type { TtsPlaybackPlan } from '@/lib/shared/playback-plan';
 import {
-  isPlaybackAbortError,
+  createRetiredGapStopper, isPlaybackAbortError,
   resumePlaybackMedia,
   waitForPlaybackStartBuffer,
 } from '@/lib/client/tts/playback-control';
@@ -37,6 +37,7 @@ import {
   type PlaybackSessionState,
 } from '@/hooks/audio/usePlaybackProjection';
 import type { CanonicalTtsSegment } from '@openreader/tts/segment-plan';
+import { OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 import { isPlaybackSlotPlayable } from '@openreader/tts/playback-buffer';
 export type TtsPlaybackPlanRequest = {
   payload: TtsPlaybackPlanPayload;
@@ -472,13 +473,21 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         if (positioned) break;
       }
       const recover = () => { setPlaybackPhase('buffering'); checkRecovery(); };
+      const retiredGap = createRetiredGapStopper({
+        getLayout: () => latestSeekLayoutRef.current,
+        stop: () => {
+          pauseActivePlayback(); resetPlaybackSession({ preservePosition: true }); clearAudioSource();
+          setIsPlaying(false); setPlaybackPhase('failed');
+          toast.error(OPENAI_SPEECH_RETIRED_MESSAGE, { id: 'tts-playback-error', duration: 7000 });
+        },
+      });
       const installEvents = (audio: HTMLAudioElement) => {
         const activeSession = playbackSessionRef.current;
         const isCurrent = () => runId === playbackRunIdRef.current && unlockedAudioRef.current === audio;
         installPlaybackMediaEvents({ audio,
           isCurrent,
           isPlaying: () => isPlayingRef.current,
-          onIntermediateEnd: advanceNativeAtEnd,
+          onIntermediateEnd: () => retiredGap.atOrdinal((playbackCursorOrdinalRef.current ?? -1) + 1) || advanceNativeAtEnd(),
           shouldRecoverEnd: () => {
             if (hasPendingSeek()) return true;
             const last = latestSeekLayoutRef.current?.segments.at(-1)?.ordinal;
@@ -505,6 +514,7 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
           onTime: () => {
             if (!isPlayingRef.current || hasPendingSeek()) return;
             const documentTimeSec = documentTimeForAudio(audio);
+            if (retiredGap.atTime(documentTimeSec)) return;
             publishPlaybackTimeSec(documentTimeSec, { force: true });
             projectPlaybackTime(documentTimeSec);
           },
@@ -550,20 +560,15 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
           },
           onBlocked,
           onExhausted: () => {
-            pauseActivePlayback();
-            resetPlaybackSession({ preservePosition: true });
-            clearAudioSource();
-            setIsPlaying(false);
-            setPlaybackPhase('failed');
+            pauseActivePlayback(); resetPlaybackSession({ preservePosition: true }); clearAudioSource();
+            setIsPlaying(false); setPlaybackPhase('failed');
             toast.error('Playback stopped making progress. Try Play again.', { id: 'tts-playback-error' });
           },
           onTerminalFailure: () => {
-            pauseActivePlayback();
-            resetPlaybackSession();
-            clearAudioSource();
-            setIsPlaying(false);
-            setPlaybackPhase('failed');
-            toast.error('TTS generation stopped before more audio became available. Try Play again.', {
+            const retired = latestSeekLayoutRef.current?.stopReason === 'provider_retired';
+            pauseActivePlayback(); resetPlaybackSession({ preservePosition: retired }); clearAudioSource();
+            setIsPlaying(false); setPlaybackPhase('failed');
+            toast.error(retired ? OPENAI_SPEECH_RETIRED_MESSAGE : 'TTS generation stopped before more audio became available. Try Play again.', {
               id: 'tts-playback-error',
               duration: 7000,
             });
@@ -600,14 +605,11 @@ export function useTtsPlayback(input: UseTtsPlaybackInput) {
         if (onPlanLayoutChanged()) return;
       }
       console.error('Error playing TTS playback:', error);
-      setWorkerPlaybackActive(false);
-      stopPlaybackProjectionLoop();
-      playbackInFlightRef.current = false;
-      cancelPendingSeek();
+      setWorkerPlaybackActive(false); stopPlaybackProjectionLoop();
+      playbackInFlightRef.current = false; cancelPendingSeek();
       resetPlaybackSession({ preservePosition: true });
-      setIsPlaying(false);
-      setPlaybackPhase('failed');
-      toast.error('TTS playback failed. Paused playback.', {
+      setIsPlaying(false); setPlaybackPhase('failed');
+      toast.error(error instanceof Error && error.message === OPENAI_SPEECH_RETIRED_MESSAGE ? error.message : 'TTS playback failed. Paused playback.', {
         id: 'tts-playback-error',
         duration: 7000,
       });

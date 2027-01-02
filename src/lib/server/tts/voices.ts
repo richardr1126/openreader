@@ -1,6 +1,6 @@
 import { fetchOpenRouterModels } from '@openreader/tts/openrouter';
 import { catalogVoiceName, providerSupportsCustomModel, resolveProviderModels } from '@openreader/tts/provider-catalog';
-import { defaultModelForProviderType, resolveTtsModelForProvider } from '@openreader/tts/provider-policy';
+import { defaultModelForProviderType, isRetiredOpenAiSpeech, resolveTtsModelForProvider } from '@openreader/tts/provider-policy';
 import { resolveVoices } from '@openreader/tts/voice-resolution';
 import { resolveTtsCredentials } from '@/lib/server/admin/resolve-credentials';
 import { getResolvedRuntimeConfig } from '@/lib/server/runtime-config';
@@ -31,6 +31,7 @@ export async function listSpeechProviders(principal: ApiPrincipal): Promise<Spee
   const openRouterModels = enabled.some(provider => provider.providerType === 'openrouter')
     ? await fetchOpenRouterModels().catch(() => []) : [];
   return enabled.map(provider => {
+    const retired = isRetiredOpenAiSpeech(provider.providerType, provider.baseUrl);
     const defaultModel = provider.defaultModel || defaultModelForProviderType(provider.providerType);
     const catalogue = resolveProviderModels(provider.providerType, { openRouterModels });
     const models = !runtime.showAllProviderModels ? catalogue.filter(({ id }) => id === defaultModel) : catalogue;
@@ -39,7 +40,8 @@ export async function listSpeechProviders(principal: ApiPrincipal): Promise<Spee
       id: provider.slug, name: provider.displayName, type: provider.providerType, defaultModel, selected,
       selectedModel: selected ? preferences.ttsModel || saved.defaultModel : null,
       models: models.some(({ id }) => id === defaultModel) ? models.map(({ id, name }) => ({ id, name })) : [{ id: defaultModel, name: defaultModel }, ...models.map(({ id, name }) => ({ id, name }))],
-      acceptsCustomModel: runtime.showAllProviderModels && providerSupportsCustomModel(provider.providerType),
+      acceptsCustomModel: !retired && runtime.showAllProviderModels && providerSupportsCustomModel(provider.providerType),
+      ...(retired ? { retired: true as const } : {}),
     };
   });
 }

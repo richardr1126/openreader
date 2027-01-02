@@ -13,6 +13,7 @@ import {
 import { consumeComputeUsage } from '@/lib/server/compute-limits/usage';
 import { createRequestLogger } from '@/lib/server/logger';
 import { parseSpeechBody, resolveApiSpeechSettings } from '@/lib/server/tts/api-speech';
+import { OPENAI_SPEECH_RETIRED_MESSAGE } from '@openreader/tts/provider-policy';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -78,6 +79,7 @@ export async function POST(request: NextRequest) {
       );
       if (!result.ok) {
         logger.warn({ event: 'tts.speech.worker_rejected', status: result.status, code: result.code }, 'Worker rejected speech');
+        if (result.code === 'OPENAI_SPEECH_RETIRED') return apiErrorResponse(400, result.code, OPENAI_SPEECH_RETIRED_MESSAGE);
         const status = result.status === 429 ? 429 : result.status === 400 ? 400 : 502;
         return apiErrorResponse(status, result.code ?? 'SPEECH_FAILED', 'Speech is unavailable right now.',
           status === 429 ? { retryAfterMs: result.retryAfterMs ?? WORKER_RETRY_AFTER_MS } : {});

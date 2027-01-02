@@ -25,8 +25,7 @@ export const PROVIDER_BRANDS: Record<TtsProviderId, ProviderBrand> = {
   },
   openai: {
     name: 'OpenAI',
-    summary: 'gpt-4o-mini-tts, tts-1 and tts-1-hd',
-    apiKeyUrl: 'https://platform.openai.com/api-keys',
+    summary: 'Legacy speech provider',
   },
   'google-ai-studio': {
     name: 'Google AI Studio',
@@ -49,7 +48,7 @@ export const PROVIDER_BRANDS: Record<TtsProviderId, ProviderBrand> = {
 };
 
 /** External provider types in the order the add-provider picker shows them. */
-export const EXTERNAL_PROVIDER_ORDER: readonly TtsProviderId[] = ['openrouter', 'fish-audio', 'openai', 'google-ai-studio', 'replicate', 'custom-openai'];
+export const EXTERNAL_PROVIDER_ORDER: readonly TtsProviderId[] = ['openrouter', 'fish-audio', 'google-ai-studio', 'replicate', 'custom-openai'];
 
 type LogoSize = 'sm' | 'md' | 'lg';
 

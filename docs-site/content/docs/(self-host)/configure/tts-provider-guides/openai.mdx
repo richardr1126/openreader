@@ -1,41 +1,20 @@
 ---
-title: OpenAI
-description: Use OpenAI's speech models with an API key.
+title: OpenAI (retired)
+description: Migrate a legacy official OpenAI Speech API configuration without removing saved narration.
 ---
 
-## Connect OpenReader
+OpenAI is retiring its official Speech API models on January 6, 2027, including `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts`. See [OpenAI's official deprecation notice](https://developers.openai.com/api/docs/deprecations). The recommended Realtime API replacement is not a drop-in speech endpoint and may not read text verbatim; OpenReader does not use it for narration.
 
-1. [Create an API key](https://platform.openai.com/api-keys).
-2. In **Settings → Admin → Providers**, choose **Add provider**, then **OpenAI**.
-3. Enter the key and choose a **Default model**.
-4. Choose **Check**, then save.
+OpenReader no longer generates new audio through the official Speech API. This does not affect OpenAI-compatible servers at other addresses, even if they use the same model IDs.
 
-| Model | Voices | Instructions |
-| --- | --- | --- |
-| `tts-1`, `tts-1-hd` | 6 | No |
-| `gpt-4o-mini-tts` | 9 | Yes |
+## Change providers
 
-[OpenAI's pricing](https://platform.openai.com/docs/pricing) lists what each model costs.
+1. In **Settings → Admin → Providers**, add a supported provider, such as local Kokoro, [Google AI Studio](/configure/tts-provider-guides/google-ai-studio) or [an OpenAI-compatible server](/configure/tts-provider-guides/other).
+2. Check the new provider and set it as default if needed. Keep the retired configuration intact to preserve saved narration selections.
+3. In **Settings → Model & Voice**, select the new provider for new narration.
 
-<Accordions>
-<Accordion title="Seed it at deploy time">
+The app does not automatically switch your provider or erase any saved narration. Previously generated audio can still be played and exported using its existing identity. Missing segments cannot be generated on the retired endpoint; choose a new provider for new narration.
 
-Add this provider entry to your [runtime JSON seed](/reference/environment-variables#runtime-json-seed). It creates the provider only if that slug does not already exist.
+For deployments using JSON seeds, remove the official OpenAI entry from future seeds; existing provider rows are not deleted. If you used `API_KEY` without a custom `API_BASE` or set `API_BASE` to the official OpenAI API, replace the seed with a supported provider configuration.
 
-```json
-{
-  "version": 1,
-  "providers": [
-    {
-      "slug": "openai-main",
-      "displayName": "OpenAI",
-      "providerType": "openai",
-      "defaultModel": "tts-1",
-      "apiKey": "REPLACE_WITH_OPENAI_KEY"
-    }
-  ]
-}
-```
-
-</Accordion>
-</Accordions>
+See [TTS providers](/configure/tts-providers) for the current choices.

@@ -80,7 +80,11 @@ export function createTtsMediaRecovery(input: {
   return createPlaybackRecovery({
     isCurrent: input.isCurrent,
     currentTime: () => input.audio.currentTime,
-    hasTerminalFailure: () => input.getLayout()?.status === 'failed',
+    hasTerminalFailure: () => {
+      const layout = input.getLayout();
+      return layout?.status === 'failed' || (layout?.stopReason === 'provider_retired'
+        && !layout.segments.some(segment => segment.ordinal === input.getOrdinal() && segment.generated));
+    },
     readyTarget: () => {
       const layout = input.getLayout();
       const ordinal = input.getOrdinal();

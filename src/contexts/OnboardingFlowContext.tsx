@@ -58,7 +58,7 @@ export function OnboardingFlowProvider({ children }: { children: ReactNode }) {
   const voicesLoading = offerVoices && (voices.isPending || sharedProvidersLoading);
   const voicesNeeded = offerVoices && Boolean(voices.status) && !voices.error
     && !voices.installed && !voices.downloading && !voices.status?.downloading
-    && !sharedProviders.some((provider) => !isLocalTtsProviderType(provider.providerType));
+    && !sharedProviders.some((provider) => !provider.retired && !isLocalTtsProviderType(provider.providerType));
   const voicesHandledRef = useRef(false);
 
   // Admins get the system check once per app version, including the first

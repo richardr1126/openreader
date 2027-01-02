@@ -26,6 +26,7 @@ export type TtsPlaybackGrid = {
   sessionId: string;
   documentId: string;
   status: string;
+  stopReason?: 'provider_retired';
   startOrdinal: number;
   generationStartOrdinal: number;
   durationMs: number;
@@ -116,6 +117,7 @@ export function normalizePlaybackGrid(value: unknown): TtsPlaybackGrid {
     sessionId: typeof rec.sessionId === 'string' ? rec.sessionId : '',
     documentId: typeof rec.documentId === 'string' ? rec.documentId : '',
     status: typeof rec.status === 'string' ? rec.status : 'unknown',
+    ...(rec.stopReason === 'provider_retired' ? { stopReason: 'provider_retired' as const } : {}),
     startOrdinal: Number.isFinite(Number(rec.startOrdinal)) ? Math.max(0, Math.floor(Number(rec.startOrdinal))) : 0,
     generationStartOrdinal: Number.isFinite(Number(rec.generationStartOrdinal))
       ? Math.max(0, Math.floor(Number(rec.generationStartOrdinal)))
@@ -172,6 +174,7 @@ export function mergePlaybackGrid(
     ? previous.status : incoming.status;
   const { readWindow, ...snapshot } = incoming;
   return { ...snapshot, ...(windowRows || !readWindow ? {} : { readWindow }), status,
+    ...(older && previous.stopReason ? { stopReason: previous.stopReason } : {}),
     sessionUpdatedAt: Math.max(incoming.sessionUpdatedAt ?? 0, previous.sessionUpdatedAt ?? 0),
     durationMs: cursorMs, segments };
 }

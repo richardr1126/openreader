@@ -195,6 +195,7 @@ export type TtsPlaybackSeekLayout = {
   // follows this for its current-segment index and initial audio seek.
   generationStartOrdinal: number;
   status: string | null;
+  stopReason?: 'provider_retired';
   durationMs: number;
   segments: TtsPlaybackSeekLayoutSegment[];
 };
@@ -214,7 +215,7 @@ export type TtsPlaybackEventSnapshot = {
   plannedCount: number | null;
   alignedCount: number | null;
   phase: 'downloading_model' | 'generating' | 'checking_cache' | null;
-  stopReason: 'usage_limit' | null;
+  stopReason: 'usage_limit' | 'provider_retired' | null;
   downloadedBytes: number | null;
   totalBytes: number | null;
   /** Per-part download progress when the worker fetches a multi-file model. */
@@ -265,7 +266,7 @@ export function parseTtsPlaybackSnapshotFrame(data: string): TtsPlaybackEventSna
     plannedCount: finiteOrNull(progress?.plannedCount),
     alignedCount: finiteOrNull(progress?.alignedCount),
     phase: phase === 'downloading_model' || phase === 'generating' || phase === 'checking_cache' ? phase : null,
-    stopReason: progress?.stopReason === 'usage_limit' ? 'usage_limit' : null,
+    stopReason: progress?.stopReason === 'usage_limit' || progress?.stopReason === 'provider_retired' ? progress.stopReason : null,
     downloadedBytes: finiteOrNull(progress?.downloadedBytes),
     totalBytes: finiteOrNull(progress?.totalBytes),
     modelComponents: parseModelComponents(progress?.modelComponents),

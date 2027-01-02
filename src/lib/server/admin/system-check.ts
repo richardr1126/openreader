@@ -1,6 +1,7 @@
 import { HeadBucketCommand } from '@aws-sdk/client-s3';
 import { getComputeWorkerConfigFromEnv, getComputeWorkerPublicBaseUrl } from '@/lib/server/compute-worker/client';
 import { listEnabledAdminProviders } from '@/lib/server/admin/providers';
+import { isRetiredOpenAiSpeech } from '@openreader/tts/provider-policy';
 import { getS3Config, getS3InternalClient, isS3Configured } from '@/lib/server/storage/s3';
 import type { SystemCheckItem, SystemCheckReport } from '@/lib/shared/system-check';
 import { trustedOriginsFromEnv } from '@/lib/shared/urls';
@@ -34,7 +35,7 @@ const defaultDeps: SystemCheckDeps = {
   env: process.env,
   probeWorker: defaultProbeWorker,
   probeStorage: defaultProbeStorage,
-  countEnabledProviders: async () => (await listEnabledAdminProviders()).length,
+  countEnabledProviders: async () => (await listEnabledAdminProviders()).filter(p => !isRetiredOpenAiSpeech(p.providerType, p.baseUrl)).length,
 };
 
 async function checkWorker(deps: SystemCheckDeps): Promise<SystemCheckItem> {

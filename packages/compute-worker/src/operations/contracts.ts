@@ -402,7 +402,7 @@ export interface TtsPlaybackProgress {
   /** Segments whose exact word timing landed after their audio completed. */
   alignedCount?: number;
   phase?: 'downloading_model' | 'generating' | 'checking_cache';
-  stopReason?: 'usage_limit';
+  stopReason?: 'usage_limit' | 'provider_retired';
   downloadedBytes?: number;
   totalBytes?: number;
   /** Per-part progress while a multi-file model downloads (local Kokoro). */
